@@ -57,6 +57,12 @@
   PSE.players = {
     itemFromTag, itemToTag, fxToTag, fxFromTag, patch,
     // Player files with the host's first. The save does not say who that is, so the name comes from the person using the site.
+    // The game writes the players who are in the world when it saves it, so a player alone at [file, time] next to level.dat is the host.
+    guessHost(times) {
+      const world = times.find(([n]) => n === 'level.dat')?.[1];
+      const names = new Set(times.filter(([n, t]) => /^[PN]_.*\.dat$/.test(n) && Math.abs(t - world) < 60000).map(([n]) => n.replace(/^[PN]_[0-9a-f]+_\d+_/, '').replace(/\.dat$/, '')));
+      return names.size === 1 ? [...names][0] : null;
+    },
     hostFirst(files, host) {
       const mine = f => f.replace(/^[PN]_[0-9a-f]+_\d+_/, '').replace(/\.dat$/, '') === host;
       return [...files.filter(mine), ...files.filter(f => !mine(f))];

@@ -12,3 +12,14 @@ test('a name with underscores is matched whole', () => {
   assert.equal(PSE.players.hostFirst(files, 'a_ogm5')[0], 'N_bb_2_a_ogm5.dat');
   assert.deepEqual(PSE.players.hostFirst(files, 'ogm5'), files);
 });
+const t0 = 63913260573089, week = 6e8;
+test('the only player saved together with the world is the host', () => {
+  assert.equal(PSE.players.guessHost([['level.dat', t0], ['P_cc_3_EQQX2.dat', t0 - 1900], ['N_cc_3_EQQX2.dat', t0 - week], ['P_aa_1_iReachBeBo.dat', t0 - 4 * week]]), 'EQQX2');
+});
+test('no guess when several people were saved with the world', () => {
+  assert.equal(PSE.players.guessHost([['level.dat', t0], ['P_cc_3_EQQX2.dat', t0 - 1900], ['N_bb_2_a_ogm5.dat', t0 - 2500]]), null);
+});
+test('no guess when nobody was saved with the world, or there is no level.dat', () => {
+  assert.equal(PSE.players.guessHost([['level.dat', t0], ['P_cc_3_EQQX2.dat', t0 - week]]), null);
+  assert.equal(PSE.players.guessHost([['P_cc_3_EQQX2.dat', t0]]), null);
+});

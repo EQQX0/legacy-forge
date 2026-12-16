@@ -35,6 +35,8 @@
     return {
       names: () => entries.map(e => e.name),
       has: n => entries.some(e => e.name === n),
+      // When the game last wrote the file, in milliseconds.
+      time: n => Number(new DataView(find(n).tail.buffer).getBigUint64(0, true)),
       get: n => find(n).body.slice(),
       set: (n, b) => { find(n).body = b.slice(); },
       inflated,

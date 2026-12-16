@@ -5,16 +5,21 @@
   const who = n => n.replace(/^[PN]_[0-9a-f]+_\d+_/, '').replace(/\.dat$/, '');
   const A = () => S.session.archive;
   const label = f => A().names().filter(o => isPlayer(o) && who(o) === who(f)).length > 1 ? `${who(f)} (${f.split('_')[2].slice(-4)})` : who(f);
-  // Who "me" is, remembered in this browser.
-  let host = null;
-  try { host = localStorage.getItem('legacy-forge-host'); } catch {}
+  // Who "me" is: the name picked with the button (remembered in this browser), or else whoever the save says was hosting.
+  let host = null, picked = null, denied = null;
+  try { picked = localStorage.getItem('legacy-forge-host'); } catch {}
+  const findHost = () => {
+    const files = A().names().filter(isPlayer);
+    if (files.some(f => who(f) === picked)) return picked;
+    return denied === S.session ? null : P.guessHost(A().names().map(n => [n, A().time(n)]));
+  };
   const setHost = name => {
-    host = name;
+    picked = name; denied = name ? null : S.session;
     try { if (name) localStorage.setItem('legacy-forge-host', name); else localStorage.removeItem('legacy-forge-host'); } catch {}
     UI.toast(name ? `${name} is now at the top` : 'Host cleared');
     UI.render();
   };
-  const playerFiles = () => P.hostFirst(A().names().filter(isPlayer).sort((a, b) => (b[0] === 'P') - (a[0] === 'P') || who(a).localeCompare(who(b))), host);
+  const playerFiles = () => (host = findHost(), P.hostFirst(A().names().filter(isPlayer).sort((a, b) => (b[0] === 'P') - (a[0] === 'P') || who(a).localeCompare(who(b))), host));
   const edit = (label, fn) => {
     try { S.session.edit(label, fn); UI.toast(label); } catch (e) { UI.toast('That did not work: ' + e.message); }
     UI.render();
