@@ -17,6 +17,31 @@
       UI.render();
     } catch (e) { UI.toast(e.message); }
   }
+  function getFileGuide() {
+    const code = t => h('code', {}, t);
+    const part = (title, start, steps) => [h('h3', {}, title), h('ol', { start }, steps.map(s => h('li', {}, s)))];
+    return h('details', { className: 'guide getfile' },
+      h('summary', {}, 'How to get your world file (about 10 minutes)'),
+      h('p', {}, 'You need your PS4, a USB stick (exFAT or FAT32), a PC and Discord.'),
+      part('1. Get the encrypted file off your PS4', 1, [
+        'Plug the USB stick into the PS4.',
+        'Open Settings > Application Saved Data Management > Saved Data in System Storage.',
+        'Choose Copy to USB Storage Device, then Minecraft.',
+        'Tick your world and press Copy.',
+      ]),
+      part('2. Find it on your PC', 5, [
+        'Plug the USB stick into your PC.',
+        ['Open ', code('PS4'), ' > ', code('SAVEDATA'), ' > the long number > the game code (starts with ', code('CUSA'), ').'],
+        ['Your world is the files with the same name ending in ', code('.0'), ', ', code('.0.bin'), ', ', code('.1'), ' and ', code('.1.bin'), '. These are the encrypted files.'],
+        'Copy them to a folder called Backup and never edit that folder.',
+      ]),
+      part('3. Decrypt it', 9, [
+        ['Open the ', h('a', { href: 'https://discord.com/invite/htos', target: '_blank', rel: 'noopener noreferrer' }, 'HTOS Discord'), ' and start a thread with the bot.'],
+        ['Run ', code('/decrypt'), ' and send it the ', code('.0'), ' file and the ', code('.0.bin'), ' file.'],
+        'Download the zip it sends back and unzip it.',
+        ['Inside is a file called ', code('GAMEDATA'), '. Press "Open my save" above and pick that file.'],
+      ]));
+  }
   function openPage() {
     const input = h('input', { type: 'file', hidden: true, onchange: () => load(input.files[0]) });
     const title = h('span', {}, 'Legacy Forge');
@@ -31,6 +56,7 @@
         h('input', { type: 'checkbox', checked: backupOnOpen, onchange: e => remember.set(backupOnOpen = e.target.checked) }),
         'Download a backup when I open it'),
       h('p', {}, 'Choose or drop the decrypted GAMEDATA file from the folder ending in .0. It stays on your device.'),
+      getFileGuide(),
       input);
     box.ondragover = e => { e.preventDefault(); box.classList.add('over'); };
     box.ondragleave = () => box.classList.remove('over');
