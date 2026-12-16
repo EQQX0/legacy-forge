@@ -8,7 +8,7 @@
     for (const t of c.tops) if (t > top) top = t;
     const x0 = c.x * 16, z0 = c.z * 16;
     const s = world.copy(dim, [x0 - 1, 0, z0 - 1], [x0 + 16, top + 1, z0 + 16]);
-    return PSE.mesh.build(s, { origin: [x0 - 1, 0, z0 - 1], tex: PSE.blockTextures, color, ground: true });
+    return { box: [x0, 0, z0, x0 + 16, top + 1, z0 + 16], ...PSE.mesh.build(s, { origin: [x0 - 1, 0, z0 - 1], tex: PSE.blockTextures, color, ground: true }) };
   }
   const HEAD = `#version 300 es
 precision highp float;
@@ -138,8 +138,12 @@ void main(){ if (texture(tex, vuv).a < .35) discard; }`;
     }
     aimSun();
     time.oninput = () => { cam.time = +time.value; aimSun(); paint(); };
-    function drawMeshes() {
-      for (const m of meshes) { gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES, 0, m.count); }
+    // With a camera matrix, chunks behind the camera or off to the sides are skipped. The shadow pass draws them all.
+    function drawMeshes(view) {
+      for (const m of meshes) {
+        if (view && !PSE.mesh.visible(view, m.box)) continue;
+        gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES, 0, m.count);
+      }
       gl.bindVertexArray(null);
     }
     function draw() {
@@ -171,12 +175,13 @@ void main(){ if (texture(tex, vuv).a < .35) discard; }`;
       gl.useProgram(main);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, depth);
       gl.uniform1i(U('tex'), 0); gl.uniform1i(U('shade'), 1);
-      gl.uniformMatrix4fv(U('cam'), false, [
+      const view = [
         fx * x[0], f * y[0], A * z[0], -z[0],
         fx * x[1], f * y[1], A * z[1], -z[1],
         fx * x[2], f * y[2], A * z[2], -z[2],
         fx * tx, f * ty, A * tz + D, -tz,
-      ]);
+      ];
+      gl.uniformMatrix4fv(U('cam'), false, view);
       gl.uniformMatrix4fv(U('sunm'), false, sunm);
       gl.uniform3fv(U('sun'), sun);
       gl.uniform3fv(U('sunColor'), mix([.75, .5, .3], [.52, .5, .44], low));
@@ -184,15 +189,16 @@ void main(){ if (texture(tex, vuv).a < .35) discard; }`;
       gl.uniform3fv(U('sky'), sky);
       gl.uniform1f(U('fogFrom'), cam.dist + 260); gl.uniform1f(U('fogTo'), cam.dist + 1300);
       gl.uniform1f(U('texel'), 1 / size);
-      drawMeshes();
+      drawMeshes(view);
     }
     const paint = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
     const total = todo.length;
     let done = 0;
     function work() {
       if (dead) return;
-      const t0 = performance.now();
-      while (done < total && performance.now() - t0 < 40) {
+      // While the view is closed, build in shorter bursts so the rest of the site stays smooth.
+      const t0 = performance.now(), open = cv.isConnected;
+      while (done < total && performance.now() - t0 < (open ? 40 : 12)) {
         const m = mesh(world, dim, todo[done++]);
         if (!m.count) continue;
         const vao = gl.createVertexArray(), buf = gl.createBuffer();
@@ -204,12 +210,12 @@ void main(){ if (texture(tex, vuv).a < .35) discard; }`;
         gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, false, 16, 8);
         gl.vertexAttribPointer(3, 3, gl.UNSIGNED_BYTE, false, 16, 12);
         gl.bindVertexArray(null);
-        meshes.push({ vao, count: m.count });
+        meshes.push({ vao, count: m.count, box: m.box });
       }
       status.textContent = done < total ? `Building your map in 3D: ${Math.floor(done / total * 100)}%` : '';
       if (done >= total) sunDirty = true;
       paint();
-      if (done < total) timer = setTimeout(work, 10);
+      if (done < total) timer = setTimeout(work, open ? 10 : 30);
     }
     let drag = null;
     cv.oncontextmenu = e => e.preventDefault();

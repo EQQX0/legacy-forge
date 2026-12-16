@@ -393,4 +393,10 @@
   }
   const { players, ...rest } = UI.pages;
   UI.pages = { players, map: ['Map', page], ...rest };
+  // Start building the 3D map as soon as a save is open, so it is ready by the time someone looks at it.
+  UI.warm3d = () => {
+    if (!S.blocks?.world.count(0)) return;
+    const L = W.readLevel(A().get('level.dat'));
+    UI.world3d(S.blocks.world, 0, [L.SpawnX, L.SpawnY, L.SpawnZ]);
+  };
 })();

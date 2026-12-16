@@ -21,6 +21,7 @@
       if (backupOnOpen) UI.download(new Uint8Array(await files[0].arrayBuffer()), files[0].name);
       UI.toast((world ? 'Save opened with your real map.' : 'Save opened. No map: that zip has no .1 files.') + (backupOnOpen ? ' A backup of your zip was downloaded.' : ''));
       UI.render();
+      setTimeout(UI.warm3d, 300);
     } catch (e) { UI.toast(e.message); }
   }
   function getFileGuide() {
