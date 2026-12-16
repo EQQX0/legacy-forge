@@ -7,14 +7,27 @@
     set(on) { try { localStorage.setItem('backupOnOpen', on ? '1' : '0'); } catch {} },
   };
   let backupOnOpen = remember.get();
-  async function load(file) {
-    if (!file) return;
+  UI.openBlocks = async files => {
+    try {
+      const world = await PSE.terrain.open(await Promise.all(files.map(async f => ({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }))));
+      S.blocks = { world, pictures: {} };
+      S.map.view = null;
+      UI.toast(`Loaded ${(world.count(0) + world.count(-1) + world.count(1)).toLocaleString()} chunks of your world`);
+      UI.render();
+    } catch (e) { UI.toast('Those block files could not be read: ' + e.message); }
+  };
+  async function load(list) {
+    const all = [...list], blocks = all.filter(f => PSE.terrain.dimOf(f.name) !== undefined);
+    const file = all.find(f => /^GAMEDATA( ?\(\d+\))?$/i.test(f.name)) || (all.length === 1 && !blocks.length ? all[0] : null);
+    if (!file) return UI.toast(all.length ? 'Pick the file called GAMEDATA too. You can select it together with the GAMEDATA_ files.' : 'No file picked');
     try {
       S.session = await PSE.save.open(new Uint8Array(await file.arrayBuffer()));
       S.loot = []; S.file = null; Object.assign(S.map, { dim: 0, sel: null, view: null });
       if (backupOnOpen) UI.download(S.session.original, 'GAMEDATA-original-backup');
       UI.toast(backupOnOpen ? 'Save opened. A backup of the original was downloaded.' : 'Save opened.');
+      S.blocks = null;
       UI.render();
+      if (blocks.length) await UI.openBlocks(blocks);
     } catch (e) { UI.toast(e.message); }
   }
   function getFileGuide() {
@@ -39,11 +52,13 @@
         ['Open the ', h('a', { href: 'https://discord.com/invite/htos', target: '_blank', rel: 'noopener noreferrer' }, 'HTOS Discord'), ' and start a thread with the bot.'],
         ['Run ', code('/decrypt'), ' and send it the ', code('.0'), ' file and the ', code('.0.bin'), ' file.'],
         'Download the zip it sends back and unzip it.',
-        ['Inside is a file called ', code('GAMEDATA'), '. Press "Open my save" above and pick that file.'],
+        ['Inside is a file called ', code('GAMEDATA'), '. That is players, items and mobs.'],
+        ['For the real map and block editing, decrypt the ', code('.1'), ' and ', code('.1.bin'), ' files the same way. You get files called ', code('GAMEDATA_00000000'), ' and similar.'],
+        'Press "Open my save" above and select all of them at once.',
       ]));
   }
   function openPage() {
-    const input = h('input', { type: 'file', hidden: true, onchange: () => load(input.files[0]) });
+    const input = h('input', { type: 'file', multiple: true, hidden: true, onchange: () => load(input.files) });
     const title = h('span', {}, 'Legacy Forge');
     UI.pixel(title, matchMedia('(max-width:600px)').matches ? 5 : 10, '#ffffff');
     const shown = 'diamond_sword diamond_pickaxe golden_apple diamond_helmet bow filled_map chest tnt emerald'.split(' ');
@@ -55,12 +70,12 @@
       h('label', { className: 'check' },
         h('input', { type: 'checkbox', checked: backupOnOpen, onchange: e => remember.set(backupOnOpen = e.target.checked) }),
         'Download a backup when I open it'),
-      h('p', {}, 'Choose or drop the decrypted GAMEDATA file from the folder ending in .0. It stays on your device.'),
+      h('p', {}, 'Pick or drop your decrypted game data: GAMEDATA from the .0 file, plus all the GAMEDATA_ files from the .1 file if you want the real map and block editing. GAMEDATA on its own works too. Everything stays on your device.'),
       getFileGuide(),
       input);
     box.ondragover = e => { e.preventDefault(); box.classList.add('over'); };
     box.ondragleave = () => box.classList.remove('over');
-    box.ondrop = e => { e.preventDefault(); box.classList.remove('over'); load(e.dataTransfer.files[0]); };
+    box.ondrop = e => { e.preventDefault(); box.classList.remove('over'); load(e.dataTransfer.files); };
     return box;
   }
   const tabs = { players: 'mob/player', map: 'compass', loot: 'chest', mobs: 'skull', villagers: 'emerald', maps: 'filled_map', world: 'grass' };
@@ -101,7 +116,7 @@
     if (!open) return view.replaceChildren(openPage());
     nav.replaceChildren(...Object.entries(UI.pages).filter(([, p]) => p[0]).map(([k, p]) =>
       h('a', { href: '#' + k, ...(k === key ? { 'aria-current': 'page' } : {}) }, tabIcon(tabs[k]), p[0])));
-    const n = S.session.changes().length;
+    const n = S.session.changes().length + (S.blocks?.world.edits() || 0);
     undo.disabled = !n; exp.textContent = n ? `Export (${n})` : 'Export';
     const y = window.scrollY;
     view.replaceChildren(UI.pages[key][1]());
@@ -111,6 +126,6 @@
   };
   undo.onclick = () => { const l = S.session.undo(); if (l) UI.toast('Undid: ' + l); UI.render(); };
   addEventListener('hashchange', () => { UI.render(); window.scrollTo(0, 0); });
-  addEventListener('beforeunload', e => { if (S.session?.changes().length) e.preventDefault(); });
+  addEventListener('beforeunload', e => { if (S.session?.changes().length || S.blocks?.world.edits()) e.preventDefault(); });
   UI.render();
 })();

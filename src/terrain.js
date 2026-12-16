@@ -1,0 +1,278 @@
+// The PS4 keeps blocks in separate files, GAMEDATA_00000000 and friends. This reads them for the map and writes changed ones back.
+(() => {
+  const PSE = (globalThis.PSE ||= {});
+  // Each file starts with its unpacked size. A zero byte is a run of zeros: the next byte is the length, or 0 and then a 16-bit length minus 256.
+  function unpack(s) {
+    const o = new Uint8Array(new DataView(s.buffer, s.byteOffset, 4).getUint32(0, true));
+    let p = 0;
+    for (let i = 4; i < s.length && p < o.length;) {
+      const c = s[i++];
+      if (c) { o[p++] = c; continue; }
+      let n = s[i++];
+      if (!n) { n = ((s[i] << 8) | s[i + 1]) + 256; i += 2; }
+      p += n;
+    }
+    return o;
+  }
+  function pack(b) {
+    const o = [b.length & 255, (b.length >> 8) & 255, (b.length >> 16) & 255, b.length >>> 24];
+    for (let i = 0; i < b.length;) {
+      if (b[i]) { o.push(b[i++]); continue; }
+      let n = 0;
+      while (i + n < b.length && !b[i + n] && n < 65791) n++;
+      i += n;
+      if (n < 256) o.push(0, n); else o.push(0, 0, (n - 256) >> 8, (n - 256) & 255);
+    }
+    return Uint8Array.from(o);
+  }
+  async function pipe(bytes, stream) {
+    return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+  }
+  const BITS = { 2: 1, 3: 1, 4: 2, 5: 2, 6: 3, 7: 3, 8: 4, 9: 4 };
+  const HEAD = 0x4e;
+  const section = (c, s) => (c[0x3e + s] ? HEAD + ((c[0x1e + s * 2] << 8) | c[0x1f + s * 2]) : -1);
+  // One grid is 4x4x4 blocks, index x*16 + z*4 + y. Odd formats and 15 carry a second layer: the liquid a block sits in.
+  function readGrid(c, base, g) {
+    const b0 = c[base + g * 2], b1 = c[base + g * 2 + 1], f = b1 >> 4;
+    const at = base + 128 + ((((b1 & 15) << 8) | b0) * 4), blocks = new Uint16Array(64);
+    let liquid = null;
+    const u16 = i => c[i] | (c[i + 1] << 8);
+    if (f === 0) blocks.fill(b0 | (b1 << 8));
+    else if (f >= 14) {
+      for (let i = 0; i < 64; i++) blocks[i] = u16(at + i * 2);
+      if (f === 15) { liquid = new Uint16Array(64); for (let i = 0; i < 64; i++) liquid[i] = u16(at + 128 + i * 2); }
+    } else if (BITS[f]) {
+      const bits = BITS[f], planes = at + (2 << bits);
+      const layer = start => {
+        const out = new Uint16Array(64);
+        for (let i = 0; i < 64; i++) {
+          let k = 0;
+          for (let b = 0; b < bits; b++) k |= ((c[start + b * 8 + (i >> 3)] >> (7 - (i & 7))) & 1) << b;
+          out[i] = u16(at + k * 2);
+        }
+        return out;
+      };
+      blocks.set(layer(planes));
+      if (f & 1) liquid = layer(planes + bits * 8);
+    } else throw new Error('Unknown block format ' + f);
+    return { blocks, liquid };
+  }
+  function gridBytes(c, base, g) {
+    const b0 = c[base + g * 2], b1 = c[base + g * 2 + 1], f = b1 >> 4;
+    if (f === 0) return { f, b0, b1, data: null };
+    const at = base + 128 + ((((b1 & 15) << 8) | b0) * 4), bits = BITS[f];
+    const len = f === 14 ? 128 : f === 15 ? 256 : (2 << bits) + bits * 8 * (f & 1 ? 2 : 1);
+    return { f, data: c.subarray(at, at + len) };
+  }
+  function encodeGrid({ blocks, liquid }) {
+    const wet = liquid && liquid.some(v => v);
+    if (!wet && blocks[0] < 0x1000 && blocks.every(v => v === blocks[0])) return { f: 0, b0: blocks[0] & 255, b1: blocks[0] >> 8, data: null };
+    const data = new Uint8Array(wet ? 256 : 128);
+    for (let i = 0; i < 64; i++) {
+      data[i * 2] = blocks[i] & 255; data[i * 2 + 1] = blocks[i] >> 8;
+      if (wet) { data[128 + i * 2] = liquid[i] & 255; data[129 + i * 2] = liquid[i] >> 8; }
+    }
+    return { f: wet ? 15 : 14, data };
+  }
+  // Rebuilds a chunk with some grids replaced. changed: Map of section*64+grid -> {blocks, liquid}. Everything after the blocks is kept as is.
+  function rebuild(c, changed) {
+    const oldSize = ((c[0x1c] << 8) | c[0x1d]) << 8, parts = [], head = c.slice(0, HEAD);
+    let addr = 0;
+    for (let s = 0; s < 16; s++) {
+      head[0x1e + s * 2] = addr >> 8; head[0x1f + s * 2] = addr & 255;
+      const base = section(c, s);
+      const touched = [...changed.keys()].some(k => k >> 6 === s);
+      if (base < 0 && !touched) { head[0x3e + s] = 0; continue; }
+      const grids = [];
+      let size = 128;
+      for (let g = 0; g < 64; g++) {
+        const ch = changed.get(s * 64 + g);
+        const e = ch ? encodeGrid(ch) : base < 0 ? { f: 0, b0: 0, b1: 0, data: null } : gridBytes(c, base, g);
+        grids.push(e);
+        if (e.data) size += e.data.length;
+      }
+      const sec = new Uint8Array(Math.ceil(size / 256) * 256);
+      let p = 0;
+      grids.forEach((e, g) => {
+        if (!e.data) { sec[g * 2] = e.b0; sec[g * 2 + 1] = e.b1; return; }
+        sec[g * 2] = (p / 4) & 255; sec[g * 2 + 1] = (e.f << 4) | ((p / 4) >> 8);
+        sec.set(e.data, 128 + p); p += e.data.length;
+      });
+      head[0x3e + s] = sec.length >> 8;
+      parts.push(sec); addr += sec.length;
+    }
+    if (addr > 0xff00) throw new Error('That is too many different blocks in one spot. Try a smaller area.');
+    head[0x1c] = 0; head[0x1d] = addr >> 8;
+    const rest = c.subarray(HEAD + oldSize), out = new Uint8Array(HEAD + addr + rest.length);
+    out.set(head); let p = HEAD;
+    for (const x of parts) { out.set(x, p); p += x.length; }
+    out.set(rest, p);
+    return out;
+  }
+  // After the blocks, light and biomes, a chunk ends with one NBT compound holding chests, signs and other blocks with data.
+  function extras(c) {
+    const N = PSE.nbt;
+    for (let i = c.length - 4; i > HEAD; i--) {
+      if (c[i] !== 10 || c[i + 1] || c[i + 2]) continue;
+      try { const r = N.read(c.subarray(i)); if (i + r.end === c.length && r.tag.v.TileEntities) return { at: i, name: r.name, tag: r.tag }; } catch { /* not the start */ }
+    }
+    return null;
+  }
+  function withExtras(c, fn) {
+    const e = extras(c);
+    if (!e || !fn(e.tag.v.TileEntities)) return c;
+    const tail = PSE.nbt.write(e.name, e.tag), out = new Uint8Array(e.at + tail.length);
+    out.set(c.subarray(0, e.at)); out.set(tail, e.at);
+    return out;
+  }
+  function surface(c, x, z) {
+    const out = { x, z, ids: new Uint16Array(256), tops: new Int16Array(256).fill(-1) };
+    for (let s = 0; s < 16; s++) {
+      const base = section(c, s);
+      if (base < 0) continue;
+      for (let g = 0; g < 64; g++) {
+        if (!c[base + g * 2] && !c[base + g * 2 + 1]) continue;
+        const { blocks } = readGrid(c, base, g);
+        for (let i = 0; i < 64; i++) {
+          const v = blocks[i], id = (v >> 4) & 0x7ff;
+          if (!id || v === 0xffff) continue;
+          const col = (((g >> 2) & 3) * 4 + ((i >> 2) & 3)) * 16 + (g >> 4) * 4 + (i >> 4), y = s * 16 + (g & 3) * 4 + (i & 3);
+          if (y > out.tops[col]) { out.tops[col] = y; out.ids[col] = id; }
+        }
+      }
+    }
+    return out;
+  }
+  const dimOf = name => ({ '0000': 0, '0001': -1, '0002': 1 })[/^GAMEDATA_([0-9a-f]{4})[0-9a-f]{4}$/i.exec(name)?.[1]];
+  async function open(files) {
+    const regions = [], chunks = new Map(), history = [];
+    for (const f of files) {
+      const dim = dimOf(f.name);
+      if (dim === undefined) continue;
+      const bytes = unpack(f.bytes), d = new DataView(bytes.buffer), region = { name: f.name, bytes, chunks: [] };
+      regions.push(region);
+      const jobs = [];
+      for (let e = 0; e < 1024 && e * 4 + 4 <= bytes.length; e++) {
+        const entry = d.getUint32(e * 4, true), p = (entry >>> 8) * 4096;
+        if (!p || p + 8 > bytes.length) continue;
+        const head = d.getUint32(p, true), stored = bytes.subarray(p, Math.min(bytes.length, p + (entry & 255) * 4096));
+        const k = { e, stored, raw: null, original: null };
+        region.chunks.push(k);
+        jobs.push(pipe(bytes.subarray(p + 8, p + 8 + (head & 0xffffff)), new DecompressionStream('deflate')).then(raw => {
+          if (raw.length < HEAD || raw[1] < 12) return;
+          const v = new DataView(raw.buffer, raw.byteOffset);
+          k.raw = k.original = raw; k.x = v.getInt32(4); k.z = v.getInt32(8); k.dim = dim;
+          chunks.set(`${dim}:${k.x}:${k.z}`, k);
+        }, () => { /* an unreadable chunk is kept untouched and left off the map */ }));
+      }
+      await Promise.all(jobs);
+    }
+    const at = (dim, x, z) => chunks.get(`${dim}:${x >> 4}:${z >> 4}`);
+    const gridOf = (x, y, z) => [(y >> 4) * 64 + ((x & 15) >> 2) * 16 + ((z & 15) >> 2) * 4 + ((y & 15) >> 2), (x & 3) * 16 + (z & 3) * 4 + (y & 3)];
+    return {
+      count: dim => [...chunks.values()].filter(k => k.dim === dim).length,
+      *surfaces(dim) { for (const k of chunks.values()) if (k.dim === dim) yield (k.surface ||= surface(k.raw, k.x, k.z)); },
+      get(dim, x, y, z) {
+        const k = at(dim, x, z), [key, i] = gridOf(x, y, z), base = k ? section(k.raw, key >> 6) : -1;
+        const v = base < 0 ? 0 : readGrid(k.raw, base, key & 63).blocks[i];
+        return v === 0xffff ? { id: 0, data: 0 } : { id: (v >> 4) & 0x7ff, data: v & 15 };
+      },
+      fill(dim, a, b, id, data) {
+        const lo = a.map((v, i) => Math.min(v, b[i])), hi = a.map((v, i) => Math.max(v, b[i]));
+        lo[1] = Math.max(0, lo[1]); hi[1] = Math.min(255, hi[1]);
+        const per = new Map();
+        let n = 0;
+        for (let x = lo[0]; x <= hi[0]; x++) for (let z = lo[2]; z <= hi[2]; z++) {
+          const k = at(dim, x, z);
+          if (!k) continue;
+          let changed = per.get(k);
+          if (!changed) per.set(k, changed = new Map());
+          for (let y = lo[1]; y <= hi[1]; y++) {
+            const [key, i] = gridOf(x, y, z);
+            let g = changed.get(key);
+            if (!g) { const base = section(k.raw, key >> 6); changed.set(key, g = base < 0 ? { blocks: new Uint16Array(64), liquid: null } : readGrid(k.raw, base, key & 63)); }
+            g.blocks[i] = (id << 4) | data;
+            if (g.liquid) g.liquid[i] = 0;
+            n++;
+          }
+        }
+        if (!n) return 0;
+        const inside = t => [t.v.x.v, t.v.y.v, t.v.z.v].every((v, i) => v >= lo[i] && v <= hi[i]);
+        const next = [...per].map(([k, changed]) => [k, withExtras(rebuild(k.raw, changed), list => {
+          const keep = list.v.filter(t => !(t.v.id?.v === 'minecraft:end_gateway' && inside(t))), removed = keep.length !== list.v.length;
+          list.v = keep;
+          return removed;
+        })]);
+        history.push(next.map(([k]) => [k, k.raw]));
+        for (const [k, raw] of next) { k.raw = raw; k.surface = null; }
+        return n;
+      },
+      teleport(dim, pos, target) {
+        const k = at(dim, pos[0], pos[2]);
+        if (!k || !extras(k.raw) || !this.fill(dim, pos, pos, 209, 0)) return false;
+        const N = PSE.nbt, int = N.I;
+        k.raw = withExtras(k.raw, list => {
+          list.it = 10;
+          list.v.push(N.C({ id: N.Str('minecraft:end_gateway'), x: int(pos[0]), y: int(pos[1]), z: int(pos[2]), Age: { t: 4, v: 1000n },
+            ExactTeleport: N.B(1), ExitPortal: N.C({ X: int(target[0]), Y: int(target[1]), Z: int(target[2]) }) }));
+          return true;
+        });
+        return true;
+      },
+      destination(dim, x, y, z) {
+        const k = at(dim, x, z), t = k && extras(k.raw)?.tag.v.TileEntities.v.find(t => t.v.id?.v === 'minecraft:end_gateway' && t.v.x.v === x && t.v.y.v === y && t.v.z.v === z);
+        const e = t?.v.ExitPortal?.v;
+        return e ? [e.X.v, e.Y.v, e.Z.v] : null;
+      },
+      undo() {
+        const last = history.pop();
+        if (!last) return false;
+        for (const [k, raw] of last) { k.raw = raw; k.surface = null; }
+        return true;
+      },
+      edits: () => history.length,
+      selfCheck() {
+        let bad = 0;
+        for (const k of chunks.values()) {
+          const all = new Map();
+          for (let s = 0; s < 16; s++) { const base = section(k.raw, s); if (base >= 0) for (let g = 0; g < 64; g++) all.set(s * 64 + g, readGrid(k.raw, base, g)); }
+          const copy = rebuild(k.raw, new Map()), re = rebuild(k.raw, all);
+          for (const [key, g] of all) for (const c of [copy, re]) {
+            const h = readGrid(c, section(c, key >> 6), key & 63);
+            if (h.blocks.some((v, i) => v !== g.blocks[i]) || (g.liquid || []).some((v, i) => v !== (h.liquid ? h.liquid[i] : 0))) { bad++; break; }
+          }
+        }
+        return { bad, chunks: chunks.size };
+      },
+      async export() {
+        const out = [];
+        for (const r of regions) {
+          if (!r.chunks.some(k => k.raw !== k.original)) continue;
+          const parts = [];
+          let sector = 2;
+          const table = r.bytes.slice(0, 8192), d = new DataView(table.buffer);
+          for (const k of r.chunks) {
+            let stored = k.stored;
+            if (k.raw !== k.original) {
+              const z = await pipe(k.raw, new CompressionStream('deflate'));
+              stored = new Uint8Array(Math.ceil((z.length + 8) / 4096) * 4096);
+              const h = new DataView(stored.buffer);
+              h.setUint32(0, (z.length | 0x40000000) >>> 0, true); h.setUint32(4, k.raw.length, true);
+              stored.set(z, 8);
+            }
+            const n = Math.ceil(stored.length / 4096);
+            if (n > 255) throw new Error('One chunk got too big to save. Undo the last fill.');
+            d.setUint32(k.e * 4, ((sector << 8) | n) >>> 0, true);
+            parts.push([sector, stored]); sector += n;
+          }
+          const bytes = new Uint8Array(sector * 4096);
+          bytes.set(table);
+          for (const [s, x] of parts) bytes.set(x, s * 4096);
+          out.push({ name: r.name, bytes: pack(bytes) });
+        }
+        return out;
+      },
+    };
+  }
+  PSE.terrain = { open, dimOf, pack, unpack };
+})();

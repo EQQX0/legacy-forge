@@ -323,7 +323,20 @@
   }
   function exportPage() {
     const s = S.session, ch = s.changes();
-    const before = h('div', {});
+    const before = h('div', {}), blocks = h('div', {});
+    if (S.blocks?.world.edits()) {
+      blocks.append(h('h2', {}, 'Your block changes'), h('p', {}, 'Getting the files ready...'));
+      S.blocks.world.export().then(files => blocks.replaceChildren(h('h2', {}, 'Your block changes'),
+        h('p', {}, `${files.length} block ${files.length === 1 ? 'file' : 'files'} changed. Download each one and keep the names exactly as they are.`),
+        h('div', { className: 'row' }, files.map(f => h('button', { type: 'button', className: 'primary', onclick: () => download(f.bytes, f.name) }, 'Download ' + f.name))),
+        h('ol', { className: 'steps' },
+          h('li', {}, 'In your bot thread, run /encrypt with both options False.'),
+          h('li', {}, 'Send it your original .1 and .1.bin files. Blocks live in .1, players and items live in .0.'),
+          h('li', {}, 'When it asks for replacement files, send the block files you just downloaded.'),
+          h('li', {}, 'Put the new .1 and .1.bin on your USB next to your .0 and .0.bin, then copy the save to your PS4.')),
+        h('p', { className: 'note' }, h('span', { className: 'badge' }, 'Not tested on a PS4 yet. '), 'Keep your original 4 files somewhere safe before you load this.')),
+        e => blocks.replaceChildren(h('p', { className: 'note' }, 'The block files could not be made: ' + e.message)));
+    }
     PSE.archive.open(s.original).then(o => {
       const touched = [...new Set(ch.flatMap(c => c.files))].filter(isPlayer);
       if (!touched.length) return;
@@ -340,7 +353,7 @@
       h('h1', {}, 'Export'),
       h('h2', {}, ch.length ? `Your changes (${ch.length})` : 'No changes yet'),
       ch.length ? h('ol', { className: 'steps' }, ch.map(c => h('li', {}, c.label))) : h('p', { className: 'dim' }, 'Edit something and it shows up here.'),
-      before, h('p', {}),
+      before, blocks, h('p', {}),
       h('div', { className: 'row' },
         h('button', { type: 'button', className: 'primary', disabled: !ch.length, onclick: go }, 'Download new GAMEDATA'),
         h('button', { type: 'button', onclick: () => download(s.original, 'GAMEDATA') }, 'Download the original back')),

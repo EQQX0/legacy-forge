@@ -7,19 +7,48 @@
     { id: -1, name: 'Nether', file: 'DIM-1entities.dat' },
     { id: 1, name: 'The End', file: 'DIM1/entities.dat' },
   ];
-  const M = (S.map = { dim: 0, players: true, sel: null, view: null });
+  const M = (S.map = { dim: 0, hide: new Set(), sel: null, view: null, tool: 'move' });
+  const KINDS = [['player', 'Players'], ['villager', 'Villagers'], ['animal', 'Animals'], ['monster', 'Monsters'], ['decor', 'Frames and paintings'], ['other', 'Other']];
+  const kindOf = id => {
+    const s = id.replace('minecraft:', '');
+    if (/villager(?!_golem)/.test(s) && !/zombie/.test(s)) return 'villager';
+    if (/^(item_frame|painting|armor_stand|leash_knot)$/.test(s)) return 'decor';
+    if (/zombie|skeleton|creeper|spider|slime|magma|witch|blaze|ghast|enderman|endermite|silverfish|guardian|husk|stray|drowned|phantom|shulker|wither|dragon|vex|evok|vindicat|illager/.test(s)) return 'monster';
+    if (/pig|cow|sheep|chicken|horse|donkey|mule|wolf|ocelot|cat|rabbit|llama|parrot|bat|squid|polar|mooshroom|cod|salmon|fish|turtle|dolphin|panda|fox|bee|golem|snowman/.test(s)) return 'animal';
+    return 'other';
+  };
+  // The terrain picture for one dimension: one pixel per block, lighter where the ground is higher.
+  function picture(dim) {
+    const b = S.blocks;
+    if (!b || !b.world.count(dim)) return null;
+    if (b.pictures[dim]) return b.pictures[dim];
+    const chunks = [...b.world.surfaces(dim)];
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (const c of chunks) { x0 = Math.min(x0, c.x); z0 = Math.min(z0, c.z); x1 = Math.max(x1, c.x); z1 = Math.max(z1, c.z); }
+    const cv = h('canvas', { className: 'wm-terrain', width: (x1 - x0 + 1) * 16, height: (z1 - z0 + 1) * 16 });
+    const g = cv.getContext('2d'), img = g.createImageData(cv.width, cv.height), rgb = {};
+    const col = id => (rgb[id] ||= (PSE.blockInfo.colors[id] || '#9a8f7f').replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3').match(/[0-9a-f]{2}/gi).map(x => parseInt(x, 16)));
+    for (const c of chunks) for (let i = 0; i < 256; i++) {
+      if (c.tops[i] < 0) continue;
+      const north = i >= 16 ? c.tops[i - 16] : c.tops[i], k = c.tops[i] > north ? 1.18 : c.tops[i] < north ? .78 : 1;
+      const [r, gg, bb] = col(c.ids[i]), p = (((c.z - z0) * 16 + (i >> 4)) * cv.width + (c.x - x0) * 16 + (i & 15)) * 4;
+      img.data[p] = r * k; img.data[p + 1] = gg * k; img.data[p + 2] = bb * k; img.data[p + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    return (b.pictures[dim] = { cv, x: x0 * 16, z: z0 * 16 });
+  }
   const round = n => Math.round(n * 10) / 10;
 
   function things(d) {
     const out = [];
-    if (M.players) for (const f of playerFiles()) {
+    if (!M.hide.has('player')) for (const f of playerFiles()) {
       const p = P.read(A().get(f));
       if (p.dim === d.id && p.pos.length === 3) out.push({ key: f, file: f, player: true, title: label(f), pos: p.pos, icon: 'mob/player' });
     }
     if (A().has(d.file)) E.list(E.read(A().get(d.file))).forEach((m, i) => {
-      if (m.pos.length !== 3) return;
+      if (m.pos.length !== 3 || M.hide.has(kindOf(m.id))) return;
       const short = m.id.replace('minecraft:', '');
-      out.push({ key: `e${i}:${m.id}`, index: i, id: m.id, title: UI.short(m.id) + (m.name ? ` "${UI.plain(m.name)}"` : ''), pos: m.pos, icon: PSE.textures.icons['mob/' + short] ? 'mob/' + short : short });
+      out.push({ key: `e${i}:${m.id}`, index: i, id: m.id, opts: E.options(m.ref), title: UI.short(m.id) + (m.name ? ` "${UI.plain(m.name)}"` : ''), pos: m.pos, icon: PSE.textures.icons['mob/' + short] ? 'mob/' + short : short });
     });
     return out;
   }
@@ -44,6 +73,84 @@
     });
   }
 
+  function change(d, t, label, fn) {
+    edit(label, a => {
+      const c = E.read(a.get(d.file));
+      fn(c, E.list(c)[t.index].ref);
+      a.set(d.file, E.write(c));
+    });
+  }
+  function entityOptions(d, t) {
+    const o = t.opts, name = h('input', { value: o.name, placeholder: 'No name' }), hp = h('input', { type: 'number', min: 1, value: o.health ?? '', placeholder: 'Normal' });
+    const boxes = {};
+    const flags = [['Invulnerable', 'Cannot be hurt'], ['NoAI', 'Frozen (no AI)'], ['Silent', 'Silent'], ['NoGravity', 'No gravity'], ['Glowing', 'Glowing'], ['baby', 'Baby']]
+      .map(([k, text]) => h('label', { className: 'check' }, boxes[k] = h('input', { type: 'checkbox', checked: o[k] }), text));
+    const save = () => {
+      const ch = {};
+      if (name.value !== o.name) ch.name = name.value;
+      if (hp.value !== '' && +hp.value !== o.health) ch.health = +hp.value;
+      for (const [k, b] of Object.entries(boxes)) if (b.checked !== o[k]) ch[k] = b.checked;
+      if (!Object.keys(ch).length) return UI.toast('Nothing changed');
+      change(d, t, `Changed ${t.title}`, (c, ref) => E.setOptions(ref, ch));
+    };
+    return [UI.field('Name', name), UI.field('Health', hp), h('div', { className: 'wm-flags' }, flags),
+      h('div', { className: 'row' },
+        h('button', { type: 'button', className: 'primary', onclick: save }, 'Save options'),
+        h('button', { type: 'button', onclick: () => change(d, t, `Copied ${t.title}`, (c, ref) => E.duplicate(c, ref)) }, 'Make a copy'))];
+  }
+  async function addBlockFiles(files) {
+    const picked = [...files].filter(f => PSE.terrain.dimOf(f.name) !== undefined);
+    if (!picked.length) return UI.toast('Those are not block files. They are called GAMEDATA_00000000 and similar.');
+    UI.toast('Reading your world...');
+    await UI.openBlocks(picked);
+  }
+  function blockPanel(d, box, redraw) {
+    const b = S.blocks, B = PSE.blockInfo;
+    const kind = UI.select(B.list.map((x, i) => ({ id: i, name: x.name })), M.block || 0);
+    kind.onchange = () => { M.block = +kind.value; };
+    const n = v => h('input', { type: 'number', step: 1, value: v ?? '' });
+    const c = box.a || [0, 0], e = box.b || box.a || [0, 0], top = box.top ?? 13;
+    const x1 = n(box.a ? c[0] : ''), z1 = n(box.a ? c[1] : ''), x2 = n(box.a ? e[0] : ''), z2 = n(box.a ? e[1] : ''), y1 = n(box.a ? top + 1 : ''), y2 = n(box.a ? top + 1 : '');
+    const run = async air => {
+      const v = [x1, y1, z1, x2, y2, z2].map(i => i.value);
+      if (v.some(x => x === '')) return UI.toast('Tap the map first, or type the two corners');
+      const [a1, a2, a3, b1, b2, b3] = v.map(Number).map(Math.round);
+      const size = (Math.abs(b1 - a1) + 1) * (Math.abs(b2 - a2) + 1) * (Math.abs(b3 - a3) + 1);
+      if (size > 500000) return UI.toast('That is more than 500,000 blocks. Pick a smaller area.');
+      if (size > 2000 && !await UI.confirm(air ? 'Remove these blocks?' : 'Place these blocks?', `This changes ${size.toLocaleString()} blocks. You can undo it.`, air ? 'Remove' : 'Place')) return;
+      const k = B.list[+kind.value];
+      try {
+        const done = b.world.fill(d.id, [a1, a2, a3], [b1, b2, b3], air ? 0 : k.id, air ? 0 : k.data);
+        UI.toast(done ? `${air ? 'Removed' : 'Placed'} ${done.toLocaleString()} blocks` : 'That spot is outside your saved world');
+      } catch (err) { return UI.toast(err.message); }
+      b.pictures = {}; UI.render();
+    };
+    const tx = n(''), ty = n(''), tz = n('');
+    const portal = () => {
+      const v = [x1, y1, z1, tx, ty, tz].map(i => i.value);
+      if (v.slice(0, 3).some(x => x === '')) return UI.toast('Tap the map where the teleport block goes');
+      if (v.slice(3).some(x => x === '')) return UI.toast('Type where it should send you: X, height and Z');
+      const q = v.map(Number).map(Math.round);
+      if (!b.world.teleport(d.id, q.slice(0, 3), q.slice(3))) return UI.toast('That spot is outside your saved world');
+      UI.toast(`Teleport block placed. It sends you to ${q.slice(3).join(' ')}`);
+      b.pictures = {}; UI.render();
+    };
+    const tp = h('details', { className: 'wm-tp' }, h('summary', {}, 'Teleport block'),
+      h('p', {}, 'Puts an End gateway at "From X, Height, Z" above. Walk into it and it sends you to these coordinates.'),
+      h('div', { className: 'wm-xyz' }, UI.field('Send to X', tx), UI.field('Height', ty), UI.field('Z', tz)),
+      h('button', { type: 'button', className: 'primary', onclick: portal }, 'Place teleport block'));
+    return [h('h2', {}, 'Blocks'),
+      h('p', { className: 'note' }, h('span', { className: 'badge' }, 'Not tested on a PS4 yet. '), 'Try a few blocks first and keep your original files.'),
+      h('p', {}, !box.a ? 'Tap the map for the first corner.' : !box.b ? `${B.name(box.id)} here, at height ${top}. Tap a second corner for a bigger area, or place one block.` : 'Area picked. Tap again to start over.'),
+      UI.field('Block', kind),
+      h('div', { className: 'wm-xyz' }, UI.field('From X', x1), UI.field('Height', y1), UI.field('Z', z1)),
+      h('div', { className: 'wm-xyz' }, UI.field('To X', x2), UI.field('Height', y2), UI.field('Z', z2)),
+      h('div', { className: 'row' },
+        h('button', { type: 'button', className: 'primary', onclick: () => run(false) }, 'Place'),
+        h('button', { type: 'button', className: 'danger', onclick: () => run(true) }, 'Remove blocks'),
+        h('button', { type: 'button', disabled: !b.world.edits(), onclick: () => { b.world.undo(); b.pictures = {}; UI.toast('Undid the last block change'); UI.render(); } }, 'Undo blocks')), tp];
+  }
+
   function page() {
     const dims = DIMS.filter(d => d.id === 0 || A().has(d.file));
     const d = dims.find(x => x.id === M.dim) || dims[0];
@@ -58,6 +165,11 @@
     };
     const v = (M.view ||= d.id === 0 ? { x: L.SpawnX, z: L.SpawnZ, s: 4 } : fit());
     const world = h('div', { className: 'wm-world' });
+    const pic = picture(d.id);
+    if (pic) world.append(pic.cv);
+    const tool = pic ? M.tool : 'move';
+    const box = {}, rect = h('span', { className: 'wm-rect', hidden: true });
+    world.append(rect);
     const stage = h('div', { className: 'wm-stage', role: 'application', 'aria-label': 'World map seen from above. Drag to look around.' }, world);
     const where = h('p', { className: 'dim wm-where' }, 'North is up. Drag a head to move it. Tap an empty spot to add a mob there.');
     const marks = new Map();
@@ -67,6 +179,13 @@
     };
     const draw = () => {
       for (const [el, pos] of marks) place(el, pos[0], pos[2]);
+      if (pic) { pic.cv.style.left = `calc(50% + ${(pic.x - v.x) * v.s}px)`; pic.cv.style.top = `calc(50% + ${(pic.z - v.z) * v.s}px)`; pic.cv.style.width = `${pic.cv.width * v.s}px`; }
+      rect.hidden = !box.a;
+      if (box.a) {
+        const e = box.b || box.a, x = Math.min(box.a[0], e[0]), z = Math.min(box.a[1], e[1]);
+        rect.style.left = `calc(50% + ${(x - v.x) * v.s}px)`; rect.style.top = `calc(50% + ${(z - v.z) * v.s}px)`;
+        rect.style.width = `${(Math.abs(e[0] - box.a[0]) + 1) * v.s}px`; rect.style.height = `${(Math.abs(e[1] - box.a[1]) + 1) * v.s}px`;
+      }
       const g = 16 * v.s;
       stage.style.backgroundSize = `${g}px ${g}px`;
       stage.style.backgroundPosition = `calc(50% + ${g / 2 - v.x * v.s}px) calc(50% + ${g / 2 - v.z * v.s}px)`;
@@ -86,8 +205,10 @@
     const show = () => {
       for (const b of world.querySelectorAll('.wm-mark')) b.classList.toggle('on', b.dataset.key === M.sel);
       const t = all.find(t => t.key === M.sel);
-      pin.hidden = !spot || !!t;
-      if (t) {
+      pin.hidden = !spot || !!t || tool === 'blocks';
+      if (tool === 'blocks') {
+        panel.replaceChildren(...blockPanel(d, box, draw));
+      } else if (t) {
         const [x, y, z] = [num(t.pos[0], 'X'), num(t.pos[1], 'Y'), num(t.pos[2], 'Z')];
         const to = pos => () => move(d, t, pos());
         panel.replaceChildren(
@@ -99,7 +220,8 @@
             t.player
               ? h('button', { type: 'button', onclick: () => { S.file = t.file; S.query = ''; location.hash = 'players'; } }, 'Open inventory and mod')
               : h('button', { type: 'button', className: 'danger', onclick: () => remove(d, t) }, 'Delete'),
-            h('button', { type: 'button', onclick: () => { M.sel = null; show(); } }, 'Close')));
+            h('button', { type: 'button', onclick: () => { M.sel = null; show(); } }, 'Close')),
+          ...(t.player ? [] : entityOptions(d, t)));
       } else if (spot) {
         place(pin, spot[0], spot[1]);
         marks.set(pin, [spot[0], 0, spot[1]]);
@@ -127,7 +249,7 @@
       b.dataset.key = t.key;
       marks.set(b, t.pos);
       let from = null;
-      b.onpointerdown = e => { e.stopPropagation(); b.setPointerCapture(e.pointerId); from = { x: e.clientX, y: e.clientY, moved: false }; };
+      b.onpointerdown = e => { if (tool === 'blocks') return; e.stopPropagation(); b.setPointerCapture(e.pointerId); from = { x: e.clientX, y: e.clientY, moved: false }; };
       b.onpointermove = e => {
         if (!from) return;
         const dx = e.clientX - from.x, dz = e.clientY - from.y;
@@ -145,7 +267,8 @@
         if (f.moved) move(d, t, [t.pos[0] + (e.clientX - f.x) / v.s, t.pos[1], t.pos[2] + (e.clientY - f.y) / v.s]);
         else show();
       };
-      b.onclick = e => { if (e.detail === 0) { M.sel = t.key; spot = null; show(); } };
+      if (tool === 'blocks') b.classList.add('wm-off');
+      b.onclick = e => { if (e.detail === 0 && tool !== 'blocks') { M.sel = t.key; spot = null; show(); } };
       world.append(b);
     }
 
@@ -163,8 +286,16 @@
     stage.onpointerup = e => {
       if (pan && !pan.moved) {
         const r = stage.getBoundingClientRect();
-        spot = [round(v.x + (e.clientX - r.left - r.width / 2) / v.s), round(v.z + (e.clientY - r.top - r.height / 2) / v.s)];
-        M.sel = null; show();
+        const at = [v.x + (e.clientX - r.left - r.width / 2) / v.s, v.z + (e.clientY - r.top - r.height / 2) / v.s];
+        if (tool === 'blocks') {
+          const p = at.map(Math.floor);
+          if (box.a && !box.b) box.b = p;
+          else {
+            box.a = p; box.b = null; box.top = -1; box.id = 0;
+            for (let y = 255; y >= 0; y--) { const k = S.blocks.world.get(d.id, p[0], y, p[1]); if (k.id) { box.top = y; box.id = k.id; break; } }
+          }
+          draw(); show();
+        } else { spot = at.map(round); M.sel = null; show(); }
       }
       pan = null;
     };
@@ -179,11 +310,20 @@
       if (t) { v.x = t.pos[0]; v.z = t.pos[2]; draw(); }
       show();
     };
-    const players = h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: M.players, onchange: e => { M.players = e.target.checked; UI.render(); } }), 'Show players');
+    const filters = h('div', { className: 'wm-filters', role: 'group', 'aria-label': 'Show on the map' }, KINDS.map(([k, text]) =>
+      h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: !M.hide.has(k), onchange: e => { e.target.checked ? M.hide.delete(k) : M.hide.add(k); UI.render(); } }), text)));
+    const files = h('input', { type: 'file', multiple: true, hidden: true, onchange: () => addBlockFiles(files.files) });
+    const tools = pic
+      ? h('div', { className: 'row wm-tools', role: 'group', 'aria-label': 'Tool' }, [['move', 'Players and mobs'], ['blocks', 'Blocks']].map(([k, text]) =>
+        h('button', { type: 'button', className: tool === k ? 'primary' : '', 'aria-pressed': String(tool === k), onclick: () => { M.tool = k; M.sel = null; UI.render(); } }, text)))
+      : h('div', { className: 'note wm-need' },
+        h('p', {}, S.blocks ? 'Your block files have nothing for this world.' : 'To see your real buildings and edit blocks, add your block files: all the files called GAMEDATA_00000000, GAMEDATA_000000ff and so on. You get them by decrypting your .1 file.'),
+        h('button', { type: 'button', className: 'primary', onclick: () => files.click() }, 'Add block files'), files);
     draw(); show();
     return h('div', {},
       h('h1', {}, 'Map'),
-      h('div', { className: 'row' }, UI.field('World', dim), UI.field('Find', pick), players),
+      h('div', { className: 'row' }, UI.field('World', dim), UI.field('Find', pick)),
+      filters, tools,
       h('div', { className: 'wm' },
         h('div', {},
           stage,

@@ -142,3 +142,23 @@ footer{color:#cfcfcf;font-size:13px;text-align:center;padding:4px 16px 28px}
 .getfile ol{margin:0 0 12px;padding-left:28px;display:grid;gap:8px}
 .getfile a{color:#1d4f0b}
 .getfile code{background:#e6e6e6;padding:0 4px;overflow-wrap:anywhere}
+
+.wm-terrain{position:absolute;image-rendering:pixelated;pointer-events:none;max-width:none;height:auto}
+.wm-rect{position:absolute;box-sizing:border-box;border:2px solid #ffe14d;background:rgba(255,225,77,.25);pointer-events:none;z-index:4}
+.wm-rect[hidden]{display:none}
+.wm-off{opacity:.35;pointer-events:none}
+.wm-filters{display:flex;flex-wrap:wrap;gap:0 18px;margin-top:8px}
+.wm-tools{margin-top:8px}
+.wm-need{margin-top:8px;display:grid;gap:8px;justify-items:start}
+.wm-need p{margin:0}
+.wm-flags{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}
+.wm-tp summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer}
+.wm-tp p{margin:0 0 10px}
+.wm-tp button{margin-top:10px}
+.desktop-only{display:none}
+@media (max-width:760px),(hover:none) and (pointer:coarse){
+  body>*:not(.desktop-only){display:none!important}
+  .desktop-only{display:grid;gap:12px;align-content:center;justify-items:center;text-align:center;min-height:100dvh;padding:24px;box-sizing:border-box;color:#fff}
+  .desktop-only h1{font-size:24px;margin:0;color:#fff}
+  .desktop-only p{max-width:34ch;margin:0;line-height:1.5}
+}

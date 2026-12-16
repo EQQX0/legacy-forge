@@ -68,9 +68,44 @@
     ref.v.Pos = N.List(6, pos.map(N.D));
     listFor(c, pos).push(ref);
   }
+  const FLAGS = ['Invulnerable', 'NoAI', 'Silent', 'NoGravity', 'Glowing'];
+  const usesIsBaby = id => /zombie|husk|drowned/.test(id);
+  function options(ref) {
+    const v = ref.v, o = { name: v.CustomName?.v || '', health: v.Health ? Number(v.Health.v) : null };
+    for (const k of FLAGS) o[k] = !!v[k]?.v;
+    o.baby = usesIsBaby(v.id?.v || '') ? !!v.IsBaby?.v : (v.Age ? Number(v.Age.v) < 0 : false);
+    return o;
+  }
+  function setOptions(ref, changes) {
+    const v = ref.v;
+    for (const [k, x] of Object.entries(changes)) {
+      if (FLAGS.includes(k)) { if (x || v[k]) v[k] = N.B(x ? 1 : 0); }
+      else if (k === 'name') {
+        if (x) { v.CustomName = N.Str(x); v.CustomNameVisible = N.B(1); } else { delete v.CustomName; delete v.CustomNameVisible; }
+      } else if (k === 'baby') {
+        if (usesIsBaby(v.id?.v || '')) v.IsBaby = N.B(x ? 1 : 0);
+        else if (x || v.Age) v.Age = N.I(x ? -2000000 : 0);
+      } else if (k === 'health' && x > 0) {
+        v.Health = N.F(x);
+        const list = (v.Attributes ||= N.List(10, [])), a = list.v.find(e => e.v.Name?.v === 'generic.maxHealth');
+        list.it = 10;
+        if (a) a.v.Base = N.D(x); else list.v.push(N.C({ Name: N.Str('generic.maxHealth'), Base: N.D(x) }));
+      }
+    }
+  }
+  function duplicate(c, ref) {
+    const copy = structuredClone(ref);
+    for (const k of ['UUID', 'UUIDMost', 'UUIDLeast']) delete copy.v[k];
+    const pos = copy.v.Pos.v.map(x => x.v);
+    pos[0] += 1;
+    copy.v.Pos = N.List(6, pos.map(N.D));
+    if (copy.v.TileX) copy.v.TileX.v += 1;
+    listFor(c, pos).push(copy);
+    return copy;
+  }
   const list = c => c.chunks.flatMap(k => (k.tag.v.Entities?.v || []).map(e => ({
     ref: e, raw: e, id: e.v.id?.v || '?', name: e.v.CustomName?.v || '',
     pos: (e.v.Pos?.v || []).map(x => x.v), health: e.v.Health ? Number(e.v.Health.v) : null,
   })));
-  PSE.entities = { read, write, add, remove, move, list };
+  PSE.entities = { read, write, add, remove, move, list, options, setOptions, duplicate };
 })();

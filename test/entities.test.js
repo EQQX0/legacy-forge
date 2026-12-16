@@ -58,3 +58,28 @@ test('moving an item frame moves the block it hangs on too', async () => {
   PSE.entities.move(c, f.ref, [f.pos[0] + 5, f.pos[1] + 2, f.pos[2] - 3]);
   assert.deepEqual([t.TileX.v, t.TileY.v, t.TileZ.v], [before[0] + 5, before[1] + 2, before[2] - 3]);
 });
+test('entity options are read and written, and untouched ones are not added', () => {
+  const N = PSE.nbt, E = PSE.entities, ref = N.C({ id: N.Str('minecraft:cow') });
+  E.setOptions(ref, { name: 'Bessie', Invulnerable: true, NoAI: false, baby: true });
+  assert.deepEqual(Object.keys(ref.v).sort(), ['Age', 'CustomName', 'CustomNameVisible', 'Invulnerable', 'id']);
+  const o = E.options(ref);
+  assert.deepEqual([o.name, o.Invulnerable, o.NoAI, o.baby], ['Bessie', true, false, true]);
+  E.setOptions(ref, { name: '', baby: false });
+  assert.deepEqual([E.options(ref).name, E.options(ref).baby], ['', false]);
+});
+test('a zombie becomes a baby through IsBaby, and health raises its maximum', () => {
+  const N = PSE.nbt, E = PSE.entities, ref = N.C({ id: N.Str('minecraft:zombie') });
+  E.setOptions(ref, { baby: true, health: 500 });
+  assert.equal(ref.v.IsBaby.v, 1);
+  assert.equal(ref.v.Health.v, 500);
+  assert.equal(ref.v.Attributes.v[0].v.Base.v, 500);
+});
+test('a duplicate is a separate entity', () => {
+  const E = PSE.entities, c = { chunks: [], tail: new Uint8Array() };
+  E.add(c, { id: 'minecraft:pig', pos: [1, 2, 3] });
+  E.duplicate(c, E.list(c)[0].ref);
+  const l = E.list(c);
+  assert.equal(l.length, 2);
+  assert.notEqual(l[0].ref, l[1].ref);
+  assert.deepEqual(l[1].pos, [2, 2, 3]);
+});
