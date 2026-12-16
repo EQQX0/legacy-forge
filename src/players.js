@@ -45,6 +45,14 @@
     out.set(head); out.set(tail, head.length);
     return out;
   }
+  // GamePrivileges bits. A negative number is a "cannot" bit: set means the player is not allowed.
+  const PRIV = {
+    mine: -1, build: -2, mobs: -3, pvp: -4, animals: -11,
+    moderator: 4, fly: 5, noHunger: 6, invisible: 7, invulnerable: 8, creative: 9,
+    doors: 11, chests: 12, canInvisible: 13, canFly: 14, canNoHunger: 15, teleport: 16,
+  };
+  const bitOf = k => (PRIV[k] < 0 ? -PRIV[k] - 1 : PRIV[k]);
+  const readPriv = n => Object.fromEntries(Object.keys(PRIV).map(k => [k, !!((n >> bitOf(k)) & 1) !== (PRIV[k] < 0)]));
   const attr = (v, name) => v.Attributes?.v.find(a => a.v.Name?.v === name);
   PSE.players = {
     itemFromTag, itemToTag, fxToTag, fxFromTag, patch,
@@ -56,8 +64,21 @@
         pos: (v.Pos?.v || []).map(x => x.v), health: num(v.Health, 20),
         maxHealth: num(attr(v, 'generic.maxHealth')?.v.Base, 20), xp: num(v.XpLevel),
         effects: (v.ActiveEffects?.v || []).map(fxFromTag),
+        priv: readPriv(num(v.GamePrivileges)),
       };
     },
+    setPrivileges: (bytes, changes) => patch(bytes, v => {
+      let n = num(v.GamePrivileges);
+      const before = readPriv(n);
+      for (const [k, on] of Object.entries(changes)) {
+        if (!(k in PRIV) || before[k] === !!on) continue;
+        n = (!!on !== (PRIV[k] < 0)) ? n | (1 << bitOf(k)) : n & ~(1 << bitOf(k));
+        const ab = v.abilities?.v;
+        if (ab && k === 'build') ab.mayBuild = N.B(on ? 1 : 0);
+        if (ab && k === 'creative') for (const a of ['instabuild', 'mayfly', 'invulnerable']) ab[a] = N.B(on ? 1 : 0);
+      }
+      v.GamePrivileges = N.I(n);
+    }),
     setItems: (bytes, key, items) => patch(bytes, v => {
       const tags = items.map(i => itemToTag(i));
       v[key] = N.List(tags.length ? 10 : (v[key]?.v.length ? 0 : v[key]?.it ?? 0), tags);

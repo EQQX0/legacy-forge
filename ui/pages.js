@@ -13,13 +13,41 @@
   const number = (value, attrs = {}) => h('input', { type: 'number', value, step: 'any', ...attrs });
   const untested = t => h('p', { className: 'note' }, h('span', { className: 'badge' }, 'Not tested on a PS4 yet. '), t);
 
+  const privGroups = [
+    ['Can do', [['build', 'Place blocks'], ['mine', 'Break blocks'], ['doors', 'Use doors and switches'], ['chests', 'Open chests'], ['pvp', 'Hit players'], ['mobs', 'Hit mobs'], ['animals', 'Hit animals']]],
+    ['Powers', [['creative', 'Creative mode'], ['fly', 'Flying'], ['invisible', 'Invisible'], ['invulnerable', 'Cannot be hurt'], ['noHunger', 'No hunger']]],
+    ['As a moderator, can', [['teleport', 'Teleport'], ['canFly', 'Turn flying on and off'], ['canInvisible', 'Turn invisibility on and off'], ['canNoHunger', 'Turn hunger on and off']]],
+  ];
+  const presets = {
+    'Give mod': { moderator: true, build: true, mine: true, doors: true, chests: true, pvp: true, mobs: true, animals: true, teleport: true, canFly: true, canInvisible: true, canNoHunger: true },
+    'Normal player': { moderator: false, creative: false, build: true, mine: true, doors: true, chests: true, pvp: true, mobs: true, animals: true, fly: false, invisible: false, invulnerable: false, noHunger: false, teleport: false, canFly: false, canInvisible: false, canNoHunger: false },
+    'Visitor (look only)': { moderator: false, creative: false, build: false, mine: false, doors: false, chests: false, pvp: false, mobs: false, animals: false, fly: false, invisible: false, invulnerable: false, noHunger: false, teleport: false, canFly: false, canInvisible: false, canNoHunger: false },
+  };
+  function privileges(n, p, name) {
+    const boxes = {};
+    const box = (k, text) => h('label', { className: 'check' }, boxes[k] = h('input', { type: 'checkbox', checked: p.priv[k] }), text);
+    const top = box('moderator', 'Moderator');
+    const groups = privGroups.map(([title, list]) => h('div', { className: 'group', role: 'group', 'aria-label': title }, h('strong', {}, title), list.map(([k, t]) => box(k, t))));
+    const set = v => { for (const k in v) boxes[k].checked = v[k]; };
+    const save = () => {
+      const changes = Object.fromEntries(Object.entries(boxes).filter(([k, b]) => b.checked !== p.priv[k]).map(([k, b]) => [k, b.checked]));
+      if (!Object.keys(changes).length) return UI.toast('Nothing changed');
+      edit(`${name}: ${changes.moderator === true ? 'made moderator' : changes.moderator === false ? 'mod removed' : 'privileges changed'}`, a => a.set(n, P.setPrivileges(a.get(n), changes)));
+    };
+    return [h('h2', {}, 'Mod and privileges'),
+      untested('These are read from your save correctly. Changing them needs one test load.'),
+      h('div', { className: 'row' }, Object.entries(presets).map(([t, v]) => h('button', { type: 'button', onclick: () => set(v) }, t))),
+      h('div', { className: 'privs' }, top, groups),
+      h('button', { type: 'button', className: 'primary', onclick: save }, 'Save privileges')];
+  }
+
   function playerList(files, current) {
     const rows = files.map(f => {
       const r = P.read(A().get(f)), has = h('small', { hidden: true });
       const b = h('button', { type: 'button', ...(f === current ? { 'aria-current': 'true' } : {}), onclick: () => { S.file = f; UI.render(); } },
-        h('span', { className: 'who' }, label(f), has), h('span', {}, String(r.items.length)));
+        h('span', { className: 'who' }, label(f), has), r.priv.moderator ? h('span', { className: 'mod' }, 'MOD') : null, h('span', {}, String(r.items.length)));
       const where = (list, place) => list.map(i => ({ place, text: (UI.plain(i.name) ? UI.plain(i.name) + ', ' : '') + UI.short(i.id) }));
-      return { b, has, name: label(f).toLowerCase(), items: [...where(r.items, 'has'), ...where(r.ender, 'ender chest')] };
+      return { b, has, name: label(f).toLowerCase(), mod: r.priv.moderator, items: [...where(r.items, 'has'), ...where(r.ender, 'ender chest')] };
     });
     const none = h('p', { hidden: true }, 'No player or item with that name.');
     const box = h('input', { type: 'search', value: S.query || '', placeholder: 'Player or item name', 'aria-label': 'Search players by name or by an item they have' });
@@ -27,7 +55,7 @@
       const q = (S.query = box.value).trim().toLowerCase();
       let shown = 0;
       for (const r of rows) {
-        const byName = !q || r.name.includes(q), hit = byName ? null : r.items.find(i => i.text.toLowerCase().includes(q));
+        const byName = !q || r.name.includes(q) || (q === 'mod' && r.mod), hit = byName ? null : r.items.find(i => i.text.toLowerCase().includes(q));
         r.b.hidden = !byName && !hit;
         r.has.hidden = !hit;
         r.has.textContent = hit ? `${hit.place}: ${hit.text}` : '';
@@ -85,6 +113,7 @@
           h('div', { className: 'row' },
             h('button', { type: 'button', onclick: () => addFx({ id: 1, amp: 1, ticks: 2147483647 }) }, 'Add effect'),
             h('button', { type: 'button', onclick: () => edit(`${name}: effects changed`, a => a.set(n, P.setEffects(a.get(n), [...fx.children].map(r => ({ id: +r.children[0].value, amp: r.children[1].value - 1, ticks: r.children[2].value ? Math.min(2147483647, r.children[2].value * 20) : 2147483647 }))))) }, 'Save effects')),
+          privileges(n, p, name),
           h('h2', {}, 'Ender chest and inventory'),
           h('button', { type: 'button', className: 'danger', onclick: async () => {
             if (await UI.confirm(`Clear ${name}?`, 'This empties their inventory, armor and ender chest. You can undo it.', 'Clear player'))

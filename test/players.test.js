@@ -60,3 +60,24 @@ test('clear empties inventory and only touches the ender chest when asked', asyn
   r = PSE.players.read(PSE.players.clear(b, { ender: true }));
   assert.equal(r.ender.length, 0);
 });
+test('privileges are read from the bit field', async () => {
+  const N = PSE.nbt, mk = v => N.write('', N.C({ GamePrivileges: N.I(v) }));
+  const mod = PSE.players.read(mk(129552)).priv;
+  assert.deepEqual([mod.moderator, mod.creative, mod.doors, mod.chests, mod.teleport, mod.mine], [true, true, true, true, true, true]);
+  const visitor = PSE.players.read(mk(1035)).priv;
+  assert.deepEqual([visitor.moderator, visitor.mine, visitor.build, visitor.pvp, visitor.mobs, visitor.animals], [false, false, false, false, true, false]);
+});
+test('saving privileges unchanged keeps the exact number, including unknown bits', () => {
+  const N = PSE.nbt, b = N.write('', N.C({ GamePrivileges: N.I(125456 | (1 << 28)) }));
+  assert.ok(h.same(PSE.players.setPrivileges(b, PSE.players.read(b).priv), b));
+});
+test('giving mod changes only the moderator bit', () => {
+  const N = PSE.nbt, b = N.write('', N.C({ GamePrivileges: N.I(1035) }));
+  const o = PSE.players.setPrivileges(b, { moderator: true });
+  assert.equal(N.read(o).tag.v.GamePrivileges.v, 1035 | 16);
+});
+test('build and creative also update the matching abilities', async () => {
+  const o = PSE.players.setPrivileges(await me(), { build: false, creative: true });
+  const ab = PSE.nbt.read(o).tag.v.abilities.v;
+  assert.deepEqual([ab.mayBuild.v, ab.instabuild.v, ab.mayfly.v, ab.invulnerable.v], [0, 1, 1, 1]);
+});
