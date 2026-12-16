@@ -248,7 +248,9 @@
           stamp: () => '',
           *surfaces() {
             for (const k of mine) {
-              const out = surface(k[field], k.x, k.z);
+              // A whole world is thousands of chunks, so their surfaces are kept and only copied when a building changes them.
+              const kept = original ? (k.originalSurface ||= surface(k.original, k.x, k.z)) : (k.surface ||= surface(k.raw, k.x, k.z));
+              const out = paste ? { ...kept, tops: kept.tops.slice() } : kept;
               if (paste) {
                 const { origin, s } = paste, top = Math.min(255, origin[1] + s.h - 1);
                 for (let i = 0; i < 256; i++) {

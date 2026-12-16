@@ -71,7 +71,7 @@
       const key = [M.dim, idOf(s), at, M.air].join('|');
       if (M.placed === key + '|' + world.stamp()) return compare.replaceChildren(h('p', { className: 'note' }, 'This building is in your world now. The Export page shows your whole world before and after.'));
       compare.replaceChildren(h('div', { className: 'card' }, h('h2', {}, 'Your world before and after'),
-        UI.beforeAfter('import', world, { dim: M.dim, lo: [at[0] - 32, at[2] - 32], hi: [at[0] + s.w + 31, at[2] + s.l + 31], paste: { origin: [...at], s, air: M.air },
+        UI.beforeAfter('import', world, { dim: M.dim, jump: 'Go to the building', paste: { origin: [...at], s, air: M.air },
           center: [at[0] + s.w / 2, at[1] + s.h / 3, at[2] + s.l / 2], dist: Math.max(50, Math.max(s.w, s.h, s.l) * 2), key: key + '|' + world.stamp() })));
     };
     let model = null;

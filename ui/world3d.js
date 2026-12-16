@@ -51,6 +51,7 @@ void main(){ gl_Position = sunm * vec4(pos / 16., 1.); vuv = vec3(uvlf.xy / 16.,
   const SFS = HEAD + `in vec3 vuv; uniform sampler2DArray tex;
 void main(){ if (texture(tex, vuv).a < .35) discard; }`;
   const START = { yaw: .7, pitch: .65, dist: 150 };
+  const WHOLE = { x: 0, z: 0, pitch: 1, dist: 900 };
   const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
   const views = new Map();
   // opts, for anything other than the Map tab: slot names the view, owner and key say when it has to be rebuilt, cam and dist place the camera.
@@ -67,8 +68,8 @@ void main(){ if (texture(tex, vuv).a < .35) discard; }`;
     const clock = h('span', {}), time = h('input', { type: 'range', min: 6.5, max: 17.5, step: .25, value: cam.time });
     const el = h('div', { className: 'w3' }, cv,
       h('div', { className: 'row w3-bar' },
-        h('button', { type: 'button', onclick: () => { Object.assign(cam, { x: start[0], y: start[1], z: start[2], ...home }); paint(); } }, opts.slot ? 'Reset view' : 'Back to spawn'),
-        opts.slot ? null : h('button', { type: 'button', onclick: () => { Object.assign(cam, { x: 0, z: 0, pitch: 1, dist: 900 }); paint(); } }, 'See the whole map'),
+        h('button', { type: 'button', onclick: () => { Object.assign(cam, { x: start[0], y: start[1], z: start[2], ...home }); paint(); } }, opts.whole || (opts.slot ? 'Reset view' : 'Back to spawn')),
+        opts.slot && !opts.whole ? null : h('button', { type: 'button', onclick: () => { Object.assign(cam, WHOLE); paint(); } }, 'See the whole map'),
         h('label', { className: 'w3-time' }, clock, time),
         status),
       h('p', { className: 'dim' }, 'Left drag to turn. Right drag or the arrow keys to move. Scroll to zoom.'));
@@ -114,7 +115,9 @@ void main(){ if (texture(tex, vuv).a < .35) discard; }`;
     img.src = 'data:image/png;base64,' + PSE.blockTextures.png;
     const meshes = [];
     let queued = false, dead = false, timer = 0, sunDirty = true;
-    const todo = [...world.surfaces(dim)].sort((a, b) => Math.hypot(a.x * 16 - cam.x, a.z * 16 - cam.z) - Math.hypot(b.x * 16 - cam.x, b.z * 16 - cam.z));
+    // Nearest first to what the view is about, so that part is there at once and the rest fills in.
+    const first = opts.whole ? { x: start[0], z: start[2] } : cam;
+    const todo = [...world.surfaces(dim)].sort((a, b) => Math.hypot(a.x * 16 - first.x, a.z * 16 - first.z) - Math.hypot(b.x * 16 - first.x, b.z * 16 - first.z));
     const box = [Infinity, 0, Infinity, -Infinity, 16, -Infinity];
     for (const c of todo) {
       box[0] = Math.min(box[0], c.x * 16); box[2] = Math.min(box[2], c.z * 16); box[3] = Math.max(box[3], c.x * 16 + 16); box[5] = Math.max(box[5], c.z * 16 + 16);
@@ -201,7 +204,7 @@ void main(){ if (texture(tex, vuv).a < .35) discard; }`;
     function work() {
       if (dead) return;
       // While the view is closed, build in shorter bursts so the rest of the site stays smooth.
-      const t0 = performance.now(), open = cv.isConnected;
+      const t0 = performance.now(), open = cv.isConnected && !el.hidden;
       while (done < total && performance.now() - t0 < (open ? 40 : 12)) {
         const m = mesh(world, dim, todo[done++]);
         if (!m.count) continue;
@@ -251,10 +254,11 @@ void main(){ if (texture(tex, vuv).a < .35) discard; }`;
   };
   // Two views of the same spot with one camera, so switching between them only changes the blocks.
   const pairs = new Map();
-  UI.beforeAfter = (id, world, { dim, lo, hi, paste, center, dist, key }) => {
+  UI.beforeAfter = (id, world, { dim, paste, center, dist, key, jump }) => {
     let p = pairs.get(id);
-    if (!p || p.world !== world || p.key !== key) pairs.set(id, p = { world, key, side: p?.side || 'after', cam: { x: center[0], y: center[1], z: center[2], time: 10, ...START, dist } });
-    const view = (side, o) => UI.world3d(world.preview(dim, lo, hi, o), dim, center, { slot: id + ':' + side, owner: world, key, cam: p.cam, dist });
+    if (!p || p.world !== world || p.key !== key) pairs.set(id, p = { world, key, side: p?.side || 'after', cam: { x: center[0], y: center[1], z: center[2], time: 10, ...START, ...WHOLE } });
+    const all = [[-1e6, -1e6], [1e6, 1e6]];
+    const view = (side, o) => UI.world3d(world.preview(dim, ...all, o), dim, center, { slot: id + ':' + side, owner: world, key, cam: p.cam, dist, whole: jump });
     const els = { before: view('before', paste ? {} : { original: true }), after: view('after', paste ? { paste } : {}) };
     const tabs = h('div', { className: 'row ba-tabs', role: 'group', 'aria-label': 'Before or after' });
     const show = side => {

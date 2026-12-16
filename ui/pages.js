@@ -257,7 +257,7 @@
     if (area) {
       const span = Math.max(area.hi[0] - area.lo[0], area.hi[1] - area.lo[1]);
       compare.append(h('h2', {}, 'Your world before and after'), UI.beforeAfter('export', S.blocks.world, {
-        dim: area.dim, lo: [area.lo[0] - 32, area.lo[1] - 32], hi: [area.hi[0] + 32, area.hi[1] + 32],
+        dim: area.dim, jump: 'Go to your changes',
         center: [(area.lo[0] + area.hi[0]) / 2, 30, (area.lo[1] + area.hi[1]) / 2], dist: Math.max(90, span * 1.3), key: area.dim + '|' + S.blocks.world.stamp() }));
     }
     if (S.blocks?.world.edits()) {
