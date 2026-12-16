@@ -233,7 +233,7 @@
     d.showModal();
   });
   // One tooltip for the whole page. A popover, so it also shows above an open item window.
-  const tip = h('div', { className: 'tip', popover: 'manual', role: 'tooltip' });
+  const tip = h('div', { className: 'item-tip', popover: 'manual', role: 'tooltip' });
   const hideTip = () => { if (tip.matches(':popover-open')) tip.hidePopover(); tip.remove(); };
   // Text with the game's color codes, as colored spans.
   const colored = text => String(text).split(/(?=§.)/).map(part => {
