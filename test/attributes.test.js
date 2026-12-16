@@ -34,9 +34,8 @@ test('changing the amount keeps that attribute\'s own id and name', () => {
 test('removing the last attribute removes the list', () => {
   assert.ok(!P.itemToTag({ ...P.itemFromTag(saved()), attrs: [] }).v.tag.v.AttributeModifiers);
 });
-test('a new attribute starts on the part of the body the item goes on', () => {
-  assert.deepEqual(['diamond_helmet', 'iron_chestplate', 'golden_leggings', 'leather_boots', 'shield', 'diamond_sword'].map(id => V.slotFor('minecraft:' + id)),
-    ['head', 'chest', 'legs', 'feet', 'offhand', 'mainhand']);
+test('an attribute with no slot is written without one, so it works anywhere', () => {
+  assert.ok(!('Slot' in mods(P.itemToTag({ id: 'minecraft:stick', attrs: [{ ...speed, slot: '' }] }))[0].v));
 });
 test('what is typed is turned into what the game stores, and back', () => {
   assert.equal(V.toAmount('generic.movementSpeed', 1, 100), 1);

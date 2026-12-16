@@ -182,9 +182,9 @@
     const V = PSE.variants, potSection = h('div', {}), attrs = h('div', { className: 'lines' });
     const syncPotion = () => { potSection.hidden = !V.isPotion(id.value); };
     const addAttr = a => {
-      const what = UI.select(V.attributes, a.attr), where = UI.select(V.slots, a.slot);
+      const what = UI.select(V.attributes, a.attr);
       const n = h('input', { type: 'number', step: 'any', required: true, value: V.fromAmount(a.attr, a.op, a.amount) });
-      what.setAttribute('aria-label', 'Effect'); where.setAttribute('aria-label', 'When');
+      what.setAttribute('aria-label', 'Effect');
       const unit = h('span', { className: 'unit' });
       const label = () => {
         const def = V.attributes.find(x => x.id === what.value);
@@ -198,9 +198,10 @@
         label();
       };
       label();
-      const row = h('div', { className: 'line attr' }, what, h('span', { className: 'num' }, n, unit), where);
+      const row = h('div', { className: 'line attr' }, what, h('span', { className: 'num' }, n, unit));
       row.append(x(row));
-      row.read = () => ({ ...a, attr: what.value, op, slot: where.value,
+      // No slot means the game applies it wherever the item is: either hand or any armor slot.
+      row.read = () => ({ ...a, attr: what.value, op, slot: '',
         amount: what.value === a.attr && +n.value === V.fromAmount(a.attr, a.op, a.amount) ? a.amount : V.toAmount(what.value, op, +n.value) });
       attrs.append(row);
     };
@@ -242,7 +243,7 @@
       h('div', {}, h('h2', {}, 'Attributes'),
         h('p', { className: 'dim' }, "These work while you hold or wear the item. An item with an attribute loses its normal damage or armor, so add Damage or Armor points if you want those. Not tested on a PS4 yet."),
         attrs,
-        h('button', { type: 'button', onclick: () => addAttr({ attr: 'generic.movementSpeed', amount: 1, op: 1, slot: V.slotFor(id.value) }) }, 'Add attribute')),
+        h('button', { type: 'button', onclick: () => addAttr({ attr: 'generic.movementSpeed', amount: 1, op: 1, slot: '' }) }, 'Add attribute')),
       potSection,
       h('div', { className: 'foot' },
         item ? h('button', { type: 'button', className: 'danger', onclick: () => close({ remove: true }) }, 'Remove item') : null,

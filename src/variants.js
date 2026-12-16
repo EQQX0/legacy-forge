@@ -49,11 +49,6 @@
     attributes, slots,
     toAmount: (id, op, typed) => +(typed * (known(id, op)?.scale || 1)).toFixed(6),
     fromAmount: (id, op, amount) => +(amount / (known(id, op)?.scale || 1)).toFixed(6),
-    slotFor(id) {
-      const part = /_(helmet|chestplate|leggings|boots)$/.exec(String(id))?.[1];
-      if (part) return { helmet: 'head', chestplate: 'chest', leggings: 'legs', boots: 'feet' }[part];
-      return /(^|:)shield$/.test(id) ? 'offhand' : 'mainhand';
-    },
     isPotion: id => /^(minecraft:)?((splash_|lingering_)?potion|tipped_arrow|373|438|440|441)$/.test(String(id).trim()),
     // What the game would say about an item when you point at it, one line at a time.
     tooltip(it) {
