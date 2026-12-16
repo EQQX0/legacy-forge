@@ -283,3 +283,7 @@ dialog{overscroll-behavior:contain}
 .line.attr select{grid-column:1/-1}
 .item-tip .t-attr{color:#7ea6ff}
 .line.attr button{min-width:44px;min-height:44px;padding:0}
+.advanced summary{gap:8px;list-style:none}
+.advanced summary::-webkit-details-marker{display:none}
+.advanced summary::after{content:'+';font-size:1.25em}
+.advanced[open] summary::after{content:'-'}

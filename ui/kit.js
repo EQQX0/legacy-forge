@@ -123,6 +123,7 @@
     const name = h('input', { value: it.name, placeholder: 'Leave empty for the normal name' });
     const lore = h('textarea', { value: it.lore.join('\n'), rows: 2 });
     const unb = h('input', { type: 'checkbox', checked: it.unbreakable });
+    const unbRow = h('label', { className: 'check' }, unb, 'Unbreakable');
     const find = h('input', { type: 'search', placeholder: 'sword, apple, shulker...' });
     const found = h('div', { className: 'picks', hidden: true });
     find.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); found.querySelector('button')?.click(); } };
@@ -168,7 +169,7 @@
         damage.oninput = () => { bar.value = Math.max(0, v.max - damage.value); show(); };
         show();
         return kind.replaceChildren('Durability', h('span', { className: 'dura' }, bar,
-          h('button', { type: 'button', onclick: () => { bar.value = v.max; bar.oninput(); } }, 'Brand new')), said);
+          h('button', { type: 'button', onclick: () => { bar.value = v.max; bar.oninput(); } }, 'Brand new')), said, unbRow);
       }
       const grid = h('div', { className: 'variants', role: 'group', 'aria-label': 'Variant' }, v.list.map(([n, label]) => {
         const data = T.icons[key() + ':' + n] || (n === 0 && T.icons[key()]);
@@ -251,7 +252,6 @@
       UI.field('Item id', id), mapPick, kind, inside,
       h('datalist', { id: 'items' }, C.items.map(v => h('option', { value: v }))),
       h('div', { className: 'f' }, 'Amount', UI.slide(count, 127, 'Amount')),
-      h('label', { className: 'check' }, unb, 'Unbreakable'),
       h('details', { className: 'advanced' }, h('summary', {}, 'Advanced'), UI.field('Damage number', damage)),
       UI.field('Name', name), UI.field('Lore, one line per row', lore), sw,
       h('p', { className: 'dim' }, 'On PS4, name colors only show when the item is in an item frame.'),
@@ -272,7 +272,7 @@
       if (!v) return;
       if (!v.includes(':')) v = 'minecraft:' + v;
       close({ ...it, slot, id: v, count: +count.value || 1, damage: +damage.value || 0, name: name.value,
-        lore: lore.value ? lore.value.split('\n') : [], unbreakable: unb.checked,
+        lore: lore.value ? lore.value.split('\n') : [], unbreakable: unb.checked && (!!PSE.variants.of(v)?.max || v === item?.id),
         ench: [...ench.children].map(r => ({ id: +r.children[0].value, lvl: +r.querySelector('input[type=number]').value })),
         potion: [...pot.children].map(r => ({ id: +r.children[0].value, amp: r.children[1].value - 1, ticks: r.children[2].value * 20 })),
         attrs: [...attrs.children].map(r => r.read()) });
