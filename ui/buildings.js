@@ -142,7 +142,7 @@
 
     const site = () => h('a', { href: 'https://www.minecraft-schematics.com/', target: '_blank', rel: 'noopener noreferrer' }, 'minecraft-schematics.com');
     function importPanel() {
-      const pickFile = h('input', { type: 'file', accept: '.schematic', hidden: true });
+      const pickFile = h('input', { type: 'file', accept: '.schematic,.schem', hidden: true });
       pickFile.onchange = async () => {
         const f = pickFile.files[0];
         if (!f) return;
@@ -153,11 +153,16 @@
         } catch (e) { UI.toast(e.message); }
       };
       const out = [h('h2', {}, 'Import a building'),
-        h('button', { type: 'button', className: M.s ? '' : 'primary', onclick: () => pickFile.click() }, M.s ? 'Choose another file' : 'Choose a .schematic file'), pickFile];
-      if (!M.s) return [...out, h('p', {}, 'Use a building you exported here, or download one from ', site(), '.'), h('p', { className: 'dim' }, 'Pick a build made for Java 1.12 or older, and download it as .schematic.'), h('p', { className: 'dim' }, 'Nothing changes in your world until you press Place.')];
+        h('button', { type: 'button', className: M.s ? '' : 'primary', onclick: () => pickFile.click() }, M.s ? 'Choose another file' : 'Choose a .schematic or .schem file'), pickFile];
+      if (!M.s) return [...out, h('p', {}, 'Use a building you exported here, or download one from ', site(), '.'), h('p', { className: 'dim' }, '.schematic and .schem both work. A .schem is converted for the PS4 by itself, and scaled down if it is too big.'), h('p', { className: 'dim' }, 'Nothing changes in your world until you press Place.')];
       out.push(h('p', { className: 'b-file' }, M.file),
         h('div', { className: 'row' }, h('button', { type: 'button', onclick: () => { M.s = F.rotate(M.s); refresh(); } }, 'Turn right'),
           h('button', { type: 'button', onclick: () => { M.s = F.rotate(F.rotate(F.rotate(M.s))); refresh(); } }, 'Turn left')));
+      const c = M.s.converted;
+      if (c) out.push(h('div', { className: 'note', role: 'status' },
+        h('p', {}, 'Converted for the PS4.'),
+        c.from ? h('p', {}, `It was too big, so it was scaled down from ${c.from.join(' x ')} to ${[M.s.w, M.s.h, M.s.l].join(' x ')}.`) : null,
+        c.unknown.length ? h('p', {}, `These blocks are not on the PS4, so they became stone: ${c.unknown.slice(0, 8).join(', ')}${c.unknown.length > 8 ? `, and ${c.unknown.length - 8} more` : ''}.`) : null));
       out.push(h('p', {}, 'More builds: ', site()));
       if (!M.at) return [...out, h('p', { className: 'note' }, 'Now click the map where it should go.')];
       out.push(h('h3', {}, 'North-west bottom corner'), h('div', { className: 'wm-xyz' }, xyz(M.at, (k, n) => { M.at[k] = n; })),
