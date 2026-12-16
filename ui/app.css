@@ -234,9 +234,10 @@ footer{color:#cfcfcf;font-size:13px;text-align:center;padding:4px 16px 28px}
 .w3-canvas{display:block;width:100%;height:min(70vh,720px);min-height:420px;background:#87b8eb;border:2px solid #000;cursor:grab;touch-action:none}
 .w3-canvas:active{cursor:grabbing}
 .w3-bar{margin-top:10px;align-items:center}
-.w3-time{display:flex;align-items:center;gap:10px;font-weight:700;min-height:44px;font-variant-numeric:tabular-nums}
-.w3-time span{min-width:11ch}
-.w3-time input{width:200px}
+.w3-stage{position:relative}
+.w3-keys{display:none}
+.w3-stage:fullscreen .w3-canvas{height:100%;min-height:0;border:0;cursor:crosshair}
+.w3-stage:fullscreen .w3-keys{display:block;position:absolute;left:50%;bottom:16px;transform:translateX(-50%);margin:0;padding:8px 14px;background:rgba(0,0,0,.65);color:#fff;white-space:pre;pointer-events:none}
 .ba{display:flex;flex-direction:column;gap:10px}
 .ba .w3[hidden]{display:none}
 .map-editing{grid-column:1/-1;max-width:460px}
