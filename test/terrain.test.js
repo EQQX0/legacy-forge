@@ -69,3 +69,72 @@ test('one undo removes a teleport block and its destination', async () => {
   assert.equal(w.get(0, 5, 14, 7).id, 0);
   assert.deepEqual(await w.export(), []);
 });
+require('../src/players.js');
+const P = globalThis.PSE.players;
+const reopen = async (src, w) => { const out = await w.export(); return T.open(src.map(f => out.find(o => o.name === f.name) || f)); };
+const tags = list => list.map(i => P.itemToTag(i));
+test('every container in the world is found, with its items', async () => {
+  const w = await T.open(files()), all = [...w.containers(0), ...w.containers(-1), ...w.containers(1)];
+  assert.equal(all.length, 91);
+  assert.ok(all.filter(c => c.id === 'minecraft:shulker_box').every(c => c.items.length));
+});
+test('changing one item in a container survives export and reopen, and the other items are untouched', async () => {
+  const src = files(), w = await T.open(src), c = w.containers(0).find(c => c.items.length > 2);
+  const items = c.items.map(P.itemFromTag);
+  items[0] = { ...items[0], id: 'minecraft:diamond', count: 64 };
+  assert.equal(w.setContainer(0, [c.x, c.y, c.z], tags(items)), true);
+  const got = (await reopen(src, w)).containers(0).find(k => k.x === c.x && k.y === c.y && k.z === c.z);
+  assert.equal(got.items[0].v.id.v, 'minecraft:diamond');
+  assert.equal(got.items[0].v.Count.v, 64);
+  assert.deepEqual(got.items.slice(1), c.items.slice(1));
+});
+test('a container can be emptied, and undo brings its items back', async () => {
+  const w = await T.open(files()), c = w.containers(0).find(c => c.items.length);
+  const find = () => w.containers(0).find(k => k.x === c.x && k.y === c.y && k.z === c.z);
+  w.setContainer(0, [c.x, c.y, c.z], []);
+  assert.equal(find().items.length, 0);
+  w.undo();
+  assert.deepEqual(find().items, c.items);
+});
+test('a new chest is a chest block with an empty inventory that can be filled', async () => {
+  const src = files(), w = await T.open(src);
+  assert.equal(w.addChest(0, [5, 30, 7]), true);
+  assert.equal(w.setContainer(0, [5, 30, 7], tags([{ slot: 3, id: 'minecraft:golden_apple', count: 12 }])), true);
+  const again = await reopen(src, w), got = again.containers(0).find(k => k.x === 5 && k.y === 30 && k.z === 7);
+  assert.equal(again.get(0, 5, 30, 7).id, 54);
+  assert.equal(got.id, 'minecraft:chest');
+  assert.equal(P.itemFromTag(got.items[0]).count, 12);
+});
+test('removing the block removes the chest and its items', async () => {
+  const w = await T.open(files());
+  w.addChest(0, [5, 30, 7]);
+  w.fill(0, [5, 30, 7], [5, 30, 7], 0, 0);
+  assert.ok(!w.containers(0).some(k => k.x === 5 && k.y === 30 && k.z === 7));
+});
+test('a chest is not placed on top of an existing container or outside the world', async () => {
+  const w = await T.open(files()), c = w.containers(0)[0];
+  assert.equal(w.addChest(0, [c.x, c.y, c.z]), false);
+  assert.equal(w.addChest(0, [99999, 30, 0]), false);
+  assert.equal(w.edits(), 0);
+});
+test('a kit chest is placed with its items in one step, so one undo removes it all', async () => {
+  const w = await T.open(files());
+  assert.equal(w.addChest(0, [5, 30, 7], tags([{ slot: 0, id: 'minecraft:bow', count: 1 }])), true);
+  assert.equal(w.containers(0).find(k => k.x === 5 && k.y === 30).items.length, 1);
+  assert.equal(w.edits(), 1);
+  w.undo();
+  assert.equal(w.get(0, 5, 30, 7).id, 0);
+});
+test('the spot for a chest next to a player is air, on solid ground, and not where they stand', async () => {
+  const w = await T.open(files());
+  w.fill(0, [0, 60, 0], [10, 60, 10], 1, 0);
+  const s = w.spotNear(0, [5.5, 62.6, 5.5]);
+  assert.equal(s[1], 61);
+  assert.equal(w.get(0, ...s).id, 0);
+  assert.equal(w.get(0, s[0], 60, s[2]).id, 1);
+  assert.ok(s[0] !== 5 || s[2] !== 5);
+  assert.equal(Math.max(Math.abs(s[0] - 5), Math.abs(s[2] - 5)), 1);
+});
+test('there is no spot for a chest outside the saved world', async () => {
+  assert.equal((await T.open(files())).spotNear(0, [99999, 20, 0]), null);
+});

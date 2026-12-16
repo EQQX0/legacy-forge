@@ -157,7 +157,7 @@
     d.oncancel = () => done(null);
     d.showModal();
   });
-  UI.inventory = (items, onChange, { ender = false } = {}) => {
+  UI.inventory = (items, onChange, { ender = false, slots = 0 } = {}) => {
     const cell = (slot, hint) => {
       const it = items.find(i => i.slot === slot);
       const label = it ? (UI.plain(it.name) || UI.short(it.id)) + (it.count > 1 ? ', ' + it.count : '') : 'Empty ' + (hint || 'slot ' + (slot + 1));
@@ -173,7 +173,7 @@
       return b;
     };
     const range = (a, n) => Array.from({ length: n }, (_, i) => a + i);
-    if (ender) return h('div', { className: 'grid' }, range(0, 27).map(s => cell(s)));
+    if (ender || slots) return h('div', { className: 'grid' }, range(0, slots || 27).map(s => cell(s)));
     return h('div', {},
       h('div', { className: 'gear' }, cell(103, 'Head'), cell(102, 'Chest'), cell(101, 'Legs'), cell(100, 'Feet'), cell(-106, 'Off hand')),
       h('div', { className: 'grid' }, range(9, 27).map(s => cell(s))),
