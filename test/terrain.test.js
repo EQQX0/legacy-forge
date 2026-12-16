@@ -138,3 +138,59 @@ test('the spot for a chest next to a player is air, on solid ground, and not whe
 test('there is no spot for a chest outside the saved world', async () => {
   assert.equal((await T.open(files())).spotNear(0, [99999, 20, 0]), null);
 });
+require('../src/schematic.js');
+const N2 = globalThis.PSE.nbt;
+const house = () => ({ w: 3, h: 2, l: 2, blocks: Uint16Array.from([1, 0, 54, 4, 4, 4, 20, 20, 20, 0, 0, 0]), data: Uint8Array.from([0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+  tiles: [N2.C({ id: N2.Str('minecraft:chest'), x: N2.I(2), y: N2.I(0), z: N2.I(0), Items: N2.List(10, tags([{ id: 'minecraft:diamond', count: 64, slot: 0 }])) })] });
+test('a pasted building is in the world after export and reopen, and copies back out identical', async () => {
+  const src = files(), w = await T.open(src);
+  assert.equal(w.paste(0, [-38, 40, 21], house()), true);
+  const back = await reopen(src, w), c = back.copy(0, [-38, 40, 21], [-36, 41, 22]);
+  assert.deepEqual([c.w, c.h, c.l, [...c.blocks], [...c.data]], [3, 2, 2, [...house().blocks], [...house().data]]);
+  assert.equal(c.tiles.length, 1);
+  assert.deepEqual([c.tiles[0].v.x.v, c.tiles[0].v.y.v, c.tiles[0].v.z.v], [2, 0, 0]);
+  assert.equal(c.tiles[0].v.Items.v[0].v.id.v, 'minecraft:diamond');
+  assert.ok(back.containers(0).some(t => t.x === -36 && t.y === 40 && t.z === 21));
+});
+test('a building that crosses a chunk border is one undo', async () => {
+  const w = await T.open(files());
+  w.paste(0, [15, 40, 15], house());
+  assert.equal(w.edits(), 1);
+  assert.equal(w.get(0, 17, 40, 15).id, 54);
+  w.undo();
+  assert.equal(w.get(0, 17, 40, 15).id, 0);
+  assert.equal(w.get(0, 15, 40, 15).id, 0);
+});
+test('the plan for a paste counts what is placed and what it replaces', async () => {
+  const w = await T.open(files());
+  w.fill(0, [30, 40, 30], [30, 40, 30], 41, 0);
+  const p = w.planPaste(0, [30, 40, 30], house());
+  assert.deepEqual([p.placed, p.outside, p.replaced], [8, 0, { 41: 1 }]);
+  assert.equal(w.edits(), 1);
+});
+test('empty space in a building leaves the world alone unless asked to clear it', async () => {
+  const w = await T.open(files());
+  w.fill(0, [31, 40, 30], [31, 40, 30], 41, 0);
+  w.paste(0, [30, 40, 30], house());
+  assert.equal(w.get(0, 31, 40, 30).id, 41);
+  w.undo();
+  w.paste(0, [30, 40, 30], house(), { air: true });
+  assert.equal(w.get(0, 31, 40, 30).id, 0);
+});
+test('a building that sticks out of the world is counted and refused', async () => {
+  const w = await T.open(files());
+  assert.ok(w.planPaste(0, [30, 255, 30], house()).outside > 0);
+  assert.equal(w.paste(0, [30, 255, 30], house()), false);
+  assert.equal(w.paste(0, [999999, 40, 30], house()), false);
+  assert.equal(w.edits(), 0);
+});
+test('blocks the PS4 does not have are pasted as nothing', async () => {
+  const w = await T.open(files());
+  w.paste(0, [30, 40, 30], { w: 2, h: 1, l: 1, blocks: Uint16Array.from([900, 1]), data: new Uint8Array(2), tiles: [] });
+  assert.deepEqual([w.get(0, 30, 40, 30).id, w.get(0, 31, 40, 30).id], [0, 1]);
+});
+test('the newer PS4 blocks with ids above 255 are pasted, not dropped', async () => {
+  const src = files(), w = await T.open(src);
+  w.paste(0, [30, 40, 30], { w: 1, h: 1, l: 1, blocks: Uint16Array.from([312]), data: new Uint8Array(1), tiles: [] });
+  assert.equal((await reopen(src, w)).get(0, 30, 40, 30).id, 312);
+});

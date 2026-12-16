@@ -368,11 +368,14 @@
     const filters = h('div', { className: 'wm-filters', role: 'group', 'aria-label': 'Show on the map' }, KINDS.map(([k, text]) =>
       h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: !M.hide.has(k), onchange: e => { e.target.checked ? M.hide.delete(k) : M.hide.add(k); UI.render(); } }), h('i', { className: `wm-swatch wm-k-${k}` }), text)));
     const tools = hasBlocks
-      ? h('div', { className: 'row wm-tools', role: 'group', 'aria-label': 'Tool' }, [['move', 'Players and mobs'], ['blocks', 'Teleport blocks']].map(([k, text]) =>
+      ? h('div', { className: 'row wm-tools', role: 'group', 'aria-label': 'Tool' }, [['move', 'Players and mobs'], ['blocks', 'Teleport blocks'], ['3d', '3D view']].map(([k, text]) =>
         h('button', { type: 'button', className: tool === k ? 'primary' : '', 'aria-pressed': String(tool === k), onclick: () => { M.tool = k; M.sel = null; UI.render(); } }, text)))
       : h('div', { className: 'note wm-need' },
         h('p', {}, S.blocks ? 'Your save has no blocks for this dimension.' : 'Your zip has no .1 files, so there are no buildings to show. Decrypt your .0 and .1 files together with the bot and open that zip.'));
     draw(); show();
+    if (tool === '3d') return h('div', {},
+      h('h1', {}, 'Map'), h('div', { className: 'row' }, UI.field('World', dim)), tools,
+      UI.world3d(S.blocks.world, d.id, d.id === 0 ? [L.SpawnX, L.SpawnY, L.SpawnZ] : [0, 64, 0]));
     return h('div', {},
       h('h1', {}, 'Map'),
       h('datalist', { id: 'items' }, PSE.catalog.items.map(v => h('option', { value: v }))),

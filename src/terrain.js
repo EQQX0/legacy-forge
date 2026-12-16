@@ -143,6 +143,8 @@
     }
     return out;
   }
+  // The PS4 has blocks above 255 (the ocean update), so only ids far outside its range are refused.
+  const known = id => id > 0 && id < 512;
   const dimOf = name => ({ '0000': 0, '0001': -1, '0002': 1 })[/^GAMEDATA_([0-9a-f]{4})[0-9a-f]{4}$/i.exec(name)?.[1]];
   async function open(files) {
     const regions = [], chunks = new Map(), history = [];
@@ -206,6 +208,91 @@
         history.push(next.map(([k]) => [k, k.raw]));
         for (const [k, raw] of next) { k.raw = raw; k.surface = null; }
         return n;
+      },
+      // A box of the world as a building: ids, data and the chests and signs inside it, all relative to the low corner.
+      copy(dim, a, b) {
+        const lo = a.map((v, i) => Math.min(v, b[i])), hi = a.map((v, i) => Math.max(v, b[i]));
+        const [w, h, l] = hi.map((v, i) => v - lo[i] + 1), blocks = new Uint16Array(w * h * l), data = new Uint8Array(w * h * l), tiles = [];
+        let kk = null, key = -1, grid = null;
+        for (let x = 0; x < w; x++) for (let z = 0; z < l; z++) {
+          const k = at(dim, lo[0] + x, lo[2] + z);
+          if (!k) continue;
+          for (let y = 0; y < h; y++) {
+            if (lo[1] + y < 0 || lo[1] + y > 255) continue;
+            const [g, i] = gridOf(lo[0] + x, lo[1] + y, lo[2] + z);
+            if (k !== kk || g !== key) { kk = k; key = g; const base = section(k.raw, g >> 6); grid = base < 0 ? null : readGrid(k.raw, base, g & 63).blocks; }
+            const v = grid ? grid[i] : 0, o = (y * l + z) * w + x;
+            if (v && v !== 0xffff) { blocks[o] = (v >> 4) & 0x7ff; data[o] = v & 15; }
+          }
+        }
+        for (const k of chunks.values()) {
+          if (k.dim !== dim || k.x < lo[0] >> 4 || k.x > hi[0] >> 4 || k.z < lo[2] >> 4 || k.z > hi[2] >> 4) continue;
+          for (const t of extras(k.raw)?.tag.v.TileEntities.v || []) {
+            const p = [t.v.x.v, t.v.y.v, t.v.z.v];
+            if (!p.every((v, i) => v >= lo[i] && v <= hi[i])) continue;
+            const c = structuredClone(t);
+            ['x', 'y', 'z'].forEach((n, i) => { c.v[n] = PSE.nbt.I(p[i] - lo[i]); });
+            tiles.push(c);
+          }
+        }
+        return { w, h, l, blocks, data, tiles };
+      },
+      // What pasting would do, without doing it.
+      planPaste(dim, origin, s, { air = false } = {}) {
+        let placed = 0, outside = 0;
+        const replaced = {};
+        const now = this.copy(dim, origin, [origin[0] + s.w - 1, origin[1] + s.h - 1, origin[2] + s.l - 1]);
+        for (let y = 0; y < s.h; y++) for (let z = 0; z < s.l; z++) for (let x = 0; x < s.w; x++) {
+          const o = (y * s.l + z) * s.w + x, id = known(s.blocks[o]) ? s.blocks[o] : 0;
+          if (!id && !air) continue;
+          if (origin[1] + y < 0 || origin[1] + y > 255 || !at(dim, origin[0] + x, origin[2] + z)) { outside++; continue; }
+          if (id) placed++;
+          const was = now.blocks[o];
+          if (was && (was !== id || now.data[o] !== s.data[o])) replaced[was] = (replaced[was] || 0) + 1;
+        }
+        return { placed, outside, replaced };
+      },
+      paste(dim, origin, s, { air = false } = {}) {
+        if (this.planPaste(dim, origin, s, { air }).outside) return false;
+        const per = new Map(), written = new Set();
+        for (let y = 0; y < s.h; y++) for (let z = 0; z < s.l; z++) for (let x = 0; x < s.w; x++) {
+          const o = (y * s.l + z) * s.w + x, id = known(s.blocks[o]) ? s.blocks[o] : 0;
+          if (!id && !air) continue;
+          const p = [origin[0] + x, origin[1] + y, origin[2] + z], k = at(dim, p[0], p[2]);
+          let changed = per.get(k);
+          if (!changed) per.set(k, changed = new Map());
+          const [key, i] = gridOf(...p);
+          let g = changed.get(key);
+          if (!g) { const base = section(k.raw, key >> 6); changed.set(key, g = base < 0 ? { blocks: new Uint16Array(64), liquid: null } : readGrid(k.raw, base, key & 63)); }
+          g.blocks[i] = id ? (id << 4) | s.data[o] : 0;
+          if (g.liquid) g.liquid[i] = 0;
+          written.add(p.join());
+        }
+        if (!per.size) return false;
+        const incoming = new Map();
+        for (const t of s.tiles) {
+          const p = [origin[0] + t.v.x.v, origin[1] + t.v.y.v, origin[2] + t.v.z.v];
+          if (!written.has(p.join())) continue;
+          const c = structuredClone(t), k = at(dim, p[0], p[2]);
+          ['x', 'y', 'z'].forEach((n, i) => { c.v[n] = PSE.nbt.I(p[i]); });
+          if (!incoming.has(k)) incoming.set(k, []);
+          incoming.get(k).push(c);
+        }
+        // Every chunk is rebuilt before any is replaced, so a failure leaves the world as it was.
+        const next = [...per].map(([k, changed]) => {
+          const add = incoming.get(k) || [], built = rebuild(k.raw, changed);
+          if (add.length && !extras(built)) throw new Error('A chest or sign in this building cannot be saved at that spot');
+          return [k, withExtras(built, list => {
+            const keep = list.v.filter(t => !written.has([t.v.x.v, t.v.y.v, t.v.z.v].join()));
+            const touched = keep.length !== list.v.length || add.length;
+            list.v = keep.concat(add);
+            if (add.length) list.it = 10;
+            return touched;
+          })];
+        });
+        history.push(next.map(([k]) => [k, k.raw]));
+        for (const [k, raw] of next) { k.raw = raw; k.surface = null; }
+        return true;
       },
       teleport(dim, pos, target) {
         const k = at(dim, pos[0], pos[2]);

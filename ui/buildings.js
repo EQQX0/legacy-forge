@@ -1,0 +1,246 @@
+// The Buildings page: cut a building out of the world as a .schematic, or put one in.
+(() => {
+  const PSE = globalThis.PSE, UI = PSE.ui, { h } = UI, S = UI.state, B = PSE.blockInfo, F = PSE.schematic;
+  const DIMS = [{ id: 0, name: 'Overworld' }, { id: -1, name: 'Nether' }, { id: 1, name: 'The End' }];
+  const M = { mode: 'import', dim: 0, view: null, s: null, file: '', at: null, air: false, box: null, y: null, name: 'my-building' };
+  // A second save, opened only to take buildings out of it.
+  let owner = null, ground = new WeakMap(), other = null;
+  const MAX = 3e6;
+  function terrain(world, dim) {
+    const key = dim + ':' + world.edits();
+    if (ground.get(world)?.key === key) return ground.get(world).value;
+    const keep = value => { ground.set(world, { key, value }); return value; };
+    const chunks = [...world.surfaces(dim)];
+    if (!chunks.length) return keep(null);
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (const c of chunks) { x0 = Math.min(x0, c.x); z0 = Math.min(z0, c.z); x1 = Math.max(x1, c.x); z1 = Math.max(z1, c.z); }
+    const cv = h('canvas', { width: (x1 - x0 + 1) * 16, height: (z1 - z0 + 1) * 16 });
+    const g = cv.getContext('2d'), img = g.createImageData(cv.width, cv.height), tops = new Map();
+    for (const c of chunks) {
+      tops.set(c.x + ':' + c.z, c.tops);
+      for (let i = 0; i < 256; i++) {
+        if (c.tops[i] < 0) continue;
+        const north = i >= 16 ? c.tops[i - 16] : c.tops[i], k = c.tops[i] > north ? 1.18 : c.tops[i] < north ? .78 : 1;
+        const hex = (B.colors[c.ids[i]] || '#9a8f7f').replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3'), n = parseInt(hex.slice(1), 16);
+        const p = (((c.z - z0) * 16 + (i >> 4)) * cv.width + (c.x - x0) * 16 + (i & 15)) * 4;
+        img.data[p] = (n >> 16) * k; img.data[p + 1] = ((n >> 8) & 255) * k; img.data[p + 2] = (n & 255) * k; img.data[p + 3] = 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
+    return keep({ cv, x: x0 * 16, z: z0 * 16, top: (x, z) => tops.get((x >> 4) + ':' + (z >> 4))?.[(z & 15) * 16 + (x & 15)] ?? -1 });
+  }
+  function counts(s) {
+    const n = new Map();
+    for (let i = 0; i < s.blocks.length; i++) if (s.blocks[i]) { const k = s.blocks[i]; n.set(k, (n.get(k) || 0) + 1); }
+    return [...n].sort((a, b) => b[1] - a[1]);
+  }
+  const num = v => v.toLocaleString('en-US');
+  const onPs4 = id => id < 512;
+  function blockList(s) {
+    const rows = counts(s), total = rows.reduce((t, r) => t + r[1], 0);
+    return h('div', { className: 'card b-list' },
+      h('h2', {}, `Blocks in it: ${num(total)}`),
+      h('p', { className: 'dim' }, `${s.w} wide (X), ${s.h} tall (Y), ${s.l} long (Z). ${rows.length} kind${rows.length === 1 ? '' : 's'} of block.`),
+      h('div', { className: 'b-scroll' }, h('table', {},
+        h('thead', {}, h('tr', {}, h('th', {}, 'Block'), h('th', {}, 'ID'), h('th', {}, 'How many'))),
+        h('tbody', {}, rows.map(([id, n]) => h('tr', {},
+          h('td', {}, h('i', { className: 'b-swatch', style: `background:${B.colors[id] || '#9a8f7f'}` }), B.name(id), onPs4(id) ? '' : h('span', { className: 'b-bad' }, ' not on PS4')),
+          h('td', {}, String(id)), h('td', {}, num(n))))))));
+  }
+
+  function page() {
+    const title = h('h1', {}, 'Buildings');
+    const world = S.blocks?.world;
+    if (!world) return h('div', {}, title, h('p', { className: 'note' }, 'Your zip has no .1 files, so there are no blocks to copy or place. Decrypt your .0 and .1 files together with the bot and open that zip.'));
+    if (owner !== world) { owner = world; other = null; Object.assign(M, { view: null, at: null, box: null, y: null }); }
+    const importing = M.mode === 'import', borrowing = M.mode === 'other';
+    // T holds the map being looked at: this save, or the other one.
+    const T = borrowing && other ? other : M, src = borrowing ? other?.world : world;
+    const dims = src ? DIMS.filter(d => src.count(d.id)) : [];
+    if (dims.length && !dims.some(d => d.id === T.dim)) T.dim = dims[0].id;
+    const pic = src ? terrain(src, T.dim) : null, v = (T.view ||= { x: 0, z: 0, s: 3 });
+
+    const stage = h('canvas', { className: 'b-map', width: 640, height: 460, role: 'application', 'aria-label': 'World seen from above' });
+    const panel = h('div', { className: 'card wm-panel b-panel' }), below = h('div', { className: 'b-below' }), view3d = UI.view3d();
+    let model = null;
+    const show3d = s => { if (s === model) return; model = s; view3d.set(s); below.replaceChildren(...(s ? [h('div', { className: 'card' }, h('h2', {}, '3D view'), view3d.el), blockList(s)] : [])); };
+
+    const draw = () => {
+      const g = stage.getContext('2d');
+      g.imageSmoothingEnabled = false;
+      g.fillStyle = '#2b2b2b'; g.fillRect(0, 0, stage.width, stage.height);
+      const sx = x => stage.width / 2 + (x - v.x) * v.s, sz = z => stage.height / 2 + (z - v.z) * v.s;
+      if (pic) g.drawImage(pic.cv, sx(pic.x), sz(pic.z), pic.cv.width * v.s, pic.cv.height * v.s);
+      const box = importing
+        ? (M.s && M.at && [M.at[0], M.at[2], M.s.w, M.s.l])
+        : (T.box && [Math.min(T.box[0], T.box[2]), Math.min(T.box[1], T.box[3]), Math.abs(T.box[2] - T.box[0]) + 1, Math.abs(T.box[3] - T.box[1]) + 1]);
+      if (!box) return;
+      g.fillStyle = importing ? 'rgba(29,95,224,.35)' : 'rgba(255,200,30,.35)';
+      g.strokeStyle = importing ? '#1d5fe0' : '#ffc81e'; g.lineWidth = 2;
+      g.fillRect(sx(box[0]), sz(box[1]), box[2] * v.s, box[3] * v.s);
+      g.strokeRect(sx(box[0]), sz(box[1]), box[2] * v.s, box[3] * v.s);
+    };
+    const zoom = k => { v.s = Math.max(.5, Math.min(30, v.s * k)); draw(); };
+    const blockAt = e => {
+      const r = stage.getBoundingClientRect(), k = stage.width / r.width;
+      return [Math.floor(v.x + ((e.clientX - r.left) * k - stage.width / 2) / v.s), Math.floor(v.z + ((e.clientY - r.top) * k - stage.height / 2) / v.s)];
+    };
+    let drag = null;
+    stage.oncontextmenu = e => e.preventDefault();
+    stage.onpointerdown = e => {
+      stage.setPointerCapture(e.pointerId);
+      const select = !importing && e.button === 0;
+      drag = { x: e.clientX, y: e.clientY, vx: v.x, vz: v.z, moved: false, select, button: e.button };
+      if (select) { const p = blockAt(e); T.box = [...p, ...p]; T.y = null; draw(); }
+    };
+    stage.onpointermove = e => {
+      if (!drag) return;
+      if (drag.select) { [T.box[2], T.box[3]] = blockAt(e); return draw(); }
+      const dx = e.clientX - drag.x, dz = e.clientY - drag.y;
+      if (!drag.moved && Math.hypot(dx, dz) < 5) return;
+      drag.moved = true;
+      const k = stage.width / stage.getBoundingClientRect().width;
+      v.x = drag.vx - dx * k / v.s; v.z = drag.vz - dz * k / v.s; draw();
+    };
+    stage.onpointercancel = () => { drag = null; };
+    stage.onpointerup = e => {
+      const d = drag; drag = null;
+      if (!d) return;
+      if (d.select) {
+        // Start from the lowest ground in the box and go up to the highest block, which fits most builds.
+        let lo = 255, hi = 0;
+        const [x0, x1] = [T.box[0], T.box[2]].sort((a, b) => a - b), [z0, z1] = [T.box[1], T.box[3]].sort((a, b) => a - b);
+        for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) { const t = pic ? pic.top(x, z) : -1; if (t >= 0) { lo = Math.min(lo, t); hi = Math.max(hi, t); } }
+        T.y = hi >= lo ? [Math.min(lo + 1, hi), hi] : [0, 0];
+        refresh();
+      } else if (importing && !d.moved && d.button === 0 && M.s) {
+        const [x, z] = blockAt(e), t = pic ? pic.top(x, z) : -1;
+        if (t < 0) return UI.toast('That spot is outside your saved world');
+        M.at = [x, t + 1, z]; refresh();
+      }
+    };
+    stage.addEventListener('wheel', e => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.2 : 1 / 1.2); }, { passive: false });
+
+    const xyz = (value, set) => ['X', 'Y', 'Z'].map((t, k) => {
+      const i = h('input', { type: 'number', step: 1, value: value[k] });
+      i.onchange = () => { if (i.value !== '') set(k, Math.round(+i.value)); refresh(); };
+      return UI.field(t, i);
+    });
+    const after = msg => { S.blocks.pictures = {}; UI.toast(msg); UI.render(); };
+
+    function importPanel() {
+      const pickFile = h('input', { type: 'file', accept: '.schematic', hidden: true });
+      pickFile.onchange = async () => {
+        const f = pickFile.files[0];
+        if (!f) return;
+        try {
+          const s = await F.read(new Uint8Array(await f.arrayBuffer()));
+          if (s.blocks.length > MAX) throw new Error(`That build is ${num(s.blocks.length)} blocks. The most this page takes is ${num(MAX)}.`);
+          M.s = s; M.file = f.name; refresh();
+        } catch (e) { UI.toast(e.message); }
+      };
+      const out = [h('h2', {}, 'Import a building'),
+        h('button', { type: 'button', className: M.s ? '' : 'primary', onclick: () => pickFile.click() }, M.s ? 'Choose another file' : 'Choose a .schematic file'), pickFile];
+      if (!M.s) return [...out, h('p', {}, 'Use a building you exported here, or a .schematic from a site like Planet Minecraft.'), h('p', { className: 'dim' }, 'Nothing changes in your world until you press Place.')];
+      out.push(h('p', { className: 'b-file' }, M.file),
+        h('div', { className: 'row' }, h('button', { type: 'button', onclick: () => { M.s = F.rotate(M.s); refresh(); } }, 'Turn right'),
+          h('button', { type: 'button', onclick: () => { M.s = F.rotate(F.rotate(F.rotate(M.s))); refresh(); } }, 'Turn left')));
+      if (!M.at) return [...out, h('p', { className: 'note' }, 'Now click the map where it should go.')];
+      out.push(h('h3', {}, 'North-west bottom corner'), h('div', { className: 'wm-xyz' }, xyz(M.at, (k, n) => { M.at[k] = n; })),
+        h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: M.air, onchange: e => { M.air = e.target.checked; refresh(); } }), 'Clear what is inside its empty space'));
+      const p = world.planPaste(M.dim, M.at, M.s, { air: M.air });
+      const gone = Object.entries(p.replaced).sort((a, b) => b[1] - a[1]), lost = gone.reduce((t, r) => t + r[1], 0);
+      const bad = counts(M.s).filter(([id]) => !onPs4(id)).reduce((t, r) => t + r[1], 0);
+      out.push(h('h3', {}, 'What will happen'),
+        h('ul', { className: 'b-plan' },
+          h('li', {}, h('b', {}, num(p.placed)), ' blocks placed'),
+          h('li', {}, h('b', {}, num(lost)), ' blocks already there get replaced'),
+          M.s.tiles.length ? h('li', {}, h('b', {}, num(M.s.tiles.length)), ' chests, signs or similar come with it') : null,
+          bad ? h('li', {}, h('b', {}, num(bad)), ' blocks are not on PS4 and are left out') : null),
+        gone.length ? h('details', {}, h('summary', {}, 'What gets replaced'), h('ul', { className: 'b-plan' }, gone.map(([id, n]) => h('li', {}, h('b', {}, num(n)), ' ' + B.name(+id))))) : null,
+        p.outside ? h('p', { className: 'note' }, `${num(p.outside)} blocks would be outside your saved world. Move it, or change Y so it fits between 0 and 255.`) : null,
+        h('p', { className: 'dim' }, 'Lighting is not recalculated, so the inside can look dark until you place or break a block there.'),
+        h('div', { className: 'row' },
+          h('button', { type: 'button', className: 'primary', disabled: !!p.outside, onclick: () => {
+            try {
+              if (!world.paste(M.dim, M.at, M.s, { air: M.air })) return UI.toast('Nothing to place there');
+            } catch (e) { return UI.toast(e.message); }
+            after(`Building placed: ${num(p.placed)} blocks`);
+          } }, 'Place building'),
+          h('button', { type: 'button', disabled: !world.edits(), onclick: () => { world.undo(); after('Undid the last block change'); } }, 'Undo')));
+      return out;
+    }
+    let cut = null;
+    function openOther() {
+      const input = h('input', { type: 'file', accept: '.zip', hidden: true });
+      input.onchange = async () => {
+        const f = input.files[0];
+        if (!f) return;
+        UI.toast('Opening that map...');
+        try {
+          const z = await PSE.zip.openSave(new Uint8Array(await f.arrayBuffer()));
+          const w = z.blocks?.length ? await PSE.terrain.open(z.blocks) : null;
+          if (!w || !DIMS.some(d => w.count(d.id))) throw new Error('That zip has no blocks in it. It needs the .1 files too.');
+          other = { world: w, name: f.name, dim: 0, view: null, box: null, y: null };
+          UI.render();
+        } catch (e) { UI.toast(e.message); }
+      };
+      return [h('button', { type: 'button', className: other ? '' : 'primary', onclick: () => input.click() }, other ? 'Open a different map' : 'Open the other map (.zip)'), input];
+    }
+    function exportPanel() {
+      cut = null;
+      const out = [h('h2', {}, borrowing ? 'Take a building from another map' : 'Export a building'), ...(borrowing ? openOther() : [])];
+      if (borrowing && !other) return [...out, h('p', {}, 'Open the Decrypted-Saves zip of the map that has the build you want. It needs its .0 and .1 files, like yours.'), h('p', { className: 'dim' }, 'That map is only read. It is never changed.')];
+      if (borrowing) out.push(h('p', { className: 'b-file' }, other.name));
+      if (!T.box || !T.y) return [...out, h('p', {}, 'Hold left click on the map and drag a box around the building.'), h('p', { className: 'dim' }, 'Right click and drag to move the map. Scroll to zoom.')];
+      const a = [Math.min(T.box[0], T.box[2]), T.y[0], Math.min(T.box[1], T.box[3])], b = [Math.max(T.box[0], T.box[2]), T.y[1], Math.max(T.box[1], T.box[3])];
+      const setA = (k, n) => { if (k === 1) T.y[0] = Math.max(0, Math.min(255, n)); else T.box = [k ? T.box[0] : n, k ? n : T.box[1], b[0], b[2]]; };
+      const setB = (k, n) => { if (k === 1) T.y[1] = Math.max(0, Math.min(255, n)); else T.box = [a[0], a[2], k ? b[0] : n, k ? n : b[2]]; };
+      out.push(h('h3', {}, 'From'), h('div', { className: 'wm-xyz' }, xyz(a, setA)), h('h3', {}, 'To'), h('div', { className: 'wm-xyz' }, xyz(b, setB)));
+      const size = (b[0] - a[0] + 1) * (Math.abs(b[1] - a[1]) + 1) * (b[2] - a[2] + 1);
+      if (size > MAX) return [...out, h('p', { className: 'note' }, `That box is ${num(size)} blocks. Make it smaller: the most is ${num(MAX)}.`)];
+      cut = src.copy(T.dim, a, b);
+      const total = counts(cut).reduce((t, r) => t + r[1], 0);
+      out.push(h('h3', {}, 'What will happen'),
+        h('ul', { className: 'b-plan' },
+          h('li', {}, h('b', {}, num(total)), borrowing ? ' blocks taken from that map' : ' blocks saved to a file'),
+          cut.tiles.length ? h('li', {}, h('b', {}, num(cut.tiles.length)), ' chests, signs or similar, with what is in them') : null,
+          h('li', {}, borrowing ? 'Next you pick where it goes in your world' : 'Your world is not changed')));
+      if (borrowing) {
+        out.push(h('button', { type: 'button', className: 'primary', disabled: !total, onclick: () => {
+          Object.assign(M, { s: cut, file: `Building from ${other.name}`, at: null, mode: 'import' });
+          UI.render();
+        } }, 'Add it to my world'));
+        return out;
+      }
+      const name = h('input', { value: M.name });
+      name.oninput = () => { M.name = name.value; };
+      out.push(UI.field('File name', name),
+        h('button', { type: 'button', className: 'primary', disabled: !total, onclick: async () => {
+          UI.download(await F.write(cut), (M.name.trim().replace(/[\\/:*?"<>|]+/g, '-') || 'building') + '.schematic');
+          UI.toast('Building downloaded');
+        } }, 'Export building'));
+      return out;
+    }
+    function refresh() {
+      panel.replaceChildren(...(importing ? importPanel() : exportPanel()).filter(Boolean));
+      show3d(importing ? M.s : cut);
+      draw();
+    }
+    const dim = UI.select(dims, T.dim);
+    dim.onchange = () => { Object.assign(T, { dim: +dim.value, view: null, box: null, y: null }); if (T === M) M.at = null; UI.render(); };
+    refresh();
+    return h('div', {}, title,
+      h('div', { className: 'row wm-tools', role: 'group', 'aria-label': 'Import or export' }, [['import', 'Import'], ['export', 'Export'], ['other', 'From another map']].map(([k, text]) =>
+        h('button', { type: 'button', className: M.mode === k ? 'primary' : '', 'aria-pressed': String(M.mode === k), onclick: () => { M.mode = k; UI.render(); } }, text))),
+      dims.length ? h('div', { className: 'row' }, UI.field('World', dim)) : null,
+      h('div', { className: 'wm' },
+        h('div', {}, stage,
+          h('div', { className: 'row wm-zoom' },
+            h('button', { type: 'button', 'aria-label': 'Zoom in', onclick: () => zoom(1.5) }, '+'),
+            h('button', { type: 'button', 'aria-label': 'Zoom out', onclick: () => zoom(1 / 1.5) }, '−'))),
+        panel), below);
+  }
+  const { export: exportPage, maps, world, ...rest } = UI.pages;
+  UI.pages = { ...rest, buildings: ['Buildings', page], maps, world, export: exportPage };
+})();
