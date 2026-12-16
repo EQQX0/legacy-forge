@@ -98,11 +98,16 @@
         h('button', { type: 'button', className: 'primary', onclick: save }, 'Save options'),
         h('button', { type: 'button', onclick: () => change(d, t, `Copied ${t.title}`, (c, ref) => E.duplicate(c, ref)) }, 'Make a copy'))];
   }
-  function blockPanel(d, box) {
+  function blockPanel(d, box, redraw) {
     const b = S.blocks, w = b.world, B = PSE.blockInfo;
-    const n = v => h('input', { type: 'number', step: 1, value: v ?? '' });
-    const top = box.top ?? 13, on = box.a && box.id === 209;
-    const at = [n(box.a?.[0]), n(box.a ? top + (on ? 0 : 1) : ''), n(box.a?.[1])], to = [n(''), n(''), n('')];
+    // What is typed or clicked lives in box, so a click on the map does not wipe the other point.
+    const fields = key => [0, 1, 2].map(k => {
+      const i = h('input', { type: 'number', step: 1, value: box[key]?.[k] ?? '' });
+      i.oninput = () => { (box[key] ||= [null, null, null])[k] = i.value === '' ? null : Math.round(+i.value); redraw(); };
+      return i;
+    });
+    const at = fields('from'), to = fields('to');
+    const on = !!box.from && box.from.every(v => v != null) && w.get(d.id, ...box.from).id === 209;
     const read = list => (list.some(i => i.value === '') ? null : list.map(i => Math.round(+i.value)));
     const done = msg => { b.pictures = {}; UI.toast(msg); UI.render(); };
     const place = () => {
@@ -122,11 +127,11 @@
       try { w.fill(d.id, p, p, 0, 0); } catch (e) { return UI.toast(e.message); }
       done('Teleport block removed');
     };
-    const dest = on ? w.destination(d.id, box.a[0], top, box.a[1]) : null;
-    if (dest) to.forEach((i, k) => { i.value = dest[k]; });
+    const dest = on ? w.destination(d.id, ...box.from) : null;
     return [h('h2', {}, 'Teleport blocks'),
       h('p', { className: 'note' }, h('span', { className: 'badge' }, 'Not tested on a PS4 yet. '), 'Try one first and keep your original files.'),
-      h('p', {}, !box.a ? 'Click the map where the teleport block goes.' : on ? `There is a teleport block here${dest ? `. It sends players to ${dest.join(' ')}` : ''}.` : 'Now type where it should send players.'),
+      h('p', {}, on ? `There is a teleport block here${dest ? `. It sends players to ${dest.join(' ')}` : ''}.` : !box.from ? 'Left click the map for the start (blue).' : !box.to ? 'Now right click where it should send players (red).' : 'Both points are set. Press Place teleport block.'),
+      h('ul', { className: 'wm-keys' }, h('li', {}, h('i', { className: 'wm-dot wm-dot-a' }), 'Left click: start'), h('li', {}, h('i', { className: 'wm-dot wm-dot-b' }), 'Right click: end')),
       h('h3', {}, 'Teleport block at'),
       h('div', { className: 'wm-xyz' }, UI.field('X', at[0]), UI.field('Height', at[1]), UI.field('Z', at[2])),
       h('h3', {}, 'Sends players to'),
@@ -154,8 +159,8 @@
     const pic = picture(d.id);
     if (pic) world.append(pic.cv);
     const tool = pic ? M.tool : 'move';
-    const box = {}, rect = h('span', { className: 'wm-rect', hidden: true });
-    world.append(rect);
+    const box = {}, ends = { from: h('span', { className: 'wm-end wm-end-a', hidden: true }, h('b', {}, 'Start')), to: h('span', { className: 'wm-end wm-end-b', hidden: true }, h('b', {}, 'End')) };
+    world.append(ends.from, ends.to);
     const stage = h('div', { className: 'wm-stage', role: 'application', 'aria-label': 'World map seen from above. Drag to look around.' }, world);
     const where = h('p', { className: 'dim wm-where' }, 'North is up. Drag a head to move it. Tap an empty spot to add a mob there.');
     const marks = new Map();
@@ -166,11 +171,10 @@
     const draw = () => {
       for (const [el, pos] of marks) place(el, pos[0], pos[2]);
       if (pic) { pic.cv.style.left = `calc(50% + ${(pic.x - v.x) * v.s}px)`; pic.cv.style.top = `calc(50% + ${(pic.z - v.z) * v.s}px)`; pic.cv.style.width = `${pic.cv.width * v.s}px`; }
-      rect.hidden = !box.a;
-      if (box.a) {
-        const e = box.b || box.a, x = Math.min(box.a[0], e[0]), z = Math.min(box.a[1], e[1]);
-        rect.style.left = `calc(50% + ${(x - v.x) * v.s}px)`; rect.style.top = `calc(50% + ${(z - v.z) * v.s}px)`;
-        rect.style.width = `${(Math.abs(e[0] - box.a[0]) + 1) * v.s}px`; rect.style.height = `${(Math.abs(e[1] - box.a[1]) + 1) * v.s}px`;
+      for (const [k, el] of Object.entries(ends)) {
+        const q = box[k];
+        el.hidden = tool !== 'blocks' || !q || q[0] == null || q[2] == null;
+        if (!el.hidden) place(el, q[0] + .5, q[2] + .5);
       }
       const g = 16 * v.s;
       stage.style.backgroundSize = `${g}px ${g}px`;
@@ -194,7 +198,7 @@
       pin.hidden = !spot || !!t || tool === 'blocks';
       below.replaceChildren(...(t?.villager && tool !== 'blocks' ? [UI.villagers.editor(d, t)] : []));
       if (tool === 'blocks') {
-        panel.replaceChildren(...blockPanel(d, box));
+        panel.replaceChildren(...blockPanel(d, box, draw));
       } else if (t) {
         const [x, y, z] = [num(t.pos[0], 'X'), num(t.pos[1], 'Y'), num(t.pos[2], 'Z')];
         const to = pos => () => move(d, t, pos());
@@ -279,20 +283,24 @@
     };
     stage.onpointercancel = () => { pan = null; };
     stage.onpointerup = e => {
-      if (pan && !pan.moved) {
+      if (pan && !pan.moved && (e.button === 0 || (e.button === 2 && tool === 'blocks'))) {
         const r = stage.getBoundingClientRect();
         const at = [v.x + (e.clientX - r.left - r.width / 2) / v.s, v.z + (e.clientY - r.top - r.height / 2) / v.s];
         if (tool === 'blocks') {
           const p = at.map(Math.floor);
-          {
-            box.a = p; box.b = null; box.top = -1; box.id = 0;
-            for (let y = 255; y >= 0; y--) { const k = S.blocks.world.get(d.id, p[0], y, p[1]); if (k.id) { box.top = y; box.id = k.id; break; } }
-          }
+          const w = S.blocks.world;
+          let top = -1, id = 0;
+          for (let y = 255; y >= 0; y--) { const k = w.get(d.id, p[0], y, p[1]); if (k.id) { top = y; id = k.id; break; } }
+          if (top < 0) UI.toast('That spot is outside your saved world');
+          else if (e.button === 2) box.to = [p[0], top + 1, p[1]];
+          else if (id === 209) { box.from = [p[0], top, p[1]]; box.to = w.destination(d.id, p[0], top, p[1]); }
+          else box.from = [p[0], top + 1, p[1]];
           draw(); show();
         } else { spot = at.map(round); M.sel = null; show(); }
       }
       pan = null;
     };
+    stage.oncontextmenu = e => { if (tool === 'blocks') e.preventDefault(); };
     stage.addEventListener('wheel', e => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.2 : 1 / 1.2); }, { passive: false });
 
     const dim = UI.select(dims, d.id);
