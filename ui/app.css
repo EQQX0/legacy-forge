@@ -68,5 +68,17 @@ th{color:var(--dim);font-weight:500;font-size:14px}
 ol.steps{padding-left:20px;display:grid;gap:8px;max-width:70ch}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:var(--r);opacity:0;pointer-events:none;transition:opacity .2s;max-width:calc(100vw - 32px);z-index:9}
 #toast.on{opacity:1}
+.discord{background:var(--raised)}
+.guide{background:var(--panel);border-radius:12px;padding:6px 18px 18px;margin:18px 0 24px;max-width:720px}
+.guide summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600;font-size:19px}
+.guide h3{font-size:16px;color:var(--dim);margin:16px 0 8px}
+.guide ol{margin:0;padding-left:24px;display:grid;gap:6px}
+.guide a{color:var(--accent)}
+.guide li{position:relative}
+.tip{display:inline-block;vertical-align:middle;margin-left:6px}
+.tip button{min-height:44px;width:44px;padding:0;border-radius:50%;background:var(--raised);font-weight:700}
+.tip [role=tooltip]{display:none;position:absolute;z-index:4;top:calc(100% + 2px);left:0;right:0;max-width:420px;background:var(--ink);color:var(--bg);border-radius:var(--r);padding:10px 12px;font-size:14px;line-height:1.4}
+.tip.open [role=tooltip]{display:block}
+@media(hover:hover){.tip:hover [role=tooltip]{display:block}}
 @media(max-width:860px){.top{position:static}.split{grid-template-columns:1fr}.list{max-height:240px}main{padding:20px 12px 80px}.grid{gap:3px}.slot{font-size:0}.slot .n,.slot .hint{font-size:11px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

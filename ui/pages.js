@@ -180,6 +180,35 @@
           h('button', { type: 'button', className: 'primary', onclick: make }, 'Add villager to world'))));
   }
 
+  let tipId = 0;
+  const tip = text => {
+    const id = 'tip' + ++tipId;
+    const b = h('button', { type: 'button', 'aria-label': 'Help', 'aria-expanded': 'false', 'aria-describedby': id }, '?');
+    const w = h('span', { className: 'tip' }, b, h('span', { role: 'tooltip', id }, text));
+    const set = on => { w.classList.toggle('open', on); b.setAttribute('aria-expanded', String(on)); };
+    b.onclick = () => set(!w.classList.contains('open'));
+    w.onkeydown = e => { if (e.key === 'Escape') set(false); };
+    w.addEventListener('focusout', () => set(false));
+    return w;
+  };
+  function mapGuide() {
+    const step = (what, help) => h('li', {}, what, tip(help));
+    return h('details', { className: 'guide', open: true },
+      h('summary', {}, 'How to put your picture on a map (about 5 minutes)'),
+      h('h3', {}, 'On this site'),
+      h('ol', {},
+        step('Find your map in the list below.', 'No maps? In Minecraft, craft a map, use it once, save the world, and decrypt the save again. This site can only paint maps that already exist.'),
+        step('Press "Put a picture on it".', 'Any PNG or JPG. It gets cut to a square, so keep the important part in the middle. Big shapes and strong colors look best.'),
+        step('Check the preview.', 'What you see is close to what the PS4 shows. Wrong picture? Press Undo at the top.'),
+        step('Press Export, then "Download new GAMEDATA".', 'Keep the file name exactly GAMEDATA. If your browser saved it as GAMEDATA (1), rename it.')),
+      h('h3', {}, 'On Discord and your PS4'),
+      h('ol', { start: 5 },
+        h('li', {}, 'Open the ', h('a', { href: 'https://discord.com/invite/htos', target: '_blank', rel: 'noopener noreferrer' }, 'HTOS Discord'), ' and run /encrypt.', tip('Set both options to False. Send your original .0 and .0.bin first. When the bot asks for replacement files, send your new GAMEDATA.')),
+        step('Put the bot\'s files on your USB.', 'Unzip it. The .0 and .0.bin go in PS4 / SAVEDATA / your ID / your game ID, next to your original .1 and .1.bin. You need all 4.'),
+        step('On the PS4, copy the save from USB.', 'Settings > Application Saved Data Management > Saved Data on USB Storage Device > Copy to System Storage. This replaces the world, so keep a copy of your original 4 files.'),
+        step('Load the world and hold the map.', 'Map not in your inventory? On the Players page, add minecraft:filled_map and set "Damage or variant" to the map number (map 0 = 0).')));
+  }
+
   function maps() {
     const files = A().names().filter(n => /^data\/map_\d+\.dat$/.test(n)).sort((a, b) => parseInt(a.match(/\d+/)) - parseInt(b.match(/\d+/)));
     const cards = files.map(n => {
@@ -201,7 +230,7 @@
     });
     return h('div', {},
       h('h1', {}, 'Map pictures'),
-      h('p', {}, 'Pick any image. It is cropped square and converted to Minecraft\'s map colors.'),
+      mapGuide(),
       h('div', { className: 'maps' }, cards));
   }
 
