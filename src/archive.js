@@ -1,0 +1,50 @@
+(() => {
+  const PSE = (globalThis.PSE ||= {});
+  const pipe = async (bytes, stream) =>
+    new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+  const bad = () => new Error('This is not a decrypted GAMEDATA file. Decrypt your save with the bot first, unzip it, and drop the file named GAMEDATA from the folder ending in .0');
+  async function open(bytes) {
+    if (bytes.length < 16 || bytes[0] || bytes[1] || bytes[2] || bytes[3] || bytes[8] !== 0x78) throw bad();
+    let data;
+    try { data = await pipe(bytes.subarray(8), new DecompressionStream('deflate')); } catch { throw bad(); }
+    const d = new DataView(data.buffer);
+    const off = d.getUint32(0, true), count = d.getUint32(4, true);
+    if (off + count * 144 > data.length) throw bad();
+    const version = data.slice(8, 12), entries = [], utf16 = new TextDecoder('utf-16le');
+    for (let i = 0; i < count; i++) {
+      const e = off + i * 144, size = d.getUint32(e + 128, true), at = d.getUint32(e + 132, true);
+      if (at + size > data.length) throw bad();
+      entries.push({
+        name: utf16.decode(data.subarray(e, e + 128)).replace(/\0+$/, ''),
+        head: data.slice(e, e + 128), tail: data.slice(e + 136, e + 144), body: data.slice(at, at + size),
+      });
+    }
+    const find = n => { const x = entries.find(e => e.name === n); if (!x) throw new Error('The save has no file called ' + n); return x; };
+    function inflated() {
+      const body = entries.reduce((s, e) => s + e.body.length, 0);
+      const out = new Uint8Array(12 + body + entries.length * 144), o = new DataView(out.buffer);
+      o.setUint32(0, 12 + body, true); o.setUint32(4, entries.length, true); out.set(version, 8);
+      let p = 12, q = 12 + body;
+      for (const e of entries) {
+        out.set(e.body, p); out.set(e.head, q);
+        o.setUint32(q + 128, e.body.length, true); o.setUint32(q + 132, p, true); out.set(e.tail, q + 136);
+        p += e.body.length; q += 144;
+      }
+      return out;
+    }
+    return {
+      names: () => entries.map(e => e.name),
+      has: n => entries.some(e => e.name === n),
+      get: n => find(n).body.slice(),
+      set: (n, b) => { find(n).body = b.slice(); },
+      inflated,
+      async pack() {
+        const raw = inflated(), z = await pipe(raw, new CompressionStream('deflate'));
+        const out = new Uint8Array(8 + z.length);
+        new DataView(out.buffer).setUint32(4, raw.length, true); out.set(z, 8);
+        return out;
+      },
+    };
+  }
+  PSE.archive = { open };
+})();
