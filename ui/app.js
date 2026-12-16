@@ -117,6 +117,33 @@
     if (title) UI.pixel(title, 3, '#3f3f3f');
     window.scrollTo(0, y);
   };
+  // A file dropped on a page goes to that page's own file button, as if it had been picked there.
+  const hasFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
+  const dropping = on => view.classList.toggle('dropping', on);
+  addEventListener('dragover', e => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    if (S.session) dropping(true);
+  });
+  addEventListener('dragleave', e => { if (!e.relatedTarget) dropping(false); });
+  addEventListener('drop', e => {
+    if (!hasFiles(e)) return;
+    dropping(false);
+    if (e.defaultPrevented) return;
+    // Without this the browser opens the file and leaves the site, losing unsaved edits.
+    e.preventDefault();
+    const files = e.dataTransfer.files;
+    if (!S.session) return load(files);
+    if (document.getElementById('dialog').open || !files.length) return;
+    if (files.length > 1) return UI.toast('Drop one file at a time.');
+    const f = files[0], ok = [...view.querySelectorAll('input[type=file]')].filter(i => PSE.drop.fits(i.accept, f.name, f.type));
+    const card = e.target.closest?.('.card'), input = ok.find(i => card?.contains(i)) || (ok.length === 1 ? ok[0] : null);
+    if (!input) return UI.toast(ok.length ? 'Drop the picture right on the map you want it on.' : 'This page does not take that file. Pictures go on Maps or Buildings > Picture to pixel art. Builds go on Buildings > Import.');
+    const box = new DataTransfer();
+    box.items.add(f);
+    input.files = box.files;
+    input.dispatchEvent(new Event('change'));
+  });
   undo.onclick = () => { const l = S.session.undo(); if (l) UI.toast('Undid: ' + l); UI.render(); };
   addEventListener('hashchange', () => { UI.render(); window.scrollTo(0, 0); });
   addEventListener('beforeunload', e => { if (S.session?.changes().length || S.blocks?.world.edits()) e.preventDefault(); });

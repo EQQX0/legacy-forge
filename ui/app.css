@@ -253,3 +253,4 @@ footer{color:#cfcfcf;font-size:13px;text-align:center;padding:4px 16px 28px}
 .map-pick button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px;height:auto;min-height:0}
 .map-pick canvas{width:100%;height:auto;aspect-ratio:1;image-rendering:pixelated}
 .map-pick button[aria-pressed=true]{outline:3px solid #3c8527;outline-offset:-1px;background:#3c8527;color:#fff}
+#view.dropping{outline:4px dashed #3c8527;outline-offset:6px}
