@@ -111,3 +111,42 @@ test('head and foot halves use their own tops', () => {
   assert.ok(bed(2).some(v => v.tile === 200 + 14 * 8 + 1));
   assert.ok(!bed(2).some(v => v.tile === 200 + 14 * 8));
 });
+tex.rod = { rod: 70, base: 71 };
+for (const [data, way, axis, plate] of [[0, 'down', 'y', [15, 16]], [1, 'up', 'y', [0, 1]], [2, 'north', 'z', [15, 16]], [3, 'south', 'z', [0, 1]], [4, 'west', 'x', [15, 16]], [5, 'east', 'x', [0, 1]]]) {
+  test(`an end rod pointing ${way} has its plate at the other end`, () => {
+    const vs = scene([[3, 3, 3, 198, data]]);
+    assert.deepEqual(range(vs.filter(v => v.tile === 71), axis), plate);
+    assert.deepEqual(range(vs, axis), [0, 16]);
+  });
+}
+tex.banners = { wood: 80, cloth: Array.from({ length: 16 }, (_, c) => 300 + c) };
+const banner = (id, d, base) => scene([[3, 3, 3, id, d]], [N.C({ id: N.Str('minecraft:banner'), x: N.I(3), y: N.I(3), z: N.I(3), Base: N.I(base) })]);
+test('a standing banner is cloth on a wooden pole, two blocks tall', () => {
+  const vs = banner(176, 0, 15);
+  assert.deepEqual([...new Set(vs.map(v => v.tile))].sort(), [300, 80].sort());
+  assert.deepEqual(range(vs, 'y'), [0, 30]);
+});
+test('a wall banner is cloth under a wooden bar, in its saved color', () => {
+  const vs = banner(177, 3, 1);
+  assert.deepEqual([...new Set(vs.map(v => v.tile))].sort(), [314, 80].sort());
+  assert.deepEqual(range(vs.filter(v => v.tile === 80), 'y'), [13, 15]);
+});
+for (const [data, side, axis, at] of [[4, 'south', 'z', [13, 16]], [5, 'north', 'z', [0, 3]], [6, 'east', 'x', [13, 16]], [7, 'west', 'x', [0, 3]], [14, 'east, top half', 'x', [13, 16]]]) {
+  test(`an open trapdoor stands flat against the ${side}`, () => {
+    const vs = scene([[3, 3, 3, 96, data]]);
+    assert.deepEqual(range(vs, axis), at);
+    assert.deepEqual(range(vs, 'y'), [0, 16]);
+  });
+}
+test('a torch on the floor stands straight in the middle', () => {
+  const vs = scene([[3, 3, 3, 50, 5]]);
+  assert.deepEqual([range(vs, 'x'), range(vs, 'y'), range(vs, 'z')], [[7, 9], [0, 10], [7, 9]]);
+});
+for (const [data, wall, axis, foot, head] of [[1, 'west', 'x', [0, 2], [4, 6]], [2, 'east', 'x', [14, 16], [10, 12]], [3, 'north', 'z', [0, 2], [4, 6]], [4, 'south', 'z', [14, 16], [10, 12]]]) {
+  test(`a torch on the ${wall} wall leans out from it`, () => {
+    const vs = scene([[3, 3, 3, 50, data]]);
+    assert.deepEqual(range(vs, 'y'), [3, 13]);
+    assert.deepEqual(range(vs.filter(v => v.y === 3), axis), foot);
+    assert.deepEqual(range(vs.filter(v => v.y === 13), axis), head);
+  });
+}

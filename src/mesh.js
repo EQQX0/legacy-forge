@@ -15,7 +15,19 @@
   const CROSS = set('51 6 30 31 32 37 38 39 40 59 83 104 105 115 141 142 175 207 258 263 264 265 266 267 268 270 271 319 321 363');
   const STAIRS = set('53 67 108 109 114 128 134 135 136 156 163 164 180 203 291 292 293 323 324 325 326 327 328 329 330 331 332 333 334 335 336');
   const SLABS = set('44 126 182 205 312');
-  const TORCH = set('50 75 76 198');
+  const TORCH = set('50 75 76');
+  const ROD = 198;
+  // The way a torch leans out of the wall it is on, by data value. Anything else stands on the floor.
+  const LEAN = { 1: [1, 0], 2: [-1, 0], 3: [0, 1], 4: [0, -1] };
+  // A plate and a rod, pointing up, then laid along the way the end rod points: down, up, north, south, west, east.
+  function rodBoxes(d) {
+    return [[6, 0, 6, 10, 1, 10], [7, 1, 7, 9, 16, 9]].map(([x0, a, z0, x1, b, z1]) => {
+      const [lo, hi] = [0, 2, 4].includes(d) ? [16 - b, 16 - a] : [a, b];
+      return d < 2 || d > 5 ? [x0, lo, z0, x1, hi, z1] : d < 4 ? [x0, z0, lo, x1, z1, hi] : [lo, x0, z0, hi, x1, z1];
+    });
+  }
+  // An open trapdoor, by the low two bits: against the south, north, east or west side.
+  const OPEN = [[0, 0, 13, 16, 16, 16], [0, 0, 0, 16, 16, 3], [13, 0, 0, 16, 16, 16], [0, 0, 0, 3, 16, 16]];
   const FENCE = set('85 113 188 189 190 191 192');
   const STONE_WALL = 139, CAULDRON = 118, HOPPER = 154, LANTERN = 349, BED = 26;
   // Which way a bed points from foot to head, by the low two bits: south, west, north, east.
@@ -78,10 +90,15 @@
   const SIZED = { 54: [1, 0, 1, 15, 14, 15], 130: [1, 0, 1, 15, 14, 15], 146: [1, 0, 1, 15, 14, 15], 140: [5, 0, 5, 11, 6, 11],
     151: [0, 0, 0, 16, 6, 16], 178: [0, 0, 0, 16, 6, 16], 120: [0, 0, 0, 16, 13, 16], 116: [0, 0, 0, 16, 12, 16], 208: [0, 0, 0, 16, 15, 16], 60: [0, 0, 0, 16, 15, 16],
     92: [1, 0, 1, 15, 8, 15], 119: [0, 6, 0, 16, 12, 16] };
-  const BANNERS = { 2: [1, -14, 14, 15, 15, 16], 3: [1, -14, 0, 15, 15, 2], 4: [14, -14, 1, 16, 15, 15], 5: [0, -14, 1, 2, 15, 15] };
+  // A banner on a wall is a bar and the cloth hanging from it; a standing one is a pole, a bar and the cloth.
+  const BANNERS = {
+    2: [[1, 13, 14, 15, 15, 16], [1, -14, 13, 15, 15, 14]], 3: [[1, 13, 0, 15, 15, 2], [1, -14, 2, 15, 15, 3]],
+    4: [[14, 13, 1, 16, 15, 15], [13, -14, 1, 14, 15, 15]], 5: [[0, 13, 1, 2, 15, 15], [2, -14, 1, 3, 15, 15]],
+  };
+  const STANDING = [[7, 0, 7, 9, 28, 9], [1, 28, 7, 15, 30, 9], [1, 2, 9, 15, 30, 10]];
   // A door panel by the side it is on: west, north, east, south.
   const PANELS = [[0, 0, 0, 3, 16, 16], [0, 0, 0, 16, 16, 3], [13, 0, 0, 16, 16, 16], [0, 0, 13, 16, 16, 16]];
-  const odd = id => DOORS.has(id) || GATES.has(id) || id in SIZED || id === 176 || id === 177 || CROSS.has(id) || STAIRS.has(id) || SLABS.has(id) || TORCH.has(id) || FENCE.has(id) || PANE.has(id) || FLAT.has(id) || TRAPDOOR.has(id) || BUTTON.has(id) || WALL.has(id) || POST.has(id) || id === 78 || id === 144 || id === 256 || id === 349 || id === STONE_WALL || id === CAULDRON || id === HOPPER || id === BED;
+  const odd = id => DOORS.has(id) || GATES.has(id) || id in SIZED || id === 176 || id === 177 || CROSS.has(id) || STAIRS.has(id) || SLABS.has(id) || TORCH.has(id) || FENCE.has(id) || PANE.has(id) || FLAT.has(id) || TRAPDOOR.has(id) || BUTTON.has(id) || WALL.has(id) || POST.has(id) || id === 78 || id === 144 || id === 256 || id === 349 || id === STONE_WALL || id === CAULDRON || id === HOPPER || id === BED || id === ROD;
   const opaque = id => id > 0 && !SEE.has(id) && !odd(id);
   // Heads are half size: on the floor, or against the wall behind them (by data value).
   const HEADS = { 2: [4, 4, 8, 12, 12, 16], 3: [4, 4, 0, 12, 12, 8], 4: [8, 4, 4, 16, 12, 12], 5: [0, 4, 4, 8, 12, 12] };
@@ -107,8 +124,9 @@
       const gate = [[0, 5, 7, 2, 16, 9], [14, 5, 7, 16, 16, 9], [2, 6, 7, 14, 9, 9], [2, 12, 7, 14, 15, 9]];
       return d & 1 ? gate.map(q => [q[2], q[1], q[0], q[5], q[4], q[3]]) : gate;
     }
-    if (id === 177) return [BANNERS[d & 7] || BANNERS[2]];
-    if (id === 176) return [[7, 0, 7, 9, 16, 9], [1, 1, 9, 15, 16, 10]];
+    if (id === ROD) return rodBoxes(d);
+    if (id === 177) return BANNERS[d & 7] || BANNERS[2];
+    if (id === 176) return STANDING;
     if (id === 144) return [HEADS[d & 7] || [4, 0, 4, 12, 8, 12]];
     if (SLABS.has(id)) return [d & 8 ? [0, 8, 0, 16, 16, 16] : [0, 0, 0, 16, 8, 16]];
     if (STAIRS.has(id)) {
@@ -123,7 +141,7 @@
     if (POST.has(id)) return [[7, 0, 7, 9, 9, 9], [0, 9, 7, 16, 16, 9]];
     if (id === LANTERN) return d & 1 ? [[5, 1, 5, 11, 8, 11], [6, 8, 6, 10, 10, 10], [7, 10, 7, 9, 16, 9]] : [[5, 0, 5, 11, 7, 11], [6, 7, 6, 10, 9, 10]];
     if (id === 256) return [[5, 5, 5, 11, 11, 11]];
-    if (TRAPDOOR.has(id) && !(d & 4)) return [d & 8 ? [0, 13, 0, 16, 16, 16] : [0, 0, 0, 16, 3, 16]];
+    if (TRAPDOOR.has(id)) return [d & 4 ? OPEN[d & 3] : d & 8 ? [0, 13, 0, 16, 16, 16] : [0, 0, 0, 16, 3, 16]];
     if (FENCE.has(id) || PANE.has(id)) {
       const pane = PANE.has(id), a = pane ? 7 : 6, b = pane ? 9 : 10, out = [[a, 0, a, b, 16, b]];
       for (const [lo, hi] of pane ? [[0, 16]] : [[6, 9], [12, 15]]) {
@@ -165,8 +183,13 @@
       glass = GLASS[b] || 0;
       const d = s.data[(y * s.l + z) * s.w + x];
       let t = tex.map[b + ':' + d] || tex.map[b];
-      // A banner is dyed wool; its color is saved beside the block and counts backwards, like dye.
-      if (b === 176 || b === 177) t = tex.map['35:' + (15 - (banners.get(`${x},${y},${z}`)?.Base?.v ?? 15))] || tex.map[35] || t;
+      // A banner's color is saved beside the block and counts backwards, like dye. Without banner art it borrows wool.
+      let cloth = null;
+      if (b === 176 || b === 177) {
+        const color = 15 - (banners.get(`${x},${y},${z}`)?.Base?.v ?? 15);
+        t = tex.map['35:' + color] || tex.map[35] || t;
+        cloth = tex.banners?.cloth[color];
+      }
       if ((b === 119 || b === 209) && tex.portal) t = [tex.portal, tex.portal, tex.portal];
       const tiles = t || [0, 0, 0], rgb = b === 55 ? [190 + d * 4, 20, 10] : t ? [255, 255, 255] : color(b, d);
       const base = [(origin[0] + x) * 16, (origin[1] + y) * 16, (origin[2] + z) * 16];
@@ -198,6 +221,8 @@
       const door = DOORS.has(b) ? (d & 8 ? [id(x, y - 1, z) === b ? s.data[((y - 1) * s.l + z) * s.w + x] : 0, d] : [d, id(x, y + 1, z) === b ? s.data[((y + 1) * s.l + z) * s.w + x] : 0]) : null;
       if (b === 68) front = WALL_FACE[d & 7] ?? 4;
       const writing = (b === 63 || b === 68) && tex.signFront;
+      const lean = TORCH.has(b) && LEAN[d & 7];
+      const leaned = p => { const out = Math.round(p[1] * 0.4) - 7; return [p[0] + lean[0] * out, p[1] + 3, p[2] + lean[1] * out]; };
       const sin = Math.sin(turn * Math.PI / 8), cos = Math.cos(turn * Math.PI / 8);
       const turned = p => (turn ? [Math.round(8 + (p[0] - 8) * cos - (p[2] - 8) * sin), p[1], Math.round(8 + (p[0] - 8) * sin + (p[2] - 8) * cos)] : p);
       const lit = f => {
@@ -208,7 +233,7 @@
       const joins = (dx, dz) => { const o = id(x + dx, y, z + dz); return opaque(o) || (b === STONE_WALL ? o === STONE_WALL || GATES.has(o) : FENCE.has(o) || PANE.has(o) || o === 20 || o === 95); };
       const at = dir => { const nx = x + STEP[dir][0], nz = z + STEP[dir][1], o = id(nx, y, nz); return [o, o ? s.data[(y * s.l + nz) * s.w + nx] : 0]; };
       (dragon || boxes(b, d, joins, door, at, id(x, y + 1, z))).forEach((box, bi) => FACES.forEach((f, fi) => {
-        const axis = f.n[0] ? 0 : f.n[1] ? 1 : 2, edge = (!turn || axis === 1) && (f.n[axis] > 0 ? box[axis + 3] === 16 : box[axis] === 0);
+        const axis = f.n[0] ? 0 : f.n[1] ? 1 : 2, edge = !lean && (!turn || axis === 1) && (f.n[axis] > 0 ? box[axis + 3] === 16 : box[axis] === 0);
         const o = [x + f.n[0], y + f.n[1], z + f.n[2]];
         if (edge) { const other = id(...o); if (opaque(other) || (other === b && box === FULL[0])) return; }
         const lights = f.c.map(c => {
@@ -231,7 +256,13 @@
           if (chest) tile = chest[axis === 1 ? 0 : fi === (WALL_FACE[d] ?? 3) ? 1 : 2];
           if (writing && fi === front && (b === 68 || bi === 1)) { tile = tex.signFront; u = c[axis === 0 ? 2 : 0] ? 16 : 0; v = c[1] ? 0 : 16; }
           if (bedTiles) [tile, u, v] = bi || f.n[1] < 0 ? [tex.beds.leg, u, v] : bedFace(bedTiles, d, f, p);
-          const q = turned(p);
+          if (cloth != null || (b === ROD && tex.rod)) {
+            const ua = axis === 0 ? 2 : 0, va = axis === 1 ? 2 : 1;
+            u = c[ua] ? 16 : 0; v = (va === 1 ? !c[va] : c[va]) ? 16 : 0;
+            tile = b === ROD ? (bi ? tex.rod.rod : tex.rod.base) : bi === (b === 176 ? 2 : 1) ? cloth : tex.banners.wood;
+          }
+          if (TORCH.has(b) && f.n[1] > 0) v = p[2] - 1;
+          const q = lean ? leaned(p) : turned(p);
           vertex([base[0] + q[0], base[1] + q[1], base[2] + q[2]], tile, u, v, lights[k], lit(f), rgb);
         }
       }));
