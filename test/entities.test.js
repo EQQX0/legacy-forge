@@ -122,3 +122,30 @@ test('saved trades are restocked and never run out', () => {
   const n = ref.v.Offers.v.Recipes.v[0].v;
   assert.deepEqual([n.uses.v, n.maxUses.v], [0, 2147483647]);
 });
+test('gear on an existing mob is read and written, including the off hand', () => {
+  const E = PSE.entities, c = { chunks: [], tail: new Uint8Array() };
+  const ref = E.add(c, { id: 'minecraft:skeleton', pos: [1, 2, 3], gear: { head: { id: 'minecraft:gold_helmet', count: 1 } } });
+  assert.equal(E.gear(ref).head.id, 'minecraft:gold_helmet');
+  assert.equal(E.gear(ref).hand, null);
+  E.setGear(ref, { feet: { id: 'minecraft:diamond_boots', count: 1 }, offhand: { id: 'minecraft:shield', count: 1 } });
+  const g = E.gear(E.list(E.read(E.write(c)))[0].ref);
+  assert.deepEqual([g.head, g.feet.id, g.offhand.id], [null, 'minecraft:diamond_boots', 'minecraft:shield']);
+});
+test('a mob can be added as a baby', () => {
+  const E = PSE.entities, c = { chunks: [], tail: new Uint8Array() };
+  assert.equal(E.add(c, { id: 'minecraft:husk', pos: [1, 2, 3], baby: true }).v.IsBaby.v, 1);
+  assert.ok(E.add(c, { id: 'minecraft:cow', pos: [1, 2, 3], baby: true }).v.Age.v < 0);
+});
+test('a zombie horse is made a baby through Age, unlike a zombie', () => {
+  const N = PSE.nbt, E = PSE.entities, ref = N.C({ id: N.Str('minecraft:zombie_horse') });
+  E.setOptions(ref, { baby: true });
+  assert.ok(ref.v.Age.v < 0 && !ref.v.IsBaby);
+});
+test('only mobs with a baby form say they can be babies', () => {
+  const E = PSE.entities;
+  assert.deepEqual(['zombie', 'pig', 'villager', 'giant', 'creeper', 'villager_golem'].map(x => E.canBaby('minecraft:' + x)), [true, true, true, false, false, false]);
+});
+test('the giant zombie is in the mob list', () => {
+  require('../data/catalog.js');
+  assert.ok(PSE.catalog.mobs.includes('minecraft:giant'));
+});

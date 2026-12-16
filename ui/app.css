@@ -205,3 +205,7 @@ footer{color:#cfcfcf;font-size:13px;text-align:center;padding:4px 16px 28px}
 .wm-mark[class*=wm-k-] img,.wm-mark[class*=wm-k-] .noicon{outline:3px solid var(--kind)}
 .wm-mark.on[class*=wm-k-]{z-index:6}
 .wm-swatch{width:16px;height:16px;flex:none;box-sizing:border-box;border:3px solid var(--kind);background:#2b2b2b}
+.wm-gear{display:grid;grid-template-columns:repeat(3,1fr);gap:10px 6px}
+.wm-gear-cell{display:grid;justify-items:center;gap:4px;font-size:12px;text-align:center}
+.wm-gear-cell .slot{width:56px;height:56px}
+.wm-panel label.check[hidden],.wm-panel .note[hidden]{display:none}

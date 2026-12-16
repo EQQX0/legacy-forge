@@ -13,7 +13,7 @@
     const s = id.replace('minecraft:', '');
     if (/villager(?!_golem)/.test(s) && !/zombie/.test(s)) return 'villager';
     if (/^(item_frame|painting|armor_stand|leash_knot)$/.test(s)) return 'decor';
-    if (/zombie|skeleton|creeper|spider|slime|magma|witch|blaze|ghast|enderman|endermite|silverfish|guardian|husk|stray|drowned|phantom|shulker|wither|dragon|vex|evok|vindicat|illager/.test(s)) return 'monster';
+    if (/giant|zombie|skeleton|creeper|spider|slime|magma|witch|blaze|ghast|enderman|endermite|silverfish|guardian|husk|stray|drowned|phantom|shulker|wither|dragon|vex|evok|vindicat|illager/.test(s)) return 'monster';
     if (/pig|cow|sheep|chicken|horse|donkey|mule|wolf|ocelot|cat|rabbit|llama|parrot|bat|squid|polar|mooshroom|cod|salmon|fish|turtle|dolphin|panda|fox|bee|golem|snowman/.test(s)) return 'animal';
     return 'other';
   };
@@ -48,7 +48,7 @@
     if (A().has(d.file)) E.list(E.read(A().get(d.file))).forEach((m, i) => {
       if (m.pos.length !== 3 || M.hide.has(kindOf(m.id))) return;
       const short = m.id.replace('minecraft:', '');
-      out.push({ key: `e${i}:${m.id}`, index: i, id: m.id, opts: E.options(m.ref), villager: UI.villagers.isVillager(m.id) ? E.villager(m.ref) : null, title: UI.short(m.id) + (m.name ? ` "${UI.plain(m.name)}"` : ''), pos: m.pos, icon: PSE.textures.icons['mob/' + short] ? 'mob/' + short : short });
+      out.push({ key: `e${i}:${m.id}`, index: i, id: m.id, opts: E.options(m.ref), gear: E.gear(m.ref), villager: UI.villagers.isVillager(m.id) ? E.villager(m.ref) : null, title: UI.short(m.id) + (m.name ? ` "${UI.plain(m.name)}"` : ''), pos: m.pos, icon: short === 'giant' ? 'mob/zombie' : PSE.textures.icons['mob/' + short] ? 'mob/' + short : short });
     });
     return out;
   }
@@ -80,10 +80,23 @@
       a.set(d.file, E.write(c));
     });
   }
+  const GEAR = [['head', 'Helmet', 103], ['chest', 'Chestplate', 102], ['legs', 'Leggings', 101], ['feet', 'Boots', 100], ['hand', 'Main hand', 0], ['offhand', 'Off hand', -106]];
+  // Six slots for what a mob wears and holds. get() returns the current items, set(key, item or null) stores one.
+  function gearSlots(get, set) {
+    return h('div', { className: 'wm-gear', role: 'group', 'aria-label': 'Armor and held items' }, GEAR.map(([k, text, slot]) => {
+      const it = get()[k], what = it ? UI.plain(it.name) || UI.short(it.id) : 'Empty';
+      const b = h('button', { type: 'button', className: 'slot' + (it?.ench?.length ? ' ench' : ''), title: `${text}: ${what}`, 'aria-label': `${text}: ${what}`,
+        onclick: async () => {
+          const r = await UI.itemDialog(it || undefined, slot);
+          if (r) set(k, r.remove ? null : r);
+        } }, it ? UI.icon(it.id, it.damage) : null);
+      return h('div', { className: 'wm-gear-cell' }, b, h('span', {}, text));
+    }));
+  }
   function entityOptions(d, t) {
     const o = t.opts, name = h('input', { value: o.name, placeholder: 'No name' }), hp = h('input', { type: 'number', min: 1, value: o.health ?? '', placeholder: 'Normal' });
     const boxes = {};
-    const flags = [['Invulnerable', 'Cannot be hurt'], ['NoAI', 'Frozen (no AI)'], ['Silent', 'Silent'], ['NoGravity', 'No gravity'], ['Glowing', 'Glowing'], ['baby', 'Baby']]
+    const flags = [['Invulnerable', 'Cannot be hurt'], ['NoAI', 'Frozen (no AI)'], ['Silent', 'Silent'], ['NoGravity', 'No gravity'], ['Glowing', 'Glowing'], ['baby', 'Baby']].filter(([k]) => k !== 'baby' || E.canBaby(t.id))
       .map(([k, text]) => h('label', { className: 'check' }, boxes[k] = h('input', { type: 'checkbox', checked: o[k] }), text));
     const save = () => {
       const ch = {};
@@ -96,7 +109,10 @@
     return [UI.field('Name', name), UI.field('Health', hp), h('div', { className: 'wm-flags' }, flags),
       h('div', { className: 'row' },
         h('button', { type: 'button', className: 'primary', onclick: save }, 'Save options'),
-        h('button', { type: 'button', onclick: () => change(d, t, `Copied ${t.title}`, (c, ref) => E.duplicate(c, ref)) }, 'Make a copy'))];
+        h('button', { type: 'button', onclick: () => change(d, t, `Copied ${t.title}`, (c, ref) => E.duplicate(c, ref)) }, 'Make a copy')),
+      ...(kindOf(t.id) === 'decor' && t.id !== 'minecraft:armor_stand' ? [] : [h('h3', {}, 'Armor and held items'),
+        gearSlots(() => t.gear, (k, item) => change(d, t, `Changed what ${t.title} wears or holds`, (c, ref) => E.setGear(ref, { ...E.gear(ref), [k]: item }))),
+        h('p', { className: 'dim' }, 'Click a slot to pick the item and its enchants. Animals carry gear without showing it.')])];
   }
   function blockPanel(d, box, redraw) {
     const b = S.blocks, w = b.world, B = PSE.blockInfo;
@@ -145,22 +161,12 @@
   // Health, size and gear for a mob that is about to be added. Returns the form and a reader for its values.
   function mobExtras() {
     const num = (placeholder, min) => h('input', { type: 'number', min, placeholder });
-    const health = num('Normal', 1), size = num('Slimes only', 0), lvl = num('No enchants', 1), gear = {};
-    const fields = Object.entries({ head: 'Helmet', chest: 'Chestplate', legs: 'Leggings', feet: 'Boots', hand: 'In hand' }).map(([k, t]) => {
-      const i = gear[k] = h('input', { placeholder: 'Empty' });
-      i.setAttribute('list', 'items');
-      return UI.field(t, i);
-    });
-    const form = h('details', { className: 'wm-more' }, h('summary', {}, 'Health, size and gear'),
-      h('div', { className: 'wm-more-fields' }, UI.field('Health', health), UI.field('Size', size), fields, UI.field('Gear enchant level (Protection / Sharpness)', lvl)));
-    const read = () => {
-      const g = {};
-      for (const [k, i] of Object.entries(gear)) {
-        const id = i.value.trim();
-        if (id) g[k] = { id: id.includes(':') ? id : 'minecraft:' + id, count: 1, ench: lvl.value ? [{ id: k === 'hand' ? 16 : 0, lvl: +lvl.value }] : [] };
-      }
-      return { health: +health.value || null, size: size.value === '' ? null : +size.value, gear: g };
-    };
+    const health = num('Normal', 1), size = num('Slimes only', 0), gear = {}, slots = h('div', {});
+    const paint = () => slots.replaceChildren(gearSlots(() => gear, (k, item) => { gear[k] = item; paint(); }));
+    paint();
+    const form = h('details', { className: 'wm-more', open: true }, h('summary', {}, 'Armor, held items, health'),
+      h('div', { className: 'wm-more-fields' }, slots, UI.field('Health', health), UI.field('Size', size)));
+    const read = () => ({ health: +health.value || null, size: size.value === '' ? null : +size.value, gear });
     return { form, read };
   }
 
@@ -244,18 +250,24 @@
         const x = num(spot[0], 'X'), y = num(L.SpawnY, 'Y'), z = num(spot[1], 'Z'), name = h('input', { placeholder: 'Optional' });
         const list = UI.villagers.loadouts(), kit = UI.select([{ id: '', name: 'No trades yet' }, ...list], '');
         const kitField = UI.field('Villager loadout', kit), more = mobExtras();
-        kitField.hidden = !UI.villagers.isVillager(type.value);
-        type.onchange = () => { kitField.hidden = !UI.villagers.isVillager(type.value); };
+        const baby = h('input', { type: 'checkbox' }), babyField = h('label', { className: 'check' }, baby, 'Baby');
+        const giantNote = h('p', { className: 'note' }, h('span', { className: 'badge' }, 'Not tested on a PS4 yet. '), 'A giant is a zombie 6 times normal size. It stands still and does not attack.');
+        type.onchange = () => {
+          kitField.hidden = !UI.villagers.isVillager(type.value);
+          babyField.hidden = !E.canBaby(type.value);
+          giantNote.hidden = type.value !== 'minecraft:giant';
+        };
+        type.onchange();
         panel.replaceChildren(
           h('h2', {}, 'Add a mob here'),
           L.Difficulty === 0 ? h('p', { className: 'note' }, 'This world is on Peaceful, so hostile mobs disappear as soon as it loads. Choose Easy or higher in the game before you load it.') : '',
-          UI.field('Mob', type), kitField, UI.field('Name', name),
+          UI.field('Mob', type), giantNote, babyField, kitField, UI.field('Name', name),
           h('div', { className: 'wm-xyz' }, UI.field('X', x), UI.field('Y', y), UI.field('Z', z)),
           more.form,
           h('div', { className: 'row' },
             h('button', { type: 'button', className: 'primary', disabled: !A().has(d.file), onclick: () => edit(`Added ${UI.short(type.value)} at ${+x.value} ${+y.value} ${+z.value}`, a => {
               const c = E.read(a.get(d.file));
-              const ref = E.add(c, { id: type.value, pos: [+x.value, +y.value, +z.value], name: name.value, ...more.read() });
+              const ref = E.add(c, { id: type.value, pos: [+x.value, +y.value, +z.value], name: name.value, baby: baby.checked, ...more.read() });
               const l = UI.villagers.isVillager(type.value) && list.find(o => o.id === kit.value);
               if (l) E.setVillager(ref, { profession: 0, trades: UI.villagers.fresh(l.trades) });
               M.sel = `e${E.list(c).findIndex(o => o.ref === ref)}:${type.value}`;

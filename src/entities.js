@@ -28,6 +28,30 @@
     return l.v;
   }
   const stack = i => PSE.players.itemToTag(i, false);
+  const id = s => 'minecraft:(' + s.trim().split(/\s+/).join('|') + ')';
+  const IS_BABY = new RegExp('^' + id('zombie husk zombie_villager zombie_pigman') + '$');
+  const AGE_BABY = new RegExp('^' + id('pig cow sheep chicken horse donkey mule wolf ocelot rabbit llama mooshroom polar_bear villager skeleton_horse zombie_horse') + '$');
+  const usesIsBaby = x => IS_BABY.test(x);
+  const canBaby = x => IS_BABY.test(x) || AGE_BABY.test(x);
+  function setBaby(v, on) {
+    if (usesIsBaby(v.id?.v || '')) v.IsBaby = N.B(on ? 1 : 0);
+    else if (on || v.Age) v.Age = N.I(on ? -2000000 : 0);
+  }
+  const ARMOR = ['feet', 'legs', 'chest', 'head'], HANDS = ['hand', 'offhand'];
+  function gear(ref) {
+    const out = {}, get = (list, i) => { const c = list?.v[i]; return c?.v.id ? PSE.players.itemFromTag(c) : null; };
+    ARMOR.forEach((k, i) => { out[k] = get(ref.v.ArmorItems, i); });
+    HANDS.forEach((k, i) => { out[k] = get(ref.v.HandItems, i); });
+    return out;
+  }
+  function setGear(ref, g) {
+    const v = ref.v, slot = x => (x ? stack(x) : N.C({}));
+    delete v.Equipment;
+    for (const [key, names] of [['ArmorItems', ARMOR], ['HandItems', HANDS]]) {
+      if (names.some(k => g[k]) || v[key]) v[key] = N.List(10, names.map(k => slot(g[k])));
+    }
+    v.PersistenceRequired = N.B(1);
+  }
   function add(c, s) {
     const v = {
       id: N.Str(s.id), Pos: N.List(6, s.pos.map(N.D)), Motion: N.List(6, [0, 0, 0].map(N.D)),
@@ -39,9 +63,8 @@
       v.Attributes = N.List(10, [N.C({ Name: N.Str('generic.maxHealth'), Base: N.D(s.health) })]);
     }
     if (s.size != null && /slime|magma_cube/.test(s.id)) v.Size = N.I(s.size);
-    const g = s.gear || {}, slot = x => (x ? stack(x) : N.C({}));
-    if (g.head || g.chest || g.legs || g.feet) v.ArmorItems = N.List(10, [g.feet, g.legs, g.chest, g.head].map(slot));
-    if (g.hand) v.HandItems = N.List(10, [g.hand, null].map(slot));
+    if (s.gear) setGear({ v }, s.gear);
+    if (s.baby && canBaby(s.id)) setBaby(v, true);
     if (s.trades?.length) {
       v.Profession = N.I(0); v.Career = N.I(1); v.CareerLevel = N.I(10);
       v.Offers = N.C({ Recipes: N.List(10, s.trades.map(t => N.C({
@@ -69,7 +92,6 @@
     listFor(c, pos).push(ref);
   }
   const FLAGS = ['Invulnerable', 'NoAI', 'Silent', 'NoGravity', 'Glowing'];
-  const usesIsBaby = id => /zombie|husk|drowned/.test(id);
   function options(ref) {
     const v = ref.v, o = { name: v.CustomName?.v || '', health: v.Health ? Number(v.Health.v) : null };
     for (const k of FLAGS) o[k] = !!v[k]?.v;
@@ -83,8 +105,7 @@
       else if (k === 'name') {
         if (x) { v.CustomName = N.Str(x); v.CustomNameVisible = N.B(1); } else { delete v.CustomName; delete v.CustomNameVisible; }
       } else if (k === 'baby') {
-        if (usesIsBaby(v.id?.v || '')) v.IsBaby = N.B(x ? 1 : 0);
-        else if (x || v.Age) v.Age = N.I(x ? -2000000 : 0);
+        setBaby(v, x);
       } else if (k === 'health' && x > 0) {
         v.Health = N.F(x);
         const list = (v.Attributes ||= N.List(10, [])), a = list.v.find(e => e.v.Name?.v === 'generic.maxHealth');
@@ -129,5 +150,5 @@
     ref: e, raw: e, id: e.v.id?.v || '?', name: e.v.CustomName?.v || '',
     pos: (e.v.Pos?.v || []).map(x => x.v), health: e.v.Health ? Number(e.v.Health.v) : null,
   })));
-  PSE.entities = { read, write, add, remove, move, list, options, setOptions, duplicate, villager, setVillager };
+  PSE.entities = { read, write, add, remove, move, list, options, setOptions, duplicate, villager, setVillager, gear, setGear, canBaby };
 })();
