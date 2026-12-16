@@ -98,51 +98,43 @@
         h('button', { type: 'button', className: 'primary', onclick: save }, 'Save options'),
         h('button', { type: 'button', onclick: () => change(d, t, `Copied ${t.title}`, (c, ref) => E.duplicate(c, ref)) }, 'Make a copy'))];
   }
-  function blockPanel(d, box, redraw) {
-    const b = S.blocks, B = PSE.blockInfo;
-    const kind = UI.select(B.list.map((x, i) => ({ id: i, name: x.name })), M.block || 0);
-    kind.onchange = () => { M.block = +kind.value; };
+  function blockPanel(d, box) {
+    const b = S.blocks, w = b.world, B = PSE.blockInfo;
     const n = v => h('input', { type: 'number', step: 1, value: v ?? '' });
-    const c = box.a || [0, 0], e = box.b || box.a || [0, 0], top = box.top ?? 13;
-    const x1 = n(box.a ? c[0] : ''), z1 = n(box.a ? c[1] : ''), x2 = n(box.a ? e[0] : ''), z2 = n(box.a ? e[1] : ''), y1 = n(box.a ? top + 1 : ''), y2 = n(box.a ? top + 1 : '');
-    const run = async air => {
-      const v = [x1, y1, z1, x2, y2, z2].map(i => i.value);
-      if (v.some(x => x === '')) return UI.toast('Tap the map first, or type the two corners');
-      const [a1, a2, a3, b1, b2, b3] = v.map(Number).map(Math.round);
-      const size = (Math.abs(b1 - a1) + 1) * (Math.abs(b2 - a2) + 1) * (Math.abs(b3 - a3) + 1);
-      if (size > 500000) return UI.toast('That is more than 500,000 blocks. Pick a smaller area.');
-      if (size > 2000 && !await UI.confirm(air ? 'Remove these blocks?' : 'Place these blocks?', `This changes ${size.toLocaleString()} blocks. You can undo it.`, air ? 'Remove' : 'Place')) return;
-      const k = B.list[+kind.value];
+    const top = box.top ?? 13, on = box.a && box.id === 209;
+    const at = [n(box.a?.[0]), n(box.a ? top + (on ? 0 : 1) : ''), n(box.a?.[1])], to = [n(''), n(''), n('')];
+    const read = list => (list.some(i => i.value === '') ? null : list.map(i => Math.round(+i.value)));
+    const done = msg => { b.pictures = {}; UI.toast(msg); UI.render(); };
+    const place = () => {
+      const p = read(at), q = read(to);
+      if (!p) return UI.toast('Click the map where the teleport block goes');
+      if (!q) return UI.toast('Type where it should send you: X, height and Z');
+      const here = w.get(d.id, ...p).id;
+      if (here && here !== 209) return UI.toast(`There is ${B.name(here).toLowerCase()} there already. Try one block higher.`);
       try {
-        const done = b.world.fill(d.id, [a1, a2, a3], [b1, b2, b3], air ? 0 : k.id, air ? 0 : k.data);
-        UI.toast(done ? `${air ? 'Removed' : 'Placed'} ${done.toLocaleString()} blocks` : 'That spot is outside your saved world');
-      } catch (err) { return UI.toast(err.message); }
-      b.pictures = {}; UI.render();
+        if (!w.teleport(d.id, p, q)) return UI.toast('That spot is outside your saved world');
+      } catch (e) { return UI.toast(e.message); }
+      done(`Teleport block placed. It sends you to ${q.join(' ')}`);
     };
-    const tx = n(''), ty = n(''), tz = n('');
-    const portal = () => {
-      const v = [x1, y1, z1, tx, ty, tz].map(i => i.value);
-      if (v.slice(0, 3).some(x => x === '')) return UI.toast('Tap the map where the teleport block goes');
-      if (v.slice(3).some(x => x === '')) return UI.toast('Type where it should send you: X, height and Z');
-      const q = v.map(Number).map(Math.round);
-      if (!b.world.teleport(d.id, q.slice(0, 3), q.slice(3))) return UI.toast('That spot is outside your saved world');
-      UI.toast(`Teleport block placed. It sends you to ${q.slice(3).join(' ')}`);
-      b.pictures = {}; UI.render();
+    const remove = () => {
+      const p = read(at);
+      if (!p || w.get(d.id, ...p).id !== 209) return UI.toast('There is no teleport block at those coordinates');
+      try { w.fill(d.id, p, p, 0, 0); } catch (e) { return UI.toast(e.message); }
+      done('Teleport block removed');
     };
-    const tp = h('details', { className: 'wm-tp' }, h('summary', {}, 'Teleport block'),
-      h('p', {}, 'Puts an End gateway at "From X, Height, Z" above. Walk into it and it sends you to these coordinates.'),
-      h('div', { className: 'wm-xyz' }, UI.field('Send to X', tx), UI.field('Height', ty), UI.field('Z', tz)),
-      h('button', { type: 'button', className: 'primary', onclick: portal }, 'Place teleport block'));
-    return [h('h2', {}, 'Blocks'),
-      h('p', { className: 'note' }, h('span', { className: 'badge' }, 'Not tested on a PS4 yet. '), 'Try a few blocks first and keep your original files.'),
-      h('p', {}, !box.a ? 'Tap the map for the first corner.' : !box.b ? `${B.name(box.id)} here, at height ${top}. Tap a second corner for a bigger area, or place one block.` : 'Area picked. Tap again to start over.'),
-      UI.field('Block', kind),
-      h('div', { className: 'wm-xyz' }, UI.field('From X', x1), UI.field('Height', y1), UI.field('Z', z1)),
-      h('div', { className: 'wm-xyz' }, UI.field('To X', x2), UI.field('Height', y2), UI.field('Z', z2)),
-      h('div', { className: 'row' },
-        h('button', { type: 'button', className: 'primary', onclick: () => run(false) }, 'Place'),
-        h('button', { type: 'button', className: 'danger', onclick: () => run(true) }, 'Remove blocks'),
-        h('button', { type: 'button', disabled: !b.world.edits(), onclick: () => { b.world.undo(); b.pictures = {}; UI.toast('Undid the last block change'); UI.render(); } }, 'Undo blocks')), tp];
+    const dest = on ? w.destination(d.id, box.a[0], top, box.a[1]) : null;
+    if (dest) to.forEach((i, k) => { i.value = dest[k]; });
+    return [h('h2', {}, 'Teleport blocks'),
+      h('p', { className: 'note' }, h('span', { className: 'badge' }, 'Not tested on a PS4 yet. '), 'Try one first and keep your original files.'),
+      h('p', {}, !box.a ? 'Click the map where the teleport block goes.' : on ? `There is a teleport block here${dest ? `. It sends players to ${dest.join(' ')}` : ''}.` : 'Now type where it should send players.'),
+      h('h3', {}, 'Teleport block at'),
+      h('div', { className: 'wm-xyz' }, UI.field('X', at[0]), UI.field('Height', at[1]), UI.field('Z', at[2])),
+      h('h3', {}, 'Sends players to'),
+      h('div', { className: 'wm-xyz' }, UI.field('X', to[0]), UI.field('Height', to[1]), UI.field('Z', to[2])),
+      h('div', { className: 'row wm-tp-actions' },
+        on ? null : h('button', { type: 'button', className: 'primary', onclick: place }, 'Place teleport block'),
+        h('button', { type: 'button', className: 'danger', onclick: remove }, 'Remove teleport block'),
+        h('button', { type: 'button', disabled: !w.edits(), onclick: () => { w.undo(); done('Undid the last change'); } }, 'Undo'))];
   }
 
   function page() {
@@ -202,7 +194,7 @@
       pin.hidden = !spot || !!t || tool === 'blocks';
       below.replaceChildren(...(t?.villager && tool !== 'blocks' ? [UI.villagers.editor(d, t)] : []));
       if (tool === 'blocks') {
-        panel.replaceChildren(...blockPanel(d, box, draw));
+        panel.replaceChildren(...blockPanel(d, box));
       } else if (t) {
         const [x, y, z] = [num(t.pos[0], 'X'), num(t.pos[1], 'Y'), num(t.pos[2], 'Z')];
         const to = pos => () => move(d, t, pos());
@@ -292,8 +284,7 @@
         const at = [v.x + (e.clientX - r.left - r.width / 2) / v.s, v.z + (e.clientY - r.top - r.height / 2) / v.s];
         if (tool === 'blocks') {
           const p = at.map(Math.floor);
-          if (box.a && !box.b) box.b = p;
-          else {
+          {
             box.a = p; box.b = null; box.top = -1; box.id = 0;
             for (let y = 255; y >= 0; y--) { const k = S.blocks.world.get(d.id, p[0], y, p[1]); if (k.id) { box.top = y; box.id = k.id; break; } }
           }
@@ -316,7 +307,7 @@
     const filters = h('div', { className: 'wm-filters', role: 'group', 'aria-label': 'Show on the map' }, KINDS.map(([k, text]) =>
       h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: !M.hide.has(k), onchange: e => { e.target.checked ? M.hide.delete(k) : M.hide.add(k); UI.render(); } }), text)));
     const tools = pic
-      ? h('div', { className: 'row wm-tools', role: 'group', 'aria-label': 'Tool' }, [['move', 'Players and mobs'], ['blocks', 'Blocks']].map(([k, text]) =>
+      ? h('div', { className: 'row wm-tools', role: 'group', 'aria-label': 'Tool' }, [['move', 'Players and mobs'], ['blocks', 'Teleport blocks']].map(([k, text]) =>
         h('button', { type: 'button', className: tool === k ? 'primary' : '', 'aria-pressed': String(tool === k), onclick: () => { M.tool = k; M.sel = null; UI.render(); } }, text)))
       : h('div', { className: 'note wm-need' },
         h('p', {}, S.blocks ? 'Your save has no blocks for this dimension.' : 'Your zip has no .1 files, so there are no buildings to show. Decrypt your .0 and .1 files together with the bot and open that zip.'));
