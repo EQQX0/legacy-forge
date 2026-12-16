@@ -175,10 +175,35 @@
       if (key() !== was && (PSE.variants.of(was) || PSE.variants.of(key()))) damage.value = 0;
       was = key();
       damage.oninput = null;
-      syncMaps(); syncKind(); syncInside();
+      syncMaps(); syncKind(); syncInside(); syncPotion();
     };
     id.oninput = changed;
     syncMaps(); syncKind(); syncInside();
+    const V = PSE.variants, potSection = h('div', {}), attrs = h('div', { className: 'lines' });
+    const syncPotion = () => { potSection.hidden = !V.isPotion(id.value); };
+    const addAttr = a => {
+      const what = UI.select(V.attributes, a.attr), where = UI.select(V.slots, a.slot);
+      const n = h('input', { type: 'number', step: 'any', required: true, value: V.fromAmount(a.attr, a.op, a.amount) });
+      what.setAttribute('aria-label', 'Effect'); where.setAttribute('aria-label', 'When');
+      const unit = h('span', { className: 'unit' });
+      const label = () => {
+        const def = V.attributes.find(x => x.id === what.value);
+        unit.textContent = def?.unit || '';
+        n.setAttribute('aria-label', 'Amount' + (def?.unit ? ' in percent' : ''));
+      };
+      let op = a.op;
+      what.onchange = () => {
+        const def = V.attributes.find(x => x.id === what.value);
+        if (def) { op = def.op; n.value = def.start; }
+        label();
+      };
+      label();
+      const row = h('div', { className: 'line attr' }, what, h('span', { className: 'num' }, n, unit), where);
+      row.append(x(row));
+      row.read = () => ({ ...a, attr: what.value, op, slot: where.value,
+        amount: what.value === a.attr && +n.value === V.fromAmount(a.attr, a.op, a.amount) ? a.amount : V.toAmount(what.value, op, +n.value) });
+      attrs.append(row);
+    };
     let last = name;
     name.onfocus = () => (last = name); lore.onfocus = () => (last = lore);
     const sw = h('div', { className: 'swatches' }, C.colorCodes.map(c => h('button', {
@@ -197,7 +222,10 @@
         h('input', { type: 'number', value: Math.round(e.ticks / 20), min: 1, 'aria-label': 'Seconds', title: 'Seconds' }));
       row.append(x(row)); pot.append(row);
     };
-    it.ench.forEach(addEnch); it.potion.forEach(addPot);
+    it.ench.forEach(addEnch); it.potion.forEach(addPot); (it.attrs || []).forEach(addAttr);
+    potSection.append(h('h2', {}, 'Potion effects'), h('p', { className: 'dim' }, 'Columns: effect, level, seconds.'), pot,
+      h('button', { type: 'button', onclick: () => addPot({ id: 1, amp: 1, ticks: 36000 }) }, 'Add effect'));
+    syncPotion();
     const close = v => { d.close(); d.remove(); done(v); };
     const form = h('form', { className: 'dlg' },
       h('h2', {}, item ? 'Edit item' : 'Add item'),
@@ -211,8 +239,11 @@
       h('p', { className: 'dim' }, 'On PS4, name colors only show when the item is in an item frame.'),
       h('div', {}, h('h2', {}, 'Enchantments'), ench,
         h('button', { type: 'button', onclick: () => addEnch({ id: 16, lvl: 5 }) }, 'Add enchantment')),
-      h('div', {}, h('h2', {}, 'Potion effects'), h('p', { className: 'dim' }, 'For potions. Columns: effect, level, seconds.'), pot,
-        h('button', { type: 'button', onclick: () => addPot({ id: 1, amp: 1, ticks: 36000 }) }, 'Add effect')),
+      h('div', {}, h('h2', {}, 'While holding or wearing'),
+        h('p', { className: 'dim' }, "Works on any item. An item with one of these loses its normal damage or armor, so add Damage or Armor points if you want those. Not tested on a PS4 yet."),
+        attrs,
+        h('button', { type: 'button', onclick: () => addAttr({ attr: 'generic.movementSpeed', amount: 1, op: 1, slot: V.slotFor(id.value) }) }, 'Add ability')),
+      potSection,
       h('div', { className: 'foot' },
         item ? h('button', { type: 'button', className: 'danger', onclick: () => close({ remove: true }) }, 'Remove item') : null,
         h('button', { type: 'button', onclick: () => close(null) }, 'Cancel'),
@@ -225,7 +256,8 @@
       close({ ...it, slot, id: v, count: +count.value || 1, damage: +damage.value || 0, name: name.value,
         lore: lore.value ? lore.value.split('\n') : [], unbreakable: unb.checked,
         ench: [...ench.children].map(r => ({ id: +r.children[0].value, lvl: +r.querySelector('input[type=number]').value })),
-        potion: [...pot.children].map(r => ({ id: +r.children[0].value, amp: r.children[1].value - 1, ticks: r.children[2].value * 20 })) });
+        potion: [...pot.children].map(r => ({ id: +r.children[0].value, amp: r.children[1].value - 1, ticks: r.children[2].value * 20 })),
+        attrs: [...attrs.children].map(r => r.read()) });
     };
     d.replaceChildren(form);
     d.oncancel = () => { d.remove(); done(null); };

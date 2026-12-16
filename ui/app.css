@@ -276,3 +276,10 @@ footer{color:#cfcfcf;font-size:13px;text-align:center;padding:4px 16px 28px}
 .item-tip .t-id{color:#8a8a8a;font-size:12px;margin-top:4px}
 html:has(dialog:modal){overflow:hidden;scrollbar-gutter:stable}
 dialog{overscroll-behavior:contain}
+.line.attr{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;margin-bottom:12px}
+.line.attr .num{display:flex;align-items:center;gap:6px;grid-column:1/-1}
+.line.attr .num input{flex:1;min-width:0}
+.line.attr select{min-width:0}
+.line.attr select:first-child{grid-column:1/-1}
+.item-tip .t-attr{color:#7ea6ff}
+.line.attr button{min-width:44px;min-height:44px;padding:0}

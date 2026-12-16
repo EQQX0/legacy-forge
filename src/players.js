@@ -12,13 +12,14 @@
       ench: (tag.ench?.v || []).map(e => ({ id: num(e.v.id), lvl: num(e.v.lvl) })),
       unbreakable: !!num(tag.Unbreakable),
       potion: (tag.CustomPotionEffects?.v || []).map(fxFromTag),
+      attrs: (tag.AttributeModifiers?.v || []).map(a => ({ attr: a.v.AttributeName?.v || '', amount: num(a.v.Amount), op: num(a.v.Operation), slot: a.v.Slot?.v || '', raw: a })),
       inside: (tag.BlockEntityTag?.v.Items?.v || []).map(itemFromTag),
       raw: c,
     };
   }
   function itemToTag(it, withSlot = true) {
     const old = it.raw ? itemFromTag(it.raw) : null;
-    const full = { slot: 0, count: 1, damage: 0, name: '', lore: [], ench: [], unbreakable: false, potion: [], inside: [], ...it };
+    const full = { slot: 0, count: 1, damage: 0, name: '', lore: [], ench: [], unbreakable: false, potion: [], attrs: [], inside: [], ...it };
     const c = it.raw ? structuredClone(it.raw) : N.C({});
     const changed = k => !old || !same(old[k], full[k]);
     if (withSlot && changed('slot')) c.v.Slot = N.B(full.slot);
@@ -33,12 +34,21 @@
     if (changed('ench')) put(tag, 'ench', full.ench.length, () => N.List(10, full.ench.map(e => N.C({ id: N.S(e.id), lvl: N.S(e.lvl) }))));
     if (changed('unbreakable')) put(tag, 'Unbreakable', full.unbreakable, () => N.B(1));
     if (changed('potion')) put(tag, 'CustomPotionEffects', full.potion.length, () => N.List(10, full.potion.map(fxToTag)));
+    if (changed('attrs')) put(tag, 'AttributeModifiers', full.attrs.length, () => N.List(10, full.attrs.map(attrToTag)));
     if (changed('inside')) {
       const be = tag.v.BlockEntityTag || N.C({});
       put(be, 'Items', full.inside.length, () => N.List(10, full.inside.map(i => itemToTag(i))));
       put(tag, 'BlockEntityTag', Object.keys(be.v).length, () => be);
     }
     if (Object.keys(tag.v).length) c.v.tag = tag; else if (!it.raw || !it.raw.v.tag) delete c.v.tag;
+    return c;
+  }
+  // The game tells modifiers apart by their UUID, so a new one gets random numbers.
+  const random64 = () => crypto.getRandomValues(new BigInt64Array(1))[0] || 1n;
+  function attrToTag(a) {
+    const c = a.raw ? structuredClone(a.raw) : N.C({ Name: N.Str(a.attr), UUIDMost: { t: 4, v: random64() }, UUIDLeast: { t: 4, v: random64() } });
+    Object.assign(c.v, { AttributeName: N.Str(a.attr), Amount: N.D(a.amount), Operation: N.I(a.op) });
+    if (a.slot) c.v.Slot = N.Str(a.slot); else delete c.v.Slot;
     return c;
   }
   function fxFromTag(c) { return { id: num(c.v.Id), amp: num(c.v.Amplifier), ticks: num(c.v.Duration) }; }

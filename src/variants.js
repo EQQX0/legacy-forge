@@ -31,7 +31,30 @@
   const title = id => { const s = String(id).replace('minecraft:', '').replace(/_/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); };
   const roman = n => ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][n] || String(n);
   const named = (list, id, what) => list?.find(e => e.id === id)?.name || `${what} ${id}`;
+  // What an item can do while it is held or worn. op 1 is a percentage of the player's own value; scale turns the typed number into the stored one.
+  const attributes = [
+    { id: 'generic.movementSpeed', name: 'Speed', op: 1, scale: .01, unit: '%', start: 100 },
+    { id: 'generic.maxHealth', name: 'Extra hearts', op: 0, scale: 2, unit: '', start: 10 },
+    { id: 'generic.attackDamage', name: 'Damage', op: 0, scale: 1, unit: '', start: 20 },
+    { id: 'generic.attackSpeed', name: 'Hit speed', op: 1, scale: .01, unit: '%', start: 100 },
+    { id: 'generic.knockbackResistance', name: 'No knockback', op: 0, scale: .01, unit: '%', start: 100 },
+    { id: 'generic.armor', name: 'Armor points', op: 0, scale: 1, unit: '', start: 20 },
+    { id: 'generic.armorToughness', name: 'Armor toughness', op: 0, scale: 1, unit: '', start: 8 },
+    { id: 'generic.luck', name: 'Luck', op: 0, scale: 1, unit: '', start: 5 },
+  ];
+  const slots = [{ id: 'mainhand', name: 'In main hand' }, { id: 'offhand', name: 'In off hand' }, { id: 'head', name: 'On head' },
+    { id: 'chest', name: 'On chest' }, { id: 'legs', name: 'On legs' }, { id: 'feet', name: 'On feet' }, { id: '', name: 'Anywhere' }];
+  const known = (id, op) => attributes.find(a => a.id === id && a.op === op);
   PSE.variants = {
+    attributes, slots,
+    toAmount: (id, op, typed) => +(typed * (known(id, op)?.scale || 1)).toFixed(6),
+    fromAmount: (id, op, amount) => +(amount / (known(id, op)?.scale || 1)).toFixed(6),
+    slotFor(id) {
+      const part = /_(helmet|chestplate|leggings|boots)$/.exec(String(id))?.[1];
+      if (part) return { helmet: 'head', chestplate: 'chest', leggings: 'legs', boots: 'feet' }[part];
+      return /(^|:)shield$/.test(id) ? 'offhand' : 'mainhand';
+    },
+    isPotion: id => /^(minecraft:)?((splash_|lingering_)?potion|tipped_arrow|373|438|440|441)$/.test(String(id).trim()),
     // What the game would say about an item when you point at it, one line at a time.
     tooltip(it) {
       const v = this.of(it.id), type = !it.name && v?.list?.find(e => e[0] === (it.damage || 0));
@@ -39,6 +62,10 @@
       add('name', it.name || title(it.id) + (type ? ` (${type[1]})` : ''));
       for (const e of it.ench || []) add('ench', `${named(PSE.catalog?.enchants, e.id, 'Enchantment')} ${roman(e.lvl)}`);
       for (const e of it.potion || []) { const s = Math.round(e.ticks / 20); add('effect', `${named(PSE.catalog?.effects, e.id, 'Effect')} ${roman(e.amp + 1)} (${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')})`); }
+      for (const a of it.attrs || []) {
+        const n = this.fromAmount(a.attr, a.op, a.amount), where = slots.find(s => s.id === a.slot);
+        add('attr', `${n < 0 ? '' : '+'}${n}${known(a.attr, a.op)?.unit || ''} ${attributes.find(x => x.id === a.attr)?.name || a.attr}` + (a.slot && where ? ` (${where.name.toLowerCase()})` : ''));
+      }
       for (const line of it.lore || []) add('lore', line);
       if (/(^|:)filled_map$/.test(it.id)) add('info', `Map #${it.damage || 0}`);
       if (it.unbreakable) add('info', 'Unbreakable');
