@@ -3,12 +3,32 @@
   const PSE = globalThis.PSE, UI = PSE.ui, { h } = UI, B = PSE.blockInfo;
   const rgb = {};
   const color = (id, data) => (rgb[id * 16 + data] ||= (B.colorOf(id, data) || '#9a8f7f').replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3').match(/[0-9a-f]{2}/gi).map(x => parseInt(x, 16)));
-  function mesh(world, dim, c) {
+  // Minecraft's chat colors, by the character after a section sign.
+  const INK = { 0: '#000000', 1: '#0000aa', 2: '#00aa00', 3: '#00aaaa', 4: '#aa0000', 5: '#aa00aa', 6: '#ffaa00', 7: '#aaaaaa', 8: '#555555', 9: '#5555ff', a: '#55ff55', b: '#55ffff', c: '#ff5555', d: '#ff55ff', e: '#ffff55', f: '#ffffff' };
+  const FONT = '13px "Legacy Pixel", monospace';
+  function writeSign(g, lines) {
+    g.clearRect(0, 0, 128, 64);
+    g.font = FONT; g.textBaseline = 'middle';
+    lines.forEach((line, i) => {
+      const runs = [{ ink: INK[0], text: '' }];
+      for (let k = 0; k < line.length; k++) {
+        if (line[k] !== '\u00a7') { runs[runs.length - 1].text += line[k]; continue; }
+        const code = (line[++k] || '').toLowerCase();
+        if (code in INK || code === 'r') runs.push({ ink: INK[code] || INK[0], text: '' });
+      }
+      const wide = runs.reduce((t, r) => t + g.measureText(r.text).width, 0), fit = Math.min(1, 122 / (wide || 1));
+      g.save(); g.translate(64 - wide * fit / 2, 9 + i * 15.3); g.scale(fit, 1);
+      let x = 0;
+      for (const r of runs) { g.fillStyle = r.ink; g.fillText(r.text, x, 0); x += g.measureText(r.text).width; }
+      g.restore();
+    });
+  }
+  function mesh(world, dim, c, sign) {
     let top = 0;
     for (const t of c.tops) if (t > top) top = t;
     const x0 = c.x * 16, z0 = c.z * 16;
     const s = world.copy(dim, [x0 - 1, 0, z0 - 1], [x0 + 16, top + 1, z0 + 16]);
-    return { box: [x0, 0, z0, x0 + 16, top + 1, z0 + 16], ...PSE.mesh.build(s, { origin: [x0 - 1, 0, z0 - 1], tex: PSE.blockTextures, color, ground: true }) };
+    return { box: [x0, 0, z0, x0 + 16, top + 1, z0 + 16], ...PSE.mesh.build(s, { origin: [x0 - 1, 0, z0 - 1], tex: PSE.blockTextures, color, ground: true, sign }) };
   }
   const HEAD = `#version 300 es
 precision highp float;
@@ -17,22 +37,27 @@ precision highp sampler2DArray;
   const VS = HEAD + `in vec3 pos; in uint tile; in vec4 uvlf; in vec4 tint;
 uniform mat4 cam;
 out vec3 vuv, vtint; out float vao, vdepth, vglass; flat out int vface;
+const vec3 OUT[7] = vec3[7](vec3(0,1,0), vec3(1,0,0), vec3(-1,0,0), vec3(0,0,1), vec3(0,0,-1), vec3(0,-1,0), vec3(0,1,0));
 void main(){
   vec4 w = vec4(pos / 16., 1.);
+  // Writing lies on the face of its sign, lifted a hair so the board does not show through it.
+  if (tile >= 32768u) w.xyz += OUT[int(uvlf.w)] * .012;
   gl_Position = cam * w;
   vuv = vec3(uvlf.xy / 16., float(tile));
   vao = uvlf.z / 255.; vface = int(uvlf.w); vtint = tint.rgb / 255.; vglass = tint.a;
   vdepth = gl_Position.w;
 }`;
   const FS = HEAD + `in vec3 vuv, vtint; in float vao, vdepth, vglass; flat in int vface;
-uniform sampler2DArray tex;
+uniform sampler2DArray tex, signs;
 uniform vec3 sun, sunColor, skyLight, sky; uniform float fogFrom, fogTo;
 out vec4 frag;
 const vec3 N[7] = vec3[7](vec3(0,1,0), vec3(1,0,0), vec3(-1,0,0), vec3(0,0,1), vec3(0,0,-1), vec3(0,-1,0), vec3(0,1,0));
 const float SIDE[7] = float[7](1., .8, .8, .7, .7, .55, .95);
 void main(){
   // Clear glass is read at full size: shrunk down, its thin frame averages out to nothing.
-  vec4 t = vglass > .5 && vglass < 1.5 ? textureLod(tex, vuv, 0.) : texture(tex, vuv);
+  vec2 dx = dFdx(vuv.xy), dy = dFdy(vuv.xy);
+  vec4 t = vuv.z > 32767.5 ? textureGrad(signs, vec3(vuv.xy, vuv.z - 32768.), dx, dy)
+    : vglass > .5 && vglass < 1.5 ? textureLod(tex, vuv, 0.) : textureGrad(tex, vuv, dx, dy);
   float solid = 1.;
   if (vglass > 1.5) solid = vglass / 255.;
   else if (vglass > .5) { solid = t.a > .35 ? .9 : .22; if (t.a <= .35) t.rgb = vec3(.78, .91, .96); }
@@ -103,6 +128,32 @@ void main(){
       ready = true; paint();
     };
     img.src = 'data:image/png;base64,' + PSE.blockTextures.png;
+    // One small picture for each different thing the signs say.
+    const written = new Map(), MAX_SIGNS = 512;
+    const signTex = gl.createTexture(), pad = h('canvas', { width: 128, height: 64 }), pen = pad.getContext('2d', { willReadFrequently: true });
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, signTex);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 128, 64, MAX_SIGNS);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.activeTexture(gl.TEXTURE0);
+    function ink(lines, layer) {
+      writeSign(pen, lines);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, signTex);
+      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, 128, 64, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(pen.getImageData(0, 0, 128, 64).data.buffer));
+      gl.activeTexture(gl.TEXTURE0);
+    }
+    const sign = lines => {
+      const k = lines.join('\n');
+      if (!written.has(k)) {
+        if (written.size >= MAX_SIGNS) return -1;
+        written.set(k, { lines, layer: written.size });
+        ink(lines, written.get(k).layer);
+      }
+      return written.get(k).layer;
+    };
+    // Signs written before the site's font arrived are written again in it.
+    document.fonts?.load(FONT).then(() => { if (dead) return; written.forEach(w => ink(w.lines, w.layer)); paint(); }, () => {});
     const meshes = [];
     let queued = false, dead = false, timer = 0;
     // Nearest first to what the view is about, so that part is there at once and the rest fills in.
@@ -134,7 +185,7 @@ void main(){
       const near = cam.fly ? .1 : 1, far = 6000, f = 1 / Math.tan(.5), A = (far + near) / (near - far), D = 2 * far * near / (near - far), fx = f * ht / w;
       const tx = -dot(x), ty = -dot(y), tz = -dot(z);
       gl.useProgram(main);
-      gl.uniform1i(U('tex'), 0);
+      gl.uniform1i(U('tex'), 0); gl.uniform1i(U('signs'), 1);
       const view = [
         fx * x[0], f * y[0], A * z[0], -z[0],
         fx * x[1], f * y[1], A * z[1], -z[1],
@@ -163,7 +214,7 @@ void main(){
       // While the view is closed, build in shorter bursts so the rest of the site stays smooth.
       const t0 = performance.now(), open = cv.isConnected && !el.hidden;
       while (done < total && performance.now() - t0 < (open ? 40 : 12)) {
-        const m = mesh(world, dim, todo[done++]);
+        const m = mesh(world, dim, todo[done++], sign);
         if (!m.count) continue;
         const split = PSE.mesh.split(m.bytes), vao = gl.createVertexArray(), buf = gl.createBuffer();
         gl.bindVertexArray(vao);

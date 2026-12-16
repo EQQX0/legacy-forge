@@ -70,9 +70,69 @@
     if (back != null && free(back)) return [HALF[f], both(HALF[f ^ 1], HALF[back])];
     return [HALF[f]];
   }
-  // A dragon head, facing south before it is turned: skull, snout and two horns.
-  const DRAGON = [[2, 0, 0, 14, 12, 12], [4, 0, 12, 12, 7, 24], [4, 12, 3, 6, 15, 8], [10, 12, 3, 12, 15, 8]];
-  const DRAGON_TURN = { 3: 0, 4: 8, 2: 4, 1: 12 };
+  // Heads are built facing south, then turned. Each box names which part of the head's texture it wears.
+  const HEAD_BOX = [[4, 0, 4, 12, 8, 12, 0]], HEAD_ON_WALL = [[4, 4, 0, 12, 12, 8, 0]];
+  const DRAGON = [[2, 0, 0, 14, 12, 12, 0], [4, 3, 12, 12, 7, 24, 1], [4, 0, 12, 12, 3, 24, 2], [4, 12, 2, 6, 15, 7, 3], [10, 12, 2, 12, 15, 7, 3], [5, 7, 19, 7, 9, 22, 4], [9, 7, 19, 11, 9, 22, 4]];
+  // How far to turn something built facing south so that it faces off a wall, by the face it should show.
+  const TURN_TO = { 3: 0, 4: 8, 2: 4, 1: 12 };
+  // Where a corner lands on a face's picture, as it looks from outside that face.
+  const FACE_UV = [c => [c[0], c[2]], c => [1 - c[2], 1 - c[1]], c => [c[2], 1 - c[1]], c => [c[0], 1 - c[1]], c => [1 - c[0], 1 - c[1]], c => [c[0], 1 - c[2]]];
+  const SIGN_WALL = set('68 342 343 344 345 346');
+  const SIGN_ON_WALL = [[0, 4, 0, 16, 12, 2]], SIGN_STANDING = [[7, 0, 7, 9, 8, 9], [0, 8, 7, 16, 16, 9]];
+  // One saved line of a sign. Newer saves wrap the words in JSON.
+  function words(line) {
+    if (!line || !/^[{"]/.test(line)) return line || '';
+    try { const j = JSON.parse(line); return typeof j === 'string' ? j : (j.text || '') + (j.extra || []).map(e => e.text || e).join(''); } catch { return line; }
+  }
+  const REPEATER = set('93 94'), COMPARATOR = set('149 150'), PISTON = set('29 33 34');
+  const POWERED = set('55 69 75 76 77 131 143 149 150 151 152 178 218 306 307 308 309 310');
+  // Which face of a block a saved direction points out of: down, up, north, south, west, east.
+  const FACE_OF = [5, 0, 4, 3, 2, 1], OPPOSITE = [5, 2, 1, 4, 3, 0];
+  // Turns something built pointing up so that it points down, north, south, west or east instead.
+  const POINT = [p => [p[0], 16 - p[1], 16 - p[2]], p => p, p => [p[0], p[2], 16 - p[1]], p => [p[0], 16 - p[2], p[1]], p => [16 - p[1], p[0], p[2]], p => [p[1], 16 - p[0], p[2]]];
+  const torchUv = (fi, c) => (fi === 0 || fi === 5 ? [7 + c[0] * 2, 6 + c[2] * 2] : [7 + c[fi < 3 ? 2 : 0] * 2, 6 + (1 - c[1]) * 5]);
+  function parts(b, d, t, id, data) {
+    if (b === 55) {
+      let mask = 0;
+      const out = [], open = !opaque(id(0, 1, 0));
+      [[0, -1], [1, 0], [0, 1], [-1, 0]].forEach(([dx, dz], i) => {
+        const o = id(dx, 0, dz), aligned = (data(dx, 0, dz) & 1) === (dx ? 1 : 0);
+        const climbs = open && id(dx, 1, dz) === 55;
+        if (POWERED.has(o) || (REPEATER.has(o) && aligned) || climbs || (!opaque(o) && id(dx, -1, dz) === 55)) mask |= 1 << i;
+        if (climbs && opaque(o)) {
+          const box = [[0, 0, 0, 16, 16, 1], [15, 0, 0, 16, 16, 16], [0, 0, 15, 16, 16, 16], [0, 0, 0, 1, 16, 16]][i], show = [3, 2, 4, 1][i];
+          out.push({ box, tile: fi => (fi === show ? t.wire[5] : null) });
+        }
+      });
+      out.unshift({ box: [0, 0, 0, 16, 1, 16], tile: fi => (fi === 0 ? t.wire[mask] : null) });
+      return { list: out, rgb: [75 + d * 12, 0, 0] };
+    }
+    if (REPEATER.has(b) || COMPARATOR.has(b)) {
+      const on = b === 94 || b === 150 ? 1 : 0, top = (COMPARATOR.has(b) ? t.comparator : t.repeater)[on], back = 6 + (d >> 2) * 2;
+      const torches = COMPARATOR.has(b) ? [[4, 2, 11, 6, 7, 13], [10, 2, 11, 12, 7, 13], [7, 2, 2, 9, 7, 4]] : [[7, 2, 2, 9, 7, 4], [7, 2, back, 9, 7, back + 2]];
+      return { turn: (d & 3) * 4, list: [{ box: [0, 0, 0, 16, 2, 16], tile: fi => (fi === 0 ? top : t.slab) }, ...torches.map(box => ({ box, tile: fi => (fi === 5 ? null : t.torch[on]), uv: torchUv }))] };
+    }
+    if (PISTON.has(b)) {
+      const point = POINT[(d & 7) > 5 ? 1 : d & 7], p = t.piston;
+      if (b === 34) {
+        const face = d & 8 ? p.sticky : p.top;
+        return { point, list: [{ box: [0, 12, 0, 16, 16, 16], tile: fi => (fi === 0 ? face : fi === 5 ? p.top : p.side) },
+          { box: [6, -4, 6, 10, 12, 10], tile: fi => (fi === 0 || fi === 5 ? null : p.side), uv: (fi, c) => [c[1] * 16, c[fi < 3 ? 2 : 0] * 4] }] };
+      }
+      const out = d & 8, face = out ? p.inner : b === 29 ? p.sticky : p.top;
+      return { point, list: [{ box: [0, 0, 0, 16, out ? 12 : 16, 16], tile: fi => (fi === 0 ? face : fi === 5 ? p.bottom : p.side) }] };
+    }
+    return null;
+  }
+  function gate(d, inWall) {
+    const facing = d & 3, out = [[0, 5, 7, 2, 16, 9], [14, 5, 7, 16, 16, 9]];
+    if (d & 4) {
+      const front = facing === 0 || facing === 3, z = (a, b) => (front ? [a, b] : [16 - b, 16 - a]);
+      for (const x of [0, 14]) for (const [y0, y1, a, b] of [[6, 9, 9, 13], [12, 15, 9, 13], [6, 15, 13, 15]]) { const [z0, z1] = z(a, b); out.push([x, y0, z0, x + 2, y1, z1]); }
+    } else out.push([6, 6, 7, 8, 15, 9], [8, 6, 7, 10, 15, 9], [2, 6, 7, 6, 9, 9], [2, 12, 7, 6, 15, 9], [10, 6, 7, 14, 9, 9], [10, 12, 7, 14, 15, 9]);
+    const drop = inWall ? 3 : 0;
+    return out.map(q => (facing & 1 ? [q[2], q[1] - drop, q[0], q[5], q[4] - drop, q[3]] : [q[0], q[1] - drop, q[2], q[3], q[4] - drop, q[5]]));
+  }
   const PANE = set('101 102 160');
   const FLAT = set('27 28 55 66 70 72 93 94 111 132 147 148 149 150 157 171 301 302 303 304 305');
   const TRAPDOOR = set('96 167 274 275 276 277 278');
@@ -98,10 +158,8 @@
   const STANDING = [[7, 0, 7, 9, 28, 9], [1, 28, 7, 15, 30, 9], [1, 2, 9, 15, 30, 10]];
   // A door panel by the side it is on: west, north, east, south.
   const PANELS = [[0, 0, 0, 3, 16, 16], [0, 0, 0, 16, 16, 3], [13, 0, 0, 16, 16, 16], [0, 0, 13, 16, 16, 16]];
-  const odd = id => DOORS.has(id) || GATES.has(id) || id in SIZED || id === 176 || id === 177 || CROSS.has(id) || STAIRS.has(id) || SLABS.has(id) || TORCH.has(id) || FENCE.has(id) || PANE.has(id) || FLAT.has(id) || TRAPDOOR.has(id) || BUTTON.has(id) || WALL.has(id) || POST.has(id) || id === 78 || id === 144 || id === 256 || id === 349 || id === STONE_WALL || id === CAULDRON || id === HOPPER || id === BED || id === ROD;
+  const odd = id => DOORS.has(id) || GATES.has(id) || id in SIZED || id === 176 || id === 177 || CROSS.has(id) || STAIRS.has(id) || SLABS.has(id) || TORCH.has(id) || FENCE.has(id) || PANE.has(id) || FLAT.has(id) || TRAPDOOR.has(id) || BUTTON.has(id) || WALL.has(id) || POST.has(id) || id === 78 || id === 144 || id === 256 || id === 349 || id === STONE_WALL || id === CAULDRON || id === HOPPER || id === BED || id === ROD || REPEATER.has(id) || COMPARATOR.has(id) || PISTON.has(id);
   const opaque = id => id > 0 && !SEE.has(id) && !odd(id);
-  // Heads are half size: on the floor, or against the wall behind them (by data value).
-  const HEADS = { 2: [4, 4, 8, 12, 12, 16], 3: [4, 4, 0, 12, 12, 8], 4: [8, 4, 4, 16, 12, 12], 5: [0, 4, 4, 8, 12, 12] };
   const WALL_FACE = { 2: 4, 3: 3, 4: 2, 5: 1 };
   function boxes(id, d, joins, door, at, above) {
     if (id === CAULDRON) return CAULDRON_BOXES;
@@ -120,14 +178,11 @@
     }
     if (id in SIZED) return [SIZED[id]];
     if (DOORS.has(id)) { const [low, high] = door, f = low & 3; return [PANELS[low & 4 ? (f + (high & 1 ? 3 : 1)) & 3 : f]]; }
-    if (GATES.has(id)) {
-      const gate = [[0, 5, 7, 2, 16, 9], [14, 5, 7, 16, 16, 9], [2, 6, 7, 14, 9, 9], [2, 12, 7, 14, 15, 9]];
-      return d & 1 ? gate.map(q => [q[2], q[1], q[0], q[5], q[4], q[3]]) : gate;
-    }
+    if (GATES.has(id)) return gate(d, d & 1 ? joins(0, 1, STONE_WALL) || joins(0, -1, STONE_WALL) : joins(1, 0, STONE_WALL) || joins(-1, 0, STONE_WALL));
     if (id === ROD) return rodBoxes(d);
     if (id === 177) return BANNERS[d & 7] || BANNERS[2];
     if (id === 176) return STANDING;
-    if (id === 144) return [HEADS[d & 7] || [4, 0, 4, 12, 8, 12]];
+    if (id === 144) return [[4, 0, 4, 12, 8, 12]];
     if (SLABS.has(id)) return [d & 8 ? [0, 8, 0, 16, 16, 16] : [0, 0, 0, 16, 8, 16]];
     if (STAIRS.has(id)) {
       const up = d & 4, y = up ? [0, 8] : [8, 16];
@@ -174,7 +229,8 @@
   }
   const GLASS = { 20: 1, 102: 1, 95: 140, 160: 140 };
   // s: {w, h, l, blocks, data}. Its outer ring of columns is only looked at, so chunks join up without seams.
-  function build(s, { origin, tex, color, ground = false, join = true }) {
+  // sign(lines) gives the number of the picture with that writing on it, or -1.
+  function build(s, { origin, tex, color, ground = false, join = true, sign = () => -1 }) {
     const id = (x, y, z) => (y < 0 ? (ground ? 1 : 0) : x < 0 || z < 0 || y >= s.h || x >= s.w || z >= s.l ? 0 : s.blocks[(y * s.l + z) * s.w + x]);
     let buf = new ArrayBuffer(16 * 6 * 2048), i16 = new Int16Array(buf), u16 = new Uint16Array(buf), u8 = new Uint8Array(buf), n = 0;
     let glass = 0;
@@ -189,9 +245,9 @@
       n++;
     };
     // What kind of head it is, and which way it is turned, is saved beside the blocks.
-    const saved = { skull: new Map(), banner: new Map(), bed: new Map() }, skulls = saved.skull, banners = saved.banner;
+    const saved = { skull: new Map(), banner: new Map(), bed: new Map(), sign: new Map() }, skulls = saved.skull, banners = saved.banner;
     for (const t of s.tiles || []) {
-      const kind = /(skull|banner|bed)$/i.exec(t.v.id?.v || '')?.[1].toLowerCase();
+      const kind = /(skull|banner|bed|sign)$/i.exec(t.v.id?.v || '')?.[1].toLowerCase();
       if (kind) saved[kind].set(`${t.v.x.v},${t.v.y.v},${t.v.z.v}`, t.v);
     }
     // Faces of whole blocks that are lit evenly wait here, to be joined with their neighbours.
@@ -220,26 +276,26 @@
         continue;
       }
       // front is the face that shows a face or writing; turn is how far a standing head or sign is rotated, in sixteenths of a circle.
-      let head = null, front = -1, turn = 0, dragon = null;
-      if (b === 144 && tex.heads) {
-        const t = skulls.get(`${x},${y},${z}`);
-        head = tex.heads[t?.SkullType?.v] || tex.heads[0];
-        front = WALL_FACE[d & 7] ?? 3;
-        if (!((d & 7) in WALL_FACE)) turn = ((t?.Rot?.v || 0) + 8) & 15;
-        if (t?.SkullType?.v === 5 && tex.dragon) {
-          const wall = (d & 7) in WALL_FACE;
-          dragon = wall ? DRAGON.map(q => [q[0], q[1] + 4, q[2], q[3], q[4] + 4, q[5]]) : DRAGON;
-          if (wall) turn = DRAGON_TURN[front];
-          front = 3;
-        }
+      let head = null, front = -1, turn = 0, shaped = null;
+      if (b === 144 && tex.skulls) {
+        const t = skulls.get(`${x},${y},${z}`), type = t?.SkullType?.v || 0, wall = (d & 7) in WALL_FACE;
+        head = tex.skulls[type] || tex.skulls[0];
+        shaped = type !== 5 ? (wall ? HEAD_ON_WALL : HEAD_BOX) : wall ? DRAGON.map(q => [q[0], q[1] + 4, q[2], q[3], q[4] + 4, q[5], q[6]]) : DRAGON;
+        turn = wall ? TURN_TO[WALL_FACE[d & 7]] : ((t?.Rot?.v || 0) + 8) & 15;
       }
-      if (POST.has(b) || b === 176) { front = 3; turn = d; }
+      let writing = null;
+      if (POST.has(b) || SIGN_WALL.has(b)) {
+        const wall = SIGN_WALL.has(b), t = saved.sign.get(`${x},${y},${z}`), lines = [1, 2, 3, 4].map(k => words(t?.['Text' + k]?.v));
+        shaped = wall ? SIGN_ON_WALL : SIGN_STANDING;
+        turn = wall ? TURN_TO[WALL_FACE[d & 7] ?? 4] : d;
+        const layer = lines.some(l => l.trim()) ? sign(lines) : -1;
+        if (layer >= 0) writing = { layer, z: wall ? 2 : 9, y: wall ? 4 : 8 };
+      }
+      if (b === 176) { front = 3; turn = d; }
       const chest = tex.chests?.[b];
       const bedTiles = b === BED && tex.beds && (tex.beds.colors[saved.bed.get(`${x},${y},${z}`)?.color?.v ?? 14] || tex.beds.colors[14]);
       // Both halves of a door follow the bottom half for direction and the top half for the hinge.
       const door = DOORS.has(b) ? (d & 8 ? [id(x, y - 1, z) === b ? s.data[((y - 1) * s.l + z) * s.w + x] : 0, d] : [d, id(x, y + 1, z) === b ? s.data[((y + 1) * s.l + z) * s.w + x] : 0]) : null;
-      if (b === 68) front = WALL_FACE[d & 7] ?? 4;
-      const writing = (b === 63 || b === 68) && tex.signFront;
       const lean = TORCH.has(b) && LEAN[d & 7];
       const leaned = p => { const out = Math.round(p[1] * 0.4) - 7; return [p[0] + lean[0] * out, p[1] + 3, p[2] + lean[1] * out]; };
       const sin = Math.sin(turn * Math.PI / 8), cos = Math.cos(turn * Math.PI / 8);
@@ -249,9 +305,34 @@
         const nx = f.n[0] * cos - f.n[2] * sin, nz = f.n[0] * sin + f.n[2] * cos;
         return Math.abs(nx) > Math.abs(nz) ? (nx > 0 ? 1 : 2) : (nz > 0 ? 3 : 4);
       };
-      const joins = (dx, dz) => { const o = id(x + dx, y, z + dz); return opaque(o) || (b === STONE_WALL ? o === STONE_WALL || GATES.has(o) : FENCE.has(o) || PANE.has(o) || o === 20 || o === 95); };
+      const joins = (dx, dz, only) => { const o = id(x + dx, y, z + dz); if (only) return o === only; return opaque(o) || (b === STONE_WALL ? o === STONE_WALL || GATES.has(o) : FENCE.has(o) || PANE.has(o) || o === 20 || o === 95); };
       const at = dir => { const nx = x + STEP[dir][0], nz = z + STEP[dir][1], o = id(nx, y, nz); return [o, o ? s.data[(y * s.l + nz) * s.w + nx] : 0]; };
-      const shape = dragon || boxes(b, d, joins, door, at, id(x, y + 1, z));
+      const built = tex.parts && parts(b, d, tex.parts, (dx, dy, dz) => id(x + dx, y + dy, z + dz), (dx, dy, dz) => (id(x + dx, y + dy, z + dz) ? s.data[((y + dy) * s.l + z + dz) * s.w + x + dx] : 0));
+      if (built) {
+        const a = (built.turn || 0) * Math.PI / 8, sa = Math.sin(a), ca = Math.cos(a);
+        const place = built.point || (p => [Math.round(8 + (p[0] - 8) * ca - (p[2] - 8) * sa), p[1], Math.round(8 + (p[0] - 8) * sa + (p[2] - 8) * ca)]);
+        for (const part of built.list) FACES.forEach((f, fi) => {
+          const tile = part.tile(fi);
+          if (tile == null) return;
+          const o = place([8, 8, 8]), e = place(f.n.map(q => 8 + q * 8)), n = e.map((q, i) => Math.sign(q - o[i]));
+          const face = FACES.findIndex(g => g.n.every((q, i) => q === n[i]));
+          for (const k of [0, 1, 2, 0, 2, 3]) {
+            const c = f.c[k], p = [0, 1, 2].map(i => part.box[i + (c[i] ? 3 : 0)]), axis = f.n[0] ? 0 : f.n[1] ? 1 : 2;
+            const [u, v] = part.uv ? part.uv(fi, c) : [axis === 0 ? p[2] : p[0], axis === 1 ? p[2] : 16 - p[1]];
+            const q = place(p);
+            vertex([base[0] + q[0], base[1] + q[1], base[2] + q[2]], tile, u, v, 255, face < 0 ? 6 : face, built.rgb || rgb);
+          }
+        });
+        continue;
+      }
+      const facer = tex.parts?.[b];
+      const faceTile = (f, fi) => {
+        if (!facer?.front) return tiles[f.t];
+        const out = FACE_OF[d & 7] ?? 4;
+        if (out === 0 || out === 5) return fi === out ? facer.up : facer.top;
+        return fi === out ? facer.front : fi === OPPOSITE[out] ? facer.back : f.n[1] ? facer.top : facer.side;
+      };
+      const shape = shaped || boxes(b, d, joins, door, at, id(x, y + 1, z));
       shape.forEach((box, bi) => FACES.forEach((f, fi) => {
         const axis = f.n[0] ? 0 : f.n[1] ? 1 : 2, edge = !lean && (!turn || axis === 1) && (f.n[axis] > 0 ? box[axis + 3] === 16 : box[axis] === 0);
         const o = [x + f.n[0], y + f.n[1], z + f.n[2]];
@@ -266,24 +347,22 @@
         if (join && shape === FULL && lights[0] === lights[1] && lights[1] === lights[2] && lights[2] === lights[3]) {
           const [a1, a2] = SPREAD[fi], at3 = [x, y, z];
           // Walls of blocks are not joined across a 16-block height, so sections can still be skipped on their own.
-          const key = [fi, at3[axis], a2 === 1 ? (origin[1] + y) >> 4 : 0, tiles[f.t], lights[0], rgb, glass].join();
+          const key = [fi, at3[axis], a2 === 1 ? (origin[1] + y) >> 4 : 0, faceTile(f, fi), lights[0], rgb, glass].join();
           let g = flat.get(key);
-          if (!g) flat.set(key, g = { fi, plane: at3[axis], tile: tiles[f.t], light: lights[0], rgb, glass, cells: new Set() });
+          if (!g) flat.set(key, g = { fi, plane: at3[axis], tile: faceTile(f, fi), light: lights[0], rgb, glass, cells: new Set() });
           g.cells.add(at3[a2] * 1024 + at3[a1]);
           return;
         }
         const order = lights[0] + lights[2] < lights[1] + lights[3] ? [1, 2, 3, 1, 3, 0] : [0, 1, 2, 0, 2, 3];
         for (const k of order) {
           const c = f.c[k], p = [0, 1, 2].map(a => box[a + (c[a] ? 3 : 0)]);
-          let u = axis === 0 ? p[2] : p[0], v = axis === 1 ? p[2] : 16 - p[1], tile = tiles[f.t];
+          let u = axis === 0 ? p[2] : p[0], v = axis === 1 ? p[2] : 16 - p[1], tile = faceTile(f, fi);
           if (head) {
-            const ua = axis === 0 ? 2 : 0, va = axis === 1 ? 2 : 1;
-            u = c[ua] ? 16 : 0; v = (va === 1 ? !c[va] : c[va]) ? 16 : 0;
-            tile = dragon ? tex.dragon[(bi === 1 ? 3 : 0) + (fi === front ? 1 : fi === 0 ? 0 : 2)] : head[fi === front ? 1 : fi === 0 ? 0 : 2];
+            [u, v] = FACE_UV[fi](c).map(q => q * 16);
+            tile = head[box[6]][fi];
           }
           if ((b === CAULDRON && bi === 0) || (b === HOPPER && (bi === 0 || bi > 4))) tile = tiles[1];
           if (chest) tile = chest[axis === 1 ? 0 : fi === (WALL_FACE[d] ?? 3) ? 1 : 2];
-          if (writing && fi === front && (b === 68 || bi === 1)) { tile = tex.signFront; u = c[axis === 0 ? 2 : 0] ? 16 : 0; v = c[1] ? 0 : 16; }
           if (bedTiles) [tile, u, v] = bi || f.n[1] < 0 ? [tex.beds.leg, u, v] : bedFace(bedTiles, d, f, p);
           if (cloth != null || (b === ROD && tex.rod)) {
             const ua = axis === 0 ? 2 : 0, va = axis === 1 ? 2 : 1;
@@ -295,6 +374,10 @@
           vertex([base[0] + q[0], base[1] + q[1], base[2] + q[2]], tile, u, v, lights[k], lit(f), rgb);
         }
       }));
+      if (writing) for (const k of [0, 1, 2, 0, 2, 3]) {
+        const c = FACES[3].c[k], q = turned([c[0] * 16, writing.y + c[1] * 8, writing.z]);
+        vertex([base[0] + q[0], base[1] + q[1], base[2] + q[2]], 32768 + writing.layer, c[0] * 16, (1 - c[1]) * 16, 255, lit(FACES[3]), [255, 255, 255]);
+      }
     }
     for (const g of flat.values()) {
       const f = FACES[g.fi], [a1, a2] = SPREAD[g.fi], axis = 3 - a1 - a2;

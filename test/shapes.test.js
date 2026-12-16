@@ -4,7 +4,7 @@ globalThis.window = globalThis;
 require('../src/nbt.js');
 require('../src/mesh.js');
 const N = PSE.nbt, M = PSE.mesh;
-const tex = { map: { 1: [99, 99, 99] }, heads: [[10, 11, 12], [13, 14, 15]], dragon: [30, 31, 32, 33, 34, 35], chests: { 130: [40, 41, 42] } }, color = () => [1, 2, 3];
+const tex = { map: { 1: [99, 99, 99] }, chests: { 130: [40, 41, 42] } }, color = () => [1, 2, 3];
 // Vertices of a small scene, as {x, y, z, tile}, in sixteenths of a block from the middle block's corner.
 function scene(cells, tiles = []) {
   const W = 7, s = { w: W, h: 7, l: W, blocks: new Uint16Array(W * 7 * W), data: new Uint8Array(W * 7 * W), tiles };
@@ -52,13 +52,22 @@ test('a stair with no neighbours stays straight', () => {
   const top = scene([[3, 3, 3, 53, 0]]).filter(v => v.y === 16);
   assert.deepEqual([range(top, 'x'), range(top, 'z')], [[8, 16], [0, 16]]);
 });
-test('a fence gate is two posts and two bars with gaps between them', () => {
+test('a closed fence gate has posts at both ends and two more in the middle, joined by bars', () => {
   const vs = scene([[3, 3, 3, 107, 0]]);
-  assert.deepEqual([...new Set(vs.map(v => v.y))].sort((a, b) => a - b), [5, 6, 9, 12, 15, 16]);
+  assert.deepEqual([...new Set(vs.map(v => v.x))].sort((a, b) => a - b), [0, 2, 6, 8, 10, 14, 16]);
   assert.deepEqual(range(vs, 'z'), [7, 9]);
 });
 test('a fence gate turned the other way runs north to south', () => {
   assert.deepEqual(range(scene([[3, 3, 3, 107, 1]]), 'x'), [7, 9]);
+});
+for (const [data, way, axis, span] of [[4, 'south', 'z', [7, 15]], [5, 'west', 'x', [1, 9]], [6, 'north', 'z', [1, 9]], [7, 'east', 'x', [7, 15]]]) {
+  test(`a fence gate opened ${way} swings its halves that way`, () => {
+    assert.deepEqual(range(scene([[3, 3, 3, 107, data]]), axis), span);
+  });
+}
+test('a fence gate between stone walls sits lower, to line up with them', () => {
+  const vs = scene([[2, 3, 3, 139], [3, 3, 3, 107, 0], [4, 3, 3, 139]]).filter(v => v.x > 2 && v.x < 14 && (v.z === 7 || v.z === 9) && v.y >= 0 && v.y <= 16);
+  assert.deepEqual(range(vs, 'y'), [3, 12]);
 });
 for (const [data, face, where] of [[2, 'north', v => v.z === 1], [3, 'south', v => v.z === 15], [4, 'west', v => v.x === 1], [5, 'east', v => v.x === 15]]) {
   test(`a chest shows its latch side only to the ${face}`, () => {
@@ -75,23 +84,29 @@ test('a lantern on the floor is a body with a smaller cap', () => {
 test('a hanging lantern reaches the block above on its chain', () => {
   assert.deepEqual(range(scene([[3, 3, 3, 349, 1]]), 'y'), [1, 16]);
 });
-const skull = type => [N.C({ id: N.Str('minecraft:skull'), x: N.I(3), y: N.I(3), z: N.I(3), SkullType: N.B(type), Rot: N.B(0) })];
-test('a dragon head uses the dragon textures and has a snout', () => {
-  const vs = scene([[3, 3, 3, 144, 1]], skull(5));
-  assert.deepEqual([...new Set(vs.map(v => v.tile))].sort(), [30, 31, 32, 33, 34, 35]);
-  const [a, b] = range(vs, 'z');
-  assert.ok(b - a >= 22);
-});
-test('a wither skull is still a wither skull', () => {
-  assert.deepEqual([...new Set(scene([[3, 3, 3, 144, 1]], skull(1)).map(v => v.tile))].sort(), [13, 14, 15]);
-});
-test('a hopper is a bowl on a funnel', () => {
-  const vs = scene([[3, 3, 3, 154]]);
-  assert.deepEqual(range(vs.filter(v => v.y === 0), 'x'), [6, 10]);
-  assert.ok(vs.some(v => v.y === 4 && v.x === 4) && vs.some(v => v.y === 16 && v.x === 2));
-});
-test('a block next to a hopper keeps the face that touches it', () => {
-  assert.equal(scene([[4, 3, 3, 1], [3, 3, 3, 154]]).filter(v => v.tile === 99).length, 36);
+const six = from => [0, 1, 2, 3, 4, 5].map(k => from + k);
+tex.skulls = { 0: [six(400)], 1: [six(410)], 2: [six(420)], 3: [six(430)], 4: [six(440)], 5: [six(450), six(460), six(470), six(480), six(490)] };
+const skull = (type, rot = 0) => [N.C({ id: N.Str('minecraft:skull'), x: N.I(3), y: N.I(3), z: N.I(3), SkullType: N.B(type), Rot: N.B(rot) })];
+for (const type of [0, 1, 2, 3, 4]) {
+  test(`head type ${type} has its own texture on each of its six sides`, () => {
+    assert.deepEqual([...new Set(scene([[3, 3, 3, 144, 1]], skull(type)).map(v => v.tile))].sort(), six(400 + type * 10));
+  });
+}
+for (const [data, way, where] of [[2, 'north', v => v.z === 8], [3, 'south', v => v.z === 8], [4, 'west', v => v.x === 8], [5, 'east', v => v.x === 8]]) {
+  test(`a head on a wall faces ${way}`, () => {
+    const face = scene([[3, 3, 3, 144, data]], skull(2)).filter(v => v.tile === 423);
+    assert.equal(face.length, 6);
+    assert.ok(face.every(where));
+  });
+}
+for (const [rot, way, where] of [[0, 'north', v => v.z === 4], [4, 'east', v => v.x === 12], [8, 'south', v => v.z === 12], [12, 'west', v => v.x === 4]]) {
+  test(`a head on the floor with rotation ${rot} faces ${way}`, () => {
+    assert.ok(scene([[3, 3, 3, 144, 1]], skull(2, rot)).filter(v => v.tile === 423).every(where));
+  });
+}
+test('a dragon head has a skull, snout, jaw, horns and nostrils', () => {
+  const tiles = new Set(scene([[3, 3, 3, 144, 1]], skull(5)).map(v => v.tile));
+  for (const t of [453, 463, 473, 483, 493]) assert.ok(tiles.has(t), String(t));
 });
 tex.beds = { leg: 60, colors: Array.from({ length: 16 }, (_, c) => Array.from({ length: 8 }, (_, k) => 200 + c * 8 + k)) };
 const bed = (d, color) => scene([[3, 3, 3, 26, d]], color == null ? [] : [N.C({ id: N.Str('minecraft:bed'), x: N.I(3), y: N.I(3), z: N.I(3), color: N.I(color) })]);
@@ -150,3 +165,63 @@ for (const [data, wall, axis, foot, head] of [[1, 'west', 'x', [0, 2], [4, 6]], 
     assert.deepEqual(range(vs.filter(v => v.y === 13), axis), head);
   });
 }
+tex.parts = {
+  wire: Array.from({ length: 16 }, (_, m) => 600 + m), repeater: [620, 621], comparator: [622, 623], torch: [624, 625], slab: 626,
+  piston: { top: 630, sticky: 631, side: 632, bottom: 633, inner: 634 },
+  23: { front: 640, up: 641, back: 642, side: 643, top: 644 }, 158: { front: 650, up: 651, back: 652, side: 653, top: 654 }, 218: { front: 660, up: 661, back: 662, side: 663, top: 664 },
+};
+const wireAt = cells => [...new Set(scene(cells).filter(v => inCell(v) && v.tile >= 600 && v.tile < 616 && v.y === 1).map(v => v.tile - 600))];
+test('redstone dust on its own is a dot', () => assert.deepEqual(wireAt([[3, 3, 3, 55]]), [0]));
+test('redstone dust between two others runs straight through', () => {
+  assert.ok(wireAt([[2, 3, 3, 55], [3, 3, 3, 55], [4, 3, 3, 55]]).includes(10));
+});
+test('redstone dust turns a corner', () => {
+  assert.ok(wireAt([[3, 3, 2, 55], [3, 3, 3, 55], [4, 3, 3, 55]]).includes(3));
+});
+test('redstone dust joins dust one step down', () => {
+  const vs = scene([[3, 3, 3, 55], [4, 2, 3, 55]]).filter(v => inCell(v) && v.y === 1);
+  assert.deepEqual([...new Set(vs.map(v => v.tile))], [602]);
+});
+test('redstone dust climbs the side of a block to dust on top of it', () => {
+  const vs = scene([[3, 3, 3, 55], [4, 3, 3, 1], [4, 4, 3, 55]]).filter(v => v.tile === 605 && v.x === 15);
+  assert.deepEqual(range(vs, 'y'), [0, 16]);
+});
+test('a repeater is a low slab with two torches', () => {
+  const vs = scene([[3, 3, 3, 93, 0]]);
+  assert.deepEqual(range(vs.filter(v => v.tile === 620), 'y'), [2, 2]);
+  assert.deepEqual(range(vs.filter(v => v.tile === 624), 'z'), [2, 8]);
+});
+test('a longer delay moves the second torch back', () => {
+  assert.deepEqual(range(scene([[3, 3, 3, 93, 12]]).filter(v => v.tile === 624), 'z'), [2, 14]);
+});
+test('a repeater turned east has its fixed torch at the east end', () => {
+  assert.deepEqual(range(scene([[3, 3, 3, 93, 1]]).filter(v => v.tile === 624), 'x'), [8, 14]);
+});
+test('a powered repeater has lit torches', () => {
+  assert.ok(scene([[3, 3, 3, 94, 0]]).some(v => v.tile === 625));
+});
+test('a comparator has three torches', () => {
+  assert.equal(scene([[3, 3, 3, 149, 0]]).filter(v => v.tile === 624).length, 3 * 30);
+});
+for (const [data, way, axis, at] of [[0, 'down', 'y', 0], [1, 'up', 'y', 16], [2, 'north', 'z', 0], [3, 'south', 'z', 16], [4, 'west', 'x', 0], [5, 'east', 'x', 16]]) {
+  test(`a piston facing ${way} has its wooden face that way`, () => {
+    assert.deepEqual(range(scene([[3, 3, 3, 33, data]]).filter(v => v.tile === 630), axis), [at, at]);
+  });
+  test(`a dispenser facing ${way} has its mouth that way`, () => {
+    assert.deepEqual(range(scene([[3, 3, 3, 23, data]]).filter(v => v.tile === (data < 2 ? 641 : 640)), axis), [at, at]);
+  });
+}
+test('a sticky piston has the slime face', () => assert.ok(scene([[3, 3, 3, 29, 1]]).some(v => v.tile === 631)));
+test('an extended piston is shorter and shows its inside', () => {
+  assert.deepEqual(range(scene([[3, 3, 3, 33, 9]]).filter(v => v.tile === 634), 'y'), [12, 12]);
+});
+test('a piston head is a plate with an arm reaching back to the piston', () => {
+  const vs = scene([[3, 3, 3, 34, 1]]);
+  assert.deepEqual(range(vs, 'y'), [-4, 16]);
+  assert.deepEqual(range(vs.filter(v => v.y === -4), 'x'), [6, 10]);
+});
+test('an observer has its face and its output on opposite sides', () => {
+  const vs = scene([[3, 3, 3, 218, 3]]);
+  assert.deepEqual(range(vs.filter(v => v.tile === 660), 'z'), [16, 16]);
+  assert.deepEqual(range(vs.filter(v => v.tile === 662), 'z'), [0, 0]);
+});

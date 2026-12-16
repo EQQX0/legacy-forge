@@ -2,8 +2,8 @@ const { test } = require('node:test');
 const assert = require('node:assert');
 for (const m of ['nbt', 'mesh', 'schematic']) require('../src/' + m + '.js');
 const N = PSE.nbt;
-const heads = [[500, 501, 502], [503, 504, 505], [506, 507, 508], [509, 510, 511], [512, 513, 514]];
-const tex = { map: { 144: [247, 247, 247] }, heads };
+const heads = [0, 1, 2, 3, 4].map(t => [0, 1, 2, 3, 4, 5].map(k => 500 + t * 6 + k));
+const tex = { map: { 144: [247, 247, 247] }, skulls: Object.fromEntries(heads.map((h, t) => [t, [h]])) };
 const skull = (x, y, z, type, rot = 0) => N.C({ id: N.Str('minecraft:skull'), x: N.I(x), y: N.I(y), z: N.I(z), SkullType: N.B(type), Rot: N.B(rot) });
 function build(data, tiles) {
   const s = { w: 3, h: 3, l: 3, blocks: new Uint16Array(27), data: new Uint8Array(27), tiles };
@@ -32,24 +32,33 @@ function facing(vs, tile) {
   return ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round(Math.atan2(dx, -dz) / (Math.PI / 4)) & 7];
 }
 test('a head on the floor faces the way it was placed, diagonals too', () => {
-  for (const [rot, way] of [[0, 'north'], [2, 'north-east'], [4, 'east'], [8, 'south'], [12, 'west']]) assert.equal(facing(build(1, [skull(1, 1, 1, 3, rot)]), 510), way, 'rot ' + rot);
+  for (const [rot, way] of [[0, 'north'], [2, 'north-east'], [4, 'east'], [8, 'south'], [12, 'west']]) assert.equal(facing(build(1, [skull(1, 1, 1, 3, rot)]), 521), way, 'rot ' + rot);
 });
 test('a head on a wall faces away from the wall', () => {
-  for (const [d, way] of [[2, 'north'], [3, 'south'], [4, 'west'], [5, 'east']]) assert.equal(facing(build(d, [skull(1, 1, 1, 3)]), 510), way, 'data ' + d);
+  for (const [d, way] of [[2, 'north'], [3, 'south'], [4, 'west'], [5, 'east']]) assert.equal(facing(build(d, [skull(1, 1, 1, 3)]), 521), way, 'data ' + d);
 });
-function sign(id, data) {
-  const s = { w: 3, h: 3, l: 3, blocks: new Uint16Array(27), data: new Uint8Array(27) };
+function sign(id, data, text = ['Top 1', 'Mzurah', '', ''], seen = []) {
+  const tiles = text && [N.C({ id: N.Str('minecraft:sign'), x: N.I(1), y: N.I(1), z: N.I(1), ...Object.fromEntries(text.map((t, i) => ['Text' + (i + 1), N.Str(t)])) })];
+  const s = { w: 3, h: 3, l: 3, blocks: new Uint16Array(27), data: new Uint8Array(27), tiles };
   s.blocks[13] = id; s.data[13] = data;
-  const m = PSE.mesh.build(s, { origin: [0, 0, 0], tex: { map: { 63: [15, 15, 15], 68: [15, 15, 15] }, signFront: 600 }, color: () => [1, 1, 1] });
+  const m = PSE.mesh.build(s, { origin: [0, 0, 0], tex: { map: { 63: [15, 15, 15], 68: [15, 15, 15] } }, color: () => [1, 1, 1], sign: lines => { seen.push(lines); return 5; } });
   const v = new DataView(m.bytes.buffer), out = [];
   for (let i = 0; i < m.count; i++) out.push({ p: [0, 2, 4].map(o => v.getInt16(i * 16 + o, true) - 16), tile: v.getUint16(i * 16 + 6, true) });
   return out;
 }
-test('a standing sign faces the way it was placed', () => {
-  for (const [d, way] of [[0, 'south'], [2, 'south-west'], [4, 'west'], [8, 'north'], [12, 'east'], [14, 'south-east']]) assert.equal(facing(sign(63, d), 600), way, 'data ' + d);
+test('a standing sign shows its writing on the side it was placed facing', () => {
+  for (const [d, way] of [[0, 'south'], [2, 'south-west'], [4, 'west'], [8, 'north'], [12, 'east'], [14, 'south-east']]) assert.equal(facing(sign(63, d), 32773), way, 'data ' + d);
 });
-test('a wall sign faces away from its wall', () => {
-  for (const [d, way] of [[2, 'north'], [3, 'south'], [4, 'west'], [5, 'east']]) assert.equal(facing(sign(68, d), 600), way, 'data ' + d);
+test('a wall sign shows its writing facing away from its wall', () => {
+  for (const [d, way] of [[2, 'north'], [3, 'south'], [4, 'west'], [5, 'east']]) assert.equal(facing(sign(68, d), 32773), way, 'data ' + d);
+});
+test('the four saved lines of a sign are what gets written', () => {
+  const seen = [];
+  sign(68, 3, ['\u00a74Top 4', '{"text":"EQQX2"}', '', 'x'], seen);
+  assert.deepEqual(seen, [['\u00a74Top 4', 'EQQX2', '', 'x']]);
+});
+test('a blank sign is a plain board', () => {
+  for (const text of [['', '', '', ''], null]) assert.deepEqual([...new Set(sign(68, 3, text).map(v => v.tile))], [15]);
 });
 const fly = (yaw, keys, speed = 10) => { const c = { x: 0, y: 50, z: 0, yaw }; PSE.mesh.fly(c, new Set(keys), 1, speed); return [c.x, c.y, c.z].map(n => Math.round(n) + 0); };
 test('W flies the way you look, S back, A and D to the sides', () => {
@@ -65,7 +74,7 @@ test('Space flies up and Shift flies down, and no key means no movement', () => 
   assert.deepEqual(fly(0, []), [0, 50, 0]);
 });
 test('the whole face texture is stretched over the small cube', () => {
-  const f = build(1, [skull(1, 1, 1, 3)]).filter(v => v.tile === 510);
+  const f = build(1, [skull(1, 1, 1, 3)]).filter(v => v.tile === 521);
   assert.deepEqual([Math.min(...f.map(v => v.u)), Math.max(...f.map(v => v.u)), Math.min(...f.map(v => v.v)), Math.max(...f.map(v => v.v))], [0, 16, 0, 16]);
 });
 test('a head with no saved kind still draws as a head', () => {
