@@ -65,7 +65,7 @@
         if (!pos) return UI.toast('No free spot found there. Type coordinates instead.');
       }
       if (!w.addChest(d, pos, tags(C.items))) return UI.toast('That spot is outside your saved world');
-      done(`Chest with "${C.name || 'your loadout'}" placed at X ${pos[0]}, height ${pos[1]}, Z ${pos[2]}`);
+      done(`Chest with "${C.name || 'your loadout'}" placed at X ${pos[0]}, Y ${pos[1]}, Z ${pos[2]}`);
     });
     return [
       h('p', {}, 'Pick a loadout or build your own, then tap any slot to change the item, amount or enchantments.'),
@@ -76,7 +76,7 @@
       h('div', { className: 'card' }, UI.inventory(C.items, list => { C.items = list; UI.render(); }, { slots: 27 })),
       h('h2', {}, 'Get it in a chest'),
       h('div', { className: 'row' }, UI.field('Where', to),
-        C.to === 'xyz' ? [UI.field('World', dim), UI.field('X', x), UI.field('Height', y), UI.field('Z', z)] : null,
+        C.to === 'xyz' ? [UI.field('World', dim), UI.field('X', x), UI.field('Y', y), UI.field('Z', z)] : null,
         h('button', { type: 'button', className: 'primary', onclick: give }, 'Place chest')),
     ];
   }
@@ -90,7 +90,7 @@
     const list = h('div', { className: 'list' }), none = h('p', { className: 'dim', hidden: true }, 'No chest matches that.');
     const rows = all.map(c => {
       const b = h('button', { type: 'button', ...(c === cur ? { 'aria-current': 'true' } : {}), onclick: () => { C.sel = key(c); UI.render(); } },
-        h('span', { className: 'who' }, kindOf(c.id)[0], h('small', {}, `X ${c.x}, height ${c.y}, Z ${c.z}`)), h('span', {}, String(c.items.length)));
+        h('span', { className: 'who' }, kindOf(c.id)[0], h('small', {}, `X ${c.x}, Y ${c.y}, Z ${c.z}`)), h('span', {}, String(c.items.length)));
       return { b, text: [kindOf(c.id)[0], ...c.items.map(t => UI.short(t.v.id?.v || '') + ' ' + UI.plain(t.v.tag?.v.display?.v.Name?.v || ''))].join(' ').toLowerCase() };
     });
     const filter = () => {

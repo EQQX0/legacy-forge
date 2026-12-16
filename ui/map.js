@@ -113,7 +113,7 @@
     const place = () => {
       const p = read(at), q = read(to);
       if (!p) return UI.toast('Click the map where the teleport block goes');
-      if (!q) return UI.toast('Type where it should send you: X, height and Z');
+      if (!q) return UI.toast('Type where it should send you: X, Y and Z');
       const here = w.get(d.id, ...p).id;
       if (here && here !== 209) return UI.toast(`There is ${B.name(here).toLowerCase()} there already. Try one block higher.`);
       try {
@@ -133,9 +133,9 @@
       h('p', {}, on ? `There is a teleport block here${dest ? `. It sends players to ${dest.join(' ')}` : ''}.` : !box.from ? 'Left click the map for the start (blue).' : !box.to ? 'Now right click where it should send players (red).' : 'Both points are set. Press Place teleport block.'),
       h('ul', { className: 'wm-keys' }, h('li', {}, h('i', { className: 'wm-dot wm-dot-a' }), 'Left click: start'), h('li', {}, h('i', { className: 'wm-dot wm-dot-b' }), 'Right click: end')),
       h('h3', {}, 'Teleport block at'),
-      h('div', { className: 'wm-xyz' }, UI.field('X', at[0]), UI.field('Height', at[1]), UI.field('Z', at[2])),
+      h('div', { className: 'wm-xyz' }, UI.field('X', at[0]), UI.field('Y', at[1]), UI.field('Z', at[2])),
       h('h3', {}, 'Sends players to'),
-      h('div', { className: 'wm-xyz' }, UI.field('X', to[0]), UI.field('Height', to[1]), UI.field('Z', to[2])),
+      h('div', { className: 'wm-xyz' }, UI.field('X', to[0]), UI.field('Y', to[1]), UI.field('Z', to[2])),
       h('div', { className: 'row wm-tp-actions' },
         on ? null : h('button', { type: 'button', className: 'primary', onclick: place }, 'Place teleport block'),
         h('button', { type: 'button', className: 'danger', onclick: remove }, 'Remove teleport block'),
@@ -204,7 +204,7 @@
         const to = pos => () => move(d, t, pos());
         panel.replaceChildren(
           h('h2', {}, t.title),
-          h('div', { className: 'wm-xyz' }, UI.field('X', x), UI.field('Height', y), UI.field('Z', z)),
+          h('div', { className: 'wm-xyz' }, UI.field('X', x), UI.field('Y', y), UI.field('Z', z)),
           h('div', { className: 'row' },
             h('button', { type: 'button', className: 'primary', onclick: to(() => [+x.value, +y.value, +z.value]) }, 'Move here'),
             d.id === 0 ? h('button', { type: 'button', onclick: to(() => [L.SpawnX + .5, L.SpawnY, L.SpawnZ + .5]) }, 'Send to spawn') : null,
@@ -227,7 +227,7 @@
         panel.replaceChildren(
           h('h2', {}, 'Add a mob here'),
           UI.field('Mob', type), kitField, UI.field('Name', name),
-          h('div', { className: 'wm-xyz' }, UI.field('X', x), UI.field('Height', y), UI.field('Z', z)),
+          h('div', { className: 'wm-xyz' }, UI.field('X', x), UI.field('Y', y), UI.field('Z', z)),
           h('div', { className: 'row' },
             h('button', { type: 'button', className: 'primary', disabled: !A().has(d.file), onclick: () => edit(`Added ${UI.short(type.value)} at ${+x.value} ${+y.value} ${+z.value}`, a => {
               const c = E.read(a.get(d.file));
@@ -243,12 +243,12 @@
       }
     };
 
-    for (const t of all) {
+    for (const t of tool === 'blocks' ? [] : all) {
       const b = h('button', { type: 'button', className: 'wm-mark' + (t.player ? ' wm-player' : ''), title: t.title, 'aria-label': t.title }, UI.icon(t.icon), t.player ? h('span', {}, t.title) : null);
       b.dataset.key = t.key;
       marks.set(b, t.pos);
       let from = null;
-      b.onpointerdown = e => { if (tool === 'blocks') return; e.stopPropagation(); b.setPointerCapture(e.pointerId); from = { x: e.clientX, y: e.clientY, moved: false }; };
+      b.onpointerdown = e => { e.stopPropagation(); b.setPointerCapture(e.pointerId); from = { x: e.clientX, y: e.clientY, moved: false }; };
       b.onpointermove = e => {
         if (!from) return;
         const dx = e.clientX - from.x, dz = e.clientY - from.y;
@@ -266,8 +266,7 @@
         if (f.moved) move(d, t, [t.pos[0] + (e.clientX - f.x) / v.s, t.pos[1], t.pos[2] + (e.clientY - f.y) / v.s]);
         else show();
       };
-      if (tool === 'blocks') b.classList.add('wm-off');
-      b.onclick = e => { if (e.detail === 0 && tool !== 'blocks') { M.sel = t.key; spot = null; show(); } };
+      b.onclick = e => { if (e.detail === 0) { M.sel = t.key; spot = null; show(); } };
       world.append(b);
     }
 
