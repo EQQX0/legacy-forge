@@ -1,0 +1,37 @@
+const { test } = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs'), path = require('path');
+for (const m of ['nbt', 'archive', 'players', 'world', 'save', 'terrain', 'zip']) require('../src/' + m + '.js');
+const found = () => PSE.zip.openSave(new Uint8Array(fs.readFileSync(path.join(__dirname, 'fixtures', 'decrypted.zip'))));
+// What a refresh does: everything goes through the browser's storage, which keeps a structured clone.
+const later = x => structuredClone(x);
+test('player and map edits come back after a refresh, and can still be undone', async () => {
+  const f = await found(), s = await PSE.save.open(f.main.bytes);
+  const before = s.archive.get('level.dat');
+  s.edit('Rain', a => a.set('level.dat', PSE.world.setLevel(a.get('level.dat'), { raining: 1 })));
+  let id; s.edit('New map', a => { id = PSE.world.newMap(a); });
+  const r = await PSE.save.resume(f.main.bytes, later(await s.dump()));
+  assert.deepEqual(r.changes().map(c => c.label), ['Rain', 'New map']);
+  assert.ok(r.archive.has(`data/map_${id}.dat`));
+  assert.deepEqual(r.original, f.main.bytes);
+  assert.equal(r.undo(), 'New map');
+  assert.ok(!r.archive.has(`data/map_${id}.dat`));
+  assert.equal(r.undo(), 'Rain');
+  assert.deepEqual(r.archive.get('level.dat'), before);
+});
+test('block edits come back after a refresh, and can still be undone', async () => {
+  const w = await PSE.terrain.open((await found()).blocks);
+  w.fill(0, [0, 200, 0], [0, 200, 0], 1, 0);
+  w.fill(0, [1, 200, 0], [1, 200, 0], 41, 0);
+  const r = await PSE.terrain.open((await found()).blocks);
+  r.restore(later(w.dump()));
+  assert.equal(r.edits(), 2);
+  assert.equal(r.get(0, 0, 200, 0).id, 1);
+  assert.equal(r.get(0, 1, 200, 0).id, 41);
+  r.undo();
+  assert.equal(r.get(0, 1, 200, 0).id, 0);
+  assert.equal(r.get(0, 0, 200, 0).id, 1);
+  r.undo();
+  assert.deepEqual(r.changed(), []);
+  assert.deepEqual(await r.export(), []);
+});

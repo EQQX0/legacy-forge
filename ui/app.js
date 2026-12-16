@@ -7,23 +7,70 @@
     set(on) { try { localStorage.setItem('backupOnOpen', on ? '1' : '0'); } catch {} },
   };
   let backupOnOpen = remember.get();
+  async function openZip(zip, saved) {
+    const found = await PSE.zip.openSave(zip);
+    const session = saved ? await PSE.save.resume(found.main.bytes, saved.session) : await PSE.save.open(found.main.bytes);
+    const world = found.blocks.length ? await PSE.terrain.open(found.blocks) : null;
+    if (world && saved?.blocks) world.restore(saved.blocks);
+    S.session = session; S.blocks = world && { world, pictures: {} };
+    S.sfo = found.sfo; S.worldName = saved?.worldName ?? null;
+    S.loot = saved?.loot || []; S.file = null; Object.assign(S.map, { dim: 0, sel: null, view: null });
+    UI.render();
+    setTimeout(UI.warm3d, 300);
+    return world;
+  }
   async function load(list) {
     const files = [...list];
     if (!files.length) return;
     if (files.length > 1 || !/\.zip$/i.test(files[0].name)) return UI.toast('This site opens one .zip: the Decrypted-Saves zip the bot sends you.');
     try {
       UI.toast('Opening your world...');
-      const found = await PSE.zip.openSave(new Uint8Array(await files[0].arrayBuffer()));
-      const session = await PSE.save.open(found.main.bytes);
-      const world = found.blocks.length ? await PSE.terrain.open(found.blocks) : null;
-      S.session = session; S.blocks = world && { world, pictures: {} };
-      S.loot = []; S.file = null; Object.assign(S.map, { dim: 0, sel: null, view: null });
-      if (backupOnOpen) UI.download(new Uint8Array(await files[0].arrayBuffer()), files[0].name);
+      const zip = new Uint8Array(await files[0].arrayBuffer());
+      const world = await openZip(zip);
+      kept = null; lost = false;
+      UI.keep.clear().then(() => UI.keep.set('zip', zip)).catch(noKeep);
+      if (backupOnOpen) UI.download(zip, files[0].name);
       UI.toast((world ? 'Save opened with your real map.' : 'Save opened. No map: that zip has no .1 files.') + (backupOnOpen ? ' A backup of your zip was downloaded.' : ''));
-      UI.render();
-      setTimeout(UI.warm3d, 300);
     } catch (e) { UI.toast(e.message); }
   }
+  let kept = null, lost = false, keeping = false, session = null, stamp = 0;
+  function noKeep() {
+    if (!lost) UI.toast('Your browser will not keep your work after a refresh. Export before you leave.');
+    lost = true;
+  }
+  async function keepWork() {
+    if (!S.session || keeping || lost) return;
+    if (S.session !== session) { session = S.session; stamp++; }
+    const c = S.session.changes();
+    const now = [stamp, c.length, c.at(-1)?.label, S.session.edits(), S.blocks?.world.stamp(), S.worldName, JSON.stringify(S.loot, (k, v) => typeof v === 'bigint' ? String(v) : v)].join('|');
+    if (now === kept) return;
+    keeping = true;
+    try {
+      await UI.keep.set('work', { session: await S.session.dump(), blocks: S.blocks?.world.dump(), worldName: S.worldName, loot: S.loot });
+      kept = now;
+    } catch { noKeep(); }
+    keeping = false;
+  }
+  setInterval(keepWork, 700);
+  async function resume() {
+    let zip, saved;
+    try { [zip, saved] = [await UI.keep.get('zip'), await UI.keep.get('work')]; } catch { return; }
+    if (!zip || S.session) return;
+    try {
+      await openZip(zip, saved);
+      UI.toast('Your world is back where you left it.');
+    } catch { UI.keep.clear().catch(() => {}); }
+  }
+  document.getElementById('close').onclick = async () => {
+    const unsaved = S.session.changes().length || S.blocks?.world.edits() || S.worldName != null;
+    if (unsaved && !await UI.confirm('Close this world?', 'Your changes are deleted from this browser. Export first if you want to keep them.', 'Close it')) return;
+    lost = true;
+    S.session = null; S.blocks = null; S.sfo = []; S.worldName = null; kept = null;
+    await UI.keep.clear().catch(() => {});
+    lost = false;
+    history.replaceState(null, '', location.pathname);
+    UI.render();
+  };
   function getFileGuide() {
     const code = t => h('code', {}, t);
     const part = (title, start, steps) => [h('h3', {}, title), h('ol', { start }, steps.map(s => h('li', {}, s)))];
@@ -154,6 +201,7 @@
     UI.render();
   };
   addEventListener('hashchange', () => { UI.render(); window.scrollTo(0, 0); });
-  addEventListener('beforeunload', e => { if (S.session?.changes().length || S.blocks?.world.edits()) e.preventDefault(); });
+  addEventListener('beforeunload', e => { if (lost && (S.session?.changes().length || S.blocks?.world.edits())) e.preventDefault(); });
   UI.render();
+  resume();
 })();

@@ -202,7 +202,7 @@
         step('Find your map in the list below, or press "New map".', 'No maps at all? In Minecraft, craft a map, use it once, save the world, and decrypt the save again. The site needs one map from the game to copy. After that, New map makes more.'),
         step('Press "Put a picture on it".', 'Any PNG or JPG, any shape. Choose the whole picture or fill the map, zoom, and drag it into place. Big shapes and strong colors look best.'),
         step('Line it up and press "Put it on the map".', 'The preview is close to what the PS4 shows. Wrong picture? Press Undo at the top.'),
-        step('Press Export, then "Download new GAMEDATA".', 'Keep the file name exactly GAMEDATA. If your browser saved it as GAMEDATA (1), rename it.')),
+        step('Press Export, then "Download my edited save (.zip)".', 'Unzip it. The Export page shows which folder to send to the bot.')),
       h('h3', {}, 'On Discord and your PS4'),
       h('ol', { start: 5 },
         h('li', {}, 'Open the ', h('a', { href: 'https://discord.com/invite/htos', target: '_blank', rel: 'noopener noreferrer' }, 'HTOS Discord'), ' and run /encrypt.', tip('Set both options to False. Send your original .0 and .0.bin first. When the bot asks for replacement files, send your new GAMEDATA.')),
@@ -345,27 +345,14 @@
     setTimeout(() => URL.revokeObjectURL(url), 5000);
   }
   function exportPage() {
-    const s = S.session, ch = s.changes();
-    const before = h('div', {}), blocks = h('div', {}), compare = h('div', {});
-    const areas = S.blocks?.world.changed() || [], area = areas.find(a => a.dim === 0) || areas[0];
+    const s = S.session, ch = s.changes(), w = S.blocks?.world, areas = w?.changed() || [];
+    const before = h('div', {}), compare = h('div', {});
+    const area = areas.find(a => a.dim === 0) || areas[0];
     if (area) {
       const span = Math.max(area.hi[0] - area.lo[0], area.hi[1] - area.lo[1]);
-      compare.append(h('h2', {}, 'Your world before and after'), UI.beforeAfter('export', S.blocks.world, {
+      compare.append(h('h2', {}, 'Your world before and after'), UI.beforeAfter('export', w, {
         dim: area.dim, jump: 'Go to your changes',
-        center: [(area.lo[0] + area.hi[0]) / 2, 30, (area.lo[1] + area.hi[1]) / 2], dist: Math.max(90, span * 1.3), key: area.dim + '|' + S.blocks.world.stamp() }));
-    }
-    if (S.blocks?.world.edits()) {
-      blocks.append(h('h2', {}, 'Your block changes'), h('p', {}, 'Getting the files ready...'));
-      S.blocks.world.export().then(files => blocks.replaceChildren(h('h2', {}, 'Your block changes'),
-        h('p', {}, `${files.length} block ${files.length === 1 ? 'file' : 'files'} changed. Download each one and keep the names exactly as they are.`),
-        h('div', { className: 'row' }, files.map(f => h('button', { type: 'button', className: 'primary', onclick: () => download(f.bytes, f.name) }, 'Download ' + f.name))),
-        h('ol', { className: 'steps' },
-          h('li', {}, 'In your bot thread, run /encrypt with both options False.'),
-          h('li', {}, 'Send it your original .1 and .1.bin files. Blocks live in .1, players and items live in .0.'),
-          h('li', {}, 'When it asks for replacement files, send the block files you just downloaded.'),
-          h('li', {}, 'Put the new .1 and .1.bin on your USB next to your .0 and .0.bin (the new ones, if you also changed players or maps), then copy the save to your PS4.')),
-        h('p', { className: 'note' }, h('span', { className: 'badge' }, 'Not tested on a PS4 yet. '), 'Keep your original 4 files somewhere safe before you load this.')),
-        e => blocks.replaceChildren(h('p', { className: 'note' }, 'The block files could not be made: ' + e.message)));
+        center: [(area.lo[0] + area.hi[0]) / 2, 30, (area.lo[1] + area.hi[1]) / 2], dist: Math.max(90, span * 1.3), key: area.dim + '|' + w.stamp() }));
     }
     PSE.archive.open(s.original).then(o => {
       const touched = [...new Set(ch.flatMap(c => c.files))].filter(isPlayer);
@@ -375,28 +362,66 @@
         h('thead', {}, h('tr', {}, ['Player', 'Inventory before', 'Inventory after'].map(t => h('th', {}, t)))),
         h('tbody', {}, touched.map(n => h('tr', {}, h('td', {}, who(n)), h('td', {}, show(P.read(o.get(n)).items)), h('td', {}, show(P.read(s.archive.get(n)).items))))))));
     });
-    const go = async () => {
-      download(await s.export(), 'GAMEDATA');
-      UI.toast('Downloaded GAMEDATA');
+    const sfo = S.sfo || [], main = sfo.find(f => f.slot === '0');
+    let was = null;
+    try { was = main && PSE.sfo.name(main.bytes); } catch { /* an unreadable name file just hides the box */ }
+    const renamed = was != null && S.worldName != null, blocks = !!w?.edits();
+    const zero = !!ch.length || renamed, one = blocks || (renamed && sfo.some(f => f.slot === '1'));
+    const go = h('button', { type: 'button', className: 'primary', disabled: !zero && !one, onclick: async () => {
+      go.disabled = true;
+      try {
+        const files = [], add = (slot, name, bytes) => files.push({ name: `send with your .${slot} files/${name}`, bytes });
+        if (ch.length) add(0, 'GAMEDATA', await s.export());
+        if (blocks) for (const f of await w.export()) add(1, f.name, f.bytes);
+        if (renamed) for (const f of sfo) if (f.slot === '0' || f.slot === '1') add(f.slot, 'param.sfo', PSE.sfo.rename(f.bytes, S.worldName));
+        if (!files.length) UI.toast('There is nothing to download yet');
+        else { download(PSE.zip.make(files), 'My-edited-save.zip'); UI.toast('Downloaded My-edited-save.zip'); }
+      } catch (e) { UI.toast('The download could not be made: ' + e.message); }
+      go.disabled = false;
+    } }, 'Download my edited save (.zip)');
+    let rename = null;
+    if (was != null) {
+      const box = h('input', { value: S.worldName ?? was, maxLength: 100 });
+      const set = () => {
+        const to = box.value.trim();
+        if (!to) return UI.toast('Type a name first');
+        try { sfo.forEach(f => PSE.sfo.rename(f.bytes, to)); } catch (e) { return UI.toast(e.message); }
+        S.worldName = to === was ? null : to;
+        UI.toast(S.worldName == null ? `The name stays "${was}"` : `It will be called "${to}" after you export`);
+        UI.render();
+      };
+      box.onkeydown = e => { if (e.key === 'Enter') set(); };
+      rename = [h('h2', {}, 'World name'),
+        h('div', { className: 'row' }, UI.field('Name shown on your PS4', box), h('button', { type: 'button', onclick: set }, 'Rename'),
+          renamed ? h('button', { type: 'button', onclick: () => { S.worldName = null; UI.render(); } }, `Keep "${was}"`) : null),
+        renamed ? h('p', { className: 'note' }, h('span', { className: 'badge' }, 'Not tested on a PS4 yet. '), `"${was}" becomes "${S.worldName}".`) : null];
+    }
+    const steps = [];
+    const part = (slot, what) => {
+      steps.push(h('li', {}, `In your bot thread, run /encrypt with both options False and send it your original .${slot} and .${slot}.bin files.`));
+      steps.push(h('li', {}, `When it asks for replacement files, send everything from the folder "send with your .${slot} files" (${what}). Keep the names as they are.`));
     };
+    if (zero || !one) part(0, [ch.length || !renamed ? 'GAMEDATA' : null, renamed ? 'param.sfo' : null].filter(Boolean).join(' and '));
+    if (one) part(1, [blocks ? 'the GAMEDATA_ files' : null, renamed ? 'param.sfo' : null].filter(Boolean).join(' and '));
     return h('div', {},
       h('h1', {}, 'Export'),
-      h('h2', {}, ch.length ? `Your changes (${ch.length})` : S.blocks?.world.edits() ? 'No player or map changes' : 'No changes yet'),
-      ch.length ? h('ol', { className: 'steps' }, ch.map(c => h('li', {}, c.label))) : h('p', { className: 'dim' }, S.blocks?.world.edits() ? 'You only changed blocks, so you do not need a new GAMEDATA. Use the block files on this page.' : 'Edit something and it shows up here.'),
-      before, compare, blocks, h('p', {}),
-      h('div', { className: 'row' },
-        h('button', { type: 'button', className: 'primary', disabled: !ch.length, onclick: go }, 'Download new GAMEDATA'),
+      h('h2', {}, ch.length ? `Your changes (${ch.length})` : blocks || renamed ? 'No player or map changes' : 'No changes yet'),
+      ch.length ? h('ol', { className: 'steps' }, ch.map(c => h('li', {}, c.label))) : h('p', { className: 'dim' }, blocks ? 'You changed blocks. They are in the download below.' : renamed ? 'You renamed your world. That is in the download below.' : 'Edit something and it shows up here.'),
+      before, compare, rename,
+      blocks ? h('p', { className: 'note' }, h('span', { className: 'badge' }, 'Block changes are not tested on a PS4 yet. '), 'Keep your original files somewhere safe before you load this.') : null,
+      h('p', {}),
+      h('div', { className: 'row' }, go,
         h('button', { type: 'button', onclick: () => download(s.original, 'GAMEDATA') }, 'Download the original back')),
       h('h2', {}, 'Then put it on your PS4'),
       h('ol', { className: 'steps' },
-        h('li', {}, 'In your bot thread, run /encrypt with both options False.'),
-        h('li', {}, 'Send it your original .0 and .0.bin files.'),
-        h('li', {}, 'When it asks for replacement files, send the GAMEDATA you just downloaded. The name must stay GAMEDATA.'),
-        h('li', {}, 'Download the new zip. It has a new name each time. Copy it to your USB with your .1 and .1.bin (the new ones, if you also changed blocks).'),
+        h('li', {}, 'Unzip My-edited-save.zip on your PC.'),
+        steps,
+        h('li', {}, zero && one ? 'Put both new saves the bot gives you on your USB.' : 'Put the new save the bot gives you on your USB, next to the files you did not change.'),
         h('li', {}, 'On the PS4: Settings, Application Saved Data Management, Saved Data on USB Storage Device, Copy to System Storage.')),
       h('h2', {}, 'Switching between EU and US'),
       h('p', {}, 'The region is in the locked save, so GAMEDATA stays the same. Export here as normal, then use the re-region command on your bot with a save from the region you want.'));
   }
+
   UI.pages = { players: ['Players', players], loot: ['Join loot', loot], maps: ['Maps', maps], export: [null, exportPage] };
   UI.download = download;
   UI.kit2 = { edit, label, playerFiles };

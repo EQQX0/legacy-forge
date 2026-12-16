@@ -1,0 +1,27 @@
+const { test } = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs'), path = require('path');
+require('../src/zip.js');
+try { require('../src/sfo.js'); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; }
+const open = async () => (await PSE.zip.openSave(new Uint8Array(fs.readFileSync(path.join(__dirname, 'fixtures', 'decrypted.zip'))))).sfo;
+test('the bot zip gives the name file for both halves of the save', async () => {
+  assert.deepEqual((await open()).map(f => [f.slot, PSE.sfo.name(f.bytes)]), [['0', 'Eqq PVP'], ['1', 'Eqq PVP - World Data 1']]);
+});
+test('renaming changes the name, and keeps the World Data ending on the block half', async () => {
+  const [a, b] = await open();
+  assert.equal(PSE.sfo.name(PSE.sfo.rename(a.bytes, 'Sky Wars')), 'Sky Wars');
+  assert.equal(PSE.sfo.name(PSE.sfo.rename(b.bytes, 'Sky Wars')), 'Sky Wars - World Data 1');
+});
+test('renaming touches nothing outside the name', async () => {
+  const [a] = await open(), out = PSE.sfo.rename(a.bytes, 'Eqq PVP');
+  assert.deepEqual(out, a.bytes);
+  assert.equal(PSE.sfo.rename(a.bytes, 'A much longer world name').length, a.bytes.length);
+});
+test('Arabic names survive', async () => {
+  const [a] = await open();
+  assert.equal(PSE.sfo.name(PSE.sfo.rename(a.bytes, 'عالمي')), 'عالمي');
+});
+test('a name that does not fit is refused', async () => {
+  const [a] = await open();
+  assert.throws(() => PSE.sfo.rename(a.bytes, 'x'.repeat(200)), /too long/);
+});

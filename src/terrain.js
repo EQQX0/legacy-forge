@@ -419,6 +419,19 @@
         return true;
       },
       edits: () => history.length,
+      // The changed chunks and the undo steps, to carry on after a refresh. A chunk as it was opened is stored as null.
+      dump() {
+        const id = k => `${k.dim}:${k.x}:${k.z}`, keep = (k, raw) => (raw === k.original ? null : raw);
+        return {
+          now: [...chunks.values()].filter(k => k.raw !== k.original).map(k => [id(k), k.raw]),
+          history: history.map(step => step.map(([k, raw]) => [id(k), keep(k, raw)])),
+        };
+      },
+      restore(saved) {
+        const get = key => { const k = chunks.get(key); if (!k) throw new Error('This work belongs to another world'); return k; };
+        for (const [key, raw] of saved.now) { const k = get(key); k.raw = raw; k.surface = null; }
+        history.splice(0, history.length, ...saved.history.map(step => step.map(([key, raw]) => [get(key), raw || get(key).original])));
+      },
       // Changes whenever the blocks might have, for anything that caches a picture of them.
       stamp: () => history.length + '.' + undos,
       selfCheck() {
