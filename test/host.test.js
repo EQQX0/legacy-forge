@@ -23,3 +23,7 @@ test('no guess when nobody was saved with the world, or there is no level.dat', 
   assert.equal(PSE.players.guessHost([['level.dat', t0], ['P_cc_3_EQQX2.dat', t0 - week]]), null);
   assert.equal(PSE.players.guessHost([['P_cc_3_EQQX2.dat', t0]]), null);
 });
+test('when the host has two files, the one saved last comes first', () => {
+  const time = f => (f === 'N_cc_3_EQQX2.dat' ? 100 : 900);
+  assert.deepEqual(PSE.players.hostFirst(['N_cc_3_EQQX2.dat', 'N_dd_4_Zed.dat', 'P_cc_3_EQQX2.dat'], 'EQQX2', time), ['P_cc_3_EQQX2.dat', 'N_cc_3_EQQX2.dat', 'N_dd_4_Zed.dat']);
+});

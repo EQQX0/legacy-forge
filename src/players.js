@@ -63,9 +63,9 @@
       const names = new Set(times.filter(([n, t]) => /^[PN]_.*\.dat$/.test(n) && Math.abs(t - world) < 60000).map(([n]) => n.replace(/^[PN]_[0-9a-f]+_\d+_/, '').replace(/\.dat$/, '')));
       return names.size === 1 ? [...names][0] : null;
     },
-    hostFirst(files, host) {
+    hostFirst(files, host, time = () => 0) {
       const mine = f => f.replace(/^[PN]_[0-9a-f]+_\d+_/, '').replace(/\.dat$/, '') === host;
-      return [...files.filter(mine), ...files.filter(f => !mine(f))];
+      return [...files.filter(mine).sort((a, b) => time(b) - time(a)), ...files.filter(f => !mine(f))];
     },
     read(bytes) {
       const v = N.read(bytes).tag.v;
