@@ -243,6 +243,7 @@ footer{color:#cfcfcf;font-size:13px;text-align:center;padding:4px 16px 28px}
 .b-art{max-width:560px}
 .b-art-view{display:block;width:100%;max-height:460px;object-fit:contain;image-rendering:pixelated;margin:12px 0;background:repeating-conic-gradient(#d9d9d9 0 25%,#f2f2f2 0 50%) 0 0/24px 24px}
 .mod.host{background:#3c8527;color:#fff}
+.list .mod + .mod{margin-left:0}
 .map-people{display:flex;flex-direction:column;max-height:300px;overflow-y:auto;margin:10px 0}
 .map-people .check{min-height:40px}
 .map-people .check[hidden]{display:none}

@@ -112,8 +112,10 @@
       h('a', { href: '#' + k, ...(k === key ? { 'aria-current': 'page' } : {}) }, tabIcon(tabs[k]), p[0])));
     const n = S.session.changes().length + (S.blocks?.world.edits() || 0);
     undo.disabled = !n; exp.textContent = n ? `Export (${n})` : 'Export';
-    const y = window.scrollY;
+    const y = window.scrollY, listY = view.querySelector('.list')?.scrollTop || 0;
     view.replaceChildren(UI.pages[key][1]());
+    const list = view.querySelector('.list');
+    if (list) list.scrollTop = listY;
     const title = view.querySelector('h1');
     if (title) UI.pixel(title, 3, '#3f3f3f');
     window.scrollTo(0, y);
@@ -145,7 +147,12 @@
     input.files = box.files;
     input.dispatchEvent(new Event('change'));
   });
-  undo.onclick = () => { const l = S.session.undo(); if (l) UI.toast('Undid: ' + l); UI.render(); };
+  undo.onclick = () => {
+    const l = S.session.undo(), w = S.blocks?.world;
+    if (l) UI.toast('Undid: ' + l);
+    else if (w?.edits()) { w.undo(); S.blocks.pictures = {}; UI.toast('Undid the last block change'); }
+    UI.render();
+  };
   addEventListener('hashchange', () => { UI.render(); window.scrollTo(0, 0); });
   addEventListener('beforeunload', e => { if (S.session?.changes().length || S.blocks?.world.edits()) e.preventDefault(); });
   UI.render();

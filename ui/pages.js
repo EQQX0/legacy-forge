@@ -64,7 +64,7 @@
     const rows = files.map(f => {
       const r = P.read(A().get(f)), has = h('small', { hidden: true });
       const b = h('button', { type: 'button', ...(f === current ? { 'aria-current': 'true' } : {}), onclick: () => { S.file = f; UI.render(); } },
-        h('span', { className: 'who' }, S.showOld ? label(f) : who(f), has), f === files[0] && who(f) === host ? h('span', { className: 'mod host' }, 'HOST') : null, r.priv.moderator ? h('span', { className: 'mod' }, 'MOD') : null, h('span', {}, String(r.items.length)));
+        h('span', { className: 'who' }, S.showOld ? label(f) : who(f), has), f === files[0] && who(f) === host ? h('span', { className: 'mod host' }, 'HOST') : null, r.priv.moderator ? h('span', { className: 'mod' }, 'MOD') : null, h('span', { title: 'Items in inventory', role: 'img', 'aria-label': r.items.length + ' items' }, String(r.items.length)));
       const where = (list, place) => list.map(i => ({ place, text: (UI.plain(i.name) ? UI.plain(i.name) + ', ' : '') + UI.short(i.id) }));
       return { b, has, name: (S.showOld ? label(f) : who(f)).toLowerCase(), mod: r.priv.moderator, items: [...where(r.items, 'has'), ...where(r.ender, 'ender chest')] };
     });
@@ -96,7 +96,7 @@
     const fx = h('div', { className: 'lines' });
     const addFx = e => {
       const forever = e.ticks >= 2147483647;
-      const row = h('div', { className: 'line' }, UI.select(PSE.catalog.effects, e.id),
+      const row = h('div', { className: 'line' }, Object.assign(UI.select(PSE.catalog.effects, e.id), { ariaLabel: 'Effect' }),
         number(e.amp + 1, { min: 1, max: 128, 'aria-label': 'Level', title: 'Level' }),
         number(forever ? '' : Math.round(e.ticks / 20), { min: 1, placeholder: 'forever', 'aria-label': 'Seconds, empty for forever', title: 'Seconds, empty for forever' }));
       row.append(h('button', { type: 'button', 'aria-label': 'Remove', onclick: () => row.remove() }, '✕'));
@@ -107,15 +107,15 @@
     const inv = UI.inventory(p.items, (list, label) => items('Inventory')({ items: list, label }));
     const end = UI.inventory(p.ender, (list, label) => items('EnderItems')({ items: list, label }), { ender: true });
     const clearAll = async () => {
-      if (!await UI.confirm('Clear all players?', `This empties the inventory and armor of all ${files.length} players. Ender chests stay. You can undo it.`, 'Clear everyone')) return;
-      edit(`Cleared all ${files.length} players`, a => files.forEach(f => a.set(f, P.clear(a.get(f), { ender: false }))));
+      if (!await UI.confirm('Clear all players?', `This empties the inventory and armor of all ${last.size} players. Ender chests stay. You can undo it.`, 'Clear everyone')) return;
+      edit(`Cleared all ${last.size} players`, a => files.forEach(f => a.set(f, P.clear(a.get(f), { ender: false }))));
     };
     return h('div', {},
       h('h1', {}, 'Players'),
       h('div', { className: 'split' },
         h('div', {},
           playerList(files, n),
-          h('p', {}), h('button', { type: 'button', className: 'danger', onclick: clearAll }, `Clear all ${files.length} players`)),
+          h('p', {}), h('button', { type: 'button', className: 'danger', onclick: clearAll }, `Clear all ${last.size} players`)),
         h('div', { className: 'card' },
           h('h1', {}, S.showOld ? label(n) : name),
           h('div', { className: 'row' }, name === host
@@ -146,20 +146,21 @@
   }
 
   function loot() {
-    const files = playerFiles();
+    const files = playerFiles(), people = new Set(files.map(who)).size;
     const grid = UI.inventory(S.loot, list => { S.loot = list; UI.render(); });
-    const mode = UI.select([{ id: 'replace', name: 'Replace what they have' }, { id: 'add', name: 'Keep their items, fill these slots only' }]);
+    const mode = UI.select([{ id: 'replace', name: 'Replace what they have' }, { id: 'add', name: 'Keep their items, fill these slots only' }], S.lootMode);
+    mode.onchange = () => { S.lootMode = mode.value; };
     const giveAll = async () => {
       if (!S.loot.length) return UI.toast('Put at least one item in the loot first');
-      if (mode.value === 'replace' && !await UI.confirm('Replace everyone\'s inventory?', `All ${files.length} players will have exactly this loot. You can undo it.`, 'Give to everyone')) return;
-      edit(`Join loot given to ${files.length} players`, a => files.forEach(f => {
+      if (mode.value === 'replace' && !await UI.confirm('Replace everyone\'s inventory?', `All ${people} players will have exactly this loot. You can undo it.`, 'Give to everyone')) return;
+      edit(`Join loot given to ${people} players`, a => files.forEach(f => {
         const b = a.get(f), mine = new Set(S.loot.map(i => i.slot));
         const keep = mode.value === 'add' ? P.read(b).items.filter(i => !mine.has(i.slot)) : [];
         a.set(f, P.setItems(b, 'Inventory', [...keep, ...structuredClone(S.loot)]));
       }));
     };
     const L = W.readLevel(A().get('level.dat'));
-    const cost = h('input', { value: 'minecraft:dirt' }); cost.setAttribute('list', 'items');
+    const cost = h('input', { value: S.lootCost ?? 'minecraft:dirt', oninput: e => { S.lootCost = e.target.value; } }); cost.setAttribute('list', 'items');
     const shop = () => {
       if (!S.loot.length) return UI.toast('Put at least one item in the loot first');
       edit('Join loot villager added at spawn', a => {
@@ -175,7 +176,7 @@
       h('p', {}, 'Build what people get, like a glass block helmet with your server name on it. Tap a slot.'),
       h('div', { className: 'card' }, grid),
       h('h2', {}, 'For players who already joined'),
-      h('div', { className: 'row' }, UI.field('How', mode), h('button', { type: 'button', className: 'primary', onclick: giveAll }, `Give to all ${files.length}`)),
+      h('div', { className: 'row' }, UI.field('How', mode), h('button', { type: 'button', className: 'primary', onclick: giveAll }, `Give to all ${people}`)),
       h('h2', {}, 'For brand new players'),
       h('p', {}, `Adds a villager at world spawn (${L.SpawnX}, ${L.SpawnY}, ${L.SpawnZ}) who sells each item above for one of the item below, as many times as people want.`),
       h('div', { className: 'row' }, UI.field('They pay', cost), h('button', { type: 'button', onclick: shop }, 'Add villager at spawn')));
@@ -198,7 +199,7 @@
       h('summary', {}, 'How to put your picture on a map (about 5 minutes)'),
       h('h3', {}, 'On this site'),
       h('ol', {},
-        step('Find your map in the list below.', 'No maps? In Minecraft, craft a map, use it once, save the world, and decrypt the save again. This site can only paint maps that already exist.'),
+        step('Find your map in the list below, or press "New map".', 'No maps at all? In Minecraft, craft a map, use it once, save the world, and decrypt the save again. The site needs one map from the game to copy. After that, New map makes more.'),
         step('Press "Put a picture on it".', 'Any PNG or JPG, any shape. Choose the whole picture or fill the map, zoom, and drag it into place. Big shapes and strong colors look best.'),
         step('Line it up and press "Put it on the map".', 'The preview is close to what the PS4 shows. Wrong picture? Press Undo at the top.'),
         step('Press Export, then "Download new GAMEDATA".', 'Keep the file name exactly GAMEDATA. If your browser saved it as GAMEDATA (1), rename it.')),
@@ -214,7 +215,12 @@
   function pictureEditor(card, n, bmp) {
     const o = { fit: 'whole', zoom: 1, dx: 0, dy: 0 }, bgs = { None: null, Black: '#000', White: '#fff' };
     let bg = 'None', px;
-    const cv = h('canvas', { className: 'map map-edit', width: 128, height: 128, role: 'img', 'aria-label': 'Preview of the map. Drag to move the picture.' });
+    const cv = h('canvas', { className: 'map map-edit', width: 128, height: 128, tabIndex: 0, role: 'img', 'aria-label': 'Preview of the map. Drag or use the arrow keys to move the picture.' });
+    cv.onkeydown = e => {
+      const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (!d) return;
+      e.preventDefault(); o.dx += d[0] * 2; o.dy += d[1] * 2; paint();
+    };
     const t = h('canvas', { width: 128, height: 128 }), g = t.getContext('2d', { willReadFrequently: true });
     const paint = () => {
       g.clearRect(0, 0, 128, 128);
@@ -250,6 +256,7 @@
         h('button', { type: 'button', className: 'primary', onclick: () => edit(`New picture on ${title}`, a => a.set(n, W.setMapPixels(a.get(n), px))) }, 'Put it on the map'),
         h('button', { type: 'button', onclick: () => UI.render() }, 'Cancel')));
     paint();
+    card.scrollIntoView({ block: 'nearest' });
   }
 
   // Pick who gets a map. One person can have two files in a save, so people are listed by name and every file of theirs gets it.
@@ -289,6 +296,7 @@
       list, h('p', { className: 'dim' }, 'It goes into their first empty slot.'),
       h('div', { className: 'row' }, go, h('button', { type: 'button', onclick: () => UI.render() }, 'Cancel')));
     count();
+    card.scrollIntoView({ block: 'nearest' });
   }
 
   function newMap() {
@@ -355,7 +363,7 @@
           h('li', {}, 'In your bot thread, run /encrypt with both options False.'),
           h('li', {}, 'Send it your original .1 and .1.bin files. Blocks live in .1, players and items live in .0.'),
           h('li', {}, 'When it asks for replacement files, send the block files you just downloaded.'),
-          h('li', {}, 'Put the new .1 and .1.bin on your USB next to your .0 and .0.bin, then copy the save to your PS4.')),
+          h('li', {}, 'Put the new .1 and .1.bin on your USB next to your .0 and .0.bin (the new ones, if you also changed players or maps), then copy the save to your PS4.')),
         h('p', { className: 'note' }, h('span', { className: 'badge' }, 'Not tested on a PS4 yet. '), 'Keep your original 4 files somewhere safe before you load this.')),
         e => blocks.replaceChildren(h('p', { className: 'note' }, 'The block files could not be made: ' + e.message)));
     }
@@ -373,8 +381,8 @@
     };
     return h('div', {},
       h('h1', {}, 'Export'),
-      h('h2', {}, ch.length ? `Your changes (${ch.length})` : 'No changes yet'),
-      ch.length ? h('ol', { className: 'steps' }, ch.map(c => h('li', {}, c.label))) : h('p', { className: 'dim' }, 'Edit something and it shows up here.'),
+      h('h2', {}, ch.length ? `Your changes (${ch.length})` : S.blocks?.world.edits() ? 'No player or map changes' : 'No changes yet'),
+      ch.length ? h('ol', { className: 'steps' }, ch.map(c => h('li', {}, c.label))) : h('p', { className: 'dim' }, S.blocks?.world.edits() ? 'You only changed blocks, so you do not need a new GAMEDATA. Use the block files on this page.' : 'Edit something and it shows up here.'),
       before, compare, blocks, h('p', {}),
       h('div', { className: 'row' },
         h('button', { type: 'button', className: 'primary', disabled: !ch.length, onclick: go }, 'Download new GAMEDATA'),
@@ -384,7 +392,7 @@
         h('li', {}, 'In your bot thread, run /encrypt with both options False.'),
         h('li', {}, 'Send it your original .0 and .0.bin files.'),
         h('li', {}, 'When it asks for replacement files, send the GAMEDATA you just downloaded. The name must stay GAMEDATA.'),
-        h('li', {}, 'Download the new zip. It has a new name each time. Copy it to your USB with your .1 and .1.bin.'),
+        h('li', {}, 'Download the new zip. It has a new name each time. Copy it to your USB with your .1 and .1.bin (the new ones, if you also changed blocks).'),
         h('li', {}, 'On the PS4: Settings, Application Saved Data Management, Saved Data on USB Storage Device, Copy to System Storage.')),
       h('h2', {}, 'Switching between EU and US'),
       h('p', {}, 'The region is in the locked save, so GAMEDATA stays the same. Export here as normal, then use the re-region command on your bot with a save from the region you want.'));

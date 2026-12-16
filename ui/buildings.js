@@ -173,6 +173,16 @@
       }
     };
     stage.addEventListener('wheel', e => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.2 : 1 / 1.2); }, { passive: false });
+    stage.tabIndex = 0;
+    stage.onkeydown = e => {
+      const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (d) { e.preventDefault(); v.x += d[0] * 40 / v.s; v.z += d[1] * 40 / v.s; return draw(); }
+      if (e.key === 'Enter' && importing && M.s) {
+        const x = Math.floor(v.x), z = Math.floor(v.z), t = pic ? pic.top(x, z) : -1;
+        if (t < 0) return UI.toast('That spot is outside your saved world');
+        M.at = [x, t + 1, z]; refresh();
+      }
+    };
 
     const xyz = (value, set) => ['X', 'Y', 'Z'].map((t, k) => {
       const i = h('input', { type: 'number', step: 1, value: value[k] });
@@ -255,7 +265,7 @@
       if (borrowing) out.push(h('p', { className: 'b-file' }, other.name));
       if (!T.box || !T.y) return [...out, h('p', {}, 'Hold left click on the map and drag a box around the building.'), h('p', { className: 'dim' }, 'Right click and drag to move the map. Scroll to zoom.')];
       const a = [Math.min(T.box[0], T.box[2]), T.y[0], Math.min(T.box[1], T.box[3])], b = [Math.max(T.box[0], T.box[2]), T.y[1], Math.max(T.box[1], T.box[3])];
-      const setA = (k, n) => { if (k === 1) T.y[0] = Math.max(0, Math.min(255, n)); else T.box = [k ? T.box[0] : n, k ? n : T.box[1], b[0], b[2]]; };
+      const setA = (k, n) => { if (k === 1) T.y[0] = Math.max(0, Math.min(255, n)); else T.box = [k ? a[0] : n, k ? n : a[2], b[0], b[2]]; };
       const setB = (k, n) => { if (k === 1) T.y[1] = Math.max(0, Math.min(255, n)); else T.box = [a[0], a[2], k ? b[0] : n, k ? n : b[2]]; };
       out.push(h('h3', {}, 'From'), h('div', { className: 'wm-xyz' }, xyz(a, setA)), h('h3', {}, 'To'), h('div', { className: 'wm-xyz' }, xyz(b, setB)));
       const size = (b[0] - a[0] + 1) * (Math.abs(b[1] - a[1]) + 1) * (b[2] - a[2] + 1);

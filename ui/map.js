@@ -203,7 +203,7 @@
     const box = {}, ends = { from: h('span', { className: 'wm-end wm-end-a', hidden: true }, h('b', {}, 'Start')), to: h('span', { className: 'wm-end wm-end-b', hidden: true }, h('b', {}, 'End')) };
     world.append(ends.from, ends.to);
     const stage = h('div', { className: 'wm-stage', role: 'application', 'aria-label': 'World map seen from above. Drag to look around.' }, world);
-    const where = h('p', { className: 'dim wm-where' }, 'North is up. Drag a head to move it. Tap an empty spot to add a mob there.');
+    const where = h('p', { className: 'dim wm-where' }, tool === 'blocks' ? 'North is up. Left click for the start, right click for where it sends players.' : 'North is up. Drag a head to move it. Tap an empty spot to add a mob there.');
     const marks = new Map();
     const place = (el, x, z) => {
       el.style.left = `calc(50% + ${(x - v.x) * v.s}px)`;
@@ -379,8 +379,8 @@
     return h('div', {},
       h('h1', {}, 'Map'),
       h('datalist', { id: 'items' }, PSE.catalog.items.map(v => h('option', { value: v }))),
-      h('div', { className: 'row' }, UI.field('World', dim), UI.field('Find', pick)),
-      filters, tools,
+      h('div', { className: 'row' }, UI.field('World', dim), tool === 'blocks' ? null : UI.field('Find', pick)),
+      tool === 'blocks' ? null : filters, tools,
       h('div', { className: 'wm' },
         h('div', {},
           stage,

@@ -35,9 +35,10 @@
     };
     const name = h('input', { value: C.name, placeholder: 'My loadout' });
     name.oninput = () => { C.name = name.value; };
-    const save = () => {
+    const save = async () => {
       const n = C.name.trim();
       if (!n) return UI.toast('Give the loadout a name first');
+      if (Object.hasOwn(mine, n) && !await UI.confirm(`Replace "${n}"?`, 'You already saved a loadout with this name. This cannot be undone.', 'Replace')) return;
       if (!store({ ...mine, [n]: C.items })) return UI.toast('Your browser would not save it');
       UI.toast(`Saved "${n}"`); UI.render();
     };
@@ -50,7 +51,10 @@
     to.onchange = () => { C.to = to.value; UI.render(); };
     const L = W.readLevel(A().get('level.dat'));
     const num = v => h('input', { type: 'number', step: 1, value: v });
-    const [x, y, z] = [num(L.SpawnX), num(L.SpawnY), num(L.SpawnZ)], dim = UI.select(DIMS, 0);
+    // Kept outside the fields, because editing a slot redraws the page.
+    if (C.xyzFor !== S.session) Object.assign(C, { xyzFor: S.session, xyz: [L.SpawnX, L.SpawnY, L.SpawnZ], xyzDim: 0 });
+    const [x, y, z] = C.xyz.map((v, k) => { const i = num(v); i.oninput = () => { C.xyz[k] = i.value; }; return i; }), dim = UI.select(DIMS, C.xyzDim);
+    dim.onchange = () => { C.xyzDim = +dim.value; };
     const give = () => attempt(() => {
       if (!C.items.length) return UI.toast('Put at least one item in the chest first');
       let d = 0, pos;
@@ -111,7 +115,10 @@
         h('h2', {}, `${kind} at ${pos.join(' ')}`),
         UI.inventory(items, (next, msg) => set(next, msg), { slots }),
         h('div', { className: 'row chest-actions' },
-          h('button', { type: 'button', onclick: () => set(structuredClone(C.items).filter(i => i.slot < slots), `Put "${C.name || 'your loadout'}" in this ${kind.toLowerCase()}`) }, `Fill with "${C.name || 'your loadout'}"`),
+          h('button', { type: 'button', onclick: async () => {
+            if (items.length && !await UI.confirm(`Replace what is in this ${kind.toLowerCase()}?`, 'Everything inside is replaced by the loadout. Items that do not fit are left out. You can undo it.', 'Replace')) return;
+            set(structuredClone(C.items).filter(i => i.slot < slots), `Put "${C.name || 'your loadout'}" in this ${kind.toLowerCase()}`);
+          } }, `Fill with "${C.name || 'your loadout'}"`),
           h('button', { type: 'button', onclick: () => { C.items = structuredClone(items); C.name = ''; C.tab = 'kits'; UI.render(); } }, 'Use as a loadout'),
           h('button', { type: 'button', className: 'danger', onclick: async () => { if (await UI.confirm(`Empty this ${kind.toLowerCase()}?`, 'Everything inside is removed. You can undo it.', 'Empty it')) set([], `Emptied the ${kind.toLowerCase()}`); } }, 'Empty'),
           h('button', { type: 'button', className: 'danger', onclick: async () => {
