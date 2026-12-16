@@ -16,7 +16,51 @@
   const STAIRS = set('53 67 108 109 114 128 134 135 136 156 163 164 180 203 291 292 293 323 324 325 326 327 328 329 330 331 332 333 334 335 336');
   const SLABS = set('44 126 182 205 312');
   const TORCH = set('50 75 76 198');
-  const FENCE = set('85 113 139 188 189 190 191 192');
+  const FENCE = set('85 113 188 189 190 191 192');
+  const STONE_WALL = 139, CAULDRON = 118, HOPPER = 154, LANTERN = 349, BED = 26;
+  // Which way a bed points from foot to head, by the low two bits: south, west, north, east.
+  const BED_DIR = [[0, 1], [-1, 0], [0, -1], [1, 0]];
+  function bedBoxes(d) {
+    const [dx, dz] = BED_DIR[d & 3], out = [[0, 3, 0, 16, 9, 16]], end = d & 8 ? 1 : -1;
+    for (const side of [0, 13]) {
+      const at = dx ? [dx * end > 0 ? 13 : 0, side] : [side, dz * end > 0 ? 13 : 0];
+      out.push([at[0], 0, at[1], at[0] + 3, 3, at[1] + 3]);
+    }
+    return out;
+  }
+  // Tiles of one color, in order: head top, foot top, head side both ways round, foot side both ways round, head end, foot end.
+  function bedFace(tiles, d, f, p) {
+    const [dx, dz] = BED_DIR[d & 3], foot = d & 8 ? 0 : 1, [nx, ny, nz] = f.n;
+    if (ny) {
+      const [x, , z] = p, uv = dz < 0 ? [x, z] : dz > 0 ? [16 - x, 16 - z] : dx > 0 ? [z, 16 - x] : [16 - z, x];
+      return [tiles[foot], ...uv];
+    }
+    const u = nx ? p[2] : p[0], v = 16 - p[1];
+    if (nx * dx + nz * dz) return [tiles[6 + foot], u, v];
+    return [tiles[2 + foot * 2 + ((nx ? dz : dx) < 0 ? 0 : 1)], u, v];
+  }
+  // Bowl floor and four sides, then the funnel and the spout under it.
+  const HOPPER_BOXES = [[2, 10, 2, 14, 11, 14], [0, 10, 0, 16, 16, 2], [0, 10, 14, 16, 16, 16], [0, 10, 2, 2, 16, 14], [14, 10, 2, 16, 16, 14],
+    [4, 4, 4, 12, 10, 12], [6, 0, 6, 10, 4, 10]];
+  // Floor, four sides and four feet.
+  const CAULDRON_BOXES = [[2, 3, 2, 14, 4, 14], [0, 3, 0, 16, 16, 2], [0, 3, 14, 16, 16, 16], [0, 3, 2, 2, 16, 14], [14, 3, 2, 16, 16, 14],
+    [0, 0, 0, 4, 3, 4], [12, 0, 0, 16, 3, 4], [0, 0, 12, 4, 3, 16], [12, 0, 12, 16, 3, 16]];
+  // The half of a block toward east, west, south, north, as [x0, z0, x1, z1]. Stairs save the way they rise in this order.
+  const HALF = [[8, 0, 16, 16], [0, 0, 8, 16], [0, 8, 16, 16], [0, 0, 16, 8]], STEP = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const both = (a, b) => [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])];
+  // A stair bends into a corner when a sideways stair of the same half is in front of it (outside) or behind it (inside), as in the game.
+  function steps(d, at) {
+    const f = d & 3, sideways = dir => { const [o, od] = at(dir); return STAIRS.has(o) && (od & 4) === (d & 4) && (od & 3) >> 1 !== f >> 1 ? od & 3 : null; };
+    const free = dir => { const [o, od] = at(dir); return !STAIRS.has(o) || (od & 7) !== (d & 7); };
+    const front = sideways(f);
+    if (front != null && free(front ^ 1)) return [both(HALF[f], HALF[front])];
+    const back = sideways(f ^ 1);
+    if (back != null && free(back)) return [HALF[f], both(HALF[f ^ 1], HALF[back])];
+    return [HALF[f]];
+  }
+  // A dragon head, facing south before it is turned: skull, snout and two horns.
+  const DRAGON = [[2, 0, 0, 14, 12, 12], [4, 0, 12, 12, 7, 24], [4, 12, 3, 6, 15, 8], [10, 12, 3, 12, 15, 8]];
+  const DRAGON_TURN = { 3: 0, 4: 8, 2: 4, 1: 12 };
   const PANE = set('101 102 160');
   const FLAT = set('27 28 55 66 70 72 93 94 111 132 147 148 149 150 157 171 301 302 303 304 305');
   const TRAPDOOR = set('96 167 274 275 276 277 278');
@@ -31,28 +75,45 @@
   const DOORS = set('64 71 193 194 195 196 197');
   const GATES = set('107 183 184 185 186 187');
   // Blocks that are one box smaller than a full block.
-  const SIZED = { 26: [0, 0, 0, 16, 9, 16], 54: [1, 0, 1, 15, 14, 15], 130: [1, 0, 1, 15, 14, 15], 146: [1, 0, 1, 15, 14, 15], 140: [5, 0, 5, 11, 6, 11],
+  const SIZED = { 54: [1, 0, 1, 15, 14, 15], 130: [1, 0, 1, 15, 14, 15], 146: [1, 0, 1, 15, 14, 15], 140: [5, 0, 5, 11, 6, 11],
     151: [0, 0, 0, 16, 6, 16], 178: [0, 0, 0, 16, 6, 16], 120: [0, 0, 0, 16, 13, 16], 116: [0, 0, 0, 16, 12, 16], 208: [0, 0, 0, 16, 15, 16], 60: [0, 0, 0, 16, 15, 16],
     92: [1, 0, 1, 15, 8, 15], 119: [0, 6, 0, 16, 12, 16] };
-  const BANNERS = { 2: [1, 0, 14, 15, 16, 16], 3: [1, 0, 0, 15, 16, 2], 4: [14, 0, 1, 16, 16, 15], 5: [0, 0, 1, 2, 16, 15] };
+  const BANNERS = { 2: [1, -14, 14, 15, 15, 16], 3: [1, -14, 0, 15, 15, 2], 4: [14, -14, 1, 16, 15, 15], 5: [0, -14, 1, 2, 15, 15] };
   // A door panel by the side it is on: west, north, east, south.
   const PANELS = [[0, 0, 0, 3, 16, 16], [0, 0, 0, 16, 16, 3], [13, 0, 0, 16, 16, 16], [0, 0, 13, 16, 16, 16]];
-  const odd = id => DOORS.has(id) || GATES.has(id) || id in SIZED || id === 176 || id === 177 || CROSS.has(id) || STAIRS.has(id) || SLABS.has(id) || TORCH.has(id) || FENCE.has(id) || PANE.has(id) || FLAT.has(id) || TRAPDOOR.has(id) || BUTTON.has(id) || WALL.has(id) || POST.has(id) || id === 78 || id === 144 || id === 256 || id === 349;
+  const odd = id => DOORS.has(id) || GATES.has(id) || id in SIZED || id === 176 || id === 177 || CROSS.has(id) || STAIRS.has(id) || SLABS.has(id) || TORCH.has(id) || FENCE.has(id) || PANE.has(id) || FLAT.has(id) || TRAPDOOR.has(id) || BUTTON.has(id) || WALL.has(id) || POST.has(id) || id === 78 || id === 144 || id === 256 || id === 349 || id === STONE_WALL || id === CAULDRON || id === HOPPER || id === BED;
   const opaque = id => id > 0 && !SEE.has(id) && !odd(id);
   // Heads are half size: on the floor, or against the wall behind them (by data value).
   const HEADS = { 2: [4, 4, 8, 12, 12, 16], 3: [4, 4, 0, 12, 12, 8], 4: [8, 4, 4, 16, 12, 12], 5: [0, 4, 4, 8, 12, 12] };
   const WALL_FACE = { 2: 4, 3: 3, 4: 2, 5: 1 };
-  function boxes(id, d, joins, door) {
+  function boxes(id, d, joins, door, at, above) {
+    if (id === CAULDRON) return CAULDRON_BOXES;
+    if (id === HOPPER) return HOPPER_BOXES;
+    if (id === BED) return bedBoxes(d);
+    if (id === STONE_WALL) {
+      const e = joins(1, 0), w = joins(-1, 0), so = joins(0, 1), no = joins(0, -1);
+      if (!above && e && w && !so && !no) return [[0, 0, 5, 16, 14, 11]];
+      if (!above && so && no && !e && !w) return [[5, 0, 0, 11, 14, 16]];
+      const out = [[4, 0, 4, 12, 16, 12]];
+      if (e) out.push([12, 0, 5, 16, 14, 11]);
+      if (w) out.push([0, 0, 5, 4, 14, 11]);
+      if (so) out.push([5, 0, 12, 11, 14, 16]);
+      if (no) out.push([5, 0, 0, 11, 14, 4]);
+      return out;
+    }
     if (id in SIZED) return [SIZED[id]];
     if (DOORS.has(id)) { const [low, high] = door, f = low & 3; return [PANELS[low & 4 ? (f + (high & 1 ? 3 : 1)) & 3 : f]]; }
-    if (GATES.has(id)) return [d & 1 ? [7, 5, 0, 9, 16, 16] : [0, 5, 7, 16, 16, 9]];
+    if (GATES.has(id)) {
+      const gate = [[0, 5, 7, 2, 16, 9], [14, 5, 7, 16, 16, 9], [2, 6, 7, 14, 9, 9], [2, 12, 7, 14, 15, 9]];
+      return d & 1 ? gate.map(q => [q[2], q[1], q[0], q[5], q[4], q[3]]) : gate;
+    }
     if (id === 177) return [BANNERS[d & 7] || BANNERS[2]];
     if (id === 176) return [[7, 0, 7, 9, 16, 9], [1, 1, 9, 15, 16, 10]];
     if (id === 144) return [HEADS[d & 7] || [4, 0, 4, 12, 8, 12]];
     if (SLABS.has(id)) return [d & 8 ? [0, 8, 0, 16, 16, 16] : [0, 0, 0, 16, 8, 16]];
     if (STAIRS.has(id)) {
-      const up = d & 4, y = up ? [0, 8] : [8, 16], half = [[8, 0, 16, 16], [0, 0, 8, 16], [0, 8, 16, 16], [0, 0, 16, 8]][d & 3];
-      return [up ? [0, 8, 0, 16, 16, 16] : [0, 0, 0, 16, 8, 16], [half[0], y[0], half[1], half[2], y[1], half[3]]];
+      const up = d & 4, y = up ? [0, 8] : [8, 16];
+      return [up ? [0, 8, 0, 16, 16, 16] : [0, 0, 0, 16, 8, 16], ...steps(d, at).map(q => [q[0], y[0], q[1], q[2], y[1], q[3]])];
     }
     if (id === 78) return [[0, 0, 0, 16, ((d & 7) + 1) * 2, 16]];
     if (FLAT.has(id)) return [[0, 0, 0, 16, 1, 16]];
@@ -60,15 +121,17 @@
     if (BUTTON.has(id)) return [BUTTONS[d & 7] || BUTTONS[5]];
     if (WALL.has(id)) { const b = ON_WALL[d & 7] || ON_WALL[2]; return [id === 65 ? b : [b[0], 4, b[2], b[3], 12, b[5]]]; }
     if (POST.has(id)) return [[7, 0, 7, 9, 9, 9], [0, 9, 7, 16, 16, 9]];
-    if (id === 349) return [d & 1 ? [5, 1, 5, 11, 10, 11] : [5, 0, 5, 11, 9, 11]];
+    if (id === LANTERN) return d & 1 ? [[5, 1, 5, 11, 8, 11], [6, 8, 6, 10, 10, 10], [7, 10, 7, 9, 16, 9]] : [[5, 0, 5, 11, 7, 11], [6, 7, 6, 10, 9, 10]];
     if (id === 256) return [[5, 5, 5, 11, 11, 11]];
     if (TRAPDOOR.has(id) && !(d & 4)) return [d & 8 ? [0, 13, 0, 16, 16, 16] : [0, 0, 0, 16, 3, 16]];
     if (FENCE.has(id) || PANE.has(id)) {
-      const pane = PANE.has(id), a = pane ? 7 : 6, b = pane ? 9 : 10, lo = pane ? 0 : 6, hi = pane ? 16 : 15, out = [[a, 0, a, b, 16, b]];
-      if (joins(1, 0)) out.push([b, lo, 7, 16, hi, 9]);
-      if (joins(-1, 0)) out.push([0, lo, 7, a, hi, 9]);
-      if (joins(0, 1)) out.push([7, lo, b, 9, hi, 16]);
-      if (joins(0, -1)) out.push([7, lo, 0, 9, hi, a]);
+      const pane = PANE.has(id), a = pane ? 7 : 6, b = pane ? 9 : 10, out = [[a, 0, a, b, 16, b]];
+      for (const [lo, hi] of pane ? [[0, 16]] : [[6, 9], [12, 15]]) {
+        if (joins(1, 0)) out.push([b, lo, 7, 16, hi, 9]);
+        if (joins(-1, 0)) out.push([0, lo, 7, a, hi, 9]);
+        if (joins(0, 1)) out.push([7, lo, b, 9, hi, 16]);
+        if (joins(0, -1)) out.push([7, lo, 0, 9, hi, a]);
+      }
       return out;
     }
     return FULL;
@@ -91,10 +154,10 @@
       n++;
     };
     // What kind of head it is, and which way it is turned, is saved beside the blocks.
-    const skulls = new Map(), banners = new Map();
+    const saved = { skull: new Map(), banner: new Map(), bed: new Map() }, skulls = saved.skull, banners = saved.banner;
     for (const t of s.tiles || []) {
-      const kind = /(skull|banner)$/i.exec(t.v.id?.v || '')?.[1].toLowerCase();
-      if (kind) (kind === 'skull' ? skulls : banners).set(`${t.v.x.v},${t.v.y.v},${t.v.z.v}`, t.v);
+      const kind = /(skull|banner|bed)$/i.exec(t.v.id?.v || '')?.[1].toLowerCase();
+      if (kind) saved[kind].set(`${t.v.x.v},${t.v.y.v},${t.v.z.v}`, t.v);
     }
     for (let y = 0; y < s.h; y++) for (let z = 1; z < s.l - 1; z++) for (let x = 1; x < s.w - 1; x++) {
       const b = id(x, y, z);
@@ -115,14 +178,22 @@
         continue;
       }
       // front is the face that shows a face or writing; turn is how far a standing head or sign is rotated, in sixteenths of a circle.
-      let head = null, front = -1, turn = 0;
+      let head = null, front = -1, turn = 0, dragon = null;
       if (b === 144 && tex.heads) {
         const t = skulls.get(`${x},${y},${z}`);
-        head = tex.heads[t?.SkullType?.v] || tex.heads[t?.SkullType?.v === 5 ? 1 : 0];
+        head = tex.heads[t?.SkullType?.v] || tex.heads[0];
         front = WALL_FACE[d & 7] ?? 3;
         if (!((d & 7) in WALL_FACE)) turn = ((t?.Rot?.v || 0) + 8) & 15;
+        if (t?.SkullType?.v === 5 && tex.dragon) {
+          const wall = (d & 7) in WALL_FACE;
+          dragon = wall ? DRAGON.map(q => [q[0], q[1] + 4, q[2], q[3], q[4] + 4, q[5]]) : DRAGON;
+          if (wall) turn = DRAGON_TURN[front];
+          front = 3;
+        }
       }
       if (POST.has(b) || b === 176) { front = 3; turn = d; }
+      const chest = tex.chests?.[b];
+      const bedTiles = b === BED && tex.beds && (tex.beds.colors[saved.bed.get(`${x},${y},${z}`)?.color?.v ?? 14] || tex.beds.colors[14]);
       // Both halves of a door follow the bottom half for direction and the top half for the hinge.
       const door = DOORS.has(b) ? (d & 8 ? [id(x, y - 1, z) === b ? s.data[((y - 1) * s.l + z) * s.w + x] : 0, d] : [d, id(x, y + 1, z) === b ? s.data[((y + 1) * s.l + z) * s.w + x] : 0]) : null;
       if (b === 68) front = WALL_FACE[d & 7] ?? 4;
@@ -134,8 +205,9 @@
         const nx = f.n[0] * cos - f.n[2] * sin, nz = f.n[0] * sin + f.n[2] * cos;
         return Math.abs(nx) > Math.abs(nz) ? (nx > 0 ? 1 : 2) : (nz > 0 ? 3 : 4);
       };
-      const joins = (dx, dz) => { const o = id(x + dx, y, z + dz); return opaque(o) || FENCE.has(o) || PANE.has(o) || o === 20 || o === 95; };
-      boxes(b, d, joins, door).forEach((box, bi) => FACES.forEach((f, fi) => {
+      const joins = (dx, dz) => { const o = id(x + dx, y, z + dz); return opaque(o) || (b === STONE_WALL ? o === STONE_WALL || GATES.has(o) : FENCE.has(o) || PANE.has(o) || o === 20 || o === 95); };
+      const at = dir => { const nx = x + STEP[dir][0], nz = z + STEP[dir][1], o = id(nx, y, nz); return [o, o ? s.data[(y * s.l + nz) * s.w + nx] : 0]; };
+      (dragon || boxes(b, d, joins, door, at, id(x, y + 1, z))).forEach((box, bi) => FACES.forEach((f, fi) => {
         const axis = f.n[0] ? 0 : f.n[1] ? 1 : 2, edge = (!turn || axis === 1) && (f.n[axis] > 0 ? box[axis + 3] === 16 : box[axis] === 0);
         const o = [x + f.n[0], y + f.n[1], z + f.n[2]];
         if (edge) { const other = id(...o); if (opaque(other) || (other === b && box === FULL[0])) return; }
@@ -153,9 +225,12 @@
           if (head) {
             const ua = axis === 0 ? 2 : 0, va = axis === 1 ? 2 : 1;
             u = c[ua] ? 16 : 0; v = (va === 1 ? !c[va] : c[va]) ? 16 : 0;
-            tile = head[fi === front ? 1 : fi === 0 ? 0 : 2];
+            tile = dragon ? tex.dragon[(bi === 1 ? 3 : 0) + (fi === front ? 1 : fi === 0 ? 0 : 2)] : head[fi === front ? 1 : fi === 0 ? 0 : 2];
           }
+          if ((b === CAULDRON && bi === 0) || (b === HOPPER && (bi === 0 || bi > 4))) tile = tiles[1];
+          if (chest) tile = chest[axis === 1 ? 0 : fi === (WALL_FACE[d] ?? 3) ? 1 : 2];
           if (writing && fi === front && (b === 68 || bi === 1)) { tile = tex.signFront; u = c[axis === 0 ? 2 : 0] ? 16 : 0; v = c[1] ? 0 : 16; }
+          if (bedTiles) [tile, u, v] = bi || f.n[1] < 0 ? [tex.beds.leg, u, v] : bedFace(bedTiles, d, f, p);
           const q = turned(p);
           vertex([base[0] + q[0], base[1] + q[1], base[2] + q[2]], tile, u, v, lights[k], lit(f), rgb);
         }

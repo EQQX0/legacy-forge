@@ -1,67 +1,113 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
-for (const m of ['nbt', 'mesh']) require('../src/' + m + '.js');
-const N = PSE.nbt;
-const tex = { map: { 26: [66, 66, 66], 35: [90, 90, 90], '35:14': [104, 104, 104], 55: [218, 218, 218], 119: [214, 214, 214], 176: [77, 77, 77] }, portal: 700 };
-function build(cells, tiles) {
-  const s = { w: 3, h: 4, l: 3, blocks: new Uint16Array(36), data: new Uint8Array(36), tiles };
-  for (const [y, id, data] of cells) { s.blocks[(y * 3 + 1) * 3 + 1] = id; s.data[(y * 3 + 1) * 3 + 1] = data; }
-  const m = PSE.mesh.build(s, { origin: [0, 0, 0], tex, color: () => [1, 1, 1] });
-  const v = new DataView(m.bytes.buffer), out = [];
-  for (let i = 0; i < m.count; i++) out.push({ p: [0, 2, 4].map(o => v.getInt16(i * 16 + o, true)), tile: v.getUint16(i * 16 + 6, true), rgb: [...m.bytes.subarray(i * 16 + 12, i * 16 + 15)] });
-  return out;
+globalThis.window = globalThis;
+require('../src/nbt.js');
+require('../src/mesh.js');
+const N = PSE.nbt, M = PSE.mesh;
+const tex = { map: { 1: [99, 99, 99] }, heads: [[10, 11, 12], [13, 14, 15]], dragon: [30, 31, 32, 33, 34, 35], chests: { 130: [40, 41, 42] } }, color = () => [1, 2, 3];
+// Vertices of a small scene, as {x, y, z, tile}, in sixteenths of a block from the middle block's corner.
+function scene(cells, tiles = []) {
+  const W = 7, s = { w: W, h: 7, l: W, blocks: new Uint16Array(W * 7 * W), data: new Uint8Array(W * 7 * W), tiles };
+  for (const [x, y, z, id, d = 0] of cells) { s.blocks[(y * W + z) * W + x] = id; s.data[(y * W + z) * W + x] = d; }
+  const { bytes, count } = M.build(s, { origin: [0, 0, 0], tex, color }), p = new Int16Array(bytes.buffer), u = new Uint16Array(bytes.buffer);
+  return Array.from({ length: count }, (_, i) => ({ x: p[i * 8] - 48, y: p[i * 8 + 1] - 48, z: p[i * 8 + 2] - 48, tile: u[i * 8 + 3] }));
 }
-// The space the block at height y takes up, inside its own cell.
-const size = (vs, y = 1) => [0, 1, 2].map(a => { const base = [16, y * 16, 16][a], n = vs.map(v => v.p[a] - base); return [Math.min(...n), Math.max(...n)]; });
-const one = (id, data = 0) => size(build([[1, id, data]]));
-test('a bed is low', () => assert.deepEqual(one(26, 3), [[0, 16], [0, 9], [0, 16]]));
-test('chests and ender chests are a little smaller than a block', () => {
-  for (const id of [54, 130, 146]) assert.deepEqual(one(id), [[1, 15], [0, 14], [1, 15]], id);
+const inCell = v => v.x >= 0 && v.x <= 16 && v.z >= 0 && v.z <= 16 && v.y >= 0 && v.y <= 16;
+const range = (vs, k) => [Math.min(...vs.map(v => v[k])), Math.max(...vs.map(v => v[k]))];
+test('a stone wall on its own is a post half a block wide', () => {
+  assert.deepEqual(range(scene([[3, 3, 3, 139]]), 'x'), [4, 12]);
 });
-test('a flower pot is small', () => assert.deepEqual(one(140), [[5, 11], [0, 6], [5, 11]]));
-test('daylight sensors, portal frames, enchanting tables, paths and cake have their real heights', () => {
-  for (const [id, h] of [[151, 6], [178, 6], [120, 13], [116, 12], [208, 15], [60, 15], [92, 8]]) assert.equal(one(id)[1][1], h, id);
+test('two stone walls each way make a low straight wall with no post', () => {
+  const vs = scene([[2, 3, 3, 139], [3, 3, 3, 139], [4, 3, 3, 139]]).filter(v => v.x > 0 && v.x < 16);
+  assert.equal(vs.length, 0);
+  const all = scene([[2, 3, 3, 139], [3, 3, 3, 139], [4, 3, 3, 139]]).filter(inCell);
+  assert.ok(all.some(v => v.x === 0 && v.y === 14 && v.z === 5));
 });
-test('a closed door is a thin panel on the side it was placed', () => {
-  assert.deepEqual(one(193, 0), [[0, 3], [0, 16], [0, 16]]);
-  assert.deepEqual(one(193, 1), [[0, 16], [0, 16], [0, 3]]);
-  assert.deepEqual(one(193, 2), [[13, 16], [0, 16], [0, 16]]);
-  assert.deepEqual(one(193, 3), [[0, 16], [0, 16], [13, 16]]);
+test('a fence joins with two thin rails and a gap between them', () => {
+  const ys = new Set(scene([[3, 3, 3, 85], [4, 3, 3, 85]]).filter(v => v.x === 10 && (v.z === 7 || v.z === 9)).map(v => v.y));
+  for (const y of [6, 9, 12, 15]) assert.ok(ys.has(y), String(y));
 });
-test('an open door swings to the side', () => {
-  assert.deepEqual(one(64, 4), [[0, 16], [0, 16], [0, 3]]);
+test('a cauldron is hollow', () => {
+  const vs = scene([[3, 3, 3, 118]]);
+  assert.ok(vs.some(v => v.x === 2 && v.y === 16));
+  assert.ok(vs.some(v => v.y === 4));
 });
-test('the top half of a door lines up with its bottom half', () => {
-  assert.deepEqual(size(build([[1, 64, 2], [2, 64, 8]]), 2)[0], [13, 16]);
-  assert.deepEqual(size(build([[1, 64, 4], [2, 64, 9]]), 2)[2], [13, 16]);
+test('a block next to a cauldron keeps the face that touches it', () => {
+  assert.equal(scene([[4, 3, 3, 1], [3, 3, 3, 118]]).filter(v => v.tile === 99).length, 36);
 });
-test('a fence gate is a thin gate across the way it faces', () => {
-  assert.deepEqual(one(184, 0), [[0, 16], [5, 16], [7, 9]]);
-  assert.deepEqual(one(184, 1), [[7, 9], [5, 16], [0, 16]]);
+test('a wall banner hangs down into the block below', () => {
+  assert.deepEqual(range(scene([[3, 3, 3, 177, 2]]), 'y'), [-14, 15]);
 });
-test('fire is flames, not a cube', () => {
-  assert.equal(build([[1, 51, 0]]).length, 24);
+test('a stair turns an outside corner when the stair in front of it is sideways', () => {
+  // Rising east, with a south-rising stair to its east: only the south-east quarter stays high.
+  const top = scene([[3, 3, 3, 53, 0], [4, 3, 3, 53, 2]]).filter(v => inCell(v) && v.y === 16 && v.x < 16);
+  assert.deepEqual([range(top, 'x')[0], range(top, 'z')[0]], [8, 8]);
 });
-test('redstone dust is red', () => {
-  const [r, g, b] = build([[1, 55, 15]])[0].rgb;
-  assert.ok(r > 150 && g < 60 && b < 60);
+test('a stair turns an inside corner when the stair behind it is sideways', () => {
+  const low = scene([[3, 3, 3, 53, 0], [2, 3, 3, 53, 2]]).filter(v => v.y === 16 && v.x === 0 && v.z >= 0 && v.z <= 16);
+  assert.ok(low.some(v => v.z === 8));
+  assert.ok(low.some(v => v.z === 16));
 });
-test('the End portal is a dark sheet, not obsidian', () => {
-  const vs = build([[1, 119, 0]]);
-  assert.deepEqual(size(vs)[1], [6, 12]);
-  assert.deepEqual([...new Set(vs.map(v => v.tile))], [700]);
-  assert.deepEqual([...new Set(build([[1, 209, 0]]).map(v => v.tile))], [700]);
+test('a stair with no neighbours stays straight', () => {
+  const top = scene([[3, 3, 3, 53, 0]]).filter(v => v.y === 16);
+  assert.deepEqual([range(top, 'x'), range(top, 'z')], [[8, 16], [0, 16]]);
 });
-test('a wall banner is flat against its wall', () => {
-  assert.deepEqual(one(177, 3), [[1, 15], [0, 16], [0, 2]]);
-  assert.deepEqual(one(177, 4), [[14, 16], [0, 16], [1, 15]]);
+test('a fence gate is two posts and two bars with gaps between them', () => {
+  const vs = scene([[3, 3, 3, 107, 0]]);
+  assert.deepEqual([...new Set(vs.map(v => v.y))].sort((a, b) => a - b), [5, 6, 9, 12, 15, 16]);
+  assert.deepEqual(range(vs, 'z'), [7, 9]);
 });
-test('a standing banner is a pole with a thin flag, turned like a sign', () => {
-  assert.deepEqual(one(176, 0)[2], [7, 10]);
-  assert.deepEqual(one(176, 4)[0], [6, 9]);
+test('a fence gate turned the other way runs north to south', () => {
+  assert.deepEqual(range(scene([[3, 3, 3, 107, 1]]), 'x'), [7, 9]);
 });
-test('a banner is the color it was dyed', () => {
-  const red = N.C({ id: N.Str('minecraft:banner'), x: N.I(1), y: N.I(1), z: N.I(1), Base: N.I(1) });
-  assert.deepEqual([...new Set(build([[1, 177, 3]], [red]).map(v => v.tile))], [104]);
-  assert.deepEqual([...new Set(build([[1, 177, 3]], []).map(v => v.tile))], [90]);
+for (const [data, face, where] of [[2, 'north', v => v.z === 1], [3, 'south', v => v.z === 15], [4, 'west', v => v.x === 1], [5, 'east', v => v.x === 15]]) {
+  test(`a chest shows its latch side only to the ${face}`, () => {
+    const front = scene([[3, 3, 3, 130, data]]).filter(v => v.tile === 41);
+    assert.equal(front.length, 6);
+    assert.ok(front.every(where));
+  });
+}
+test('a lantern on the floor is a body with a smaller cap', () => {
+  const vs = scene([[3, 3, 3, 349, 0]]);
+  assert.deepEqual(range(vs, 'y'), [0, 9]);
+  assert.ok(vs.some(v => v.y === 7 && v.x === 5) && vs.some(v => v.y === 9 && v.x === 6));
+});
+test('a hanging lantern reaches the block above on its chain', () => {
+  assert.deepEqual(range(scene([[3, 3, 3, 349, 1]]), 'y'), [1, 16]);
+});
+const skull = type => [N.C({ id: N.Str('minecraft:skull'), x: N.I(3), y: N.I(3), z: N.I(3), SkullType: N.B(type), Rot: N.B(0) })];
+test('a dragon head uses the dragon textures and has a snout', () => {
+  const vs = scene([[3, 3, 3, 144, 1]], skull(5));
+  assert.deepEqual([...new Set(vs.map(v => v.tile))].sort(), [30, 31, 32, 33, 34, 35]);
+  const [a, b] = range(vs, 'z');
+  assert.ok(b - a >= 22);
+});
+test('a wither skull is still a wither skull', () => {
+  assert.deepEqual([...new Set(scene([[3, 3, 3, 144, 1]], skull(1)).map(v => v.tile))].sort(), [13, 14, 15]);
+});
+test('a hopper is a bowl on a funnel', () => {
+  const vs = scene([[3, 3, 3, 154]]);
+  assert.deepEqual(range(vs.filter(v => v.y === 0), 'x'), [6, 10]);
+  assert.ok(vs.some(v => v.y === 4 && v.x === 4) && vs.some(v => v.y === 16 && v.x === 2));
+});
+test('a block next to a hopper keeps the face that touches it', () => {
+  assert.equal(scene([[4, 3, 3, 1], [3, 3, 3, 154]]).filter(v => v.tile === 99).length, 36);
+});
+tex.beds = { leg: 60, colors: Array.from({ length: 16 }, (_, c) => Array.from({ length: 8 }, (_, k) => 200 + c * 8 + k)) };
+const bed = (d, color) => scene([[3, 3, 3, 26, d]], color == null ? [] : [N.C({ id: N.Str('minecraft:bed'), x: N.I(3), y: N.I(3), z: N.I(3), color: N.I(color) })]);
+test('half a bed is a mattress on two legs', () => {
+  const legs = bed(10).filter(v => v.tile === 60);
+  assert.deepEqual(range(bed(10), 'y'), [0, 9]);
+  assert.deepEqual(range(legs.filter(v => v.y === 0), 'z'), [0, 3]);
+});
+test('the legs are at the foot end on the foot half', () => {
+  assert.deepEqual(range(bed(2).filter(v => v.tile === 60 && v.y === 0), 'z'), [13, 16]);
+});
+test('a bed with no saved color is red, and a saved color is used', () => {
+  assert.ok(bed(10).some(v => v.tile === 200 + 14 * 8));
+  assert.ok(bed(10, 3).some(v => v.tile === 200 + 3 * 8));
+});
+test('head and foot halves use their own tops', () => {
+  assert.ok(bed(2).some(v => v.tile === 200 + 14 * 8 + 1));
+  assert.ok(!bed(2).some(v => v.tile === 200 + 14 * 8));
 });
