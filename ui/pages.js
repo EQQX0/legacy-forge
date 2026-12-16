@@ -321,34 +321,6 @@
       h('div', { className: 'maps' }, cards));
   }
 
-  function world() {
-    const L = W.readLevel(A().get('level.dat'));
-    const opt = a => a.map((name, id) => ({ id, name }));
-    const onoff = [{ id: 0, name: 'Off' }, { id: 1, name: 'On' }];
-    const f = {
-      GameType: UI.select(opt(['Survival', 'Creative', 'Adventure']), L.GameType),
-      Difficulty: UI.select(opt(['Peaceful', 'Easy', 'Normal', 'Hard']), L.Difficulty),
-      DifficultyLocked: UI.select(onoff, L.DifficultyLocked), allowCommands: UI.select(onoff, L.allowCommands),
-      raining: UI.select(onoff, L.raining), thundering: UI.select(onoff, L.thundering),
-      DayTime: number(L.DayTime), SpawnX: number(L.SpawnX, { step: 1 }), SpawnY: number(L.SpawnY, { step: 1 }), SpawnZ: number(L.SpawnZ, { step: 1 }),
-      RandomSeed: h('input', { value: L.RandomSeed }),
-    };
-    const labels = { GameType: 'Game mode', Difficulty: 'Difficulty', DifficultyLocked: 'Difficulty locked', allowCommands: 'Cheats', raining: 'Rain', thundering: 'Thunder', DayTime: 'Time (1000 morning, 13000 night)', SpawnX: 'Spawn X', SpawnY: 'Spawn Y', SpawnZ: 'Spawn Z', RandomSeed: 'Seed (new land only)' };
-    const saveIt = () => {
-      const patch = {};
-      for (const [k, el] of Object.entries(f)) if (String(el.value) !== String(L[k] ?? '')) patch[k] = el.value;
-      const keys = Object.keys(patch);
-      if (!keys.length) return UI.toast('Nothing changed');
-      edit('World: ' + keys.map(k => labels[k]).join(', '), a => a.set('level.dat', W.setLevel(a.get('level.dat'), patch)));
-    };
-    return h('div', {},
-      h('h1', {}, 'World'),
-      h('div', { className: 'card' },
-        h('div', { className: 'row' }, Object.entries(f).map(([k, el]) => UI.field(labels[k], el))),
-        h('p', {}), h('p', { className: 'dim' }, 'The PS4 uses the difficulty you pick in the game when you load the world, so change that one there.'),
-        h('button', { type: 'button', className: 'primary', onclick: saveIt }, 'Save world settings')));
-  }
-
   function download(bytes, name) {
     const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
     h('a', { href: url, download: name }).click();
@@ -407,7 +379,7 @@
       h('h2', {}, 'Switching between EU and US'),
       h('p', {}, 'The region is in the locked save, so GAMEDATA stays the same. Export here as normal, then use the re-region command on your bot with a save from the region you want.'));
   }
-  UI.pages = { players: ['Players', players], loot: ['Join loot', loot], maps: ['Maps', maps], world: ['World', world], export: [null, exportPage] };
+  UI.pages = { players: ['Players', players], loot: ['Join loot', loot], maps: ['Maps', maps], export: [null, exportPage] };
   UI.download = download;
   UI.kit2 = { edit, label, playerFiles };
 })();

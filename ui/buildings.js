@@ -302,6 +302,6 @@
             h('button', { type: 'button', 'aria-label': 'Zoom out', onclick: () => zoom(1 / 1.5) }, '−'))),
         panel), compare, below);
   }
-  const { export: exportPage, maps, world, ...rest } = UI.pages;
-  UI.pages = { ...rest, buildings: ['Buildings', page], maps, world, export: exportPage };
+  const { export: exportPage, maps, ...rest } = UI.pages;
+  UI.pages = { ...rest, buildings: ['Buildings', page], maps, export: exportPage };
 })();
