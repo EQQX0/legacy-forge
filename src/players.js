@@ -1,0 +1,86 @@
+(() => {
+  const PSE = (globalThis.PSE ||= {}), N = PSE.nbt;
+  const num = (g, d = 0) => (g ? Number(g.v) : d);
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  function itemFromTag(c) {
+    const tag = c.v.tag?.v || {}, disp = tag.display?.v || {};
+    return {
+      slot: num(c.v.Slot), id: c.v.id?.t === 8 ? c.v.id.v : String(num(c.v.id)),
+      count: num(c.v.Count, 1), damage: num(c.v.Damage),
+      name: disp.Name?.v || '', lore: (disp.Lore?.v || []).map(x => x.v),
+      ench: (tag.ench?.v || []).map(e => ({ id: num(e.v.id), lvl: num(e.v.lvl) })),
+      unbreakable: !!num(tag.Unbreakable),
+      potion: (tag.CustomPotionEffects?.v || []).map(fxFromTag),
+      raw: c,
+    };
+  }
+  function itemToTag(it, withSlot = true) {
+    const old = it.raw ? itemFromTag(it.raw) : null;
+    const full = { slot: 0, count: 1, damage: 0, name: '', lore: [], ench: [], unbreakable: false, potion: [], ...it };
+    const c = it.raw ? structuredClone(it.raw) : N.C({});
+    const changed = k => !old || !same(old[k], full[k]);
+    if (withSlot && changed('slot')) c.v.Slot = N.B(full.slot);
+    if (changed('id')) c.v.id = N.Str(full.id);
+    if (changed('count')) c.v.Count = N.B(full.count);
+    if (changed('damage')) c.v.Damage = N.S(full.damage);
+    const tag = c.v.tag || N.C({}), disp = tag.v.display || N.C({});
+    const put = (o, k, keep, make) => { if (keep) o.v[k] = make(); else delete o.v[k]; };
+    if (changed('name')) put(disp, 'Name', full.name, () => N.Str(full.name));
+    if (changed('lore')) put(disp, 'Lore', full.lore.length, () => N.List(8, full.lore.map(N.Str)));
+    if (changed('name') || changed('lore')) put(tag, 'display', Object.keys(disp.v).length, () => disp);
+    if (changed('ench')) put(tag, 'ench', full.ench.length, () => N.List(10, full.ench.map(e => N.C({ id: N.S(e.id), lvl: N.S(e.lvl) }))));
+    if (changed('unbreakable')) put(tag, 'Unbreakable', full.unbreakable, () => N.B(1));
+    if (changed('potion')) put(tag, 'CustomPotionEffects', full.potion.length, () => N.List(10, full.potion.map(fxToTag)));
+    if (Object.keys(tag.v).length) c.v.tag = tag; else if (!it.raw || !it.raw.v.tag) delete c.v.tag;
+    return c;
+  }
+  function fxFromTag(c) { return { id: num(c.v.Id), amp: num(c.v.Amplifier), ticks: num(c.v.Duration) }; }
+  function fxToTag(e) {
+    return N.C({ Id: N.B(e.id), Amplifier: N.B(e.amp), Duration: N.I(e.ticks), Ambient: N.B(0), ShowParticles: N.B(1) });
+  }
+  function patch(bytes, fn) {
+    const r = N.read(bytes);
+    fn(r.tag.v);
+    const head = N.write(r.name, r.tag), tail = bytes.subarray(r.end), out = new Uint8Array(head.length + tail.length);
+    out.set(head); out.set(tail, head.length);
+    return out;
+  }
+  const attr = (v, name) => v.Attributes?.v.find(a => a.v.Name?.v === name);
+  PSE.players = {
+    itemFromTag, itemToTag, fxToTag, fxFromTag, patch,
+    read(bytes) {
+      const v = N.read(bytes).tag.v;
+      return {
+        hasInventory: !!v.Inventory, hasEnder: !!v.EnderItems,
+        items: (v.Inventory?.v || []).map(itemFromTag), ender: (v.EnderItems?.v || []).map(itemFromTag),
+        pos: (v.Pos?.v || []).map(x => x.v), health: num(v.Health, 20),
+        maxHealth: num(attr(v, 'generic.maxHealth')?.v.Base, 20), xp: num(v.XpLevel),
+        effects: (v.ActiveEffects?.v || []).map(fxFromTag),
+      };
+    },
+    setItems: (bytes, key, items) => patch(bytes, v => {
+      const tags = items.map(i => itemToTag(i));
+      v[key] = N.List(tags.length ? 10 : (v[key]?.v.length ? 0 : v[key]?.it ?? 0), tags);
+    }),
+    setPos: (bytes, xyz) => patch(bytes, v => { v.Pos = N.List(6, xyz.map(N.D)); }),
+    setEffects: (bytes, list) => patch(bytes, v => {
+      if (list.length) v.ActiveEffects = N.List(10, list.map(fxToTag)); else delete v.ActiveEffects;
+    }),
+    setStats: (bytes, s) => patch(bytes, v => {
+      if (s.health != null) v.Health = v.Health?.t === 2 ? N.S(s.health) : N.F(s.health);
+      if (s.xp != null) v.XpLevel = N.I(s.xp);
+      if (s.maxHealth != null) {
+        let a = attr(v, 'generic.maxHealth');
+        if (!a) {
+          v.Attributes ||= N.List(10, []); v.Attributes.it = 10;
+          v.Attributes.v.push(a = N.C({ Name: N.Str('generic.maxHealth') }));
+        }
+        a.v.Base = N.D(s.maxHealth);
+      }
+    }),
+    clear: (bytes, { ender }) => patch(bytes, v => {
+      v.Inventory = N.List(0, []);
+      if (ender) v.EnderItems = N.List(0, []);
+    }),
+  };
+})();
