@@ -57,6 +57,15 @@
     el.replaceChildren(c);
   };
   const dlg = () => document.getElementById('dialog');
+  // How many slots an item has inside it, or 0 when it is not a container.
+  const room = id => {
+    const k = String(id).trim().replace('minecraft:', ''), n = +k;
+    if (/(^|_)shulker_box$/.test(k) || (n >= 219 && n <= 234)) return 27;
+    if (['chest', 'trapped_chest', '54', '146'].includes(k)) return 27;
+    if (['dispenser', 'dropper', '23', '158'].includes(k)) return 9;
+    if (['hopper', '154'].includes(k)) return 5;
+    return 0;
+  };
   UI.confirm = (title, text, yes) => new Promise(done => {
     const d = dlg(), close = v => { d.close(); done(v); };
     d.replaceChildren(h('div', { className: 'dlg' }, h('h2', {}, title), h('p', {}, text),
@@ -85,8 +94,16 @@
     return s;
   };
   UI.itemDialog = (item, slot) => new Promise(done => {
-    const d = dlg(), C = PSE.catalog;
-    const it = { count: 1, damage: 0, name: '', lore: [], ench: [], unbreakable: false, potion: [], ...structuredClone(item || {}) };
+    // Each item gets its own dialog, so an item inside a shulker can open on top of the shulker.
+    const d = h('dialog', {}), C = PSE.catalog;
+    const it = { count: 1, damage: 0, name: '', lore: [], ench: [], unbreakable: false, potion: [], inside: [], ...structuredClone(item || {}) };
+    const inside = h('div', { className: 'inside', hidden: true });
+    const syncInside = () => {
+      const n = room(id.value);
+      inside.hidden = !n;
+      inside.replaceChildren(...(n ? [h('h2', {}, 'What is inside'), h('p', { className: 'dim' }, 'Tap a slot to add or change an item. Press "Save item" when you are done.'),
+        UI.inventory(it.inside, list => { it.inside = list; syncInside(); }, { slots: n })] : []));
+    };
     const id = h('input', { value: it.id || '', placeholder: 'minecraft:diamond_sword', required: true });
     id.setAttribute('list', 'items');
     const count = h('input', { type: 'number', value: it.count, min: 1, max: 127 });
@@ -102,7 +119,7 @@
       const hits = words.length ? C.items.filter(v => words.every(w => UI.short(v).includes(w))) : [];
       found.hidden = !words.length;
       found.replaceChildren(...(hits.length ? hits.slice(0, 40).map(v => h('button', { type: 'button', onclick: () => {
-        id.value = v; find.value = ''; found.hidden = true; count.focus(); syncMaps();
+        id.value = v; find.value = ''; found.hidden = true; count.focus(); syncMaps(); syncInside();
       } }, UI.icon(v), h('span', {}, UI.short(v)))) : [h('p', {}, 'No item with that name. You can still type its id below.')]));
     };
     // A map's number is its damage value. When the item is a map, the save's maps are shown to pick from.
@@ -123,8 +140,8 @@
       mapPick.replaceChildren('Which map', nums.length ? grid : h('p', { className: 'dim' }, 'This save has no maps yet. Craft a map in Minecraft, use it once, and save.'));
       mark();
     };
-    id.oninput = syncMaps;
-    syncMaps();
+    id.oninput = () => { syncMaps(); syncInside(); };
+    syncMaps(); syncInside();
     let last = name;
     name.onfocus = () => (last = name); lore.onfocus = () => (last = lore);
     const sw = h('div', { className: 'swatches' }, C.colorCodes.map(c => h('button', {
@@ -144,11 +161,11 @@
       row.append(x(row)); pot.append(row);
     };
     it.ench.forEach(addEnch); it.potion.forEach(addPot);
-    const close = v => { d.close(); done(v); };
+    const close = v => { d.close(); d.remove(); done(v); };
     const form = h('form', { className: 'dlg' },
       h('h2', {}, item ? 'Edit item' : 'Add item'),
       UI.field('Look up an item by name', find), found,
-      UI.field('Item id', id), mapPick,
+      UI.field('Item id', id), mapPick, inside,
       h('datalist', { id: 'items' }, C.items.map(v => h('option', { value: v }))),
       h('div', { className: 'f' }, 'Amount', UI.slide(count, 127, 'Amount')),
       h('label', { className: 'check' }, unb, 'Unbreakable'),
@@ -174,7 +191,8 @@
         potion: [...pot.children].map(r => ({ id: +r.children[0].value, amp: r.children[1].value - 1, ticks: r.children[2].value * 20 })) });
     };
     d.replaceChildren(form);
-    d.oncancel = () => done(null);
+    d.oncancel = () => { d.remove(); done(null); };
+    document.body.append(d);
     d.showModal();
   });
   UI.inventory = (items, onChange, { ender = false, slots = 0 } = {}) => {

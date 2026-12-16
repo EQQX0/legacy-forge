@@ -1,7 +1,8 @@
 (() => {
   const PSE = (globalThis.PSE ||= {}), N = PSE.nbt;
   const num = (g, d = 0) => (g ? Number(g.v) : d);
-  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  // Compares what the editor shows. The tag an item was read from is left out: it can hold numbers JSON cannot write.
+  const same = (a, b) => { const plain = x => JSON.stringify(x, (k, v) => (k === 'raw' ? undefined : v)); return plain(a) === plain(b); };
   function itemFromTag(c) {
     const tag = c.v.tag?.v || {}, disp = tag.display?.v || {};
     return {
@@ -11,12 +12,13 @@
       ench: (tag.ench?.v || []).map(e => ({ id: num(e.v.id), lvl: num(e.v.lvl) })),
       unbreakable: !!num(tag.Unbreakable),
       potion: (tag.CustomPotionEffects?.v || []).map(fxFromTag),
+      inside: (tag.BlockEntityTag?.v.Items?.v || []).map(itemFromTag),
       raw: c,
     };
   }
   function itemToTag(it, withSlot = true) {
     const old = it.raw ? itemFromTag(it.raw) : null;
-    const full = { slot: 0, count: 1, damage: 0, name: '', lore: [], ench: [], unbreakable: false, potion: [], ...it };
+    const full = { slot: 0, count: 1, damage: 0, name: '', lore: [], ench: [], unbreakable: false, potion: [], inside: [], ...it };
     const c = it.raw ? structuredClone(it.raw) : N.C({});
     const changed = k => !old || !same(old[k], full[k]);
     if (withSlot && changed('slot')) c.v.Slot = N.B(full.slot);
@@ -31,6 +33,11 @@
     if (changed('ench')) put(tag, 'ench', full.ench.length, () => N.List(10, full.ench.map(e => N.C({ id: N.S(e.id), lvl: N.S(e.lvl) }))));
     if (changed('unbreakable')) put(tag, 'Unbreakable', full.unbreakable, () => N.B(1));
     if (changed('potion')) put(tag, 'CustomPotionEffects', full.potion.length, () => N.List(10, full.potion.map(fxToTag)));
+    if (changed('inside')) {
+      const be = tag.v.BlockEntityTag || N.C({});
+      put(be, 'Items', full.inside.length, () => N.List(10, full.inside.map(i => itemToTag(i))));
+      put(tag, 'BlockEntityTag', Object.keys(be.v).length, () => be);
+    }
     if (Object.keys(tag.v).length) c.v.tag = tag; else if (!it.raw || !it.raw.v.tag) delete c.v.tag;
     return c;
   }
