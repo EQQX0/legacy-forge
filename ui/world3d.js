@@ -66,13 +66,15 @@ void main(){ if (texture(tex, vuv).a < .35) discard; }`;
     const cv = h('canvas', { className: 'w3-canvas', tabIndex: 0, role: 'img', 'aria-label': 'Your world in 3D. Drag to turn, right drag or arrow keys to move, scroll to zoom.' });
     const status = h('span', { className: 'dim', role: 'status' });
     const clock = h('span', {}), time = h('input', { type: 'range', min: 6.5, max: 17.5, step: .25, value: cam.time });
+    const flyBtn = h('button', { type: 'button', onclick: () => setFly(!cam.fly) });
+    const help = h('p', { className: 'dim' });
     const el = h('div', { className: 'w3' }, cv,
-      h('div', { className: 'row w3-bar' },
-        h('button', { type: 'button', onclick: () => { Object.assign(cam, { x: start[0], y: start[1], z: start[2], ...home }); paint(); } }, opts.whole || (opts.slot ? 'Reset view' : 'Back to spawn')),
-        opts.slot && !opts.whole ? null : h('button', { type: 'button', onclick: () => { Object.assign(cam, WHOLE); paint(); } }, 'See the whole map'),
+      h('div', { className: 'row w3-bar' }, flyBtn,
+        h('button', { type: 'button', onclick: () => { cam.fly = false; syncFly(); Object.assign(cam, { x: start[0], y: start[1], z: start[2], ...home }); paint(); } }, opts.whole || (opts.slot ? 'Reset view' : 'Back to spawn')),
+        opts.slot && !opts.whole ? null : h('button', { type: 'button', onclick: () => { cam.fly = false; syncFly(); Object.assign(cam, WHOLE); paint(); } }, 'See the whole map'),
         h('label', { className: 'w3-time' }, clock, time),
         status),
-      h('p', { className: 'dim' }, 'Left drag to turn. Right drag or the arrow keys to move. Scroll to zoom.'));
+      help);
     const gl = cv.getContext('webgl2', { antialias: true, preserveDrawingBuffer: true });
     if (!gl) { el.replaceChildren(h('p', { className: 'note' }, 'Your browser has 3D turned off, so this view cannot open. Try Chrome or Edge.')); return el; }
     const program = (vs, fs) => {
@@ -176,7 +178,7 @@ void main(){ if (texture(tex, vuv).a < .35) discard; }`;
       const z = [-sy * cp, sp, cy * cp], x = [cy, 0, sy], y = [sy * sp, cp, -cy * sp];
       const eye = [cam.x + z[0] * cam.dist, cam.y + z[1] * cam.dist, cam.z + z[2] * cam.dist];
       const dot = a => a[0] * eye[0] + a[1] * eye[1] + a[2] * eye[2];
-      const near = 1, far = 6000, f = 1 / Math.tan(.5), A = (far + near) / (near - far), D = 2 * far * near / (near - far), fx = f * ht / w;
+      const near = cam.fly ? .1 : 1, far = 6000, f = 1 / Math.tan(.5), A = (far + near) / (near - far), D = 2 * far * near / (near - far), fx = f * ht / w;
       const tx = -dot(x), ty = -dot(y), tz = -dot(z);
       gl.useProgram(main);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, depth);
@@ -224,30 +226,78 @@ void main(){ if (texture(tex, vuv).a < .35) discard; }`;
       paint();
       if (done < total) timer = setTimeout(work, open ? 10 : 30);
     }
-    let drag = null;
+    let drag = null, speed = 14, flying = 0;
+    const keys = new Set(), FLY_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'ShiftRight'];
+    function syncFly() {
+      flyBtn.textContent = cam.fly ? 'Stop flying' : 'Fly';
+      flyBtn.classList.toggle('primary', !!cam.fly);
+      help.textContent = cam.fly
+        ? 'W A S D to move. Space to go up, Shift to go down. Click the view to look with the mouse, Esc to let go. Scroll to change speed.'
+        : 'Left drag to turn. Right drag or the arrow keys to move. Scroll to zoom. Press Fly to move like in Minecraft.';
+      keys.clear();
+      if (!cam.fly && document.pointerLockElement === cv) document.exitPointerLock();
+    }
+    // Flying is the same camera with no distance to its target, so it starts and ends where you are looking from.
+    function setFly(on) {
+      const cp = Math.cos(cam.pitch), dir = [Math.sin(cam.yaw) * cp, -Math.sin(cam.pitch), -Math.cos(cam.yaw) * cp];
+      const d = on ? -cam.dist : 40;
+      cam.x += dir[0] * d; cam.y += dir[1] * d; cam.z += dir[2] * d;
+      cam.dist = on ? 0 : 40; cam.fly = on;
+      if (!on) cam.pitch = Math.max(.08, cam.pitch);
+      syncFly(); paint();
+      if (on) cv.focus({ preventScroll: true });
+    }
+    function glide(t0) {
+      flying = requestAnimationFrame(t1 => {
+        flying = 0;
+        if (dead || !cam.fly || !keys.size || !cv.isConnected) return;
+        PSE.mesh.fly(cam, keys, Math.min(.1, (t1 - t0) / 1000), speed);
+        paint(); glide(t1);
+      });
+    }
+    syncFly();
+    const look = (dx, dy, k) => {
+      cam.yaw += dx * k;
+      cam.pitch = Math.max(cam.fly ? -1.5 : .08, Math.min(1.5, cam.pitch + dy * k));
+      paint();
+    };
+    cv.addEventListener('mousemove', e => { if (document.pointerLockElement === cv) look(e.movementX, e.movementY, .0025); });
+    cv.onkeyup = e => keys.delete(e.code);
+    cv.onblur = () => keys.clear();
     cv.oncontextmenu = e => e.preventDefault();
-    cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, pan: e.button !== 0 || e.shiftKey }; };
+    cv.onpointerdown = e => {
+      if (cam.fly) {
+        cv.focus({ preventScroll: true });
+        if (document.pointerLockElement === cv) return;
+        if (e.pointerType === 'mouse') cv.requestPointerLock?.()?.catch?.(() => {});
+      } cv.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, pan: e.button !== 0 || e.shiftKey }; };
     const pan = (dx, dy) => {
       const k = cam.dist / cv.clientHeight * 1.1, cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
       cam.x -= (dx * cy - dy * sy) * k; cam.z -= (dx * sy + dy * cy) * k;
     };
     cv.onpointermove = e => {
-      if (!drag) return;
+      if (!drag || document.pointerLockElement === cv) return;
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       drag.x = e.clientX; drag.y = e.clientY;
-      if (drag.pan) pan(dx, dy);
-      else { cam.yaw += dx * .006; cam.pitch = Math.max(.08, Math.min(1.5, cam.pitch + dy * .006)); }
-      paint();
+      if (drag.pan && !cam.fly) { pan(dx, dy); paint(); } else look(dx, dy, .006);
     };
     cv.onpointerup = cv.onpointercancel = () => { drag = null; };
     cv.onkeydown = e => {
+      if (cam.fly && FLY_KEYS.includes(e.code) && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault(); keys.add(e.code);
+        if (!flying) glide(performance.now());
+        return;
+      }
+      if (cam.fly) return;
       const step = { ArrowLeft: [40, 0], ArrowRight: [-40, 0], ArrowUp: [0, 40], ArrowDown: [0, -40] }[e.key];
       if (!step) return;
       e.preventDefault(); pan(...step); paint();
     };
-    cv.addEventListener('wheel', e => { e.preventDefault(); cam.dist = Math.max(12, Math.min(2500, cam.dist * (e.deltaY < 0 ? 1 / 1.15 : 1.15))); paint(); }, { passive: false });
+    cv.addEventListener('wheel', e => { e.preventDefault();
+      if (cam.fly) { speed = Math.max(3, Math.min(120, speed * (e.deltaY < 0 ? 1.25 : .8))); return; }
+      cam.dist = Math.max(12, Math.min(2500, cam.dist * (e.deltaY < 0 ? 1 / 1.15 : 1.15))); paint(); }, { passive: false });
     new ResizeObserver(paint).observe(cv);
-    live = { owner, dim, key, cam, el, wake() { time.value = cam.time; aimSun(); paint(); }, drop() { dead = true; clearTimeout(timer); gl.getExtension('WEBGL_lose_context')?.loseContext(); } };
+    live = { owner, dim, key, cam, el, wake() { time.value = cam.time; syncFly(); aimSun(); paint(); }, drop() { dead = true; clearTimeout(timer); gl.getExtension('WEBGL_lose_context')?.loseContext(); } };
     views.set(slot, live);
     work();
     return el;

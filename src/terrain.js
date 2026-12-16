@@ -265,6 +265,13 @@
             const out = world.copy(dim, a, b, field);
             if (!paste) return out;
             const { origin, s, air } = paste, from = a.map((v, i) => Math.min(v, b[i]));
+            const shift = (t, i) => t.v['xyz'[i]].v + origin[i] - from[i];
+            out.tiles.unshift(...out.tiles.splice(0).filter(t => !(s.tiles || []).some(p => [0, 1, 2].every(i => shift(p, i) === t.v['xyz'[i]].v))));
+            for (const t of s.tiles || []) {
+              const c = structuredClone(t);
+              [0, 1, 2].forEach(i => { c.v['xyz'[i]] = PSE.nbt.I(shift(t, i)); });
+              out.tiles.push(c);
+            }
             for (let y = 0; y < s.h; y++) for (let z = 0; z < s.l; z++) for (let x = 0; x < s.w; x++) {
               const p = [origin[0] + x - from[0], origin[1] + y - from[1], origin[2] + z - from[2]];
               if (p[0] < 0 || p[1] < 0 || p[2] < 0 || p[0] >= out.w || p[1] >= out.h || p[2] >= out.l) continue;

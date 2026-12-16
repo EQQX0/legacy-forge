@@ -11,7 +11,7 @@
     { n: [0, -1, 0], c: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], t: 2 },
   ];
   const set = s => new Set(s.split(' ').map(Number));
-  const CROSS = set('6 30 31 32 37 38 39 40 59 83 104 105 115 141 142 175 207 258 263 264 265 266 267 268 270 271 319 321 363');
+  const CROSS = set('51 6 30 31 32 37 38 39 40 59 83 104 105 115 141 142 175 207 258 263 264 265 266 267 268 270 271 319 321 363');
   const STAIRS = set('53 67 108 109 114 128 134 135 136 156 163 164 180 203 291 292 293 323 324 325 326 327 328 329 330 331 332 333 334 335 336');
   const SLABS = set('44 126 182 205 312');
   const TORCH = set('50 75 76 198');
@@ -27,9 +27,27 @@
   const BUTTONS = [[5, 14, 6, 11, 16, 10], [0, 6, 5, 2, 10, 11], [14, 6, 5, 16, 10, 11], [5, 6, 0, 11, 10, 2], [5, 6, 14, 11, 10, 16], [5, 0, 6, 11, 2, 10]];
   const ON_WALL = { 2: [0, 0, 15, 16, 16, 16], 3: [0, 0, 0, 16, 16, 1], 4: [15, 0, 0, 16, 16, 16], 5: [0, 0, 0, 1, 16, 16] };
   const FULL = [[0, 0, 0, 16, 16, 16]];
-  const odd = id => CROSS.has(id) || STAIRS.has(id) || SLABS.has(id) || TORCH.has(id) || FENCE.has(id) || PANE.has(id) || FLAT.has(id) || TRAPDOOR.has(id) || BUTTON.has(id) || WALL.has(id) || POST.has(id) || id === 78 || id === 256 || id === 349;
+  const DOORS = set('64 71 193 194 195 196 197');
+  const GATES = set('107 183 184 185 186 187');
+  // Blocks that are one box smaller than a full block.
+  const SIZED = { 26: [0, 0, 0, 16, 9, 16], 54: [1, 0, 1, 15, 14, 15], 130: [1, 0, 1, 15, 14, 15], 146: [1, 0, 1, 15, 14, 15], 140: [5, 0, 5, 11, 6, 11],
+    151: [0, 0, 0, 16, 6, 16], 178: [0, 0, 0, 16, 6, 16], 120: [0, 0, 0, 16, 13, 16], 116: [0, 0, 0, 16, 12, 16], 208: [0, 0, 0, 16, 15, 16], 60: [0, 0, 0, 16, 15, 16],
+    92: [1, 0, 1, 15, 8, 15], 119: [0, 6, 0, 16, 12, 16] };
+  const BANNERS = { 2: [1, 0, 14, 15, 16, 16], 3: [1, 0, 0, 15, 16, 2], 4: [14, 0, 1, 16, 16, 15], 5: [0, 0, 1, 2, 16, 15] };
+  // A door panel by the side it is on: west, north, east, south.
+  const PANELS = [[0, 0, 0, 3, 16, 16], [0, 0, 0, 16, 16, 3], [13, 0, 0, 16, 16, 16], [0, 0, 13, 16, 16, 16]];
+  const odd = id => DOORS.has(id) || GATES.has(id) || id in SIZED || id === 176 || id === 177 || CROSS.has(id) || STAIRS.has(id) || SLABS.has(id) || TORCH.has(id) || FENCE.has(id) || PANE.has(id) || FLAT.has(id) || TRAPDOOR.has(id) || BUTTON.has(id) || WALL.has(id) || POST.has(id) || id === 78 || id === 144 || id === 256 || id === 349;
   const opaque = id => id > 0 && !SEE.has(id) && !odd(id);
-  function boxes(id, d, joins) {
+  // Heads are half size: on the floor, or against the wall behind them (by data value).
+  const HEADS = { 2: [4, 4, 8, 12, 12, 16], 3: [4, 4, 0, 12, 12, 8], 4: [8, 4, 4, 16, 12, 12], 5: [0, 4, 4, 8, 12, 12] };
+  const WALL_FACE = { 2: 4, 3: 3, 4: 2, 5: 1 };
+  function boxes(id, d, joins, door) {
+    if (id in SIZED) return [SIZED[id]];
+    if (DOORS.has(id)) { const [low, high] = door, f = low & 3; return [PANELS[low & 4 ? (f + (high & 1 ? 3 : 1)) & 3 : f]]; }
+    if (GATES.has(id)) return [d & 1 ? [7, 5, 0, 9, 16, 16] : [0, 5, 7, 16, 16, 9]];
+    if (id === 177) return [BANNERS[d & 7] || BANNERS[2]];
+    if (id === 176) return [[7, 0, 7, 9, 16, 9], [1, 1, 9, 15, 16, 10]];
+    if (id === 144) return [HEADS[d & 7] || [4, 0, 4, 12, 8, 12]];
     if (SLABS.has(id)) return [d & 8 ? [0, 8, 0, 16, 16, 16] : [0, 0, 0, 16, 8, 16]];
     if (STAIRS.has(id)) {
       const up = d & 4, y = up ? [0, 8] : [8, 16], half = [[8, 0, 16, 16], [0, 0, 8, 16], [0, 8, 16, 16], [0, 0, 16, 8]][d & 3];
@@ -69,11 +87,21 @@
       u8.set([u, v, light, face, ...rgb, 0], n * 16 + 8);
       n++;
     };
+    // What kind of head it is, and which way it is turned, is saved beside the blocks.
+    const skulls = new Map(), banners = new Map();
+    for (const t of s.tiles || []) {
+      const kind = /(skull|banner)$/i.exec(t.v.id?.v || '')?.[1].toLowerCase();
+      if (kind) (kind === 'skull' ? skulls : banners).set(`${t.v.x.v},${t.v.y.v},${t.v.z.v}`, t.v);
+    }
     for (let y = 0; y < s.h; y++) for (let z = 1; z < s.l - 1; z++) for (let x = 1; x < s.w - 1; x++) {
       const b = id(x, y, z);
       if (!b) continue;
       const d = s.data[(y * s.l + z) * s.w + x];
-      const t = tex.map[b + ':' + d] || tex.map[b], tiles = t || [0, 0, 0], rgb = t ? [255, 255, 255] : color(b, d);
+      let t = tex.map[b + ':' + d] || tex.map[b];
+      // A banner is dyed wool; its color is saved beside the block and counts backwards, like dye.
+      if (b === 176 || b === 177) t = tex.map['35:' + (15 - (banners.get(`${x},${y},${z}`)?.Base?.v ?? 15))] || tex.map[35] || t;
+      if ((b === 119 || b === 209) && tex.portal) t = [tex.portal, tex.portal, tex.portal];
+      const tiles = t || [0, 0, 0], rgb = b === 55 ? [190 + d * 4, 20, 10] : t ? [255, 255, 255] : color(b, d);
       const base = [(origin[0] + x) * 16, (origin[1] + y) * 16, (origin[2] + z) * 16];
       if (CROSS.has(b)) {
         for (const q of [[[0, 0], [16, 16]], [[0, 16], [16, 0]]]) {
@@ -82,9 +110,29 @@
         }
         continue;
       }
+      // front is the face that shows a face or writing; turn is how far a standing head or sign is rotated, in sixteenths of a circle.
+      let head = null, front = -1, turn = 0;
+      if (b === 144 && tex.heads) {
+        const t = skulls.get(`${x},${y},${z}`);
+        head = tex.heads[t?.SkullType?.v] || tex.heads[t?.SkullType?.v === 5 ? 1 : 0];
+        front = WALL_FACE[d & 7] ?? 3;
+        if (!((d & 7) in WALL_FACE)) turn = ((t?.Rot?.v || 0) + 8) & 15;
+      }
+      if (POST.has(b) || b === 176) { front = 3; turn = d; }
+      // Both halves of a door follow the bottom half for direction and the top half for the hinge.
+      const door = DOORS.has(b) ? (d & 8 ? [id(x, y - 1, z) === b ? s.data[((y - 1) * s.l + z) * s.w + x] : 0, d] : [d, id(x, y + 1, z) === b ? s.data[((y + 1) * s.l + z) * s.w + x] : 0]) : null;
+      if (b === 68) front = WALL_FACE[d & 7] ?? 4;
+      const writing = (b === 63 || b === 68) && tex.signFront;
+      const sin = Math.sin(turn * Math.PI / 8), cos = Math.cos(turn * Math.PI / 8);
+      const turned = p => (turn ? [Math.round(8 + (p[0] - 8) * cos - (p[2] - 8) * sin), p[1], Math.round(8 + (p[0] - 8) * sin + (p[2] - 8) * cos)] : p);
+      const lit = f => {
+        if (!turn || f.n[1]) return FACES.indexOf(f);
+        const nx = f.n[0] * cos - f.n[2] * sin, nz = f.n[0] * sin + f.n[2] * cos;
+        return Math.abs(nx) > Math.abs(nz) ? (nx > 0 ? 1 : 2) : (nz > 0 ? 3 : 4);
+      };
       const joins = (dx, dz) => { const o = id(x + dx, y, z + dz); return opaque(o) || FENCE.has(o) || PANE.has(o) || o === 20 || o === 95; };
-      for (const box of boxes(b, d, joins)) FACES.forEach((f, fi) => {
-        const axis = f.n[0] ? 0 : f.n[1] ? 1 : 2, edge = f.n[axis] > 0 ? box[axis + 3] === 16 : box[axis] === 0;
+      boxes(b, d, joins, door).forEach((box, bi) => FACES.forEach((f, fi) => {
+        const axis = f.n[0] ? 0 : f.n[1] ? 1 : 2, edge = (!turn || axis === 1) && (f.n[axis] > 0 ? box[axis + 3] === 16 : box[axis] === 0);
         const o = [x + f.n[0], y + f.n[1], z + f.n[2]];
         if (edge) { const other = id(...o); if (opaque(other) || (other === b && box === FULL[0])) return; }
         const lights = f.c.map(c => {
@@ -97,10 +145,17 @@
         const order = lights[0] + lights[2] < lights[1] + lights[3] ? [1, 2, 3, 1, 3, 0] : [0, 1, 2, 0, 2, 3];
         for (const k of order) {
           const c = f.c[k], p = [0, 1, 2].map(a => box[a + (c[a] ? 3 : 0)]);
-          const u = axis === 0 ? p[2] : p[0], v = axis === 1 ? p[2] : 16 - p[1];
-          vertex([base[0] + p[0], base[1] + p[1], base[2] + p[2]], tiles[f.t], u, v, lights[k], fi, rgb);
+          let u = axis === 0 ? p[2] : p[0], v = axis === 1 ? p[2] : 16 - p[1], tile = tiles[f.t];
+          if (head) {
+            const ua = axis === 0 ? 2 : 0, va = axis === 1 ? 2 : 1;
+            u = c[ua] ? 16 : 0; v = (va === 1 ? !c[va] : c[va]) ? 16 : 0;
+            tile = head[fi === front ? 1 : fi === 0 ? 0 : 2];
+          }
+          if (writing && fi === front && (b === 68 || bi === 1)) { tile = tex.signFront; u = c[axis === 0 ? 2 : 0] ? 16 : 0; v = c[1] ? 0 : 16; }
+          const q = turned(p);
+          vertex([base[0] + q[0], base[1] + q[1], base[2] + q[2]], tile, u, v, lights[k], lit(f), rgb);
         }
-      });
+      }));
     }
     return { bytes: u8.slice(0, n * 16), count: n };
   }
@@ -113,5 +168,13 @@
     }
     return true;
   }
-  PSE.mesh = { build, visible };
+  // Moves a flying camera for dt seconds, by the keys that are held: WASD along the ground, Space up, Shift down.
+  function fly(cam, keys, dt, speed) {
+    const on = k => (keys.has(k) ? 1 : 0), s = Math.sin(cam.yaw), c = Math.cos(cam.yaw);
+    const ahead = on('KeyW') - on('KeyS'), side = on('KeyD') - on('KeyA'), up = on('Space') - (on('ShiftLeft') || on('ShiftRight'));
+    cam.x += (ahead * s + side * c) * speed * dt;
+    cam.z += (side * s - ahead * c) * speed * dt;
+    cam.y += up * speed * dt;
+  }
+  PSE.mesh = { build, visible, fly };
 })();

@@ -86,7 +86,12 @@
           if (o >= 0) { blocks[q] = s.blocks[o]; data[q] = s.data[o]; }
           else if (p[1] === 0 && lawn(p[0], p[2])) blocks[q] = 2;
         }
-        return { w, h, l, blocks, data, tiles: [] };
+        const tiles = (s.tiles || []).filter(t => t.v.y.v < layers).map(t => {
+          const c = structuredClone(t);
+          c.v.x = PSE.nbt.I(t.v.x.v - a[0]); c.v.y = PSE.nbt.I(t.v.y.v + 1 - a[1]); c.v.z = PSE.nbt.I(t.v.z.v - a[2]);
+          return c;
+        });
+        return { w, h, l, blocks, data, tiles };
       },
     };
   }
