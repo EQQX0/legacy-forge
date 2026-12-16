@@ -417,9 +417,7 @@
         h('li', {}, 'Unzip My-edited-save.zip on your PC.'),
         steps,
         h('li', {}, zero && one ? 'Put both new saves the bot gives you on your USB.' : 'Put the new save the bot gives you on your USB, next to the files you did not change.'),
-        h('li', {}, 'On the PS4: Settings, Application Saved Data Management, Saved Data on USB Storage Device, Copy to System Storage.')),
-      h('h2', {}, 'Switching between EU and US'),
-      h('p', {}, 'The region is in the locked save, so GAMEDATA stays the same. Export here as normal, then use the re-region command on your bot with a save from the region you want.'));
+        h('li', {}, 'On the PS4: Settings, Application Saved Data Management, Saved Data on USB Storage Device, Copy to System Storage.')));
   }
 
   UI.pages = { players: ['Players', players], loot: ['Join loot', loot], maps: ['Maps', maps], export: [null, exportPage] };
