@@ -2,13 +2,18 @@
   const PSE = globalThis.PSE, UI = PSE.ui, { h } = UI, S = UI.state;
   const view = document.getElementById('view'), nav = document.getElementById('nav');
   const actions = document.getElementById('actions'), undo = document.getElementById('undo'), exp = document.getElementById('exportLink');
+  const remember = {
+    get() { try { return localStorage.getItem('backupOnOpen') === '1'; } catch { return false; } },
+    set(on) { try { localStorage.setItem('backupOnOpen', on ? '1' : '0'); } catch {} },
+  };
+  let backupOnOpen = remember.get();
   async function load(file) {
     if (!file) return;
     try {
       S.session = await PSE.save.open(new Uint8Array(await file.arrayBuffer()));
       S.loot = []; S.file = null;
-      UI.download(S.session.original, 'GAMEDATA-original-backup');
-      UI.toast('Save opened. A backup of the original was downloaded.');
+      if (backupOnOpen) UI.download(S.session.original, 'GAMEDATA-original-backup');
+      UI.toast(backupOnOpen ? 'Save opened. A backup of the original was downloaded.' : 'Save opened.');
       UI.render();
     } catch (e) { UI.toast(e.message); }
   }
@@ -22,7 +27,10 @@
       h('p', {}, 'Edit your PS4 Minecraft world: items, players, mobs, villagers and map pictures.'),
       h('div', { className: 'hotbar', 'aria-hidden': 'true' }, shown.map(id => h('span', {}, UI.icon(id)))),
       h('button', { type: 'button', className: 'primary', onclick: () => input.click() }, 'Open my save'),
-      h('p', {}, 'Choose or drop the decrypted GAMEDATA file from the folder ending in .0. It stays on your device, and a backup downloads when you open it.'),
+      h('label', { className: 'check' },
+        h('input', { type: 'checkbox', checked: backupOnOpen, onchange: e => remember.set(backupOnOpen = e.target.checked) }),
+        'Download a backup when I open it'),
+      h('p', {}, 'Choose or drop the decrypted GAMEDATA file from the folder ending in .0. It stays on your device.'),
       input);
     box.ondragover = e => { e.preventDefault(); box.classList.add('over'); };
     box.ondragleave = () => box.classList.remove('over');
