@@ -1,0 +1,54 @@
+const test = require('node:test'), assert = require('node:assert');
+const h = require('./helpers');
+const load = async (n = 'entities.dat') => PSE.entities.read((await h.open()).get(n));
+for (const n of ['entities.dat', 'DIM1/entities.dat', 'DIM-1entities.dat'])
+  test(n + ' round-trips byte for byte', async () => {
+    const b = (await h.open()).get(n);
+    assert.ok(h.same(PSE.entities.write(PSE.entities.read(b)), b));
+  });
+test('an added mob is listed with its name and size', async () => {
+  const c = await load(), before = PSE.entities.list(c).length;
+  PSE.entities.add(c, { id: 'minecraft:slime', pos: [5.5, 20, 5.5], name: 'Big Boy', size: 12, health: 500 });
+  const l = PSE.entities.list(PSE.entities.read(PSE.entities.write(c)));
+  assert.equal(l.length, before + 1);
+  const m = l.find(e => e.name === 'Big Boy');
+  assert.deepEqual([m.id, m.health, m.pos], ['minecraft:slime', 500, [5.5, 20, 5.5]]);
+});
+test('remove drops exactly one', async () => {
+  const c = await load(), l = PSE.entities.list(c);
+  PSE.entities.remove(c, l[0].ref);
+  assert.equal(PSE.entities.list(c).length, l.length - 1);
+});
+test('moving across a chunk border files the mob under the new chunk', async () => {
+  const c = await load();
+  const e = PSE.entities.add(c, { id: 'minecraft:pig', pos: [8, 20, 8], name: 'walker' });
+  PSE.entities.move(c, e, [40, 20, -8]);
+  const found = c.chunks.find(k => k.tag.v.Entities.v.some(x => x.v.CustomName?.v === 'walker'));
+  assert.deepEqual([found.x, found.z], [2, -1]);
+  assert.equal(PSE.entities.list(c).filter(x => x.name === 'walker').length, 1);
+});
+test('moving into a chunk with no record creates one', async () => {
+  const c = await load(), n = c.chunks.length;
+  const e = PSE.entities.add(c, { id: 'minecraft:pig', pos: [8, 20, 8] });
+  PSE.entities.move(c, e, [16 * 999, 20, 16 * 999]);
+  assert.ok(c.chunks.some(k => k.x === 999 && k.z === 999));
+  assert.ok(c.chunks.length > n);
+});
+test('a villager gets its trades with unlimited uses', async () => {
+  const c = await load();
+  PSE.entities.add(c, { id: 'minecraft:villager', pos: [1, 20, 1], name: 'Shop',
+    trades: [{ buy: { id: 'minecraft:dirt', count: 1 }, sell: { id: 'minecraft:diamond_sword', count: 1, ench: [{ id: 16, lvl: 1000 }] } }] });
+  const v = PSE.entities.list(c).find(e => e.name === 'Shop').raw.v;
+  const r = v.Offers.v.Recipes.v[0].v;
+  assert.equal(r.maxUses.v, 2147483647);
+  assert.equal(r.buy.v.id.v, 'minecraft:dirt');
+  assert.equal(r.sell.v.tag.v.ench.v[0].v.lvl.v, 1000);
+  assert.ok(!('Slot' in r.sell.v));
+});
+test('gear goes into ArmorItems as feet, legs, chest, head', async () => {
+  const c = await load();
+  PSE.entities.add(c, { id: 'minecraft:zombie', pos: [1, 20, 1], name: 'guard', gear: { head: { id: 'minecraft:glass', count: 1 } } });
+  const v = PSE.entities.list(c).find(e => e.name === 'guard').raw.v;
+  assert.equal(v.ArmorItems.v.length, 4);
+  assert.equal(v.ArmorItems.v[3].v.id.v, 'minecraft:glass');
+});
