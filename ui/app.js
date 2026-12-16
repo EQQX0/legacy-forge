@@ -63,7 +63,33 @@
     box.ondrop = e => { e.preventDefault(); box.classList.remove('over'); load(e.dataTransfer.files[0]); };
     return box;
   }
-  const tabs = { players: 'diamond_helmet', map: 'compass', loot: 'chest', mobs: 'skull', villagers: 'emerald', maps: 'filled_map', world: 'grass' };
+  const tabs = { players: 'mob/player', map: 'compass', loot: 'chest', mobs: 'skull', villagers: 'emerald', maps: 'filled_map', world: 'grass' };
+  // Game textures have different amounts of empty space around the art, so crop to the art and scale it to one size.
+  const fitted = {};
+  function tabIcon(id) {
+    const img = UI.icon(id);
+    if (fitted[id]) { img.src = fitted[id]; return img; }
+    img.addEventListener('load', () => {
+      const w = img.naturalWidth, t = document.createElement('canvas');
+      t.width = w; t.height = img.naturalHeight;
+      const g = t.getContext('2d', { willReadFrequently: true });
+      g.drawImage(img, 0, 0);
+      const p = g.getImageData(0, 0, t.width, t.height).data;
+      let x0 = w, y0 = t.height, x1 = 0, y1 = 0, solid = 0;
+      for (let y = 0; y < t.height; y++) for (let x = 0; x < w; x++) if (p[(y * w + x) * 4 + 3] > 8) {
+        x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); solid++;
+      }
+      const aw = x1 - x0 + 1, ah = y1 - y0 + 1;
+      if (aw < 1 || ah < 1) return;
+      // A full square looks bigger than a shaped icon of the same width, so heads get a little less.
+      const k = (solid > aw * ah * .95 ? 82 : 96) / Math.max(aw, ah);
+      const out = document.createElement('canvas'); out.width = out.height = 96;
+      const o = out.getContext('2d'); o.imageSmoothingEnabled = false;
+      o.drawImage(t, x0, y0, aw, ah, Math.round((96 - aw * k) / 2), Math.round((96 - ah * k) / 2), Math.round(aw * k), Math.round(ah * k));
+      img.src = fitted[id] = out.toDataURL();
+    }, { once: true });
+    return img;
+  }
   document.documentElement.style.setProperty('--dirt', `url(data:image/png;base64,${PSE.textures.ui.dirt})`);
   const brand = document.querySelector('.brand'), brandText = h('span', {}, 'Legacy Forge');
   brand.append(UI.icon('grass'), brandText);
@@ -74,7 +100,7 @@
     document.body.classList.toggle('home', !open);
     if (!open) return view.replaceChildren(openPage());
     nav.replaceChildren(...Object.entries(UI.pages).filter(([, p]) => p[0]).map(([k, p]) =>
-      h('a', { href: '#' + k, ...(k === key ? { 'aria-current': 'page' } : {}) }, UI.icon(tabs[k]), p[0])));
+      h('a', { href: '#' + k, ...(k === key ? { 'aria-current': 'page' } : {}) }, tabIcon(tabs[k]), p[0])));
     const n = S.session.changes().length;
     undo.disabled = !n; exp.textContent = n ? `Export (${n})` : 'Export';
     const y = window.scrollY;
