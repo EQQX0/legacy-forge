@@ -14,29 +14,33 @@
 precision highp float;
 precision highp sampler2DArray;
 `;
-  const VS = HEAD + `in vec3 pos; in uint tile; in vec4 uvlf; in vec3 tint;
+  const VS = HEAD + `in vec3 pos; in uint tile; in vec4 uvlf; in vec4 tint;
 uniform mat4 cam;
-out vec3 vuv, vtint; out float vao, vdepth; flat out int vface;
+out vec3 vuv, vtint; out float vao, vdepth, vglass; flat out int vface;
 void main(){
   vec4 w = vec4(pos / 16., 1.);
   gl_Position = cam * w;
   vuv = vec3(uvlf.xy / 16., float(tile));
-  vao = uvlf.z / 255.; vface = int(uvlf.w); vtint = tint / 255.;
+  vao = uvlf.z / 255.; vface = int(uvlf.w); vtint = tint.rgb / 255.; vglass = tint.a;
   vdepth = gl_Position.w;
 }`;
-  const FS = HEAD + `in vec3 vuv, vtint; in float vao, vdepth; flat in int vface;
+  const FS = HEAD + `in vec3 vuv, vtint; in float vao, vdepth, vglass; flat in int vface;
 uniform sampler2DArray tex;
 uniform vec3 sun, sunColor, skyLight, sky; uniform float fogFrom, fogTo;
 out vec4 frag;
 const vec3 N[7] = vec3[7](vec3(0,1,0), vec3(1,0,0), vec3(-1,0,0), vec3(0,0,1), vec3(0,0,-1), vec3(0,-1,0), vec3(0,1,0));
 const float SIDE[7] = float[7](1., .8, .8, .7, .7, .55, .95);
 void main(){
-  vec4 t = texture(tex, vuv);
-  if (t.a < .35) discard;
+  // Clear glass is read at full size: shrunk down, its thin frame averages out to nothing.
+  vec4 t = vglass > .5 && vglass < 1.5 ? textureLod(tex, vuv, 0.) : texture(tex, vuv);
+  float solid = 1.;
+  if (vglass > 1.5) solid = vglass / 255.;
+  else if (vglass > .5) { solid = t.a > .35 ? .9 : .22; if (t.a <= .35) t.rgb = vec3(.78, .91, .96); }
+  else if (t.a < .35) discard;
   float facing = max(dot(N[vface], sun), 0.);
   vec3 light = skyLight * SIDE[vface] + sunColor * facing;
   vec3 c = t.rgb * vtint * light * vao;
-  frag = vec4(mix(c, sky, smoothstep(fogFrom, fogTo, vdepth)), 1.);
+  frag = vec4(mix(c, sky, smoothstep(fogFrom, fogTo, vdepth)), solid);
 }`;
   const START = { yaw: .7, pitch: .65, dist: 150 };
   const WHOLE = { x: 0, z: 0, pitch: 1, dist: 900 };
@@ -61,7 +65,7 @@ void main(){
     const fullBtn = h('button', { type: 'button', onclick: () => {
       stage.requestFullscreen().catch(() => UI.toast('Your browser would not open full screen'));
     } }, 'Full screen');
-    const help = h('p', { className: 'dim' }, 'Left drag to turn. Right drag or the arrow keys to move. Scroll to zoom. Press Full screen to walk around with W A S D.');
+    const help = h('p', { className: 'dim' }, 'Left drag to turn. Right drag or the arrow keys to move. Scroll to zoom. Double click or press Full screen to walk around with W A S D.');
     const el = h('div', { className: 'w3' }, stage,
       h('div', { className: 'row w3-bar' }, fullBtn,
         h('button', { type: 'button', onclick: () => { cam.fly = false; Object.assign(cam, { x: start[0], y: start[1], z: start[2], ...home }); paint(); } }, opts.whole || (opts.slot ? 'Reset view' : 'Back to spawn')),
@@ -105,10 +109,10 @@ void main(){
     const first = opts.whole ? { x: start[0], z: start[2] } : cam;
     const todo = [...world.surfaces(dim)].sort((a, b) => Math.hypot(a.x * 16 - first.x, a.z * 16 - first.z) - Math.hypot(b.x * 16 - first.x, b.z * 16 - first.z));
     // Only what can show up is drawn: not what is behind or beside the camera, not faces turned away, not what the fog hides.
-    function drawMeshes(view, eye, far) {
+    function drawMeshes(view, eye, far, glass) {
       for (const m of meshes) {
         if (!PSE.mesh.visible(view, m.box)) continue;
-        const ranges = PSE.mesh.draws(m.parts, view, eye, far);
+        const ranges = PSE.mesh.draws(m.parts, view, eye, far, glass);
         if (!ranges.length) continue;
         gl.bindVertexArray(m.vao);
         for (const [first, count] of ranges) gl.drawArrays(gl.TRIANGLES, first, count);
@@ -145,7 +149,11 @@ void main(){
       gl.uniform1f(U('fogFrom'), cam.dist + 260); gl.uniform1f(U('fogTo'), cam.dist + 1300);
       // Faces that point away from the camera are never seen, so they are not shaded.
       gl.enable(gl.CULL_FACE);
-      drawMeshes(view, eye, cam.dist + 1300);
+      drawMeshes(view, eye, cam.dist + 1300, false);
+      // Glass goes last and blends with what is behind it, without hiding anything itself.
+      gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.depthMask(false);
+      drawMeshes(view, eye, cam.dist + 1300, true);
+      gl.disable(gl.BLEND); gl.depthMask(true);
     }
     const paint = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
     const total = todo.length;
@@ -164,7 +172,7 @@ void main(){
         gl.vertexAttribPointer(0, 3, gl.SHORT, false, 16, 0);
         gl.vertexAttribIPointer(1, 1, gl.UNSIGNED_SHORT, 16, 6);
         gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, false, 16, 8);
-        gl.vertexAttribPointer(3, 3, gl.UNSIGNED_BYTE, false, 16, 12);
+        gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, false, 16, 12);
         gl.bindVertexArray(null);
         meshes.push({ vao, parts: split.parts, box: m.box });
       }
@@ -208,6 +216,7 @@ void main(){
     cv.onkeyup = e => keys.delete(e.code);
     cv.onblur = () => keys.clear();
     cv.oncontextmenu = e => e.preventDefault();
+    cv.ondblclick = () => { if (!full()) fullBtn.click(); };
     cv.onpointerdown = e => {
       if (cam.fly) {
         cv.focus({ preventScroll: true });

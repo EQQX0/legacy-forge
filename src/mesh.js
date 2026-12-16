@@ -1,5 +1,6 @@
 // Turns a box of blocks into triangles for the 3D view: block shapes, only the faces that can be seen, and darker corners.
-// Each vertex is 16 bytes: x y z in sixteenths (int16), tile (uint16), u, v, light, face (uint8), r g b and one spare byte.
+// Each vertex is 16 bytes: x y z in sixteenths (int16), tile (uint16), u, v, light, face (uint8), r g b,
+// and one byte for glass: 0 solid, 1 clear glass, anything higher is how solid stained glass is, out of 255.
 (() => {
   const PSE = (globalThis.PSE ||= {});
   const FACES = [
@@ -73,10 +74,12 @@
     return FULL;
   }
   const AO = [128, 176, 216, 255];
+  const GLASS = { 20: 1, 102: 1, 95: 140, 160: 140 };
   // s: {w, h, l, blocks, data}. Its outer ring of columns is only looked at, so chunks join up without seams.
   function build(s, { origin, tex, color, ground = false }) {
     const id = (x, y, z) => (y < 0 ? (ground ? 1 : 0) : x < 0 || z < 0 || y >= s.h || x >= s.w || z >= s.l ? 0 : s.blocks[(y * s.l + z) * s.w + x]);
     let buf = new ArrayBuffer(16 * 6 * 2048), i16 = new Int16Array(buf), u16 = new Uint16Array(buf), u8 = new Uint8Array(buf), n = 0;
+    let glass = 0;
     const vertex = (p, tile, u, v, light, face, rgb) => {
       if ((n + 1) * 16 > buf.byteLength) {
         const bigger = new ArrayBuffer(buf.byteLength * 2);
@@ -84,7 +87,7 @@
         buf = bigger; i16 = new Int16Array(buf); u16 = new Uint16Array(buf); u8 = new Uint8Array(buf);
       }
       i16[n * 8] = p[0]; i16[n * 8 + 1] = p[1]; i16[n * 8 + 2] = p[2]; u16[n * 8 + 3] = tile;
-      u8.set([u, v, light, face, ...rgb, 0], n * 16 + 8);
+      u8.set([u, v, light, face, ...rgb, glass], n * 16 + 8);
       n++;
     };
     // What kind of head it is, and which way it is turned, is saved beside the blocks.
@@ -96,6 +99,7 @@
     for (let y = 0; y < s.h; y++) for (let z = 1; z < s.l - 1; z++) for (let x = 1; x < s.w - 1; x++) {
       const b = id(x, y, z);
       if (!b) continue;
+      glass = GLASS[b] || 0;
       const d = s.data[(y * s.l + z) * s.w + x];
       let t = tex.map[b + ':' + d] || tex.map[b];
       // A banner is dyed wool; its color is saved beside the block and counts backwards, like dye.
@@ -185,9 +189,9 @@
       const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
       const dir = !nx && !nz && ny ? (ny > 0 ? 0 : 5) : !ny && !nz && nx ? (nx > 0 ? 1 : 2) : !nx && !ny && nz ? (nz > 0 ? 3 : 4) : 6;
-      const key = Math.floor(Math.min(p[a + 1], p[b + 1], p[c + 1]) / 256) * 8 + dir;
+      const glass = bytes[t * 48 + 15] > 0, key = (glass ? 1e6 : 0) + Math.floor(Math.min(p[a + 1], p[b + 1], p[c + 1]) / 256) * 8 + dir;
       let g = groups.get(key);
-      if (!g) groups.set(key, g = { dir, tris: [], box: [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity] });
+      if (!g) groups.set(key, g = { dir, glass, tris: [], box: [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity] });
       g.tris.push(t);
       for (const i of [a, b, c]) for (let k = 0; k < 3; k++) {
         const v = p[i + k] / 16;
@@ -199,16 +203,17 @@
     let n = 0;
     for (const key of [...groups.keys()].sort((x, y) => x - y)) {
       const g = groups.get(key);
-      parts.push({ dir: g.dir, box: g.box, first: n * 3, count: g.tris.length * 3 });
+      parts.push({ dir: g.dir, glass: g.glass, box: g.box, first: n * 3, count: g.tris.length * 3 });
       for (const t of g.tris) out.set(bytes.subarray(t * 48, t * 48 + 48), n++ * 48);
     }
     return { bytes: out, parts };
   }
   const FACING = [[1, 1], [0, 1], [0, -1], [2, 1], [2, -1], [1, -1]];
   // The [first, count] ranges of a split mesh that can show up, seen from eye. far is the depth at which fog hides everything.
-  function draws(parts, m, eye, far) {
+  function draws(parts, m, eye, far, pass = false) {
     const out = [];
-    for (const { dir, box, first, count } of parts) {
+    for (const { dir, glass = false, box, first, count } of parts) {
+      if (glass !== pass) continue;
       if (dir < 6) {
         const [axis, sign] = FACING[dir];
         if (sign > 0 ? eye[axis] <= box[axis] : eye[axis] >= box[axis + 3]) continue;

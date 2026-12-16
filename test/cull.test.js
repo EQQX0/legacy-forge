@@ -44,3 +44,13 @@ test('parts that sit next to each other in the buffer are drawn in one call', ()
   const parts = [{ dir: 6, box: [0, 0, 0, 1, 1, 1], first: 0, count: 6 }, { dir: 6, box: [0, 0, 0, 1, 1, 1], first: 6, count: 9 }];
   assert.deepEqual(M.draws(parts, all, [0, 0, 0], Infinity), [[0, 15]]);
 });
+const flags = id => { const b = build([[2, 5, 2, id]]).bytes; return [...new Set(Array.from({ length: b.length / 16 }, (_, i) => b[i * 16 + 15]))]; };
+test('stone is solid', () => assert.deepEqual(flags(1), [0]));
+test('clear glass and glass panes are marked as clear glass', () => { assert.deepEqual(flags(20), [1]); assert.deepEqual(flags(102), [1]); });
+test('stained glass and stained panes are marked as see-through', () => { assert.deepEqual(flags(95), [140]); assert.deepEqual(flags(160), [140]); });
+test('glass is drawn in its own pass, after everything solid', () => {
+  const m = build([[2, 5, 2, 95], [2, 40, 2, 1]]), count = glass => M.draws(m.parts, all, [2.5, 500, 2.5], Infinity, glass).reduce((n, r) => n + r[1], 0);
+  assert.deepEqual(m.parts.map(p => p.glass), [...m.parts].map(p => p.glass).sort());
+  assert.equal(count(false), 6);
+  assert.equal(count(true), 6);
+});
