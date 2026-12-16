@@ -28,7 +28,7 @@ void main(){
 }`;
   const FS = HEAD + `in vec3 vuv, vtint, vshadow; in float vao, vdepth; flat in int vface;
 uniform sampler2DArray tex; uniform sampler2DShadow shade;
-uniform vec3 sun, sunColor, skyLight, sky; uniform float fogFrom, fogTo, texel;
+uniform vec3 sun, sunColor, skyLight, sky; uniform float fogFrom, fogTo;
 out vec4 frag;
 const vec3 N[7] = vec3[7](vec3(0,1,0), vec3(1,0,0), vec3(-1,0,0), vec3(0,0,1), vec3(0,0,-1), vec3(0,-1,0), vec3(0,1,0));
 const float SIDE[7] = float[7](1., .8, .8, .7, .7, .55, .95);
@@ -38,9 +38,8 @@ void main(){
   float facing = max(dot(N[vface], sun), 0.);
   float lit = 0.;
   if (facing > 0.) {
-    vec3 p = vshadow; p.z -= .0012;
-    for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) lit += texture(shade, p + vec3(float(x), float(y), 0.) * texel);
-    lit /= 9.;
+    vec3 p = vshadow; p.z -= .006;
+    lit = texture(shade, p);
   }
   vec3 light = skyLight * SIDE[vface] + sunColor * facing * lit;
   vec3 c = t.rgb * vtint * light * vao;
@@ -85,7 +84,7 @@ void main(){ if (texture(tex, vuv).a < .35) discard; }`;
     };
     const main = program(VS, FS), shadow = program(SVS, SFS), U = n => gl.getUniformLocation(main, n);
     gl.enable(gl.DEPTH_TEST);
-    const size = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE));
+    const size = 512;
     const depth = gl.createTexture();
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, depth);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, size, size);
@@ -188,7 +187,6 @@ void main(){ if (texture(tex, vuv).a < .35) discard; }`;
       gl.uniform3fv(U('skyLight'), mix([.55, .5, .55], [.62, .65, .7], low));
       gl.uniform3fv(U('sky'), sky);
       gl.uniform1f(U('fogFrom'), cam.dist + 260); gl.uniform1f(U('fogTo'), cam.dist + 1300);
-      gl.uniform1f(U('texel'), 1 / size);
       drawMeshes(view);
     }
     const paint = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
