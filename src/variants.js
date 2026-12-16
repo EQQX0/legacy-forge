@@ -28,7 +28,27 @@
   for (const [m, n] of Object.entries(tool)) for (const t of ['sword', 'pickaxe', 'axe', 'shovel', 'hoe']) uses[`${m}_${t}`] = n;
   const armor = { leather: 5, chainmail: 15, iron: 15, golden: 7, diamond: 33 };
   for (const [m, k] of Object.entries(armor)) [['helmet', 11], ['chestplate', 16], ['leggings', 15], ['boots', 13]].forEach(([p, n]) => { uses[`${m}_${p}`] = n * k; });
+  const title = id => { const s = String(id).replace('minecraft:', '').replace(/_/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); };
+  const roman = n => ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][n] || String(n);
+  const named = (list, id, what) => list?.find(e => e.id === id)?.name || `${what} ${id}`;
   PSE.variants = {
+    // What the game would say about an item when you point at it, one line at a time.
+    tooltip(it) {
+      const v = this.of(it.id), type = !it.name && v?.list?.find(e => e[0] === (it.damage || 0));
+      const out = [], add = (kind, text) => out.push({ kind, text });
+      add('name', it.name || title(it.id) + (type ? ` (${type[1]})` : ''));
+      for (const e of it.ench || []) add('ench', `${named(PSE.catalog?.enchants, e.id, 'Enchantment')} ${roman(e.lvl)}`);
+      for (const e of it.potion || []) { const s = Math.round(e.ticks / 20); add('effect', `${named(PSE.catalog?.effects, e.id, 'Effect')} ${roman(e.amp + 1)} (${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')})`); }
+      for (const line of it.lore || []) add('lore', line);
+      if (/(^|:)filled_map$/.test(it.id)) add('info', `Map #${it.damage || 0}`);
+      if (it.unbreakable) add('info', 'Unbreakable');
+      else if (v?.max && it.damage > 0) add('info', `Durability: ${Math.max(0, v.max - it.damage)} / ${v.max}`);
+      const inside = it.inside || [];
+      for (const i of inside.slice(0, 5)) add('inside', (i.name ? i.name.replace(/§./g, '') : title(i.id)) + (i.count > 1 ? ` x${i.count}` : ''));
+      if (inside.length > 5) add('inside', `and ${inside.length - 5} more`);
+      add('id', String(it.id));
+      return out;
+    },
     ids: Object.keys(lists),
     // Uses left on a tool or armor that shows wear, or null when the game would draw no bar.
     wear(it) {

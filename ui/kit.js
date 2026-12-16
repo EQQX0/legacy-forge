@@ -232,19 +232,44 @@
     document.body.append(d);
     d.showModal();
   });
+  // One tooltip for the whole page. A popover, so it also shows above an open item window.
+  const tip = h('div', { className: 'tip', popover: 'manual', role: 'tooltip' });
+  const hideTip = () => { if (tip.matches(':popover-open')) tip.hidePopover(); tip.remove(); };
+  // Text with the game's color codes, as colored spans.
+  const colored = text => String(text).split(/(?=§.)/).map(part => {
+    const hex = part[0] === '§' && PSE.catalog.colorCodes.find(c => c.code === part.slice(0, 2).toLowerCase())?.hex;
+    const el = h('span', {}, part.replace(/§./g, ''));
+    if (hex) el.style.color = hex;
+    return el;
+  });
+  const showTip = (at, it) => {
+    hideTip();
+    tip.replaceChildren(...PSE.variants.tooltip(it).map(l => h('div', { className: 't-' + l.kind + (l.kind === 'name' && it.ench?.length ? ' t-magic' : '') }, colored(l.text))));
+    document.body.append(tip);
+    tip.showPopover();
+    const r = at.getBoundingClientRect(), w = tip.offsetWidth, ht = tip.offsetHeight;
+    tip.style.left = Math.max(4, r.right + 8 + w > innerWidth ? r.left - w - 8 : r.right + 8) + 'px';
+    tip.style.top = Math.max(4, Math.min(r.top, innerHeight - ht - 4)) + 'px';
+  };
+  addEventListener('scroll', hideTip, true);
+  addEventListener('hashchange', hideTip);
   UI.inventory = (items, onChange, { ender = false, slots = 0 } = {}) => {
     const cell = (slot, hint) => {
       const it = items.find(i => i.slot === slot);
       const wear = it && PSE.variants.wear(it);
       const label = it ? (UI.plain(it.name) || UI.short(it.id)) + (it.count > 1 ? ', ' + it.count : '') + (wear ? `, ${wear.left} of ${wear.max} uses left` : '') : 'Empty ' + (hint || 'slot ' + (slot + 1));
-      const b = h('button', { type: 'button', className: 'slot' + (it?.ench?.length ? ' ench' : ''), title: label, 'aria-label': label,
+      const b = h('button', { type: 'button', className: 'slot' + (it?.ench?.length ? ' ench' : ''), title: it ? '' : label, 'aria-label': label,
         onclick: async () => {
+          hideTip();
           const r = await UI.itemDialog(it, slot);
           if (!r) return;
           const rest = items.filter(i => i !== it);
           onChange(r.remove ? rest : [...rest, r], r.remove ? 'Removed ' + UI.short(it.id) : (it ? 'Edited ' : 'Added ') + UI.short(r.id));
         } });
-      if (it) { b.append(UI.icon(it.id, it.damage)); if (it.count > 1) b.append(h('span', { className: 'n' }, String(it.count)));
+      if (it) {
+        b.onpointerenter = b.onfocus = () => showTip(b, it);
+        b.onpointerleave = b.onblur = hideTip;
+        b.append(UI.icon(it.id, it.damage)); if (it.count > 1) b.append(h('span', { className: 'n' }, String(it.count)));
         if (wear) {
           const fill = h('i', {}), part = wear.left / wear.max;
           fill.style.width = part * 100 + '%';
