@@ -28,7 +28,7 @@ test('a missing Inventory list is created', () => {
 test('out-of-range numbers are clamped', async () => {
   const o = PSE.players.setItems(await me(), 'Inventory', [{ slot: 0, id: 'minecraft:stick', count: 500, ench: [{ id: 19, lvl: 99999 }] }]);
   const i = PSE.players.read(o).items[0];
-  assert.equal(i.count, 127); assert.equal(i.ench[0].lvl, 32767);
+  assert.equal(i.count, 127); assert.equal(i.ench[0].lvl, 1000);
 });
 test('renaming a shulker box keeps its contents', async () => {
   const b = await me(), r = PSE.players.read(b), box = r.ender[0];

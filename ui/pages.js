@@ -91,14 +91,14 @@
     const last = P.latest(files, f => A().time(f));
     if (!files.includes(S.file) || (!S.showOld && !last.has(S.file))) S.file = files.find(f => last.has(f));
     const n = S.file, b = A().get(n), p = P.read(b), name = who(n);
-    const [x, y, z] = [0, 1, 2].map(i => number(Math.round((p.pos[i] || 0) * 10) / 10));
-    const hp = number(p.maxHealth / 2, { min: 1 }), xp = number(p.xp, { min: 0, step: 1 });
+    const [x, y, z] = [0, 1, 2].map(i => number(Math.round((p.pos[i] || 0) * 10) / 10, i === 1 ? { min: 0, max: 320 } : { min: -2560, max: 2560 }));
+    const hp = number(p.maxHealth / 2, { min: 1, max: 512 }), xp = number(p.xp, { min: 0, max: 21863, step: 1 });
     const fx = h('div', { className: 'lines' });
     const addFx = e => {
       const forever = e.ticks >= 2147483647;
       const row = h('div', { className: 'line' }, Object.assign(UI.select(PSE.catalog.effects, e.id), { ariaLabel: 'Effect' }),
         number(e.amp + 1, { min: 1, max: 128, 'aria-label': 'Level', title: 'Level' }),
-        number(forever ? '' : Math.round(e.ticks / 20), { min: 1, placeholder: 'forever', 'aria-label': 'Seconds, empty for forever', title: 'Seconds, empty for forever' }));
+        number(forever ? '' : Math.round(e.ticks / 20), { min: 1, max: 100000000, placeholder: 'forever', 'aria-label': 'Seconds, empty for forever', title: 'Seconds, empty for forever' }));
       row.append(h('button', { type: 'button', 'aria-label': 'Remove', onclick: () => row.remove() }, '✕'));
       fx.append(row);
     };

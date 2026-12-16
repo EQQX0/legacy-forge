@@ -1,6 +1,20 @@
 (() => {
   const PSE = (globalThis.PSE ||= {}), N = PSE.nbt;
   const num = (g, d = 0) => (g ? Number(g.v) : d);
+  // The most each number can be before it risks crashing the game or breaking the save. Applied where values are written.
+  const fit = (x, lo, hi) => Math.min(hi, Math.max(lo, Number.isFinite(+x) ? +x : 0));
+  const AMOUNT = {
+    'generic.movementSpeed': [-.9, 10], 'generic.maxHealth': [-18, 1000], 'generic.attackDamage': [0, 2048], 'generic.attackSpeed': [-.9, 10],
+    'generic.knockbackResistance': [0, 1], 'generic.armor': [0, 30], 'generic.armorToughness': [0, 20], 'generic.luck': [-1024, 1024],
+  };
+  const limits = PSE.limits = {
+    fit, amounts: AMOUNT,
+    amount: (attr, x) => fit(x, ...(AMOUNT[attr] || [-2048, 2048])),
+    // Frost walker freezes a circle that grows with the level.
+    level: (id, x) => Math.round(fit(x, 1, id === 9 ? 16 : 1000)),
+    health: x => fit(x, 1, 1024),
+    pos: p => [fit(p[0], -2560, 2560), fit(p[1], 0, 320), fit(p[2], -2560, 2560)],
+  };
   // Compares what the editor shows. The tag an item was read from is left out: it can hold numbers JSON cannot write.
   const same = (a, b) => { const plain = x => JSON.stringify(x, (k, v) => (k === 'raw' ? undefined : v)); return plain(a) === plain(b); };
   function itemFromTag(c) {
@@ -24,14 +38,14 @@
     const changed = k => !old || !same(old[k], full[k]);
     if (withSlot && changed('slot')) c.v.Slot = N.B(full.slot);
     if (changed('id')) c.v.id = N.Str(full.id);
-    if (changed('count')) c.v.Count = N.B(full.count);
+    if (changed('count')) c.v.Count = N.B(fit(full.count, 1, 127));
     if (changed('damage')) c.v.Damage = N.S(full.damage);
     const tag = c.v.tag || N.C({}), disp = tag.v.display || N.C({});
     const put = (o, k, keep, make) => { if (keep) o.v[k] = make(); else delete o.v[k]; };
     if (changed('name')) put(disp, 'Name', full.name, () => N.Str(full.name));
     if (changed('lore')) put(disp, 'Lore', full.lore.length, () => N.List(8, full.lore.map(N.Str)));
     if (changed('name') || changed('lore')) put(tag, 'display', Object.keys(disp.v).length, () => disp);
-    if (changed('ench')) put(tag, 'ench', full.ench.length, () => N.List(10, full.ench.map(e => N.C({ id: N.S(e.id), lvl: N.S(e.lvl) }))));
+    if (changed('ench')) put(tag, 'ench', full.ench.length, () => N.List(10, full.ench.map(e => N.C({ id: N.S(e.id), lvl: N.S(limits.level(e.id, e.lvl)) }))));
     if (changed('unbreakable')) put(tag, 'Unbreakable', full.unbreakable, () => N.B(1));
     if (changed('potion')) put(tag, 'CustomPotionEffects', full.potion.length, () => N.List(10, full.potion.map(fxToTag)));
     if (changed('attrs')) put(tag, 'AttributeModifiers', full.attrs.length, () => N.List(10, full.attrs.map(attrToTag)));
@@ -47,13 +61,13 @@
   const random64 = () => crypto.getRandomValues(new BigInt64Array(1))[0] || 1n;
   function attrToTag(a) {
     const c = a.raw ? structuredClone(a.raw) : N.C({ Name: N.Str(a.attr), UUIDMost: { t: 4, v: random64() }, UUIDLeast: { t: 4, v: random64() } });
-    Object.assign(c.v, { AttributeName: N.Str(a.attr), Amount: N.D(a.amount), Operation: N.I(a.op) });
+    Object.assign(c.v, { AttributeName: N.Str(a.attr), Amount: N.D(limits.amount(a.attr, a.amount)), Operation: N.I(a.op) });
     if (a.slot) c.v.Slot = N.Str(a.slot); else delete c.v.Slot;
     return c;
   }
   function fxFromTag(c) { return { id: num(c.v.Id), amp: num(c.v.Amplifier), ticks: num(c.v.Duration) }; }
   function fxToTag(e) {
-    return N.C({ Id: N.B(e.id), Amplifier: N.B(e.amp), Duration: N.I(e.ticks), Ambient: N.B(0), ShowParticles: N.B(1) });
+    return N.C({ Id: N.B(e.id), Amplifier: N.B(fit(e.amp, 0, 127)), Duration: N.I(fit(e.ticks, 20, 2147483647)), Ambient: N.B(0), ShowParticles: N.B(1) });
   }
   function patch(bytes, fn) {
     const r = N.read(bytes);
@@ -128,20 +142,20 @@
       const tags = items.map(i => itemToTag(i));
       v[key] = N.List(tags.length ? 10 : (v[key]?.v.length ? 0 : v[key]?.it ?? 0), tags);
     }),
-    setPos: (bytes, xyz) => patch(bytes, v => { v.Pos = N.List(6, xyz.map(N.D)); }),
+    setPos: (bytes, xyz) => patch(bytes, v => { v.Pos = N.List(6, limits.pos(xyz).map(N.D)); }),
     setEffects: (bytes, list) => patch(bytes, v => {
       if (list.length) v.ActiveEffects = N.List(10, list.map(fxToTag)); else delete v.ActiveEffects;
     }),
     setStats: (bytes, s) => patch(bytes, v => {
-      if (s.health != null) v.Health = v.Health?.t === 2 ? N.S(s.health) : N.F(s.health);
-      if (s.xp != null) v.XpLevel = N.I(s.xp);
+      if (s.health != null) { const hp = fit(s.health, 2, 1024); v.Health = v.Health?.t === 2 ? N.S(hp) : N.F(hp); }
+      if (s.xp != null) v.XpLevel = N.I(fit(s.xp, 0, 21863));
       if (s.maxHealth != null) {
         let a = attr(v, 'generic.maxHealth');
         if (!a) {
           v.Attributes ||= N.List(10, []); v.Attributes.it = 10;
           v.Attributes.v.push(a = N.C({ Name: N.Str('generic.maxHealth') }));
         }
-        a.v.Base = N.D(s.maxHealth);
+        a.v.Base = N.D(fit(s.maxHealth, 2, 1024));
       }
     }),
     clear: (bytes, { ender }) => patch(bytes, v => {

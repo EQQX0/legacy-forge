@@ -77,6 +77,16 @@
     d.oncancel = () => done(false);
     d.showModal();
   });
+  // A number typed past its box's min or max snaps to the nearest safe value, before anything reads it.
+  document.addEventListener('change', e => {
+    const i = e.target;
+    if (i.type !== 'number' || i.value === '') return;
+    const v = +i.value, safe = Math.min(i.max === '' ? Infinity : +i.max, Math.max(i.min === '' ? -Infinity : +i.min, v));
+    if (safe === v) return;
+    i.value = safe;
+    i.dispatchEvent(new Event('input', { bubbles: true }));
+    UI.toast(`Changed to ${safe}. That's the ${safe < v ? 'highest' : 'lowest'} safe number here.`);
+  }, true);
   UI.field = (label, input) => h('label', { className: 'f' }, label, input);
   // A slider tied to a number box: drag for the usual range, type for anything up to the box's max.
   UI.slide = (input, sliderMax, label) => {
@@ -186,12 +196,13 @@
       const n = h('input', { type: 'number', step: 'any', required: true, value: V.fromAmount(a.attr, a.op, a.amount) });
       what.setAttribute('aria-label', 'Effect');
       const unit = h('span', { className: 'unit' });
+      let op = a.op;
       const label = () => {
         const def = V.attributes.find(x => x.id === what.value);
         unit.textContent = def?.unit || '';
+        [n.min, n.max] = (PSE.limits.amounts[what.value] || [-2048, 2048]).map(x => V.fromAmount(what.value, op, x));
         n.setAttribute('aria-label', 'Amount' + (def?.unit ? ' in percent' : ''));
       };
-      let op = a.op;
       what.onchange = () => {
         const def = V.attributes.find(x => x.id === what.value);
         if (def) { op = def.op; n.value = def.start; }
@@ -214,13 +225,19 @@
     const ench = h('div', { className: 'lines' }), pot = h('div', { className: 'lines' });
     const x = row => h('button', { type: 'button', 'aria-label': 'Remove', onclick: () => row.remove() }, '✕');
     const addEnch = e => {
-      const row = h('div', { className: 'line two' }, UI.select(C.enchants, e.id), UI.slide(h('input', { type: 'number', value: e.lvl, min: 1, max: 32767 }), 1000, 'Level'));
+      const row = h('div', { className: 'line two' }, UI.select(C.enchants, e.id), UI.slide(h('input', { type: 'number', value: e.lvl, min: 1, max: 1000 }), 1000, 'Level'));
+      const what = row.firstChild, lvl = row.querySelector('input[type=number]'), cap = () => {
+        lvl.max = row.querySelector('input[type=range]').max = PSE.limits.level(+what.value, 1e9);
+        if (+lvl.value > +lvl.max) { lvl.value = lvl.max; lvl.dispatchEvent(new Event('input')); }
+      };
+      what.addEventListener('change', cap);
+      if (+what.value === 9) cap();
       row.append(x(row)); ench.append(row);
     };
     const addPot = e => {
       const row = h('div', { className: 'line' }, UI.select(C.effects, e.id),
         h('input', { type: 'number', value: e.amp + 1, min: 1, max: 128, 'aria-label': 'Level', title: 'Level' }),
-        h('input', { type: 'number', value: Math.round(e.ticks / 20), min: 1, 'aria-label': 'Seconds', title: 'Seconds' }));
+        h('input', { type: 'number', value: Math.round(e.ticks / 20), min: 1, max: 100000000, 'aria-label': 'Seconds', title: 'Seconds' }));
       row.append(x(row)); pot.append(row);
     };
     it.ench.forEach(addEnch); it.potion.forEach(addPot); (it.attrs || []).forEach(addAttr);

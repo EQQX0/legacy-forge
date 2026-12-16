@@ -50,10 +50,10 @@
     const to = UI.select([{ id: '', name: 'At world spawn' }, ...players, { id: 'xyz', name: 'At coordinates I type' }], C.to);
     to.onchange = () => { C.to = to.value; UI.render(); };
     const L = W.readLevel(A().get('level.dat'));
-    const num = v => h('input', { type: 'number', step: 1, value: v });
+    const num = (v, k) => h('input', { type: 'number', step: 1, min: k === 1 ? 0 : -2560, max: k === 1 ? 255 : 2560, value: v });
     // Kept outside the fields, because editing a slot redraws the page.
     if (C.xyzFor !== S.session) Object.assign(C, { xyzFor: S.session, xyz: [L.SpawnX, L.SpawnY, L.SpawnZ], xyzDim: 0 });
-    const [x, y, z] = C.xyz.map((v, k) => { const i = num(v); i.oninput = () => { C.xyz[k] = i.value; }; return i; }), dim = UI.select(DIMS, C.xyzDim);
+    const [x, y, z] = C.xyz.map((v, k) => { const i = num(v, k); i.oninput = () => { C.xyz[k] = i.value; }; return i; }), dim = UI.select(DIMS, C.xyzDim);
     dim.onchange = () => { C.xyzDim = +dim.value; };
     const give = () => attempt(() => {
       if (!C.items.length) return UI.toast('Put at least one item in the chest first');

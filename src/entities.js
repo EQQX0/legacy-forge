@@ -53,6 +53,7 @@
     v.PersistenceRequired = N.B(1);
   }
   function add(c, s) {
+    s = { ...s, pos: PSE.limits.pos(s.pos), health: s.health && PSE.limits.health(s.health) };
     const v = {
       id: N.Str(s.id), Pos: N.List(6, s.pos.map(N.D)), Motion: N.List(6, [0, 0, 0].map(N.D)),
       Rotation: N.List(5, [0, 0].map(N.F)), PersistenceRequired: N.B(1),
@@ -62,7 +63,7 @@
       v.Health = N.F(s.health);
       v.Attributes = N.List(10, [N.C({ Name: N.Str('generic.maxHealth'), Base: N.D(s.health) })]);
     }
-    if (s.size != null && /slime|magma_cube/.test(s.id)) v.Size = N.I(s.size);
+    if (s.size != null && /slime|magma_cube/.test(s.id)) v.Size = N.I(PSE.limits.fit(s.size, 0, 16));
     if (s.gear) setGear({ v }, s.gear);
     if (s.baby && canBaby(s.id)) setBaby(v, true);
     if (s.trades?.length) {
@@ -84,6 +85,7 @@
     throw new Error('That mob is no longer in the save');
   }
   function move(c, ref, pos) {
+    pos = PSE.limits.pos(pos);
     remove(c, ref);
     // Paintings and item frames are placed by the block they hang on; Pos alone does not move them.
     const old = (ref.v.Pos?.v || []).map(x => x.v);
@@ -100,13 +102,14 @@
   }
   function setOptions(ref, changes) {
     const v = ref.v;
-    for (const [k, x] of Object.entries(changes)) {
+    for (let [k, x] of Object.entries(changes)) {
       if (FLAGS.includes(k)) { if (x || v[k]) v[k] = N.B(x ? 1 : 0); }
       else if (k === 'name') {
         if (x) { v.CustomName = N.Str(x); v.CustomNameVisible = N.B(1); } else { delete v.CustomName; delete v.CustomNameVisible; }
       } else if (k === 'baby') {
         setBaby(v, x);
       } else if (k === 'health' && x > 0) {
+        x = PSE.limits.health(x);
         v.Health = N.F(x);
         const list = (v.Attributes ||= N.List(10, [])), a = list.v.find(e => e.v.Name?.v === 'generic.maxHealth');
         list.it = 10;

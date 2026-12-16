@@ -104,7 +104,7 @@
     }));
   }
   function entityOptions(d, t) {
-    const o = t.opts, name = h('input', { value: o.name, placeholder: 'No name' }), hp = h('input', { type: 'number', min: 1, value: o.health ?? '', placeholder: 'Normal' });
+    const o = t.opts, name = h('input', { value: o.name, placeholder: 'No name' }), hp = h('input', { type: 'number', min: 1, max: 1024, value: o.health ?? '', placeholder: 'Normal' });
     const boxes = {};
     const flags = [['Invulnerable', 'Cannot be hurt'], ['NoAI', 'Frozen (no AI)'], ['Silent', 'Silent'], ['NoGravity', 'No gravity'], ['Glowing', 'Glowing'], ['baby', 'Baby']].filter(([k]) => k !== 'baby' || E.canBaby(t.id))
       .map(([k, text]) => h('label', { className: 'check' }, boxes[k] = h('input', { type: 'checkbox', checked: o[k] }), text));
@@ -128,7 +128,7 @@
     const b = S.blocks, w = b.world, B = PSE.blockInfo;
     // What is typed or clicked lives in box, so a click on the map does not wipe the other point.
     const fields = key => [0, 1, 2].map(k => {
-      const i = h('input', { type: 'number', step: 1, value: box[key]?.[k] ?? '' });
+      const i = h('input', { type: 'number', step: 1, min: k === 1 ? 0 : -2560, max: k === 1 ? 255 : 2560, value: box[key]?.[k] ?? '' });
       i.oninput = () => { (box[key] ||= [null, null, null])[k] = i.value === '' ? null : Math.round(+i.value); redraw(); };
       return i;
     });
@@ -170,8 +170,8 @@
 
   // Health, size and gear for a mob that is about to be added. Returns the form and a reader for its values.
   function mobExtras() {
-    const num = (placeholder, min) => h('input', { type: 'number', min, placeholder });
-    const health = num('Normal', 1), size = num('Slimes only', 0), gear = {}, slots = h('div', {});
+    const num = (placeholder, min, max) => h('input', { type: 'number', min, max, placeholder });
+    const health = num('Normal', 1, 1024), size = num('Slimes only', 0, 16), gear = {}, slots = h('div', {});
     const paint = () => slots.replaceChildren(gearSlots(() => gear, (k, item) => { gear[k] = item; paint(); }));
     paint();
     const form = h('details', { className: 'wm-more', open: true }, h('summary', {}, 'Armor, held items, health'),
@@ -237,7 +237,7 @@
       world.append(sp);
     }
     const panel = h('div', { className: 'card wm-panel' }), below = h('div', {});
-    const num = (value, name) => h('input', { type: 'number', step: 'any', value: round(value), 'aria-label': name });
+    const num = (value, name) => h('input', { type: 'number', step: 'any', ...(name === 'Y' ? { min: 0, max: 320 } : { min: -2560, max: 2560 }), value: round(value), 'aria-label': name });
     const show = () => {
       for (const b of world.querySelectorAll('.wm-mark')) b.classList.toggle('on', b.dataset.key === M.sel);
       const t = all.find(t => t.key === M.sel);

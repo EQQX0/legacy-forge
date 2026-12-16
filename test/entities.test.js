@@ -30,8 +30,8 @@ test('moving across a chunk border files the mob under the new chunk', async () 
 test('moving into a chunk with no record creates one', async () => {
   const c = await load(), n = c.chunks.length;
   const e = PSE.entities.add(c, { id: 'minecraft:pig', pos: [8, 20, 8] });
-  PSE.entities.move(c, e, [16 * 999, 20, 16 * 999]);
-  assert.ok(c.chunks.some(k => k.x === 999 && k.z === 999));
+  PSE.entities.move(c, e, [16 * 99, 20, 16 * 99]);
+  assert.ok(c.chunks.some(k => k.x === 99 && k.z === 99));
   assert.ok(c.chunks.length > n);
 });
 test('a villager gets its trades with unlimited uses', async () => {
