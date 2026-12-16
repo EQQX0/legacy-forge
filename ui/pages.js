@@ -55,13 +55,18 @@
       h('button', { type: 'button', className: 'primary', onclick: save }, 'Save privileges')];
   }
 
-  function playerList(files, current) {
+  function playerList(all, current) {
+    const last = P.latest(all, f => A().time(f)), older = all.length - last.size;
+    const files = S.showOld ? all : all.filter(f => last.has(f));
+    const toggle = older ? h('label', { className: 'check' },
+      h('input', { type: 'checkbox', checked: !!S.showOld, onchange: e => { S.showOld = e.target.checked; UI.render(); } }),
+      `Show ${older} older ${older === 1 ? 'copy' : 'copies'}`) : null;
     const rows = files.map(f => {
       const r = P.read(A().get(f)), has = h('small', { hidden: true });
       const b = h('button', { type: 'button', ...(f === current ? { 'aria-current': 'true' } : {}), onclick: () => { S.file = f; UI.render(); } },
-        h('span', { className: 'who' }, label(f), has), f === files[0] && who(f) === host ? h('span', { className: 'mod host' }, 'HOST') : null, r.priv.moderator ? h('span', { className: 'mod' }, 'MOD') : null, h('span', {}, String(r.items.length)));
+        h('span', { className: 'who' }, S.showOld ? label(f) : who(f), has), f === files[0] && who(f) === host ? h('span', { className: 'mod host' }, 'HOST') : null, r.priv.moderator ? h('span', { className: 'mod' }, 'MOD') : null, h('span', {}, String(r.items.length)));
       const where = (list, place) => list.map(i => ({ place, text: (UI.plain(i.name) ? UI.plain(i.name) + ', ' : '') + UI.short(i.id) }));
-      return { b, has, name: label(f).toLowerCase(), mod: r.priv.moderator, items: [...where(r.items, 'has'), ...where(r.ender, 'ender chest')] };
+      return { b, has, name: (S.showOld ? label(f) : who(f)).toLowerCase(), mod: r.priv.moderator, items: [...where(r.items, 'has'), ...where(r.ender, 'ender chest')] };
     });
     const none = h('p', { hidden: true }, 'No player or item with that name.');
     const box = h('input', { type: 'search', value: S.query || '', placeholder: 'Player or item name', 'aria-label': 'Search players by name or by an item they have' });
@@ -78,12 +83,13 @@
       none.hidden = !!shown;
     };
     box.oninput = run; run();
-    return [box, none, h('div', { className: 'list' }, rows.map(r => r.b))];
+    return [box, toggle, none, h('div', { className: 'list' }, rows.map(r => r.b))];
   }
 
   function players() {
     const files = playerFiles();
-    if (!files.includes(S.file)) S.file = files[0];
+    const last = P.latest(files, f => A().time(f));
+    if (!files.includes(S.file) || (!S.showOld && !last.has(S.file))) S.file = files.find(f => last.has(f));
     const n = S.file, b = A().get(n), p = P.read(b), name = who(n);
     const [x, y, z] = [0, 1, 2].map(i => number(Math.round((p.pos[i] || 0) * 10) / 10));
     const hp = number(p.maxHealth / 2, { min: 1 }), xp = number(p.xp, { min: 0, step: 1 });
@@ -111,7 +117,7 @@
           playerList(files, n),
           h('p', {}), h('button', { type: 'button', className: 'danger', onclick: clearAll }, `Clear all ${files.length} players`)),
         h('div', { className: 'card' },
-          h('h1', {}, label(n)),
+          h('h1', {}, S.showOld ? label(n) : name),
           h('div', { className: 'row' }, name === host
             ? h('button', { type: 'button', onclick: () => setHost(null) }, 'This is not me')
             : h('button', { type: 'button', className: 'primary', onclick: () => setHost(name) }, 'This is me (host)')),

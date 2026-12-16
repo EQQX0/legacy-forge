@@ -27,3 +27,10 @@ test('when the host has two files, the one saved last comes first', () => {
   const time = f => (f === 'N_cc_3_EQQX2.dat' ? 100 : 900);
   assert.deepEqual(PSE.players.hostFirst(['N_cc_3_EQQX2.dat', 'N_dd_4_Zed.dat', 'P_cc_3_EQQX2.dat'], 'EQQX2', time), ['P_cc_3_EQQX2.dat', 'N_cc_3_EQQX2.dat', 'N_dd_4_Zed.dat']);
 });
+test('latest keeps the file saved last for each name, in list order, and sets the others aside', () => {
+  const at = { 'P_aa_1_Bo.dat': 5, 'N_bb_2_Zed.dat': 7, 'N_cc_3_Bo.dat': 9, 'P_dd_4_Bo.dat': 2 };
+  assert.deepEqual([...PSE.players.latest(Object.keys(at), f => at[f])], ['N_bb_2_Zed.dat', 'N_cc_3_Bo.dat']);
+});
+test('names that only look alike are different players', () => {
+  assert.equal(PSE.players.latest(['N_a_1_TRZ_hazim.dat', 'N_a_2_TRZ_hazim-.dat'], () => 1).size, 2);
+});

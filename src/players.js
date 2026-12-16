@@ -63,6 +63,16 @@
       const names = new Set(times.filter(([n, t]) => /^[PN]_.*\.dat$/.test(n) && Math.abs(t - world) < 60000).map(([n]) => n.replace(/^[PN]_[0-9a-f]+_\d+_/, '').replace(/\.dat$/, '')));
       return names.size === 1 ? [...names][0] : null;
     },
+    // One file per name: the one the game wrote last. A save keeps an older file for a player who joined from another console or account slot.
+    latest(files, time) {
+      const best = new Map();
+      for (const f of files) {
+        const name = f.replace(/^[PN]_[0-9a-f]+_\d+_/, '').replace(/\.dat$/, '');
+        if (!best.has(name) || time(f) > time(best.get(name))) best.set(name, f);
+      }
+      const keep = new Set(best.values());
+      return new Set(files.filter(f => keep.has(f)));
+    },
     hostFirst(files, host, time = () => 0) {
       const mine = f => f.replace(/^[PN]_[0-9a-f]+_\d+_/, '').replace(/\.dat$/, '') === host;
       return [...files.filter(mine).sort((a, b) => time(b) - time(a)), ...files.filter(f => !mine(f))];
