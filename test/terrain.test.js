@@ -194,3 +194,38 @@ test('the newer PS4 blocks with ids above 255 are pasted, not dropped', async ()
   w.paste(0, [30, 40, 30], { w: 1, h: 1, l: 1, blocks: Uint16Array.from([312]), data: new Uint8Array(1), tiles: [] });
   assert.equal((await reopen(src, w)).get(0, 30, 40, 30).id, 312);
 });
+test('previewing a building shows it in place without changing the world', async () => {
+  const w = await T.open(files()), at = [5, 40, 7], p = w.preview(0, [-16, -16], [31, 31], { paste: { origin: at, s: house() } });
+  assert.deepEqual([...p.copy(0, at, [7, 41, 8]).blocks], [...house().blocks]);
+  assert.equal(w.get(0, 5, 40, 7).id, 0);
+  assert.equal(w.edits(), 0);
+  assert.deepEqual(await w.export(), []);
+});
+test('a preview looks the same as really pasting, with and without clearing empty space', async () => {
+  for (const air of [false, true]) {
+    const w = await T.open(files()), at = [5, 12, 7], p = w.preview(0, [-16, -16], [31, 31], { paste: { origin: at, s: house(), air } });
+    const seen = p.copy(0, [0, 8, 0], [15, 20, 15]);
+    w.paste(0, at, house(), { air });
+    const real = w.copy(0, [0, 8, 0], [15, 20, 15]);
+    assert.deepEqual([seen.blocks, seen.data], [real.blocks, real.data], 'air ' + air);
+  }
+});
+test('a preview only has the chunks around the spot, and they are tall enough for the building', async () => {
+  const w = await T.open(files()), p = w.preview(0, [0, 0], [31, 15], { paste: { origin: [5, 90, 7], s: house() } });
+  const chunks = [...p.surfaces(0)];
+  assert.deepEqual(chunks.map(c => c.x + ':' + c.z).sort(), ['0:0', '1:0']);
+  assert.equal(Math.max(...chunks.find(c => c.x === 0).tops), 91);
+  assert.ok(Math.max(...[...w.surfaces(0)].find(c => c.x === 0 && c.z === 0).tops) < 91);
+});
+test('the original world can still be previewed after it has been edited', async () => {
+  const w = await T.open(files());
+  w.fill(0, [3, 40, 5], [3, 40, 5], 57, 0);
+  assert.equal(w.preview(0, [0, 0], [15, 15], { original: true }).copy(0, [3, 40, 5], [3, 40, 5]).blocks[0], 0);
+  assert.equal(w.preview(0, [0, 0], [15, 15]).copy(0, [3, 40, 5], [3, 40, 5]).blocks[0], 57);
+});
+test('changed() says where the edits are, per dimension', async () => {
+  const w = await T.open(files());
+  assert.deepEqual(w.changed(), []);
+  w.fill(0, [3, 40, 5], [3, 40, 5], 57, 0); w.fill(0, [40, 40, -20], [40, 40, -20], 57, 0);
+  assert.deepEqual(w.changed(), [{ dim: 0, lo: [0, -32], hi: [47, 15] }]);
+});

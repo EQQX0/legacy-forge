@@ -210,7 +210,7 @@
         return n;
       },
       // A box of the world as a building: ids, data and the chests and signs inside it, all relative to the low corner.
-      copy(dim, a, b) {
+      copy(dim, a, b, field = 'raw') {
         const lo = a.map((v, i) => Math.min(v, b[i])), hi = a.map((v, i) => Math.max(v, b[i]));
         const [w, h, l] = hi.map((v, i) => v - lo[i] + 1), blocks = new Uint16Array(w * h * l), data = new Uint8Array(w * h * l), tiles = [];
         let kk = null, key = -1, grid = null;
@@ -220,14 +220,14 @@
           for (let y = 0; y < h; y++) {
             if (lo[1] + y < 0 || lo[1] + y > 255) continue;
             const [g, i] = gridOf(lo[0] + x, lo[1] + y, lo[2] + z);
-            if (k !== kk || g !== key) { kk = k; key = g; const base = section(k.raw, g >> 6); grid = base < 0 ? null : readGrid(k.raw, base, g & 63).blocks; }
+            if (k !== kk || g !== key) { kk = k; key = g; const base = section(k[field], g >> 6); grid = base < 0 ? null : readGrid(k[field], base, g & 63).blocks; }
             const v = grid ? grid[i] : 0, o = (y * l + z) * w + x;
             if (v && v !== 0xffff) { blocks[o] = (v >> 4) & 0x7ff; data[o] = v & 15; }
           }
         }
         for (const k of chunks.values()) {
           if (k.dim !== dim || k.x < lo[0] >> 4 || k.x > hi[0] >> 4 || k.z < lo[2] >> 4 || k.z > hi[2] >> 4) continue;
-          for (const t of extras(k.raw)?.tag.v.TileEntities.v || []) {
+          for (const t of extras(k[field])?.tag.v.TileEntities.v || []) {
             const p = [t.v.x.v, t.v.y.v, t.v.z.v];
             if (!p.every((v, i) => v >= lo[i] && v <= hi[i])) continue;
             const c = structuredClone(t);
@@ -236,6 +236,52 @@
           }
         }
         return { w, h, l, blocks, data, tiles };
+      },
+      // Part of the world for the 3D view, as it is, as it was opened, or with a building laid over it. Nothing is written.
+      preview(dim, lo, hi, { original = false, paste = null } = {}) {
+        const world = this, field = original ? 'original' : 'raw';
+        const mine = [...chunks.values()].filter(k => k.dim === dim && k.x >= lo[0] >> 4 && k.x <= hi[0] >> 4 && k.z >= lo[1] >> 4 && k.z <= hi[1] >> 4);
+        return {
+          count: () => mine.length,
+          edits: () => 0,
+          *surfaces() {
+            for (const k of mine) {
+              const out = surface(k[field], k.x, k.z);
+              if (paste) {
+                const { origin, s } = paste, top = Math.min(255, origin[1] + s.h - 1);
+                for (let i = 0; i < 256; i++) {
+                  const x = k.x * 16 + (i & 15) - origin[0], z = k.z * 16 + (i >> 4) - origin[2];
+                  if (x >= 0 && x < s.w && z >= 0 && z < s.l && top > out.tops[i]) out.tops[i] = top;
+                }
+              }
+              yield out;
+            }
+          },
+          copy(d, a, b) {
+            const out = world.copy(dim, a, b, field);
+            if (!paste) return out;
+            const { origin, s, air } = paste, from = a.map((v, i) => Math.min(v, b[i]));
+            for (let y = 0; y < s.h; y++) for (let z = 0; z < s.l; z++) for (let x = 0; x < s.w; x++) {
+              const p = [origin[0] + x - from[0], origin[1] + y - from[1], origin[2] + z - from[2]];
+              if (p[0] < 0 || p[1] < 0 || p[2] < 0 || p[0] >= out.w || p[1] >= out.h || p[2] >= out.l) continue;
+              if (origin[1] + y < 0 || origin[1] + y > 255 || !at(dim, origin[0] + x, origin[2] + z)) continue;
+              const o = (y * s.l + z) * s.w + x, id = known(s.blocks[o]) ? s.blocks[o] : 0, q = (p[1] * out.l + p[2]) * out.w + p[0];
+              if (!id && !air) continue;
+              out.blocks[q] = id; out.data[q] = id ? s.data[o] : 0;
+            }
+            return out;
+          },
+        };
+      },
+      // The box of chunks that have edits in them, for each dimension.
+      changed() {
+        const out = new Map();
+        for (const k of chunks.values()) {
+          if (k.raw === k.original) continue;
+          const b = out.get(k.dim) || out.set(k.dim, { dim: k.dim, lo: [Infinity, Infinity], hi: [-Infinity, -Infinity] }).get(k.dim);
+          [k.x, k.z].forEach((v, i) => { b.lo[i] = Math.min(b.lo[i], v * 16); b.hi[i] = Math.max(b.hi[i], v * 16 + 15); });
+        }
+        return [...out.values()];
       },
       // What pasting would do, without doing it.
       planPaste(dim, origin, s, { air = false } = {}) {

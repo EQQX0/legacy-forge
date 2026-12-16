@@ -78,7 +78,7 @@
       if (CROSS.has(b)) {
         for (const q of [[[0, 0], [16, 16]], [[0, 16], [16, 0]]]) {
           const c = [[q[0], 0], [q[1], 0], [q[1], 16], [q[0], 16]];
-          for (const k of [0, 1, 2, 0, 2, 3]) { const [[px, pz], py] = c[k]; vertex([base[0] + px, base[1] + py, base[2] + pz], tiles[1], k === 1 || k === 2 ? 16 : 0, 16 - py, 255, 6, rgb); }
+          for (const k of [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]) { const [[px, pz], py] = c[k]; vertex([base[0] + px, base[1] + py, base[2] + pz], tiles[1], k === 1 || k === 2 ? 16 : 0, 16 - py, 255, 6, rgb); }
         }
         continue;
       }

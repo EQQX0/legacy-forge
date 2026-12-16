@@ -32,7 +32,15 @@ test('a bottom slab is half a block tall and a top slab reaches the top', () => 
   assert.equal(Math.min(...up.flat().map(v => v.pos[1])), 3.5);
 });
 test('stairs are two boxes', () => assert.equal(faces([[3, 3, 3, 53, 0]]).length, 12));
-test('a flower is two crossed planes', () => assert.equal(faces([[3, 3, 3, 37]]).length, 2));
+test('a flower is two crossed planes, each with a front and a back so culling keeps both', () => assert.equal(faces([[3, 3, 3, 37]]).length, 4));
+test('every block face winds towards the outside, so faces pointing away can be culled', () => {
+  const out = [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, -1, 0]];
+  for (const set of [[[3, 3, 3, 1]], [[3, 3, 3, 1], [4, 4, 3, 1]], [[3, 3, 3, 53, 5]], [[3, 3, 3, 85], [4, 3, 3, 85]]]) for (const f of faces(set)) for (const t of [f.slice(0, 3), f.slice(3)]) {
+    const [a, b, c] = t.map(v => v.pos), e = b.map((v, i) => v - a[i]), g = c.map((v, i) => v - a[i]);
+    const n = [e[1] * g[2] - e[2] * g[1], e[2] * g[0] - e[0] * g[2], e[0] * g[1] - e[1] * g[0]], o = out[f[0].normal];
+    assert.ok(n[0] * o[0] + n[1] * o[1] + n[2] * o[2] > 0);
+  }
+});
 test('a carpet is a sixteenth of a block', () => assert.equal(top(faces([[3, 3, 3, 171]])), 3 + 1 / 16));
 test('a fence on its own is one post, and grows an arm towards a neighbour', () => {
   assert.equal(faces([[3, 3, 3, 85]]).length, 6);

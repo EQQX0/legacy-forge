@@ -52,20 +52,23 @@ void main(){ gl_Position = sunm * vec4(pos / 16., 1.); vuv = vec3(uvlf.xy / 16.,
 void main(){ if (texture(tex, vuv).a < .35) discard; }`;
   const START = { yaw: .7, pitch: .65, dist: 150 };
   const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
-  let live = null;
-  UI.world3d = (world, dim, start) => {
-    const key = dim + ':' + world.edits();
-    if (live && live.world === world && live.key === key) { live.wake(); return live.el; }
-    const same = live && live.world === world && live.dim === dim;
-    const cam = same ? live.cam : { x: start[0], y: start[1], z: start[2], time: 10, ...START };
+  const views = new Map();
+  // opts, for anything other than the Map tab: slot names the view, owner and key say when it has to be rebuilt, cam and dist place the camera.
+  UI.world3d = (world, dim, start, opts = {}) => {
+    const slot = opts.slot || 'map', owner = opts.owner || world, home = { ...START, dist: opts.dist || START.dist };
+    const key = dim + ':' + (opts.key ?? world.edits());
+    let live = views.get(slot);
+    if (live && live.owner === owner && live.key === key) { live.wake(); return live.el; }
+    const same = live && live.owner === owner && live.dim === dim;
+    const cam = opts.cam || (same ? live.cam : { x: start[0], y: start[1], z: start[2], time: 10, ...home });
     live?.drop();
     const cv = h('canvas', { className: 'w3-canvas', tabIndex: 0, role: 'img', 'aria-label': 'Your world in 3D. Drag to turn, right drag or arrow keys to move, scroll to zoom.' });
     const status = h('span', { className: 'dim', role: 'status' });
     const clock = h('span', {}), time = h('input', { type: 'range', min: 6.5, max: 17.5, step: .25, value: cam.time });
     const el = h('div', { className: 'w3' }, cv,
       h('div', { className: 'row w3-bar' },
-        h('button', { type: 'button', onclick: () => { Object.assign(cam, { x: start[0], y: start[1], z: start[2], ...START }); paint(); } }, 'Back to spawn'),
-        h('button', { type: 'button', onclick: () => { Object.assign(cam, { x: 0, z: 0, pitch: 1, dist: 900 }); paint(); } }, 'See the whole map'),
+        h('button', { type: 'button', onclick: () => { Object.assign(cam, { x: start[0], y: start[1], z: start[2], ...home }); paint(); } }, opts.slot ? 'Reset view' : 'Back to spawn'),
+        opts.slot ? null : h('button', { type: 'button', onclick: () => { Object.assign(cam, { x: 0, z: 0, pitch: 1, dist: 900 }); paint(); } }, 'See the whole map'),
         h('label', { className: 'w3-time' }, clock, time),
         status),
       h('p', { className: 'dim' }, 'Left drag to turn. Right drag or the arrow keys to move. Scroll to zoom.'));
@@ -159,6 +162,7 @@ void main(){ if (texture(tex, vuv).a < .35) discard; }`;
         gl.useProgram(shadow);
         gl.uniformMatrix4fv(gl.getUniformLocation(shadow, 'sunm'), false, sunm);
         gl.uniform1i(gl.getUniformLocation(shadow, 'tex'), 0);
+        gl.disable(gl.CULL_FACE);
         drawMeshes();
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       }
@@ -187,6 +191,8 @@ void main(){ if (texture(tex, vuv).a < .35) discard; }`;
       gl.uniform3fv(U('skyLight'), mix([.55, .5, .55], [.62, .65, .7], low));
       gl.uniform3fv(U('sky'), sky);
       gl.uniform1f(U('fogFrom'), cam.dist + 260); gl.uniform1f(U('fogTo'), cam.dist + 1300);
+      // Faces that point away from the camera are never seen, so they are not shaded.
+      gl.enable(gl.CULL_FACE);
       drawMeshes(view);
     }
     const paint = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
@@ -238,8 +244,27 @@ void main(){ if (texture(tex, vuv).a < .35) discard; }`;
     };
     cv.addEventListener('wheel', e => { e.preventDefault(); cam.dist = Math.max(12, Math.min(2500, cam.dist * (e.deltaY < 0 ? 1 / 1.15 : 1.15))); paint(); }, { passive: false });
     new ResizeObserver(paint).observe(cv);
-    live = { world, dim, key, cam, el, wake: paint, drop() { dead = true; clearTimeout(timer); gl.getExtension('WEBGL_lose_context')?.loseContext(); } };
+    live = { owner, dim, key, cam, el, wake() { time.value = cam.time; aimSun(); paint(); }, drop() { dead = true; clearTimeout(timer); gl.getExtension('WEBGL_lose_context')?.loseContext(); } };
+    views.set(slot, live);
     work();
     return el;
+  };
+  // Two views of the same spot with one camera, so switching between them only changes the blocks.
+  const pairs = new Map();
+  UI.beforeAfter = (id, world, { dim, lo, hi, paste, center, dist, key }) => {
+    let p = pairs.get(id);
+    if (!p || p.world !== world || p.key !== key) pairs.set(id, p = { world, key, side: p?.side || 'after', cam: { x: center[0], y: center[1], z: center[2], time: 10, ...START, dist } });
+    const view = (side, o) => UI.world3d(world.preview(dim, lo, hi, o), dim, center, { slot: id + ':' + side, owner: world, key, cam: p.cam, dist });
+    const els = { before: view('before', paste ? {} : { original: true }), after: view('after', paste ? { paste } : {}) };
+    const tabs = h('div', { className: 'row ba-tabs', role: 'group', 'aria-label': 'Before or after' });
+    const show = side => {
+      p.side = side;
+      for (const [k, el] of Object.entries(els)) el.hidden = k !== side;
+      tabs.replaceChildren(...[['before', 'Before'], ['after', 'After']].map(([k, text]) =>
+        h('button', { type: 'button', className: k === side ? 'primary' : '', 'aria-pressed': String(k === side), onclick: () => show(k) }, text)));
+      requestAnimationFrame(() => views.get(id + ':' + side)?.wake());
+    };
+    show(p.side);
+    return h('div', { className: 'ba' }, tabs, els.before, els.after);
   };
 })();

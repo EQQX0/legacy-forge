@@ -6,6 +6,9 @@
   // A second save, opened only to take buildings out of it.
   let owner = null, ground = new WeakMap(), other = null;
   const MAX = 3e6;
+  const ids = new WeakMap();
+  let serial = 0;
+  const idOf = s => ids.get(s) || (ids.set(s, ++serial), serial);
   function terrain(world, dim) {
     const key = dim + ':' + world.edits();
     if (ground.get(world)?.key === key) return ground.get(world).value;
@@ -61,7 +64,16 @@
     const pic = src ? terrain(src, T.dim) : null, v = (T.view ||= { x: 0, z: 0, s: 3 });
 
     const stage = h('canvas', { className: 'b-map', width: 640, height: 460, role: 'application', 'aria-label': 'World seen from above' });
-    const panel = h('div', { className: 'card wm-panel b-panel' }), below = h('div', { className: 'b-below' }), view3d = UI.view3d();
+    const panel = h('div', { className: 'card wm-panel b-panel' }), below = h('div', { className: 'b-below' }), view3d = UI.view3d(), compare = h('div', {});
+    const showCompare = () => {
+      const s = M.s, at = M.at;
+      if (!importing || !s || !at) return compare.replaceChildren();
+      const key = [M.dim, idOf(s), at, M.air].join('|');
+      if (M.placed === key + '|' + world.edits()) return compare.replaceChildren(h('p', { className: 'note' }, 'This building is in your world now. The Export page shows your whole world before and after.'));
+      compare.replaceChildren(h('div', { className: 'card' }, h('h2', {}, 'Your world before and after'),
+        UI.beforeAfter('import', world, { dim: M.dim, lo: [at[0] - 32, at[2] - 32], hi: [at[0] + s.w + 31, at[2] + s.l + 31], paste: { origin: [...at], s, air: M.air },
+          center: [at[0] + s.w / 2, at[1] + s.h / 3, at[2] + s.l / 2], dist: Math.max(50, Math.max(s.w, s.h, s.l) * 2), key: key + '|' + world.edits() })));
+    };
     let model = null;
     const show3d = s => { if (s === model) return; model = s; view3d.set(s); below.replaceChildren(...(s ? [h('div', { className: 'card' }, h('h2', {}, '3D view'), view3d.el), blockList(s)] : [])); };
 
@@ -165,6 +177,7 @@
             try {
               if (!world.paste(M.dim, M.at, M.s, { air: M.air })) return UI.toast('Nothing to place there');
             } catch (e) { return UI.toast(e.message); }
+            M.placed = [M.dim, idOf(M.s), M.at, M.air].join('|') + '|' + world.edits();
             after(`Building placed: ${num(p.placed)} blocks`);
           } }, 'Place building'),
           h('button', { type: 'button', disabled: !world.edits(), onclick: () => { world.undo(); after('Undid the last block change'); } }, 'Undo')));
@@ -225,6 +238,7 @@
     function refresh() {
       panel.replaceChildren(...(importing ? importPanel() : exportPanel()).filter(Boolean));
       show3d(importing ? M.s : cut);
+      showCompare();
       draw();
     }
     const dim = UI.select(dims, T.dim);
@@ -239,7 +253,7 @@
           h('div', { className: 'row wm-zoom' },
             h('button', { type: 'button', 'aria-label': 'Zoom in', onclick: () => zoom(1.5) }, '+'),
             h('button', { type: 'button', 'aria-label': 'Zoom out', onclick: () => zoom(1 / 1.5) }, '−'))),
-        panel), below);
+        panel), compare, below);
   }
   const { export: exportPage, maps, world, ...rest } = UI.pages;
   UI.pages = { ...rest, buildings: ['Buildings', page], maps, world, export: exportPage };
