@@ -155,9 +155,26 @@
     return FULL;
   }
   const AO = [128, 176, 216, 255];
+  // The two directions a face spreads in, by face: x and z for top and bottom, z and y for east and west, x and y for south and north.
+  const SPREAD = [[0, 2], [2, 1], [2, 1], [0, 1], [0, 1], [0, 2]];
+  // Covers the marked cells of a flat grid with as few rectangles as a greedy pass finds, none longer than 15 cells.
+  function rectangles(cells, emit) {
+    for (const key of [...cells].sort((a, b) => a - b)) {
+      if (!cells.has(key)) continue;
+      const a = key & 1023, b = key >> 10;
+      let w = 1, h = 1;
+      while (w < 15 && cells.has(key + w)) w++;
+      grow: while (h < 15) {
+        for (let i = 0; i < w; i++) if (!cells.has(key + h * 1024 + i)) break grow;
+        h++;
+      }
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) cells.delete(key + j * 1024 + i);
+      emit(a, b, w, h);
+    }
+  }
   const GLASS = { 20: 1, 102: 1, 95: 140, 160: 140 };
   // s: {w, h, l, blocks, data}. Its outer ring of columns is only looked at, so chunks join up without seams.
-  function build(s, { origin, tex, color, ground = false }) {
+  function build(s, { origin, tex, color, ground = false, join = true }) {
     const id = (x, y, z) => (y < 0 ? (ground ? 1 : 0) : x < 0 || z < 0 || y >= s.h || x >= s.w || z >= s.l ? 0 : s.blocks[(y * s.l + z) * s.w + x]);
     let buf = new ArrayBuffer(16 * 6 * 2048), i16 = new Int16Array(buf), u16 = new Uint16Array(buf), u8 = new Uint8Array(buf), n = 0;
     let glass = 0;
@@ -177,6 +194,8 @@
       const kind = /(skull|banner|bed)$/i.exec(t.v.id?.v || '')?.[1].toLowerCase();
       if (kind) saved[kind].set(`${t.v.x.v},${t.v.y.v},${t.v.z.v}`, t.v);
     }
+    // Faces of whole blocks that are lit evenly wait here, to be joined with their neighbours.
+    const flat = new Map();
     for (let y = 0; y < s.h; y++) for (let z = 1; z < s.l - 1; z++) for (let x = 1; x < s.w - 1; x++) {
       const b = id(x, y, z);
       if (!b) continue;
@@ -232,7 +251,8 @@
       };
       const joins = (dx, dz) => { const o = id(x + dx, y, z + dz); return opaque(o) || (b === STONE_WALL ? o === STONE_WALL || GATES.has(o) : FENCE.has(o) || PANE.has(o) || o === 20 || o === 95); };
       const at = dir => { const nx = x + STEP[dir][0], nz = z + STEP[dir][1], o = id(nx, y, nz); return [o, o ? s.data[(y * s.l + nz) * s.w + nx] : 0]; };
-      (dragon || boxes(b, d, joins, door, at, id(x, y + 1, z))).forEach((box, bi) => FACES.forEach((f, fi) => {
+      const shape = dragon || boxes(b, d, joins, door, at, id(x, y + 1, z));
+      shape.forEach((box, bi) => FACES.forEach((f, fi) => {
         const axis = f.n[0] ? 0 : f.n[1] ? 1 : 2, edge = !lean && (!turn || axis === 1) && (f.n[axis] > 0 ? box[axis + 3] === 16 : box[axis] === 0);
         const o = [x + f.n[0], y + f.n[1], z + f.n[2]];
         if (edge) { const other = id(...o); if (opaque(other) || (other === b && box === FULL[0])) return; }
@@ -243,6 +263,15 @@
           const s1 = opaque(id(...p)), s2 = opaque(id(...q));
           return AO[s1 && s2 ? 0 : 3 - s1 - s2 - opaque(id(...r))];
         });
+        if (join && shape === FULL && lights[0] === lights[1] && lights[1] === lights[2] && lights[2] === lights[3]) {
+          const [a1, a2] = SPREAD[fi], at3 = [x, y, z];
+          // Walls of blocks are not joined across a 16-block height, so sections can still be skipped on their own.
+          const key = [fi, at3[axis], a2 === 1 ? (origin[1] + y) >> 4 : 0, tiles[f.t], lights[0], rgb, glass].join();
+          let g = flat.get(key);
+          if (!g) flat.set(key, g = { fi, plane: at3[axis], tile: tiles[f.t], light: lights[0], rgb, glass, cells: new Set() });
+          g.cells.add(at3[a2] * 1024 + at3[a1]);
+          return;
+        }
         const order = lights[0] + lights[2] < lights[1] + lights[3] ? [1, 2, 3, 1, 3, 0] : [0, 1, 2, 0, 2, 3];
         for (const k of order) {
           const c = f.c[k], p = [0, 1, 2].map(a => box[a + (c[a] ? 3 : 0)]);
@@ -266,6 +295,19 @@
           vertex([base[0] + q[0], base[1] + q[1], base[2] + q[2]], tile, u, v, lights[k], lit(f), rgb);
         }
       }));
+    }
+    for (const g of flat.values()) {
+      const f = FACES[g.fi], [a1, a2] = SPREAD[g.fi], axis = 3 - a1 - a2;
+      glass = g.glass;
+      rectangles(g.cells, (a, b, w, h) => {
+        const from = [0, 0, 0], box = [0, 0, 0, 16, 16, 16];
+        from[a1] = a; from[a2] = b; from[axis] = g.plane;
+        box[a1 + 3] = w * 16; box[a2 + 3] = h * 16;
+        for (const k of [0, 1, 2, 0, 2, 3]) {
+          const c = f.c[k], p = [0, 1, 2].map(i => box[i + (c[i] ? 3 : 0)]);
+          vertex(p.map((q, i) => (origin[i] + from[i]) * 16 + q), g.tile, axis === 0 ? p[2] : p[0], axis === 1 ? p[2] : box[4] - p[1], g.light, g.fi, g.rgb);
+        }
+      });
     }
     return { bytes: u8.slice(0, n * 16), count: n };
   }

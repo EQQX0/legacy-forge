@@ -7,7 +7,7 @@ const tex = { map: { 1: [5, 6, 7] } };
 function faces(blocks) {
   const n = 7, ids = new Uint16Array(n ** 3), data = new Uint8Array(n ** 3);
   for (const [x, y, z, id, d = 0] of blocks) { ids[(y * n + z) * n + x] = id; data[(y * n + z) * n + x] = d; }
-  const out = M.build({ w: n, h: n, l: n, blocks: ids, data }, { origin: [0, 0, 0], tex, color: () => [9, 9, 9] });
+  const out = M.build({ w: n, h: n, l: n, blocks: ids, data }, { origin: [0, 0, 0], tex, color: () => [9, 9, 9], join: false });
   const v = new DataView(out.bytes.buffer, out.bytes.byteOffset), f = [];
   for (let i = 0; i < out.count; i += 6) {
     const vs = Array.from({ length: 6 }, (_, k) => { const p = (i + k) * 16; return { pos: [0, 2, 4].map(o => v.getInt16(p + o, true) / 16), tile: v.getUint16(p + 6, true), light: out.bytes[p + 10], normal: out.bytes[p + 11] }; });
