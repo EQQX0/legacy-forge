@@ -81,3 +81,7 @@ test('build and creative also update the matching abilities', async () => {
   const ab = PSE.nbt.read(o).tag.v.abilities.v;
   assert.deepEqual([ab.mayBuild.v, ab.instabuild.v, ab.mayfly.v, ab.invulnerable.v], [0, 1, 1, 1]);
 });
+test('the dimension a player is in is read', () => {
+  const N = PSE.nbt;
+  assert.equal(PSE.players.read(N.write('', N.C({ Dimension: N.I(-1) }))).dim, -1);
+});

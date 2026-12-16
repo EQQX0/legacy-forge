@@ -62,6 +62,9 @@
   }
   function move(c, ref, pos) {
     remove(c, ref);
+    // Paintings and item frames are placed by the block they hang on; Pos alone does not move them.
+    const old = (ref.v.Pos?.v || []).map(x => x.v);
+    ['TileX', 'TileY', 'TileZ'].forEach((k, i) => { if (ref.v[k]) ref.v[k].v += Math.round(pos[i] - old[i]); });
     ref.v.Pos = N.List(6, pos.map(N.D));
     listFor(c, pos).push(ref);
   }

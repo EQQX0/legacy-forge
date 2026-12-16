@@ -52,3 +52,9 @@ test('gear goes into ArmorItems as feet, legs, chest, head', async () => {
   assert.equal(v.ArmorItems.v.length, 4);
   assert.equal(v.ArmorItems.v[3].v.id.v, 'minecraft:glass');
 });
+test('moving an item frame moves the block it hangs on too', async () => {
+  const c = await load(), f = PSE.entities.list(c).find(e => e.id === 'minecraft:item_frame');
+  const t = f.raw.v, before = [t.TileX.v, t.TileY.v, t.TileZ.v];
+  PSE.entities.move(c, f.ref, [f.pos[0] + 5, f.pos[1] + 2, f.pos[2] - 3]);
+  assert.deepEqual([t.TileX.v, t.TileY.v, t.TileZ.v], [before[0] + 5, before[1] + 2, before[2] - 3]);
+});

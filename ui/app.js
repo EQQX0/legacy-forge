@@ -11,7 +11,7 @@
     if (!file) return;
     try {
       S.session = await PSE.save.open(new Uint8Array(await file.arrayBuffer()));
-      S.loot = []; S.file = null;
+      S.loot = []; S.file = null; Object.assign(S.map, { dim: 0, sel: null, view: null });
       if (backupOnOpen) UI.download(S.session.original, 'GAMEDATA-original-backup');
       UI.toast(backupOnOpen ? 'Save opened. A backup of the original was downloaded.' : 'Save opened.');
       UI.render();
@@ -37,7 +37,7 @@
     box.ondrop = e => { e.preventDefault(); box.classList.remove('over'); load(e.dataTransfer.files[0]); };
     return box;
   }
-  const tabs = { players: 'diamond_helmet', loot: 'chest', mobs: 'skull', villagers: 'emerald', maps: 'filled_map', world: 'grass' };
+  const tabs = { players: 'diamond_helmet', map: 'compass', loot: 'chest', mobs: 'skull', villagers: 'emerald', maps: 'filled_map', world: 'grass' };
   document.documentElement.style.setProperty('--dirt', `url(data:image/png;base64,${PSE.textures.ui.dirt})`);
   const brand = document.querySelector('.brand'), brandText = h('span', {}, 'Legacy Forge');
   brand.append(UI.icon('grass'), brandText);

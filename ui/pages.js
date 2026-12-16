@@ -356,4 +356,5 @@
   }
   UI.pages = { players: ['Players', players], loot: ['Join loot', loot], mobs: ['Mobs', mobs], villagers: ['Villagers', villagers], maps: ['Maps', maps], world: ['World', world], export: [null, exportPage] };
   UI.download = download;
+  UI.kit2 = { edit, label, playerFiles };
 })();

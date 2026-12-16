@@ -64,7 +64,7 @@
         pos: (v.Pos?.v || []).map(x => x.v), health: num(v.Health, 20),
         maxHealth: num(attr(v, 'generic.maxHealth')?.v.Base, 20), xp: num(v.XpLevel),
         effects: (v.ActiveEffects?.v || []).map(fxFromTag),
-        priv: readPriv(num(v.GamePrivileges)),
+        priv: readPriv(num(v.GamePrivileges)), dim: num(v.Dimension),
       };
     },
     setPrivileges: (bytes, changes) => patch(bytes, v => {
