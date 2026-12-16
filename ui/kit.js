@@ -20,6 +20,8 @@
     clearTimeout(timer); timer = setTimeout(() => t.classList.remove('on'), 2600);
   };
   const T = PSE.textures;
+  // Items that only differ by their damage number are often missing from the catalog, so the search would not find them.
+  for (const k of PSE.variants.ids) if (!PSE.catalog.items.includes('minecraft:' + k)) PSE.catalog.items.push('minecraft:' + k);
   // Color and wood variants share an id and differ by damage value; tools use damage for wear, so fall back to the plain id.
   UI.icon = (id, damage = 0) => {
     const key = String(id).replace('minecraft:', ''), data = T.icons[key + ':' + damage] || T.icons[key];
@@ -119,7 +121,7 @@
       const hits = words.length ? C.items.filter(v => words.every(w => UI.short(v).includes(w))) : [];
       found.hidden = !words.length;
       found.replaceChildren(...(hits.length ? hits.slice(0, 40).map(v => h('button', { type: 'button', onclick: () => {
-        id.value = v; find.value = ''; found.hidden = true; count.focus(); syncMaps(); syncInside();
+        id.value = v; find.value = ''; found.hidden = true; count.focus(); changed();
       } }, UI.icon(v), h('span', {}, UI.short(v)))) : [h('p', {}, 'No item with that name. You can still type its id below.')]));
     };
     // A map's number is its damage value. When the item is a map, the save's maps are shown to pick from.
@@ -140,8 +142,43 @@
       mapPick.replaceChildren('Which map', nums.length ? grid : h('p', { className: 'dim' }, 'This save has no maps yet. Craft a map in Minecraft, use it once, and save.'));
       mark();
     };
-    id.oninput = () => { syncMaps(); syncInside(); };
-    syncMaps(); syncInside();
+    // The damage number shown as what it means for this item.
+    const kind = h('div', { className: 'f', hidden: true });
+    const key = () => id.value.trim().replace('minecraft:', '');
+    const syncKind = () => {
+      const v = PSE.variants.of(id.value);
+      kind.hidden = !v;
+      if (!v) return kind.replaceChildren();
+      if (v.max) {
+        const said = h('span', { className: 'dim' });
+        const bar = h('input', { type: 'range', min: 0, max: v.max, step: 1, value: Math.max(0, v.max - damage.value) });
+        bar.setAttribute('aria-label', 'Durability');
+        const show = () => { said.textContent = `${bar.value} of ${v.max} uses left` + (+bar.value === v.max ? ' (brand new)' : ''); };
+        bar.oninput = () => { damage.value = v.max - bar.value; show(); };
+        damage.oninput = () => { bar.value = Math.max(0, v.max - damage.value); show(); };
+        show();
+        return kind.replaceChildren('Durability', h('span', { className: 'dura' }, bar,
+          h('button', { type: 'button', onclick: () => { bar.value = v.max; bar.oninput(); } }, 'Brand new')), said);
+      }
+      const grid = h('div', { className: 'variants', role: 'group', 'aria-label': 'Variant' }, v.list.map(([n, label]) => {
+        const data = T.icons[key() + ':' + n] || (n === 0 && T.icons[key()]);
+        return h('button', { type: 'button', value: n, onclick: () => { damage.value = n; mark(); } },
+          data ? h('img', { src: 'data:image/png;base64,' + data, alt: '' }) : null, h('span', {}, label));
+      }));
+      const mark = () => grid.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(+b.value === +damage.value)));
+      damage.oninput = mark; mark();
+      kind.replaceChildren('Which one', grid);
+    };
+    let was = key();
+    const changed = () => {
+      // A red wool's 14 means nothing on a sword, so the number starts over when the item changes.
+      if (key() !== was && (PSE.variants.of(was) || PSE.variants.of(key()))) damage.value = 0;
+      was = key();
+      damage.oninput = null;
+      syncMaps(); syncKind(); syncInside();
+    };
+    id.oninput = changed;
+    syncMaps(); syncKind(); syncInside();
     let last = name;
     name.onfocus = () => (last = name); lore.onfocus = () => (last = lore);
     const sw = h('div', { className: 'swatches' }, C.colorCodes.map(c => h('button', {
@@ -165,11 +202,11 @@
     const form = h('form', { className: 'dlg' },
       h('h2', {}, item ? 'Edit item' : 'Add item'),
       UI.field('Look up an item by name', find), found,
-      UI.field('Item id', id), mapPick, inside,
+      UI.field('Item id', id), mapPick, kind, inside,
       h('datalist', { id: 'items' }, C.items.map(v => h('option', { value: v }))),
       h('div', { className: 'f' }, 'Amount', UI.slide(count, 127, 'Amount')),
       h('label', { className: 'check' }, unb, 'Unbreakable'),
-      UI.field('Damage or variant', damage),
+      h('details', { className: 'advanced' }, h('summary', {}, 'Advanced'), UI.field('Damage number', damage)),
       UI.field('Name', name), UI.field('Lore, one line per row', lore), sw,
       h('p', { className: 'dim' }, 'On PS4, name colors only show when the item is in an item frame.'),
       h('div', {}, h('h2', {}, 'Enchantments'), ench,
