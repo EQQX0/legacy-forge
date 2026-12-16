@@ -56,6 +56,11 @@
   const attr = (v, name) => v.Attributes?.v.find(a => a.v.Name?.v === name);
   PSE.players = {
     itemFromTag, itemToTag, fxToTag, fxFromTag, patch,
+    // Player files with the host's first. The save does not say who that is, so the name comes from the person using the site.
+    hostFirst(files, host) {
+      const mine = f => f.replace(/^[PN]_[0-9a-f]+_\d+_/, '').replace(/\.dat$/, '') === host;
+      return [...files.filter(mine), ...files.filter(f => !mine(f))];
+    },
     read(bytes) {
       const v = N.read(bytes).tag.v;
       return {

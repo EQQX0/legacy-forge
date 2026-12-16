@@ -5,7 +5,16 @@
   const who = n => n.replace(/^[PN]_[0-9a-f]+_\d+_/, '').replace(/\.dat$/, '');
   const A = () => S.session.archive;
   const label = f => A().names().filter(o => isPlayer(o) && who(o) === who(f)).length > 1 ? `${who(f)} (${f.split('_')[2].slice(-4)})` : who(f);
-  const playerFiles = () => A().names().filter(isPlayer).sort((a, b) => (b[0] === 'P') - (a[0] === 'P') || who(a).localeCompare(who(b)));
+  // Who "me" is, remembered in this browser.
+  let host = null;
+  try { host = localStorage.getItem('legacy-forge-host'); } catch {}
+  const setHost = name => {
+    host = name;
+    try { if (name) localStorage.setItem('legacy-forge-host', name); else localStorage.removeItem('legacy-forge-host'); } catch {}
+    UI.toast(name ? `${name} is now at the top` : 'Host cleared');
+    UI.render();
+  };
+  const playerFiles = () => P.hostFirst(A().names().filter(isPlayer).sort((a, b) => (b[0] === 'P') - (a[0] === 'P') || who(a).localeCompare(who(b))), host);
   const edit = (label, fn) => {
     try { S.session.edit(label, fn); UI.toast(label); } catch (e) { UI.toast('That did not work: ' + e.message); }
     UI.render();
@@ -45,7 +54,7 @@
     const rows = files.map(f => {
       const r = P.read(A().get(f)), has = h('small', { hidden: true });
       const b = h('button', { type: 'button', ...(f === current ? { 'aria-current': 'true' } : {}), onclick: () => { S.file = f; UI.render(); } },
-        h('span', { className: 'who' }, label(f), has), r.priv.moderator ? h('span', { className: 'mod' }, 'MOD') : null, h('span', {}, String(r.items.length)));
+        h('span', { className: 'who' }, label(f), has), who(f) === host ? h('span', { className: 'mod host' }, 'HOST') : null, r.priv.moderator ? h('span', { className: 'mod' }, 'MOD') : null, h('span', {}, String(r.items.length)));
       const where = (list, place) => list.map(i => ({ place, text: (UI.plain(i.name) ? UI.plain(i.name) + ', ' : '') + UI.short(i.id) }));
       return { b, has, name: label(f).toLowerCase(), mod: r.priv.moderator, items: [...where(r.items, 'has'), ...where(r.ender, 'ender chest')] };
     });
@@ -98,6 +107,10 @@
           h('p', {}), h('button', { type: 'button', className: 'danger', onclick: clearAll }, `Clear all ${files.length} players`)),
         h('div', { className: 'card' },
           h('h1', {}, label(n)),
+          h('div', { className: 'row' }, name === host
+            ? h('button', { type: 'button', onclick: () => setHost(null) }, 'This is not me')
+            : h('button', { type: 'button', className: 'primary', onclick: () => setHost(name) }, 'This is me (host)')),
+          h('p', { className: 'dim' }, name === host ? 'You. This player stays at the top of the list.' : 'Press it on your own name to keep yourself at the top of the list.'),
           h('h2', {}, 'Inventory'), inv,
           h('p', { className: 'dim' }, 'Tap any slot to add or edit.'),
           h('h2', {}, 'Ender chest'), end,
