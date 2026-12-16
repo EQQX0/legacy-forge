@@ -1,0 +1,146 @@
+(() => {
+  const PSE = globalThis.PSE, UI = (PSE.ui = {});
+  function h(tag, props = {}, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else if (k in el && k !== 'list') el[k] = v;
+      else el.setAttribute(k, v);
+    }
+    el.append(...kids.flat().filter(x => x != null && x !== false));
+    return el;
+  }
+  UI.h = h;
+  UI.plain = s => String(s).replace(/§./g, '');
+  UI.short = id => String(id).replace('minecraft:', '').replace(/_/g, ' ');
+  let timer;
+  UI.toast = msg => {
+    const t = document.getElementById('toast');
+    t.textContent = msg; t.classList.add('on');
+    clearTimeout(timer); timer = setTimeout(() => t.classList.remove('on'), 2600);
+  };
+  const shapes = [
+    [/sword|trident/, '......##.....###....###.#..###..####...##....####...#..#', '#7fe7df'],
+    [/pickaxe|_axe|shovel|hoe|shears|rod|stick/, '.#####..#..##.#....##.....##....##.....##.....##......#.', '#c99b6b'],
+    [/helmet|skull/, '.........######.##########....####....###......#.................', '#9fb7ff'],
+    [/chestplate|elytra|shield/, '##....############.####..######...####....####....####....####...', '#9fb7ff'],
+    [/leggings/, '.######..######..##..##..##..##..##..##..##..##..##..##.........', '#9fb7ff'],
+    [/boots/, '.........................##..##..##..##..##..##.###.###.........', '#9fb7ff'],
+    [/potion|bottle|bucket/, '...##......##......##.....####...######..######..######...####..', '#e58bff'],
+    [/bow|arrow/, '..####..#....#.#......##......##......#.#....#...####...........', '#d8c28a'],
+    [/apple|bread|cooked|carrot|cake|cookie|melon|berries|fruit/, '....#.....##....##.##..#######.#######.#######..#####....##.##..', '#ffb35c'],
+    [/shulker|chest/, '########.#....#.########.#.##.#.#.##.#.#....#.#....#.########...', '#d79bff'],
+    [/diamond|emerald|pearl|star|totem/, '...##.....####...######.########.######...####.....##...........', '#7df3a1'],
+  ];
+  UI.icon = id => {
+    const s = shapes.find(([re]) => re.test(id)) || [null, '########'.repeat(8).replace(/^(.)/, '.'), '#8d969e'];
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 8 8'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('shape-rendering', 'crispEdges');
+    let d = '';
+    for (let i = 0; i < 64; i++) if (s[1][i] === '#') d += `M${i % 8} ${i >> 3}h1v1h-1z`;
+    const p = document.createElementNS(svg.namespaceURI, 'path');
+    p.setAttribute('d', d); p.setAttribute('fill', s[2]); svg.append(p);
+    return svg;
+  };
+  const dlg = () => document.getElementById('dialog');
+  UI.confirm = (title, text, yes) => new Promise(done => {
+    const d = dlg(), close = v => { d.close(); done(v); };
+    d.replaceChildren(h('div', { className: 'dlg' }, h('h2', {}, title), h('p', {}, text),
+      h('div', { className: 'foot' },
+        h('button', { type: 'button', onclick: () => close(false) }, 'Cancel'),
+        h('button', { type: 'button', className: 'danger solid', onclick: () => close(true) }, yes))));
+    d.oncancel = () => done(false);
+    d.showModal();
+  });
+  UI.field = (label, input) => h('label', { className: 'f' }, label, input);
+  UI.select = (options, value) => {
+    const s = h('select', {}, options.map(o => h('option', { value: o.id }, o.name)));
+    if (value != null) {
+      if (!options.some(o => String(o.id) === String(value))) s.append(h('option', { value }, 'Unknown (' + value + ')'));
+      s.value = value;
+    }
+    return s;
+  };
+  UI.itemDialog = (item, slot) => new Promise(done => {
+    const d = dlg(), C = PSE.catalog;
+    const it = { count: 1, damage: 0, name: '', lore: [], ench: [], unbreakable: false, potion: [], ...structuredClone(item || {}) };
+    const id = h('input', { value: it.id || '', placeholder: 'minecraft:diamond_sword', required: true });
+    id.setAttribute('list', 'items');
+    const count = h('input', { type: 'number', value: it.count, min: 1, max: 127 });
+    const damage = h('input', { type: 'number', value: it.damage, min: 0, max: 32767 });
+    const name = h('input', { value: it.name, placeholder: 'Leave empty for the normal name' });
+    const lore = h('textarea', { value: it.lore.join('\n'), rows: 2 });
+    const unb = h('input', { type: 'checkbox', checked: it.unbreakable });
+    let last = name;
+    name.onfocus = () => (last = name); lore.onfocus = () => (last = lore);
+    const sw = h('div', { className: 'swatches' }, C.colorCodes.map(c => h('button', {
+      type: 'button', title: 'Insert color ' + c.hex, 'aria-label': 'Insert color ' + c.hex, style: 'background:' + c.hex,
+      onclick: () => last.setRangeText(c.code, last.selectionStart, last.selectionEnd, 'end'),
+    })));
+    const ench = h('div', { className: 'lines' }), pot = h('div', { className: 'lines' });
+    const x = row => h('button', { type: 'button', 'aria-label': 'Remove', onclick: () => row.remove() }, '✕');
+    const addEnch = e => {
+      const row = h('div', { className: 'line two' }, UI.select(C.enchants, e.id), h('input', { type: 'number', value: e.lvl, min: 1, max: 32767, 'aria-label': 'Level' }));
+      row.append(x(row)); ench.append(row);
+    };
+    const addPot = e => {
+      const row = h('div', { className: 'line' }, UI.select(C.effects, e.id),
+        h('input', { type: 'number', value: e.amp + 1, min: 1, max: 128, 'aria-label': 'Level', title: 'Level' }),
+        h('input', { type: 'number', value: Math.round(e.ticks / 20), min: 1, 'aria-label': 'Seconds', title: 'Seconds' }));
+      row.append(x(row)); pot.append(row);
+    };
+    it.ench.forEach(addEnch); it.potion.forEach(addPot);
+    const close = v => { d.close(); done(v); };
+    const form = h('form', { className: 'dlg' },
+      h('h2', {}, item ? 'Edit item' : 'Add item'),
+      UI.field('Item (type to search, or enter any id)', id),
+      h('datalist', { id: 'items' }, C.items.map(v => h('option', { value: v }))),
+      h('div', { className: 'row' }, UI.field('Amount', count), UI.field('Damage or variant', damage)),
+      UI.field('Name', name), UI.field('Lore, one line per row', lore), sw,
+      h('div', {}, h('h2', {}, 'Enchantments'), ench,
+        h('button', { type: 'button', onclick: () => addEnch({ id: 16, lvl: 5 }) }, 'Add enchantment')),
+      h('div', {}, h('h2', {}, 'Potion effects'), h('p', { className: 'dim' }, 'For potions. Columns: effect, level, seconds.'), pot,
+        h('button', { type: 'button', onclick: () => addPot({ id: 1, amp: 1, ticks: 36000 }) }, 'Add effect')),
+      h('label', { className: 'check' }, unb, 'Unbreakable'),
+      h('div', { className: 'foot' },
+        item ? h('button', { type: 'button', className: 'danger', onclick: () => close({ remove: true }) }, 'Remove item') : null,
+        h('button', { type: 'button', onclick: () => close(null) }, 'Cancel'),
+        h('button', { className: 'primary' }, 'Save item')));
+    form.onsubmit = ev => {
+      ev.preventDefault();
+      let v = id.value.trim();
+      if (!v) return;
+      if (!v.includes(':')) v = 'minecraft:' + v;
+      close({ ...it, slot, id: v, count: +count.value || 1, damage: +damage.value || 0, name: name.value,
+        lore: lore.value ? lore.value.split('\n') : [], unbreakable: unb.checked,
+        ench: [...ench.children].map(r => ({ id: +r.children[0].value, lvl: +r.children[1].value })),
+        potion: [...pot.children].map(r => ({ id: +r.children[0].value, amp: r.children[1].value - 1, ticks: r.children[2].value * 20 })) });
+    };
+    d.replaceChildren(form);
+    d.oncancel = () => done(null);
+    d.showModal();
+  });
+  UI.inventory = (items, onChange, { ender = false } = {}) => {
+    const cell = (slot, hint) => {
+      const it = items.find(i => i.slot === slot);
+      const label = it ? (UI.plain(it.name) || UI.short(it.id)) + (it.count > 1 ? ', ' + it.count : '') : 'Empty ' + (hint || 'slot ' + (slot + 1));
+      const b = h('button', { type: 'button', className: 'slot' + (it?.ench?.length ? ' ench' : ''), title: label, 'aria-label': label,
+        onclick: async () => {
+          const r = await UI.itemDialog(it, slot);
+          if (!r) return;
+          const rest = items.filter(i => i !== it);
+          onChange(r.remove ? rest : [...rest, r], r.remove ? 'Removed ' + UI.short(it.id) : (it ? 'Edited ' : 'Added ') + UI.short(r.id));
+        } });
+      if (it) { b.append(UI.icon(it.id), h('span', {}, UI.plain(it.name) || UI.short(it.id))); if (it.count > 1) b.append(h('span', { className: 'n' }, String(it.count))); }
+      else if (hint) b.append(h('span', { className: 'hint' }, hint));
+      return b;
+    };
+    const range = (a, n) => Array.from({ length: n }, (_, i) => a + i);
+    if (ender) return h('div', { className: 'grid' }, range(0, 27).map(s => cell(s)));
+    return h('div', {},
+      h('div', { className: 'gear' }, cell(103, 'Head'), cell(102, 'Chest'), cell(101, 'Legs'), cell(100, 'Feet'), cell(-106, 'Off hand')),
+      h('div', { className: 'grid' }, range(9, 27).map(s => cell(s))),
+      h('h2', {}, 'Hotbar'),
+      h('div', { className: 'grid' }, range(0, 9).map(s => cell(s))));
+  };
+})();

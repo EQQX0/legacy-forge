@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; connect-src 'none'">
+<title>Legacy Forge · PS4 Minecraft save editor</title>
+<link rel="stylesheet" href="ui/app.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#players">Legacy Forge</a>
+  <nav id="nav" hidden aria-label="Sections"></nav>
+  <div class="actions" id="actions" hidden>
+    <button id="undo" type="button">Undo</button>
+    <a class="btn primary" href="#export" id="exportLink">Export</a>
+  </div>
+</header>
+<main id="view" tabindex="-1"></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="dialog"></dialog>
+<script src="src/nbt.js"></script>
+<script src="src/archive.js"></script>
+<script src="src/players.js"></script>
+<script src="src/entities.js"></script>
+<script src="src/world.js"></script>
+<script src="src/save.js"></script>
+<script src="data/catalog.js"></script>
+<script src="ui/kit.js"></script>
+<script src="ui/pages.js"></script>
+<script src="ui/app.js"></script>
+</body>
+</html>
