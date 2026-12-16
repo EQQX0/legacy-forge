@@ -102,9 +102,29 @@
       const hits = words.length ? C.items.filter(v => words.every(w => UI.short(v).includes(w))) : [];
       found.hidden = !words.length;
       found.replaceChildren(...(hits.length ? hits.slice(0, 40).map(v => h('button', { type: 'button', onclick: () => {
-        id.value = v; find.value = ''; found.hidden = true; count.focus();
+        id.value = v; find.value = ''; found.hidden = true; count.focus(); syncMaps();
       } }, UI.icon(v), h('span', {}, UI.short(v)))) : [h('p', {}, 'No item with that name. You can still type its id below.')]));
     };
+    // A map's number is its damage value. When the item is a map, the save's maps are shown to pick from.
+    const mapPick = h('div', { className: 'f', hidden: true });
+    const syncMaps = () => {
+      const on = /^(minecraft:)?(filled_map|358)$/.test(id.value.trim());
+      mapPick.hidden = !on;
+      if (!on) return mapPick.replaceChildren();
+      const A = UI.state?.session?.archive;
+      const nums = (A ? A.names() : []).map(n => /^data\/map_(\d+)\.dat$/.exec(n)?.[1]).filter(x => x != null).map(Number).sort((a, b) => a - b);
+      const mark = () => grid.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(+b.value === +damage.value)));
+      const grid = h('div', { className: 'map-pick' }, nums.map(n => {
+        const c = h('canvas', { width: 128, height: 128, 'aria-hidden': 'true' });
+        c.getContext('2d').putImageData(new ImageData(PSE.world.mapToRgba(A.get(`data/map_${n}.dat`)), 128, 128), 0, 0);
+        return h('button', { type: 'button', value: n, onclick: () => { damage.value = n; mark(); } }, c, h('span', {}, `Map ${n}`));
+      }));
+      damage.oninput = mark;
+      mapPick.replaceChildren('Which map', nums.length ? grid : h('p', { className: 'dim' }, 'This save has no maps yet. Craft a map in Minecraft, use it once, and save.'));
+      mark();
+    };
+    id.oninput = syncMaps;
+    syncMaps();
     let last = name;
     name.onfocus = () => (last = name); lore.onfocus = () => (last = lore);
     const sw = h('div', { className: 'swatches' }, C.colorCodes.map(c => h('button', {
@@ -128,7 +148,7 @@
     const form = h('form', { className: 'dlg' },
       h('h2', {}, item ? 'Edit item' : 'Add item'),
       UI.field('Look up an item by name', find), found,
-      UI.field('Item id', id),
+      UI.field('Item id', id), mapPick,
       h('datalist', { id: 'items' }, C.items.map(v => h('option', { value: v }))),
       h('div', { className: 'f' }, 'Amount', UI.slide(count, 127, 'Amount')),
       h('label', { className: 'check' }, unb, 'Unbreakable'),
