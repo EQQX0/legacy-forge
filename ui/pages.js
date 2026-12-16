@@ -196,7 +196,7 @@
         h('li', {}, 'Open the ', h('a', { href: 'https://discord.com/invite/htos', target: '_blank', rel: 'noopener noreferrer' }, 'HTOS Discord'), ' and run /encrypt.', tip('Set both options to False. Send your original .0 and .0.bin first. When the bot asks for replacement files, send your new GAMEDATA.')),
         step('Put the bot\'s files on your USB.', 'Unzip it. The .0 and .0.bin go in PS4 / SAVEDATA / your ID / your game ID, next to your original .1 and .1.bin. You need all 4.'),
         step('On the PS4, copy the save from USB.', 'Settings > Application Saved Data Management > Saved Data on USB Storage Device > Copy to System Storage. This replaces the world, so keep a copy of your original 4 files.'),
-        step('Load the world and hold the map.', 'Map not in your inventory? On the Players page, add minecraft:filled_map and set "Damage or variant" to the map number (map 0 = 0).')));
+        step('Load the world and hold the map.', 'Map not in your inventory? Before you export, press "Give to players" on that map and tick your name.')));
   }
 
   // Lines a picture up on a map before it is painted: the canvas shows the map's own colours while you move it.
@@ -241,6 +241,45 @@
     paint();
   }
 
+  // Pick who gets a map. One person can have two files in a save, so people are listed by name and every file of theirs gets it.
+  function mapGiver(card, n) {
+    const num = parseInt(n.match(/\d+/)), title = `map ${num}`, people = new Map();
+    for (const f of playerFiles()) (people.get(who(f)) || people.set(who(f), []).get(who(f))).push(f);
+    const rows = [...people].map(([name, files]) => {
+      const has = files.every(f => P.hasMap(A().get(f), num)), box = h('input', { type: 'checkbox', checked: has, disabled: has });
+      return { name, files, has, box, el: h('label', { className: 'check' }, box, h('span', {}, name, name === host ? h('span', { className: 'mod host' }, 'HOST') : null, has ? h('small', {}, ' has it') : null)) };
+    });
+    const picked = () => rows.filter(r => r.box.checked && !r.has);
+    const go = h('button', { type: 'button', className: 'primary' });
+    const count = () => { const k = picked().length; go.disabled = !k; go.textContent = k ? `Give to ${k} ${k === 1 ? 'player' : 'players'}` : 'Tick who gets it'; };
+    go.onclick = () => {
+      const chosen = picked(), full = [];
+      edit(`Gave ${title} to ${chosen.length} ${chosen.length === 1 ? 'player' : 'players'}`, a => chosen.forEach(r => {
+        let room = true;
+        for (const f of r.files) {
+          if (P.hasMap(a.get(f), num)) continue;
+          const out = P.giveMap(a.get(f), num);
+          if (out) a.set(f, out); else room = false;
+        }
+        if (!room) full.push(r.name);
+      }));
+      if (full.length) UI.toast(`No free slot: ${full.slice(0, 5).join(', ')}${full.length > 5 ? ` and ${full.length - 5} more` : ''}`);
+    };
+    const search = h('input', { type: 'search', placeholder: 'Player name', 'aria-label': 'Search players by name' });
+    search.oninput = () => { const q = search.value.trim().toLowerCase(); rows.forEach(r => { r.el.hidden = !!q && !r.name.toLowerCase().includes(q); }); };
+    const all = on => () => { rows.forEach(r => { if (!r.has && !r.el.hidden) r.box.checked = on; }); count(); };
+    const c = h('canvas', { className: 'map', width: 128, height: 128 });
+    c.getContext('2d').putImageData(new ImageData(W.mapToRgba(A().get(n)), 128, 128), 0, 0);
+    const list = h('div', { className: 'map-people' }, rows.map(r => r.el));
+    list.onchange = count;
+    card.classList.add('map-editing');
+    card.replaceChildren(c, h('h2', {}, `Give ${title} to`), search,
+      h('div', { className: 'row' }, h('button', { type: 'button', onclick: all(true) }, 'Tick all'), h('button', { type: 'button', onclick: all(false) }, 'Untick all')),
+      list, h('p', { className: 'dim' }, 'It goes into their first empty slot.'),
+      h('div', { className: 'row' }, go, h('button', { type: 'button', onclick: () => UI.render() }, 'Cancel')));
+    count();
+  }
+
   function maps() {
     const files = A().names().filter(n => /^data\/map_\d+\.dat$/.test(n)).sort((a, b) => parseInt(a.match(/\d+/)) - parseInt(b.match(/\d+/)));
     const cards = files.map(n => {
@@ -254,8 +293,11 @@
         pictureEditor(input.closest('.card'), n, bmp);
       };
       const locked = W.mapLocked(A().get(n)), title = n.slice(5, -4).replace('_', ' ');
+      const num = parseInt(n.match(/\d+/)), owners = [...new Set(playerFiles().filter(f => P.hasMap(A().get(f), num)).map(who))];
       return h('div', { className: 'card' }, c, h('h2', {}, title, locked ? h('span', { className: 'locked' }, 'Locked') : null), input,
+        h('p', { className: 'dim map-owners' }, owners.length ? `${owners.slice(0, 3).join(', ')}${owners.length > 3 ? ` and ${owners.length - 3} more` : ''} ${owners.length === 1 ? 'has' : 'have'} it` : 'Nobody has it'),
         h('div', { className: 'row' },
+          h('button', { type: 'button', className: 'primary', onclick: e => mapGiver(e.target.closest('.card'), n) }, 'Give to players'),
           h('button', { type: 'button', onclick: () => input.click() }, 'Put a picture on it'),
           h('button', { type: 'button', onclick: () => edit(`${locked ? 'Unlocked' : 'Locked'} ${title}`, a => a.set(n, W.setMapLock(a.get(n), !locked))) }, locked ? 'Unlock' : 'Lock picture')));
     });

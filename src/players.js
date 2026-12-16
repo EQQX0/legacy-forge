@@ -84,6 +84,13 @@
       }
       v.GamePrivileges = N.I(n);
     }),
+    hasMap: (bytes, map) => (N.read(bytes).tag.v.Inventory?.v || []).map(itemFromTag).some(i => (i.id === 'minecraft:filled_map' || i.id === '358') && i.damage === map),
+    // The player's file with that map in their first free slot, or null when there is no room.
+    giveMap(bytes, map) {
+      const items = (N.read(bytes).tag.v.Inventory?.v || []).map(itemFromTag), used = new Set(items.map(i => i.slot));
+      const slot = Array.from({ length: 36 }, (_, i) => i).find(i => !used.has(i));
+      return slot === undefined ? null : this.setItems(bytes, 'Inventory', [...items, { slot, id: 'minecraft:filled_map', damage: map }]);
+    },
     setItems: (bytes, key, items) => patch(bytes, v => {
       const tags = items.map(i => itemToTag(i));
       v[key] = N.List(tags.length ? 10 : (v[key]?.v.length ? 0 : v[key]?.it ?? 0), tags);
