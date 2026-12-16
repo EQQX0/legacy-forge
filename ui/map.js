@@ -21,8 +21,10 @@
   function picture(dim) {
     const b = S.blocks;
     if (!b || !b.world.count(dim)) return null;
-    if (b.pictures[dim]) return b.pictures[dim];
-    const chunks = [...b.world.surfaces(dim)];
+    const key = dim + (M.seen ? ':seen' : '');
+    if (key in b.pictures) return b.pictures[key];
+    const chunks = [...b.world.surfaces(dim)].filter(c => c.visited || !M.seen);
+    if (!chunks.length) return (b.pictures[key] = null);
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (const c of chunks) { x0 = Math.min(x0, c.x); z0 = Math.min(z0, c.z); x1 = Math.max(x1, c.x); z1 = Math.max(z1, c.z); }
     const cv = h('canvas', { className: 'wm-terrain', width: (x1 - x0 + 1) * 16, height: (z1 - z0 + 1) * 16 });
@@ -35,9 +37,19 @@
       img.data[p] = r * k; img.data[p + 1] = gg * k; img.data[p + 2] = bb * k; img.data[p + 3] = 255;
     }
     g.putImageData(img, 0, 0);
-    return (b.pictures[dim] = { cv, x: x0 * 16, z: z0 * 16 });
+    return (b.pictures[key] = { cv, x: x0 * 16, z: z0 * 16 });
   }
   const round = n => Math.round(n * 10) / 10;
+  // Where the world ends, in blocks: [west, north, east, south]. The End has no size in the save, so its saved chunks are used.
+  function edges(dim, L) {
+    if (dim !== 1 && L.XZSize) {
+      const chunks = dim === -1 ? Math.ceil(L.XZSize / (L.HellScale || 3)) : L.XZSize, lo = -Math.floor(chunks / 2) * 16;
+      return [lo, lo, lo + chunks * 16, lo + chunks * 16];
+    }
+    if (!S.blocks?.world.count(dim)) return null;
+    const c = [...S.blocks.world.surfaces(dim)], xs = c.map(k => k.x), zs = c.map(k => k.z);
+    return [Math.min(...xs) * 16, Math.min(...zs) * 16, (Math.max(...xs) + 1) * 16, (Math.max(...zs) + 1) * 16];
+  }
 
   function things(d) {
     const out = [];
@@ -186,7 +198,10 @@
     const world = h('div', { className: 'wm-world' });
     const pic = picture(d.id);
     if (pic) world.append(pic.cv);
-    const tool = pic ? M.tool : 'move';
+    const hasBlocks = !!S.blocks?.world.count(d.id);
+    const tool = hasBlocks ? M.tool : 'move';
+    const edge = edges(d.id, L), border = edge && h('span', { className: 'wm-edge' }, h('b', {}, 'End of the map'));
+    if (border) world.append(border);
     const box = {}, ends = { from: h('span', { className: 'wm-end wm-end-a', hidden: true }, h('b', {}, 'Start')), to: h('span', { className: 'wm-end wm-end-b', hidden: true }, h('b', {}, 'End')) };
     world.append(ends.from, ends.to);
     const stage = h('div', { className: 'wm-stage', role: 'application', 'aria-label': 'World map seen from above. Drag to look around.' }, world);
@@ -199,6 +214,11 @@
     const draw = () => {
       for (const [el, pos] of marks) place(el, pos[0], pos[2]);
       if (pic) { pic.cv.style.left = `calc(50% + ${(pic.x - v.x) * v.s}px)`; pic.cv.style.top = `calc(50% + ${(pic.z - v.z) * v.s}px)`; pic.cv.style.width = `${pic.cv.width * v.s}px`; }
+      if (border) {
+        place(border, edge[0], edge[1]);
+        border.style.width = `${(edge[2] - edge[0]) * v.s}px`;
+        border.style.height = `${(edge[3] - edge[1]) * v.s}px`;
+      }
       for (const [k, el] of Object.entries(ends)) {
         const q = box[k];
         el.hidden = tool !== 'blocks' || !q || q[0] == null || q[2] == null;
@@ -349,7 +369,8 @@
     };
     const filters = h('div', { className: 'wm-filters', role: 'group', 'aria-label': 'Show on the map' }, KINDS.map(([k, text]) =>
       h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: !M.hide.has(k), onchange: e => { e.target.checked ? M.hide.delete(k) : M.hide.add(k); UI.render(); } }), h('i', { className: `wm-swatch wm-k-${k}` }), text)));
-    const tools = pic
+    if (hasBlocks) filters.append(h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: !!M.seen, onchange: e => { M.seen = e.target.checked; UI.render(); } }), 'Only discovered parts'));
+    const tools = hasBlocks
       ? h('div', { className: 'row wm-tools', role: 'group', 'aria-label': 'Tool' }, [['move', 'Players and mobs'], ['blocks', 'Teleport blocks']].map(([k, text]) =>
         h('button', { type: 'button', className: tool === k ? 'primary' : '', 'aria-pressed': String(tool === k), onclick: () => { M.tool = k; M.sel = null; UI.render(); } }, text)))
       : h('div', { className: 'note wm-need' },

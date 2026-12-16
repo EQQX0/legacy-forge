@@ -126,7 +126,9 @@
     return out;
   }
   function surface(c, x, z) {
-    const out = { x, z, ids: new Uint16Array(256), tops: new Int16Array(256).fill(-1) };
+    // Offset 0x14 counts the ticks a player has spent near this chunk.
+    const visited = new DataView(c.buffer, c.byteOffset).getBigInt64(0x14) > 0n;
+    const out = { x, z, visited, ids: new Uint16Array(256), tops: new Int16Array(256).fill(-1) };
     for (let s = 0; s < 16; s++) {
       const base = section(c, s);
       if (base < 0) continue;

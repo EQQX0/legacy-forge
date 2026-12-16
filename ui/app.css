@@ -209,3 +209,5 @@ footer{color:#cfcfcf;font-size:13px;text-align:center;padding:4px 16px 28px}
 .wm-gear-cell{display:grid;justify-items:center;gap:4px;font-size:12px;text-align:center}
 .wm-gear-cell .slot{width:56px;height:56px}
 .wm-panel label.check[hidden],.wm-panel .note[hidden]{display:none}
+.wm-edge{position:absolute;box-sizing:content-box;margin:-3px;border:3px dashed #ff3b3b;outline:1px solid rgba(0,0,0,.6);pointer-events:none}
+.wm-edge b{position:absolute;left:-3px;bottom:100%;margin-bottom:3px;padding:2px 6px;background:#d32222;color:#fff;font-size:12px;line-height:1.3;white-space:nowrap}
