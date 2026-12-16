@@ -140,6 +140,7 @@
     });
     const after = msg => { S.blocks.pictures = {}; UI.toast(msg); UI.render(); };
 
+    const site = () => h('a', { href: 'https://www.minecraft-schematics.com/', target: '_blank', rel: 'noopener noreferrer' }, 'minecraft-schematics.com');
     function importPanel() {
       const pickFile = h('input', { type: 'file', accept: '.schematic', hidden: true });
       pickFile.onchange = async () => {
@@ -153,10 +154,11 @@
       };
       const out = [h('h2', {}, 'Import a building'),
         h('button', { type: 'button', className: M.s ? '' : 'primary', onclick: () => pickFile.click() }, M.s ? 'Choose another file' : 'Choose a .schematic file'), pickFile];
-      if (!M.s) return [...out, h('p', {}, 'Use a building you exported here, or a .schematic from a site like Planet Minecraft.'), h('p', { className: 'dim' }, 'Nothing changes in your world until you press Place.')];
+      if (!M.s) return [...out, h('p', {}, 'Use a building you exported here, or download one from ', site(), '.'), h('p', { className: 'dim' }, 'Pick a build made for Java 1.12 or older, and download it as .schematic.'), h('p', { className: 'dim' }, 'Nothing changes in your world until you press Place.')];
       out.push(h('p', { className: 'b-file' }, M.file),
         h('div', { className: 'row' }, h('button', { type: 'button', onclick: () => { M.s = F.rotate(M.s); refresh(); } }, 'Turn right'),
           h('button', { type: 'button', onclick: () => { M.s = F.rotate(F.rotate(F.rotate(M.s))); refresh(); } }, 'Turn left')));
+      out.push(h('p', {}, 'More builds: ', site()));
       if (!M.at) return [...out, h('p', { className: 'note' }, 'Now click the map where it should go.')];
       out.push(h('h3', {}, 'North-west bottom corner'), h('div', { className: 'wm-xyz' }, xyz(M.at, (k, n) => { M.at[k] = n; })),
         h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: M.air, onchange: e => { M.air = e.target.checked; refresh(); } }), 'Clear what is inside its empty space'));
