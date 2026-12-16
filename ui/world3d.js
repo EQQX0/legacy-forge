@@ -104,11 +104,14 @@ void main(){
     // Nearest first to what the view is about, so that part is there at once and the rest fills in.
     const first = opts.whole ? { x: start[0], z: start[2] } : cam;
     const todo = [...world.surfaces(dim)].sort((a, b) => Math.hypot(a.x * 16 - first.x, a.z * 16 - first.z) - Math.hypot(b.x * 16 - first.x, b.z * 16 - first.z));
-    // Chunks behind the camera or off to the sides are skipped.
-    function drawMeshes(view) {
+    // Only what can show up is drawn: not what is behind or beside the camera, not faces turned away, not what the fog hides.
+    function drawMeshes(view, eye, far) {
       for (const m of meshes) {
         if (!PSE.mesh.visible(view, m.box)) continue;
-        gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES, 0, m.count);
+        const ranges = PSE.mesh.draws(m.parts, view, eye, far);
+        if (!ranges.length) continue;
+        gl.bindVertexArray(m.vao);
+        for (const [first, count] of ranges) gl.drawArrays(gl.TRIANGLES, first, count);
       }
       gl.bindVertexArray(null);
     }
@@ -142,7 +145,7 @@ void main(){
       gl.uniform1f(U('fogFrom'), cam.dist + 260); gl.uniform1f(U('fogTo'), cam.dist + 1300);
       // Faces that point away from the camera are never seen, so they are not shaded.
       gl.enable(gl.CULL_FACE);
-      drawMeshes(view);
+      drawMeshes(view, eye, cam.dist + 1300);
     }
     const paint = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
     const total = todo.length;
@@ -154,16 +157,16 @@ void main(){
       while (done < total && performance.now() - t0 < (open ? 40 : 12)) {
         const m = mesh(world, dim, todo[done++]);
         if (!m.count) continue;
-        const vao = gl.createVertexArray(), buf = gl.createBuffer();
+        const split = PSE.mesh.split(m.bytes), vao = gl.createVertexArray(), buf = gl.createBuffer();
         gl.bindVertexArray(vao);
-        gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, m.bytes, gl.STATIC_DRAW);
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, split.bytes, gl.STATIC_DRAW);
         for (let i = 0; i < 4; i++) gl.enableVertexAttribArray(i);
         gl.vertexAttribPointer(0, 3, gl.SHORT, false, 16, 0);
         gl.vertexAttribIPointer(1, 1, gl.UNSIGNED_SHORT, 16, 6);
         gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, false, 16, 8);
         gl.vertexAttribPointer(3, 3, gl.UNSIGNED_BYTE, false, 16, 12);
         gl.bindVertexArray(null);
-        meshes.push({ vao, count: m.count, box: m.box });
+        meshes.push({ vao, parts: split.parts, box: m.box });
       }
       status.textContent = done < total ? `Building your map in 3D: ${Math.floor(done / total * 100)}%` : '';
       paint();

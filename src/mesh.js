@@ -176,5 +176,50 @@
     cam.z += (side * s - ahead * c) * speed * dt;
     cam.y += up * speed * dt;
   }
-  PSE.mesh = { build, visible, fly };
+  // Sorts a mesh's triangles into parts that can be skipped on their own: by 16 blocks of height, and by the way they face.
+  // dir is 0 up, 1 east, 2 west, 3 south, 4 north, 5 down, and 6 for anything at an angle.
+  function split(bytes) {
+    const p = new Int16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2), groups = new Map();
+    for (let t = 0; t < bytes.length / 48; t++) {
+      const a = t * 24, b = a + 8, c = a + 16;
+      const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const dir = !nx && !nz && ny ? (ny > 0 ? 0 : 5) : !ny && !nz && nx ? (nx > 0 ? 1 : 2) : !nx && !ny && nz ? (nz > 0 ? 3 : 4) : 6;
+      const key = Math.floor(Math.min(p[a + 1], p[b + 1], p[c + 1]) / 256) * 8 + dir;
+      let g = groups.get(key);
+      if (!g) groups.set(key, g = { dir, tris: [], box: [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity] });
+      g.tris.push(t);
+      for (const i of [a, b, c]) for (let k = 0; k < 3; k++) {
+        const v = p[i + k] / 16;
+        if (v < g.box[k]) g.box[k] = v;
+        if (v > g.box[k + 3]) g.box[k + 3] = v;
+      }
+    }
+    const out = new Uint8Array(bytes.length), parts = [];
+    let n = 0;
+    for (const key of [...groups.keys()].sort((x, y) => x - y)) {
+      const g = groups.get(key);
+      parts.push({ dir: g.dir, box: g.box, first: n * 3, count: g.tris.length * 3 });
+      for (const t of g.tris) out.set(bytes.subarray(t * 48, t * 48 + 48), n++ * 48);
+    }
+    return { bytes: out, parts };
+  }
+  const FACING = [[1, 1], [0, 1], [0, -1], [2, 1], [2, -1], [1, -1]];
+  // The [first, count] ranges of a split mesh that can show up, seen from eye. far is the depth at which fog hides everything.
+  function draws(parts, m, eye, far) {
+    const out = [];
+    for (const { dir, box, first, count } of parts) {
+      if (dir < 6) {
+        const [axis, sign] = FACING[dir];
+        if (sign > 0 ? eye[axis] <= box[axis] : eye[axis] >= box[axis + 3]) continue;
+      }
+      if (!visible(m, box)) continue;
+      const a = m[3], b = m[7], c = m[11];
+      if (a * box[a > 0 ? 0 : 3] + b * box[b > 0 ? 1 : 4] + c * box[c > 0 ? 2 : 5] + m[15] > far) continue;
+      const last = out[out.length - 1];
+      if (last && last[0] + last[1] === first) last[1] += count; else out.push([first, count]);
+    }
+    return out;
+  }
+  PSE.mesh = { build, visible, fly, split, draws };
 })();
