@@ -98,12 +98,6 @@
         h('button', { type: 'button', className: 'primary', onclick: save }, 'Save options'),
         h('button', { type: 'button', onclick: () => change(d, t, `Copied ${t.title}`, (c, ref) => E.duplicate(c, ref)) }, 'Make a copy'))];
   }
-  async function addBlockFiles(files) {
-    const picked = [...files].filter(f => PSE.terrain.dimOf(f.name) !== undefined);
-    if (!picked.length) return UI.toast('Those are not block files. They are called GAMEDATA_00000000 and similar.');
-    UI.toast('Reading your world...');
-    await UI.openBlocks(picked);
-  }
   function blockPanel(d, box, redraw) {
     const b = S.blocks, B = PSE.blockInfo;
     const kind = UI.select(B.list.map((x, i) => ({ id: i, name: x.name })), M.block || 0);
@@ -312,13 +306,11 @@
     };
     const filters = h('div', { className: 'wm-filters', role: 'group', 'aria-label': 'Show on the map' }, KINDS.map(([k, text]) =>
       h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: !M.hide.has(k), onchange: e => { e.target.checked ? M.hide.delete(k) : M.hide.add(k); UI.render(); } }), text)));
-    const files = h('input', { type: 'file', multiple: true, hidden: true, onchange: () => addBlockFiles(files.files) });
     const tools = pic
       ? h('div', { className: 'row wm-tools', role: 'group', 'aria-label': 'Tool' }, [['move', 'Players and mobs'], ['blocks', 'Blocks']].map(([k, text]) =>
         h('button', { type: 'button', className: tool === k ? 'primary' : '', 'aria-pressed': String(tool === k), onclick: () => { M.tool = k; M.sel = null; UI.render(); } }, text)))
       : h('div', { className: 'note wm-need' },
-        h('p', {}, S.blocks ? 'Your block files have nothing for this world.' : 'To see your real buildings and edit blocks, add your block files: all the files called GAMEDATA_00000000, GAMEDATA_000000ff and so on. You get them by decrypting your .1 file.'),
-        h('button', { type: 'button', className: 'primary', onclick: () => files.click() }, 'Add block files'), files);
+        h('p', {}, S.blocks ? 'Your save has no blocks for this dimension.' : 'Your zip has no .1 files, so there are no buildings to show. Decrypt your .0 and .1 files together with the bot and open that zip.'));
     draw(); show();
     return h('div', {},
       h('h1', {}, 'Map'),

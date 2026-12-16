@@ -7,27 +7,20 @@
     set(on) { try { localStorage.setItem('backupOnOpen', on ? '1' : '0'); } catch {} },
   };
   let backupOnOpen = remember.get();
-  UI.openBlocks = async files => {
-    try {
-      const world = await PSE.terrain.open(await Promise.all(files.map(async f => ({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }))));
-      S.blocks = { world, pictures: {} };
-      S.map.view = null;
-      UI.toast(`Loaded ${(world.count(0) + world.count(-1) + world.count(1)).toLocaleString()} chunks of your world`);
-      UI.render();
-    } catch (e) { UI.toast('Those block files could not be read: ' + e.message); }
-  };
   async function load(list) {
-    const all = [...list], blocks = all.filter(f => PSE.terrain.dimOf(f.name) !== undefined);
-    const file = all.find(f => /^GAMEDATA( ?\(\d+\))?$/i.test(f.name)) || (all.length === 1 && !blocks.length ? all[0] : null);
-    if (!file) return UI.toast(all.length ? 'Pick the file called GAMEDATA too. You can select it together with the GAMEDATA_ files.' : 'No file picked');
+    const files = [...list];
+    if (!files.length) return;
+    if (files.length > 1 || !/\.zip$/i.test(files[0].name)) return UI.toast('This site opens one .zip: the Decrypted-Saves zip the bot sends you.');
     try {
-      S.session = await PSE.save.open(new Uint8Array(await file.arrayBuffer()));
+      UI.toast('Opening your world...');
+      const found = await PSE.zip.openSave(new Uint8Array(await files[0].arrayBuffer()));
+      const session = await PSE.save.open(found.main.bytes);
+      const world = found.blocks.length ? await PSE.terrain.open(found.blocks) : null;
+      S.session = session; S.blocks = world && { world, pictures: {} };
       S.loot = []; S.file = null; Object.assign(S.map, { dim: 0, sel: null, view: null });
-      if (backupOnOpen) UI.download(S.session.original, 'GAMEDATA-original-backup');
-      UI.toast(backupOnOpen ? 'Save opened. A backup of the original was downloaded.' : 'Save opened.');
-      S.blocks = null;
+      if (backupOnOpen) UI.download(new Uint8Array(await files[0].arrayBuffer()), files[0].name);
+      UI.toast((world ? 'Save opened with your real map.' : 'Save opened. No map: that zip has no .1 files.') + (backupOnOpen ? ' A backup of your zip was downloaded.' : ''));
       UI.render();
-      if (blocks.length) await UI.openBlocks(blocks);
     } catch (e) { UI.toast(e.message); }
   }
   function getFileGuide() {
@@ -51,14 +44,13 @@
       part('3. Decrypt it', 9, [
         ['Open the ', h('a', { href: 'https://discord.com/invite/htos', target: '_blank', rel: 'noopener noreferrer' }, 'HTOS Discord'), ' and start a thread with the bot.'],
         ['Run ', code('/decrypt'), ' and send it the ', code('.0'), ' file and the ', code('.0.bin'), ' file.'],
-        'Download the zip it sends back and unzip it.',
-        ['Inside is a file called ', code('GAMEDATA'), '. That is players, items and mobs.'],
-        ['For the real map and block editing, decrypt the ', code('.1'), ' and ', code('.1.bin'), ' files the same way. You get files called ', code('GAMEDATA_00000000'), ' and similar.'],
-        'Press "Open my save" above and select all of them at once.',
+        ['Send it the ', code('.1'), ' and ', code('.1.bin'), ' files too. That is where your buildings are.'],
+        ['Download the zip it sends back, called ', code('Decrypted-Saves'), '. Do not unzip it.'],
+        'Press "Open my save" above and pick that zip.',
       ]));
   }
   function openPage() {
-    const input = h('input', { type: 'file', multiple: true, hidden: true, onchange: () => load(input.files) });
+    const input = h('input', { type: 'file', accept: '.zip,application/zip', hidden: true, onchange: () => { load(input.files); } });
     const title = h('span', {}, 'Legacy Forge');
     UI.pixel(title, matchMedia('(max-width:600px)').matches ? 5 : 10, '#ffffff');
     const shown = 'diamond_sword diamond_pickaxe golden_apple diamond_helmet bow filled_map chest tnt emerald'.split(' ');
@@ -70,7 +62,7 @@
       h('label', { className: 'check' },
         h('input', { type: 'checkbox', checked: backupOnOpen, onchange: e => remember.set(backupOnOpen = e.target.checked) }),
         'Download a backup when I open it'),
-      h('p', {}, 'Pick or drop your decrypted game data: GAMEDATA from the .0 file, plus all the GAMEDATA_ files from the .1 file if you want the real map and block editing. GAMEDATA on its own works too. Everything stays on your device.'),
+      h('p', {}, 'Pick or drop the Decrypted-Saves .zip the bot sent you. No need to unzip it. It stays on your device.'),
       getFileGuide(),
       input);
     box.ondragover = e => { e.preventDefault(); box.classList.add('over'); };
