@@ -10,7 +10,7 @@
   let serial = 0;
   const idOf = s => ids.get(s) || (ids.set(s, ++serial), serial);
   function terrain(world, dim) {
-    const key = dim + ':' + world.edits();
+    const key = dim + ':' + world.stamp();
     if (ground.get(world)?.key === key) return ground.get(world).value;
     const keep = value => { ground.set(world, { key, value }); return value; };
     const chunks = [...world.surfaces(dim)];
@@ -69,10 +69,10 @@
       const s = M.s, at = M.at;
       if (!importing || !s || !at) return compare.replaceChildren();
       const key = [M.dim, idOf(s), at, M.air].join('|');
-      if (M.placed === key + '|' + world.edits()) return compare.replaceChildren(h('p', { className: 'note' }, 'This building is in your world now. The Export page shows your whole world before and after.'));
+      if (M.placed === key + '|' + world.stamp()) return compare.replaceChildren(h('p', { className: 'note' }, 'This building is in your world now. The Export page shows your whole world before and after.'));
       compare.replaceChildren(h('div', { className: 'card' }, h('h2', {}, 'Your world before and after'),
         UI.beforeAfter('import', world, { dim: M.dim, lo: [at[0] - 32, at[2] - 32], hi: [at[0] + s.w + 31, at[2] + s.l + 31], paste: { origin: [...at], s, air: M.air },
-          center: [at[0] + s.w / 2, at[1] + s.h / 3, at[2] + s.l / 2], dist: Math.max(50, Math.max(s.w, s.h, s.l) * 2), key: key + '|' + world.edits() })));
+          center: [at[0] + s.w / 2, at[1] + s.h / 3, at[2] + s.l / 2], dist: Math.max(50, Math.max(s.w, s.h, s.l) * 2), key: key + '|' + world.stamp() })));
     };
     let model = null;
     const show3d = s => { if (s === model) return; model = s; view3d.set(s); below.replaceChildren(...(s ? [h('div', { className: 'card' }, h('h2', {}, '3D view'), view3d.el), blockList(s)] : [])); };
@@ -177,7 +177,7 @@
             try {
               if (!world.paste(M.dim, M.at, M.s, { air: M.air })) return UI.toast('Nothing to place there');
             } catch (e) { return UI.toast(e.message); }
-            M.placed = [M.dim, idOf(M.s), M.at, M.air].join('|') + '|' + world.edits();
+            M.placed = [M.dim, idOf(M.s), M.at, M.air].join('|') + '|' + world.stamp();
             after(`Building placed: ${num(p.placed)} blocks`);
           } }, 'Place building'),
           h('button', { type: 'button', disabled: !world.edits(), onclick: () => { world.undo(); after('Undid the last block change'); } }, 'Undo')));

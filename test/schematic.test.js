@@ -44,3 +44,19 @@ test('four turns give back the same building', () => {
   const s = make(2, 1, 3, [53, 50, 65, 33, 69, 106], [1, 2, 4, 3, 11, 5]);
   assert.deepEqual(B.rotate(B.rotate(B.rotate(B.rotate(s)))), s);
 });
+const stack = () => ({ w: 2, h: 3, l: 1, blocks: Uint16Array.from([1, 4, 1, 0, 20, 0]), data: Uint8Array.from([3, 0, 0, 0, 0, 0]), tiles: [] });
+test('a building becomes a small world for the 3D view, standing on grass', () => {
+  const w = globalThis.PSE.schematic.asWorld(stack()), c = w.copy(0, [0, 0, 0], [1, 3, 0]);
+  assert.deepEqual([...c.blocks], [2, 2, 1, 4, 1, 0, 20, 0]);
+  assert.deepEqual([...c.data], [0, 0, 3, 0, 0, 0, 0, 0]);
+});
+test('only the asked-for layers are in that world', () => {
+  const c = globalThis.PSE.schematic.asWorld(stack(), 1).copy(0, [0, 0, 0], [1, 3, 0]);
+  assert.deepEqual([...c.blocks], [2, 2, 1, 4, 0, 0, 0, 0]);
+});
+test('its chunks cover the building and the grass around it, as tall as what is showing', () => {
+  const chunks = [...globalThis.PSE.schematic.asWorld(stack()).surfaces()];
+  assert.deepEqual(chunks.map(c => c.x + ':' + c.z).sort(), ['-1:-1', '-1:0', '0:-1', '0:0']);
+  const home = chunks.find(c => c.x === 0 && c.z === 0);
+  assert.deepEqual([home.tops[0], home.tops[1], home.tops[2]], [3, 1, 0]);
+});

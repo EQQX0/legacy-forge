@@ -60,5 +60,34 @@
     const tiles = s.tiles.map(t => { const c = structuredClone(t), x = t.v.x.v, z = t.v.z.v; c.v.x = N.I(s.l - 1 - z); c.v.z = N.I(x); return c; });
     return { w, h: s.h, l, blocks, data, tiles };
   }
-  PSE.schematic = { read, write, rotate };
+  // A building as something the 3D view can draw: its bottom layer at y 1, on a patch of grass. layers cuts it off from the top.
+  function asWorld(s, layers = s.h) {
+    const M = 8, at = (x, y, z) => (x < 0 || z < 0 || x >= s.w || z >= s.l || y < 1 || y > layers ? -1 : ((y - 1) * s.l + z) * s.w + x);
+    const lawn = (x, z) => x >= -M && z >= -M && x < s.w + M && z < s.l + M;
+    return {
+      edits: () => 0,
+      *surfaces() {
+        for (let cx = -M >> 4; cx <= (s.w + M - 1) >> 4; cx++) for (let cz = -M >> 4; cz <= (s.l + M - 1) >> 4; cz++) {
+          const out = { x: cx, z: cz, ids: new Uint16Array(256), tops: new Int16Array(256).fill(-1) };
+          for (let i = 0; i < 256; i++) {
+            const x = cx * 16 + (i & 15), z = cz * 16 + (i >> 4);
+            if (!lawn(x, z)) continue;
+            out.tops[i] = 0; out.ids[i] = 2;
+            for (let y = layers; y > 0; y--) { const o = at(x, y, z); if (o >= 0 && s.blocks[o]) { out.tops[i] = y; out.ids[i] = s.blocks[o]; break; } }
+          }
+          yield out;
+        }
+      },
+      copy(dim, a, b) {
+        const [w, h, l] = b.map((v, i) => v - a[i] + 1), blocks = new Uint16Array(w * h * l), data = new Uint8Array(w * h * l);
+        for (let y = 0; y < h; y++) for (let z = 0; z < l; z++) for (let x = 0; x < w; x++) {
+          const p = [a[0] + x, a[1] + y, a[2] + z], q = (y * l + z) * w + x, o = at(...p);
+          if (o >= 0) { blocks[q] = s.blocks[o]; data[q] = s.data[o]; }
+          else if (p[1] === 0 && lawn(p[0], p[2])) blocks[q] = 2;
+        }
+        return { w, h, l, blocks, data, tiles: [] };
+      },
+    };
+  }
+  PSE.schematic = { asWorld, read, write, rotate };
 })();

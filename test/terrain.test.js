@@ -229,3 +229,13 @@ test('changed() says where the edits are, per dimension', async () => {
   w.fill(0, [3, 40, 5], [3, 40, 5], 57, 0); w.fill(0, [40, 40, -20], [40, 40, -20], 57, 0);
   assert.deepEqual(w.changed(), [{ dim: 0, lo: [0, -32], hi: [47, 15] }]);
 });
+test('the world stamp is different after undoing and making another edit, even though the edit count is the same', async () => {
+  const w = await T.open(files()), fresh = w.stamp();
+  w.fill(0, [3, 40, 5], [3, 40, 5], 57, 0);
+  const first = w.stamp();
+  assert.notEqual(first, fresh);
+  w.undo();
+  w.fill(0, [3, 40, 5], [3, 40, 5], 41, 0);
+  assert.equal(w.edits(), 1);
+  assert.notEqual(w.stamp(), first);
+});

@@ -148,6 +148,7 @@
   const dimOf = name => ({ '0000': 0, '0001': -1, '0002': 1 })[/^GAMEDATA_([0-9a-f]{4})[0-9a-f]{4}$/i.exec(name)?.[1]];
   async function open(files) {
     const regions = [], chunks = new Map(), history = [];
+    let undos = 0;
     for (const f of files) {
       const dim = dimOf(f.name);
       if (dim === undefined) continue;
@@ -244,6 +245,7 @@
         return {
           count: () => mine.length,
           edits: () => 0,
+          stamp: () => '',
           *surfaces() {
             for (const k of mine) {
               const out = surface(k[field], k.x, k.z);
@@ -410,10 +412,13 @@
       undo() {
         const last = history.pop();
         if (!last) return false;
+        undos++;
         for (const [k, raw] of last) { k.raw = raw; k.surface = null; }
         return true;
       },
       edits: () => history.length,
+      // Changes whenever the blocks might have, for anything that caches a picture of them.
+      stamp: () => history.length + '.' + undos,
       selfCheck() {
         let bad = 0;
         for (const k of chunks.values()) {

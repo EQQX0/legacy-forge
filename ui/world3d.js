@@ -56,7 +56,7 @@ void main(){ if (texture(tex, vuv).a < .35) discard; }`;
   // opts, for anything other than the Map tab: slot names the view, owner and key say when it has to be rebuilt, cam and dist place the camera.
   UI.world3d = (world, dim, start, opts = {}) => {
     const slot = opts.slot || 'map', owner = opts.owner || world, home = { ...START, dist: opts.dist || START.dist };
-    const key = dim + ':' + (opts.key ?? world.edits());
+    const key = dim + ':' + (opts.key ?? world.stamp());
     let live = views.get(slot);
     if (live && live.owner === owner && live.key === key) { live.wake(); return live.el; }
     const same = live && live.owner === owner && live.dim === dim;
