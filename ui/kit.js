@@ -235,7 +235,8 @@
   UI.inventory = (items, onChange, { ender = false, slots = 0 } = {}) => {
     const cell = (slot, hint) => {
       const it = items.find(i => i.slot === slot);
-      const label = it ? (UI.plain(it.name) || UI.short(it.id)) + (it.count > 1 ? ', ' + it.count : '') : 'Empty ' + (hint || 'slot ' + (slot + 1));
+      const wear = it && PSE.variants.wear(it);
+      const label = it ? (UI.plain(it.name) || UI.short(it.id)) + (it.count > 1 ? ', ' + it.count : '') + (wear ? `, ${wear.left} of ${wear.max} uses left` : '') : 'Empty ' + (hint || 'slot ' + (slot + 1));
       const b = h('button', { type: 'button', className: 'slot' + (it?.ench?.length ? ' ench' : ''), title: label, 'aria-label': label,
         onclick: async () => {
           const r = await UI.itemDialog(it, slot);
@@ -243,7 +244,14 @@
           const rest = items.filter(i => i !== it);
           onChange(r.remove ? rest : [...rest, r], r.remove ? 'Removed ' + UI.short(it.id) : (it ? 'Edited ' : 'Added ') + UI.short(r.id));
         } });
-      if (it) { b.append(UI.icon(it.id, it.damage)); if (it.count > 1) b.append(h('span', { className: 'n' }, String(it.count))); }
+      if (it) { b.append(UI.icon(it.id, it.damage)); if (it.count > 1) b.append(h('span', { className: 'n' }, String(it.count)));
+        if (wear) {
+          const fill = h('i', {}), part = wear.left / wear.max;
+          fill.style.width = part * 100 + '%';
+          fill.style.background = `hsl(${Math.round(part * 120)} 100% 50%)`;
+          b.append(h('span', { className: 'wear', 'aria-hidden': 'true' }, fill));
+        }
+      }
       else if (hint) b.append(h('span', { className: 'hint' }, hint));
       return b;
     };

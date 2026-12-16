@@ -32,3 +32,13 @@ test('wood and stone offer their types by name', () => {
   assert.deepEqual(of('stone').list[1], [1, 'Granite']);
   assert.deepEqual(of('skull').list[4], [4, 'Creeper']);
 });
+const wear = it => PSE.variants.wear(it);
+test('a worn tool has a bar for the part that is left', () => {
+  assert.deepEqual(wear({ id: 'minecraft:diamond_sword', damage: 1461 }), { left: 100, max: 1561 });
+  assert.deepEqual(wear({ id: 'iron_boots', damage: 9999 }), { left: 0, max: 195 });
+});
+test('no bar on a brand new or unbreakable tool, or on a colored block', () => {
+  assert.equal(wear({ id: 'minecraft:diamond_sword', damage: 0 }), null);
+  assert.equal(wear({ id: 'minecraft:diamond_sword', damage: 500, unbreakable: true }), null);
+  assert.equal(wear({ id: 'minecraft:wool', damage: 14 }), null);
+});

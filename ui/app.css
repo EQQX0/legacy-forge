@@ -265,3 +265,5 @@ footer{color:#cfcfcf;font-size:13px;text-align:center;padding:4px 16px 28px}
 .dura{display:flex;gap:10px;align-items:center}
 .dura input{flex:1}
 .advanced summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+.slot .wear{position:absolute;left:14%;right:14%;bottom:9%;height:8%;min-height:3px;background:#000;pointer-events:none}
+.slot .wear i{display:block;height:65%}

@@ -30,6 +30,11 @@
   for (const [m, k] of Object.entries(armor)) [['helmet', 11], ['chestplate', 16], ['leggings', 15], ['boots', 13]].forEach(([p, n]) => { uses[`${m}_${p}`] = n * k; });
   PSE.variants = {
     ids: Object.keys(lists),
+    // Uses left on a tool or armor that shows wear, or null when the game would draw no bar.
+    wear(it) {
+      const max = this.of(it.id)?.max;
+      return max && it.damage > 0 && !it.unbreakable ? { left: Math.max(0, max - it.damage), max } : null;
+    },
     of(id) {
       const k = String(id).trim().replace('minecraft:', '');
       if (Object.hasOwn(uses, k)) return { max: uses[k] };
