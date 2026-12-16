@@ -20,8 +20,9 @@
     clearTimeout(timer); timer = setTimeout(() => t.classList.remove('on'), 2600);
   };
   const T = PSE.textures;
-  UI.icon = id => {
-    const data = T.icons[String(id).replace('minecraft:', '')];
+  // Color and wood variants share an id and differ by damage value; tools use damage for wear, so fall back to the plain id.
+  UI.icon = (id, damage = 0) => {
+    const key = String(id).replace('minecraft:', ''), data = T.icons[key + ':' + damage] || T.icons[key];
     if (!data) return h('span', { className: 'noicon', 'aria-hidden': 'true' }, UI.short(id));
     return h('img', { src: 'data:image/png;base64,' + data, alt: '', draggable: false });
   };
@@ -167,7 +168,7 @@
           const rest = items.filter(i => i !== it);
           onChange(r.remove ? rest : [...rest, r], r.remove ? 'Removed ' + UI.short(it.id) : (it ? 'Edited ' : 'Added ') + UI.short(r.id));
         } });
-      if (it) { b.append(UI.icon(it.id)); if (it.count > 1) b.append(h('span', { className: 'n' }, String(it.count))); }
+      if (it) { b.append(UI.icon(it.id, it.damage)); if (it.count > 1) b.append(h('span', { className: 'n' }, String(it.count))); }
       else if (hint) b.append(h('span', { className: 'hint' }, hint));
       return b;
     };

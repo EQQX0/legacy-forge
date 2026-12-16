@@ -211,7 +211,7 @@
     const pick = (t, k, text) => h('button', { type: 'button', onclick: async () => {
       const r = await UI.itemDialog(t[k], 0);
       if (r && !r.remove) { t[k] = r; UI.render(); }
-    } }, UI.icon(t[k].id), `${text}: ${t[k].count || 1} × ${UI.plain(t[k].name || '') || UI.short(t[k].id)}`);
+    } }, UI.icon(t[k].id, t[k].damage), `${text}: ${t[k].count || 1} × ${UI.plain(t[k].name || '') || UI.short(t[k].id)}`);
     const make = () => {
       if (!trades.length) return UI.toast('Add at least one trade first');
       edit(`Added villager "${UI.plain(name.value)}"`, a => {
