@@ -46,7 +46,7 @@
         h('div', { className: 'card' },
           h('h1', {}, label(n)),
           h('h2', {}, 'Inventory'), inv,
-          h('p', { className: 'dim' }, 'Tap any slot to add or edit. Off hand is not tested on a PS4 yet.'),
+          h('p', { className: 'dim' }, 'Tap any slot to add or edit.'),
           h('h2', {}, 'Ender chest'), end,
           h('h2', {}, 'Teleport'),
           h('div', { className: 'row' }, UI.field('X', x), UI.field('Y (height)', y), UI.field('Z', z),
@@ -100,7 +100,6 @@
       h('div', { className: 'row' }, UI.field('How', mode), h('button', { type: 'button', className: 'primary', onclick: giveAll }, `Give to all ${files.length}`)),
       h('h2', {}, 'For brand new players'),
       h('p', {}, `Adds a villager at world spawn (${L.SpawnX}, ${L.SpawnY}, ${L.SpawnZ}) who sells each item above for one of the item below, as many times as people want.`),
-      untested('Villagers added by this editor need one test load.'),
       h('div', { className: 'row' }, UI.field('They pay', cost), h('button', { type: 'button', onclick: shop }, 'Add villager at spawn')));
   }
 
@@ -139,7 +138,7 @@
       h('datalist', { id: 'items' }, PSE.catalog.items.map(v => h('option', { value: v }))),
       h('div', { className: 'row', style: 'max-width:320px' }, UI.field('World', dim)),
       h('h2', {}, 'Add a mob'),
-      L.Difficulty === 0 ? h('p', { className: 'note' }, 'This world is on Peaceful, so zombies, slimes and other hostile mobs disappear as soon as it loads. Set Difficulty to Easy on the World page, or in the game, to keep them.') : null,
+      L.Difficulty === 0 ? h('p', { className: 'note' }, 'This world is on Peaceful, so zombies, slimes and other hostile mobs disappear as soon as it loads. The PS4 picks the difficulty when you load the world, so choose Easy or higher in the game before you load it.') : null,
       untested('New mobs, their gear, health and size need one test load.'),
       h('div', { className: 'card' },
         h('div', { className: 'row' }, UI.field('Mob', type), UI.field('Name', name), UI.field('Health', health), UI.field('Size', size)),
@@ -170,7 +169,6 @@
     return h('div', {},
       h('h1', {}, 'Villagers'),
       h('p', {}, 'Make a villager that sells whatever you want, for whatever you want. Trades never run out.'),
-      untested('Custom villagers need one test load.'),
       h('div', { className: 'card' },
         h('div', { className: 'row' }, UI.field('Name', name), UI.field('X', x), UI.field('Y (height)', y), UI.field('Z', z)),
         h('h2', {}, 'Trades'),
@@ -204,7 +202,6 @@
     return h('div', {},
       h('h1', {}, 'Map pictures'),
       h('p', {}, 'Pick any image. It is cropped square and converted to Minecraft\'s map colors.'),
-      untested('The PS4 might use slightly different map colors.'),
       h('div', { className: 'maps' }, cards));
   }
 
@@ -232,7 +229,8 @@
       h('h1', {}, 'World'),
       h('div', { className: 'card' },
         h('div', { className: 'row' }, Object.entries(f).map(([k, el]) => UI.field(labels[k], el))),
-        h('p', {}), h('button', { type: 'button', className: 'primary', onclick: saveIt }, 'Save world settings')));
+        h('p', {}), h('p', { className: 'dim' }, 'The PS4 uses the difficulty you pick in the game when you load the world, so change that one there.'),
+        h('button', { type: 'button', className: 'primary', onclick: saveIt }, 'Save world settings')));
   }
 
   function download(bytes, name) {

@@ -29,3 +29,8 @@ test('an edit that throws leaves nothing half-applied', async () => {
   assert.ok(h.same(s.archive.inflated(), h.inflated));
   assert.deepEqual(s.changes(), []);
 });
+test('a map with a picture is centered far from the play area, so the game cannot draw terrain on it', async () => {
+  const b = (await h.open()).get('data/map_0.dat');
+  const d = PSE.nbt.read(PSE.world.setMapPixels(b, new Uint8ClampedArray(128 * 128 * 4))).tag.v.data.v;
+  assert.ok(Math.abs(d.xCenter.v) >= 10000000 && Math.abs(d.zCenter.v) >= 10000000);
+});

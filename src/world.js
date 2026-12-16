@@ -29,7 +29,9 @@
     }),
     mapColors: bytes => colorTag(N.read(bytes).tag.v).v,
     setMapPixels: (bytes, rgba) => PSE.players.patch(bytes, v => {
-      const c = colorTag(v).v;
+      const c = colorTag(v).v, d = (v.data || { v }).v;
+      // The game draws terrain onto any map whose area a player walks through.
+      d.xCenter = N.I(20000000); d.zCenter = N.I(20000000);
       for (let p = 0; p < c.length; p++)
         c[p] = rgba[p * 4 + 3] < 128 ? 0 : nearest(rgba[p * 4], rgba[p * 4 + 1], rgba[p * 4 + 2]);
     }),

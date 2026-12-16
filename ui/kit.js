@@ -97,6 +97,7 @@
       h('datalist', { id: 'items' }, C.items.map(v => h('option', { value: v }))),
       h('div', { className: 'row' }, UI.field('Amount', count), UI.field('Damage or variant', damage)),
       UI.field('Name', name), UI.field('Lore, one line per row', lore), sw,
+      h('p', { className: 'dim' }, 'On PS4, name colors only show when the item is in an item frame.'),
       h('div', {}, h('h2', {}, 'Enchantments'), ench,
         h('button', { type: 'button', onclick: () => addEnch({ id: 16, lvl: 5 }) }, 'Add enchantment')),
       h('div', {}, h('h2', {}, 'Potion effects'), h('p', { className: 'dim' }, 'For potions. Columns: effect, level, seconds.'), pot,
