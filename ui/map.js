@@ -21,10 +21,8 @@
   function picture(dim) {
     const b = S.blocks;
     if (!b || !b.world.count(dim)) return null;
-    const key = dim + (M.seen ? ':seen' : '');
-    if (key in b.pictures) return b.pictures[key];
-    const chunks = [...b.world.surfaces(dim)].filter(c => c.visited || !M.seen);
-    if (!chunks.length) return (b.pictures[key] = null);
+    if (b.pictures[dim]) return b.pictures[dim];
+    const chunks = [...b.world.surfaces(dim)];
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (const c of chunks) { x0 = Math.min(x0, c.x); z0 = Math.min(z0, c.z); x1 = Math.max(x1, c.x); z1 = Math.max(z1, c.z); }
     const cv = h('canvas', { className: 'wm-terrain', width: (x1 - x0 + 1) * 16, height: (z1 - z0 + 1) * 16 });
@@ -37,7 +35,7 @@
       img.data[p] = r * k; img.data[p + 1] = gg * k; img.data[p + 2] = bb * k; img.data[p + 3] = 255;
     }
     g.putImageData(img, 0, 0);
-    return (b.pictures[key] = { cv, x: x0 * 16, z: z0 * 16 });
+    return (b.pictures[dim] = { cv, x: x0 * 16, z: z0 * 16 });
   }
   const round = n => Math.round(n * 10) / 10;
   // Where the world ends, in blocks: [west, north, east, south]. The End has no size in the save, so its saved chunks are used.
@@ -369,7 +367,6 @@
     };
     const filters = h('div', { className: 'wm-filters', role: 'group', 'aria-label': 'Show on the map' }, KINDS.map(([k, text]) =>
       h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: !M.hide.has(k), onchange: e => { e.target.checked ? M.hide.delete(k) : M.hide.add(k); UI.render(); } }), h('i', { className: `wm-swatch wm-k-${k}` }), text)));
-    if (hasBlocks) filters.append(h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: !!M.seen, onchange: e => { M.seen = e.target.checked; UI.render(); } }), 'Only discovered parts'));
     const tools = hasBlocks
       ? h('div', { className: 'row wm-tools', role: 'group', 'aria-label': 'Tool' }, [['move', 'Players and mobs'], ['blocks', 'Teleport blocks']].map(([k, text]) =>
         h('button', { type: 'button', className: tool === k ? 'primary' : '', 'aria-pressed': String(tool === k), onclick: () => { M.tool = k; M.sel = null; UI.render(); } }, text)))

@@ -138,10 +138,3 @@ test('the spot for a chest next to a player is air, on solid ground, and not whe
 test('there is no spot for a chest outside the saved world', async () => {
   assert.equal((await T.open(files())).spotNear(0, [99999, 20, 0]), null);
 });
-test('a chunk says whether a player has ever been near it', async () => {
-  const w = await T.open(files());
-  const count = dim => [...w.surfaces(dim)].filter(c => c.visited).length;
-  assert.equal(count(0), 2789);
-  assert.equal(count(-1), 0);
-  assert.equal(count(1), 144);
-});
