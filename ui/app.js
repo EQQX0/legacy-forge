@@ -58,6 +58,7 @@
     const box = h('div', { className: 'hero' },
       h('h1', {}, title),
       h('p', {}, 'Edit your PS4 Minecraft world: items, players, mobs, villagers and map pictures.'),
+      h('p', { className: 'by' }, 'Built by ', h('b', {}, 'EQQX2')),
       h('div', { className: 'hotbar', 'aria-hidden': 'true' }, shown.map(id => h('span', {}, UI.icon(id)))),
       h('button', { type: 'button', className: 'primary', onclick: () => input.click() }, 'Open my save'),
       h('label', { className: 'check' },
