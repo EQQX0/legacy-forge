@@ -121,7 +121,6 @@
     const count = h('input', { type: 'number', value: it.count, min: 1, max: 127 });
     const damage = h('input', { type: 'number', value: it.damage, min: 0, max: 32767 });
     const name = h('input', { value: it.name, placeholder: 'Leave empty for the normal name' });
-    const lore = h('textarea', { value: it.lore.join('\n'), rows: 2 });
     const unb = h('input', { type: 'checkbox', checked: it.unbreakable });
     const unbRow = h('label', { className: 'check' }, unb, 'Unbreakable');
     const find = h('input', { type: 'search', placeholder: 'sword, apple, shulker...' });
@@ -217,12 +216,6 @@
         amount: what.value === a.attr && +n.value === V.fromAmount(a.attr, a.op, a.amount) ? a.amount : V.toAmount(what.value, op, +n.value) });
       attrs.append(row);
     };
-    let last = name;
-    name.onfocus = () => (last = name); lore.onfocus = () => (last = lore);
-    const sw = h('div', { className: 'swatches' }, C.colorCodes.map(c => h('button', {
-      type: 'button', title: 'Insert color ' + c.hex, 'aria-label': 'Insert color ' + c.hex, style: 'background:' + c.hex,
-      onclick: () => last.setRangeText(c.code, last.selectionStart, last.selectionEnd, 'end'),
-    })));
     const ench = h('div', { className: 'lines' }), pot = h('div', { className: 'lines' });
     const x = row => h('button', { type: 'button', 'aria-label': 'Remove', onclick: () => row.remove() }, '✕');
     const addEnch = e => {
@@ -253,8 +246,7 @@
       h('datalist', { id: 'items' }, C.items.map(v => h('option', { value: v }))),
       h('div', { className: 'f' }, 'Amount', UI.slide(count, 127, 'Amount')),
       h('details', { className: 'advanced' }, h('summary', {}, 'Advanced'), UI.field('Damage number', damage)),
-      UI.field('Name', name), UI.field('Lore, one line per row', lore), sw,
-      h('p', { className: 'dim' }, 'On PS4, name colors only show when the item is in an item frame.'),
+      UI.field('Name', name),
       h('div', {}, h('h2', {}, 'Enchantments'), ench,
         h('button', { type: 'button', onclick: () => addEnch({ id: 16, lvl: 5 }) }, 'Add enchantment')),
       h('div', {}, h('h2', {}, 'Attributes'),
@@ -272,7 +264,7 @@
       if (!v) return;
       if (!v.includes(':')) v = 'minecraft:' + v;
       close({ ...it, slot, id: v, count: +count.value || 1, damage: +damage.value || 0, name: name.value,
-        lore: lore.value ? lore.value.split('\n') : [], unbreakable: unb.checked && (!!PSE.variants.of(v)?.max || v === item?.id),
+        unbreakable: unb.checked && (!!PSE.variants.of(v)?.max || v === item?.id),
         ench: [...ench.children].map(r => ({ id: +r.children[0].value, lvl: +r.querySelector('input[type=number]').value })),
         potion: [...pot.children].map(r => ({ id: +r.children[0].value, amp: r.children[1].value - 1, ticks: r.children[2].value * 20 })),
         attrs: [...attrs.children].map(r => r.read()) });
