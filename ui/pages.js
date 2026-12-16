@@ -175,8 +175,8 @@
       h('h3', {}, 'On this site'),
       h('ol', {},
         step('Find your map in the list below.', 'No maps? In Minecraft, craft a map, use it once, save the world, and decrypt the save again. This site can only paint maps that already exist.'),
-        step('Press "Put a picture on it".', 'Any PNG or JPG. It gets cut to a square, so keep the important part in the middle. Big shapes and strong colors look best.'),
-        step('Check the preview.', 'What you see is close to what the PS4 shows. Wrong picture? Press Undo at the top.'),
+        step('Press "Put a picture on it".', 'Any PNG or JPG, any shape. Choose the whole picture or fill the map, zoom, and drag it into place. Big shapes and strong colors look best.'),
+        step('Line it up and press "Put it on the map".', 'The preview is close to what the PS4 shows. Wrong picture? Press Undo at the top.'),
         step('Press Export, then "Download new GAMEDATA".', 'Keep the file name exactly GAMEDATA. If your browser saved it as GAMEDATA (1), rename it.')),
       h('h3', {}, 'On Discord and your PS4'),
       h('ol', { start: 5 },
@@ -184,6 +184,48 @@
         step('Put the bot\'s files on your USB.', 'Unzip it. The .0 and .0.bin go in PS4 / SAVEDATA / your ID / your game ID, next to your original .1 and .1.bin. You need all 4.'),
         step('On the PS4, copy the save from USB.', 'Settings > Application Saved Data Management > Saved Data on USB Storage Device > Copy to System Storage. This replaces the world, so keep a copy of your original 4 files.'),
         step('Load the world and hold the map.', 'Map not in your inventory? On the Players page, add minecraft:filled_map and set "Damage or variant" to the map number (map 0 = 0).')));
+  }
+
+  // Lines a picture up on a map before it is painted: the canvas shows the map's own colours while you move it.
+  function pictureEditor(card, n, bmp) {
+    const o = { fit: 'whole', zoom: 1, dx: 0, dy: 0 }, bgs = { None: null, Black: '#000', White: '#fff' };
+    let bg = 'None', px;
+    const cv = h('canvas', { className: 'map map-edit', width: 128, height: 128, role: 'img', 'aria-label': 'Preview of the map. Drag to move the picture.' });
+    const t = h('canvas', { width: 128, height: 128 }), g = t.getContext('2d', { willReadFrequently: true });
+    const paint = () => {
+      g.clearRect(0, 0, 128, 128);
+      if (bgs[bg]) { g.fillStyle = bgs[bg]; g.fillRect(0, 0, 128, 128); }
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(bmp, ...PSE.pixelart.frame(bmp.width, bmp.height, o));
+      px = g.getImageData(0, 0, 128, 128).data;
+      cv.getContext('2d').putImageData(new ImageData(W.mapToRgba(W.setMapPixels(A().get(n), px)), 128, 128), 0, 0);
+    };
+    let drag = null;
+    cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, dx: o.dx, dy: o.dy }; };
+    cv.onpointerup = cv.onpointercancel = () => { drag = null; };
+    cv.onpointermove = e => {
+      if (!drag) return;
+      const k = 128 / cv.getBoundingClientRect().width;
+      o.dx = drag.dx + (e.clientX - drag.x) * k; o.dy = drag.dy + (e.clientY - drag.y) * k; paint();
+    };
+    const fits = [['whole', 'Whole picture in 1x1'], ['fill', 'Fill the map']].map(([k, text]) =>
+      h('button', { type: 'button', className: o.fit === k ? 'primary' : '', 'aria-pressed': String(o.fit === k), onclick: () => {
+        Object.assign(o, { fit: k, zoom: 1, dx: 0, dy: 0 }); zoom.value = 1;
+        fits.forEach(b => { const on = b.textContent === text; b.className = on ? 'primary' : ''; b.setAttribute('aria-pressed', String(on)); });
+        paint();
+      } }, text));
+    const zoom = h('input', { type: 'range', min: .25, max: 6, step: .05, value: 1 });
+    zoom.oninput = () => { const k = +zoom.value / o.zoom; o.zoom = +zoom.value; o.dx *= k; o.dy *= k; paint(); };
+    const back = h('select', {}, Object.keys(bgs).map(k => h('option', {}, k)));
+    back.onchange = () => { bg = back.value; paint(); };
+    const title = n.slice(5, -4).replace('_', ' ');
+    card.classList.add('map-editing');
+    card.replaceChildren(cv, h('h2', {}, title), h('p', { className: 'dim' }, 'Drag the picture to move it.'),
+      h('div', { className: 'row' }, fits), UI.field('Zoom', zoom), UI.field('Color around it', back),
+      h('div', { className: 'row' },
+        h('button', { type: 'button', className: 'primary', onclick: () => edit(`New picture on ${title}`, a => a.set(n, W.setMapPixels(a.get(n), px))) }, 'Put it on the map'),
+        h('button', { type: 'button', onclick: () => UI.render() }, 'Cancel')));
+    paint();
   }
 
   function maps() {
@@ -196,11 +238,7 @@
         const f = input.files[0]; if (!f) return;
         let bmp;
         try { bmp = await createImageBitmap(f); } catch { return UI.toast('That file is not a picture I can read. Try a PNG or JPG.'); }
-        const t = h('canvas', { width: 128, height: 128 }), g = t.getContext('2d', { willReadFrequently: true });
-        const s = Math.min(bmp.width, bmp.height);
-        g.drawImage(bmp, (bmp.width - s) / 2, (bmp.height - s) / 2, s, s, 0, 0, 128, 128);
-        const px = g.getImageData(0, 0, 128, 128).data;
-        edit(`New picture on ${n.slice(5, -4).replace('_', ' ')}`, a => a.set(n, W.setMapPixels(a.get(n), px)));
+        pictureEditor(input.closest('.card'), n, bmp);
       };
       const locked = W.mapLocked(A().get(n)), title = n.slice(5, -4).replace('_', ' ');
       return h('div', { className: 'card' }, c, h('h2', {}, title, locked ? h('span', { className: 'locked' }, 'Locked') : null), input,

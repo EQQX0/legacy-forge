@@ -38,6 +38,44 @@
     return [...n].sort((a, b) => b[1] - a[1]);
   }
   const num = v => v.toLocaleString('en-US');
+  const art = { bmp: null, name: '', size: 64, standing: true, s: null };
+  function picturePanel(done) {
+    const input = h('input', { type: 'file', accept: 'image/*', hidden: true });
+    input.onchange = async () => {
+      const f = input.files[0];
+      if (!f) return;
+      try { art.bmp = await createImageBitmap(f); } catch { return UI.toast('That file is not a picture I can read. Try a PNG or JPG.'); }
+      art.name = f.name; UI.render();
+    };
+    const out = [h('h2', {}, 'Picture to pixel art'),
+      h('button', { type: 'button', className: art.bmp ? '' : 'primary', onclick: () => input.click() }, art.bmp ? 'Choose another picture' : 'Choose a picture'), input];
+    if (!art.bmp) return h('div', { className: 'card b-art' }, out, h('p', {}, 'Pick a photo, logo or drawing. It becomes colored blocks you can place in your world.'), h('p', { className: 'dim' }, 'Simple pictures with strong colors look best. See-through parts of a PNG stay empty.'));
+    const cv = h('canvas', { className: 'b-art-view', role: 'img', 'aria-label': 'Preview of the pixel art' });
+    const info = h('p', { role: 'status' });
+    const paint = () => {
+      const long = Math.max(art.bmp.width, art.bmp.height), k = art.size / long;
+      const w = Math.max(1, Math.round(art.bmp.width * k)), hh = Math.max(1, Math.round(art.bmp.height * k));
+      const t = h('canvas', { width: w, height: hh }), g = t.getContext('2d', { willReadFrequently: true });
+      g.imageSmoothingQuality = 'high'; g.drawImage(art.bmp, 0, 0, w, hh);
+      art.s = PSE.pixelart.blocks(g.getImageData(0, 0, w, hh).data, w, hh, { standing: art.standing });
+      cv.width = w; cv.height = hh;
+      const c = cv.getContext('2d'), img = c.createImageData(w, hh);
+      for (let row = 0; row < hh; row++) for (let x = 0; x < w; x++) {
+        const o = (art.standing ? hh - 1 - row : row) * w + x;
+        if (!art.s.blocks[o]) continue;
+        img.data.set([...PSE.pixelart.color(art.s.blocks[o], art.s.data[o]), 255], (row * w + x) * 4);
+      }
+      c.putImageData(img, 0, 0);
+      info.textContent = `${w} x ${hh} blocks, ${num(art.s.blocks.reduce((n, b) => n + (b > 0), 0))} in total.`;
+    };
+    const size = h('input', { type: 'range', min: 16, max: 240, step: 1, value: art.size });
+    size.oninput = () => { art.size = +size.value; paint(); };
+    const way = UI.select([{ id: 1, name: 'Standing up, like a wall' }, { id: 0, name: 'Flat on the ground' }], art.standing ? 1 : 0);
+    way.onchange = () => { art.standing = !!+way.value; paint(); };
+    paint();
+    return h('div', { className: 'card b-art' }, out, cv, info, UI.field('Size (longest side, in blocks)', size), UI.field('Which way', way),
+      h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', onclick: () => done(art.s, art.name) }, 'Place it in my world')));
+  }
   const onPs4 = id => id < 512;
   function blockList(s) {
     const rows = counts(s), total = rows.reduce((t, r) => t + r[1], 0);
@@ -53,9 +91,12 @@
 
   function page() {
     const title = h('h1', {}, 'Buildings');
+    const tabs = () => h('div', { className: 'row wm-tools', role: 'group', 'aria-label': 'Import or export' }, [['import', 'Import'], ['export', 'Export'], ['other', 'From another map'], ['picture', 'Picture to pixel art']].map(([k, text]) =>
+      h('button', { type: 'button', className: M.mode === k ? 'primary' : '', 'aria-pressed': String(M.mode === k), onclick: () => { M.mode = k; UI.render(); } }, text)));
     const world = S.blocks?.world;
     if (!world) return h('div', {}, title, h('p', { className: 'note' }, 'Your zip has no .1 files, so there are no blocks to copy or place. Decrypt your .0 and .1 files together with the bot and open that zip.'));
     if (owner !== world) { owner = world; other = null; Object.assign(M, { view: null, at: null, box: null, y: null }); }
+    if (M.mode === 'picture') return h('div', {}, title, tabs(), picturePanel((s, file) => { Object.assign(M, { s, file, at: null, mode: 'import' }); UI.render(); }));
     const importing = M.mode === 'import', borrowing = M.mode === 'other';
     // T holds the map being looked at: this save, or the other one.
     const T = borrowing && other ? other : M, src = borrowing ? other?.world : world;
@@ -252,8 +293,7 @@
     dim.onchange = () => { Object.assign(T, { dim: +dim.value, view: null, box: null, y: null }); if (T === M) M.at = null; UI.render(); };
     refresh();
     return h('div', {}, title,
-      h('div', { className: 'row wm-tools', role: 'group', 'aria-label': 'Import or export' }, [['import', 'Import'], ['export', 'Export'], ['other', 'From another map']].map(([k, text]) =>
-        h('button', { type: 'button', className: M.mode === k ? 'primary' : '', 'aria-pressed': String(M.mode === k), onclick: () => { M.mode = k; UI.render(); } }, text))),
+      tabs(),
       dims.length ? h('div', { className: 'row' }, UI.field('World', dim)) : null,
       h('div', { className: 'wm' },
         h('div', {}, stage,
