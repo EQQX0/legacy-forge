@@ -14,26 +14,39 @@
   }
   function openPage() {
     const input = h('input', { type: 'file', hidden: true, onchange: () => load(input.files[0]) });
-    const box = h('div', { className: 'drop' },
-      h('div', {},
-        h('h1', {}, 'Drop your GAMEDATA here'),
-        h('p', { className: 'dim' }, 'The decrypted one, from the folder ending in .0 in the bot\'s zip. It stays on this PC. A backup downloads by itself when you open it.')),
-      h('button', { type: 'button', className: 'primary', onclick: () => input.click() }, 'Choose file'), input);
+    const title = h('span', {}, 'Legacy Forge');
+    UI.pixel(title, matchMedia('(max-width:600px)').matches ? 5 : 10, '#ffffff');
+    const shown = 'diamond_sword diamond_pickaxe golden_apple diamond_helmet bow filled_map chest tnt emerald'.split(' ');
+    const box = h('div', { className: 'hero' },
+      h('h1', {}, title),
+      h('p', {}, 'Edit your PS4 Minecraft world: items, players, mobs, villagers and map pictures.'),
+      h('div', { className: 'hotbar', 'aria-hidden': 'true' }, shown.map(id => h('span', {}, UI.icon(id)))),
+      h('button', { type: 'button', className: 'primary', onclick: () => input.click() }, 'Open my save'),
+      h('p', {}, 'Choose or drop the decrypted GAMEDATA file from the folder ending in .0. It stays on your device, and a backup downloads when you open it.'),
+      input);
     box.ondragover = e => { e.preventDefault(); box.classList.add('over'); };
     box.ondragleave = () => box.classList.remove('over');
     box.ondrop = e => { e.preventDefault(); box.classList.remove('over'); load(e.dataTransfer.files[0]); };
     return box;
   }
+  const tabs = { players: 'diamond_helmet', loot: 'chest', mobs: 'skull', villagers: 'emerald', maps: 'filled_map', world: 'grass' };
+  document.documentElement.style.setProperty('--dirt', `url(data:image/png;base64,${PSE.textures.ui.dirt})`);
+  const brand = document.querySelector('.brand'), brandText = h('span', {}, 'Legacy Forge');
+  brand.append(UI.icon('grass'), brandText);
+  UI.pixel(brandText, 2, '#ffffff');
   UI.render = () => {
     const open = !!S.session, key = location.hash.slice(1) in UI.pages ? location.hash.slice(1) : 'players';
     nav.hidden = actions.hidden = !open;
+    document.body.classList.toggle('home', !open);
     if (!open) return view.replaceChildren(openPage());
     nav.replaceChildren(...Object.entries(UI.pages).filter(([, p]) => p[0]).map(([k, p]) =>
-      h('a', { href: '#' + k, ...(k === key ? { 'aria-current': 'page' } : {}) }, p[0])));
+      h('a', { href: '#' + k, ...(k === key ? { 'aria-current': 'page' } : {}) }, UI.icon(tabs[k]), p[0])));
     const n = S.session.changes().length;
     undo.disabled = !n; exp.textContent = n ? `Export (${n})` : 'Export';
     const y = window.scrollY;
     view.replaceChildren(UI.pages[key][1]());
+    const title = view.querySelector('h1');
+    if (title) UI.pixel(title, 3, '#3f3f3f');
     window.scrollTo(0, y);
   };
   undo.onclick = () => { const l = S.session.undo(); if (l) UI.toast('Undid: ' + l); UI.render(); };

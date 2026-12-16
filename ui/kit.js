@@ -19,28 +19,41 @@
     t.textContent = msg; t.classList.add('on');
     clearTimeout(timer); timer = setTimeout(() => t.classList.remove('on'), 2600);
   };
-  const shapes = [
-    [/sword|trident/, '......##.....###....###.#..###..####...##....####...#..#', '#7fe7df'],
-    [/pickaxe|_axe|shovel|hoe|shears|rod|stick/, '.#####..#..##.#....##.....##....##.....##.....##......#.', '#c99b6b'],
-    [/helmet|skull/, '.........######.##########....####....###......#.................', '#9fb7ff'],
-    [/chestplate|elytra|shield/, '##....############.####..######...####....####....####....####...', '#9fb7ff'],
-    [/leggings/, '.######..######..##..##..##..##..##..##..##..##..##..##.........', '#9fb7ff'],
-    [/boots/, '.........................##..##..##..##..##..##.###.###.........', '#9fb7ff'],
-    [/potion|bottle|bucket/, '...##......##......##.....####...######..######..######...####..', '#e58bff'],
-    [/bow|arrow/, '..####..#....#.#......##......##......#.#....#...####...........', '#d8c28a'],
-    [/apple|bread|cooked|carrot|cake|cookie|melon|berries|fruit/, '....#.....##....##.##..#######.#######.#######..#####....##.##..', '#ffb35c'],
-    [/shulker|chest/, '########.#....#.########.#.##.#.#.##.#.#....#.#....#.########...', '#d79bff'],
-    [/diamond|emerald|pearl|star|totem/, '...##.....####...######.########.######...####.....##...........', '#7df3a1'],
-  ];
+  const T = PSE.textures;
   UI.icon = id => {
-    const s = shapes.find(([re]) => re.test(id)) || [null, '########'.repeat(8).replace(/^(.)/, '.'), '#8d969e'];
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('viewBox', '0 0 8 8'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('shape-rendering', 'crispEdges');
-    let d = '';
-    for (let i = 0; i < 64; i++) if (s[1][i] === '#') d += `M${i % 8} ${i >> 3}h1v1h-1z`;
-    const p = document.createElementNS(svg.namespaceURI, 'path');
-    p.setAttribute('d', d); p.setAttribute('fill', s[2]); svg.append(p);
-    return svg;
+    const data = T.icons[String(id).replace('minecraft:', '')];
+    if (!data) return h('span', { className: 'noicon', 'aria-hidden': 'true' }, UI.short(id));
+    return h('img', { src: 'data:image/png;base64,' + data, alt: '', draggable: false });
+  };
+  // Draws text with the game's own bitmap font. Falls back to normal text for characters it lacks.
+  const font = new Image();
+  const fontReady = new Promise(done => { font.onload = done; });
+  font.src = 'data:image/png;base64,' + T.ui.font;
+  let widths;
+  UI.pixel = async (el, scale, color) => {
+    const text = el.textContent;
+    if (!text || !/^[\x20-\x7e]+$/.test(text)) return;
+    await fontReady;
+    const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
+    if (!widths) {
+      c.width = c.height = 128; g.drawImage(font, 0, 0);
+      const px = g.getImageData(0, 0, 128, 128).data;
+      widths = Array.from({ length: 128 }, (_, n) => {
+        if (n === 32) return 3;
+        for (let x = 7; x >= 0; x--) for (let y = 0; y < 8; y++)
+          if (px[(((n >> 4) * 8 + y) * 128 + (n & 15) * 8 + x) * 4 + 3]) return x + 1;
+        return 3;
+      });
+    }
+    const codes = [...text].map(x => x.charCodeAt(0));
+    c.width = codes.reduce((w, n) => w + widths[n] + 1, 0); c.height = 9;
+    let x = 0;
+    for (const n of codes) { g.drawImage(font, (n & 15) * 8, (n >> 4) * 8, 8, 8, x, 0, 8, 8); x += widths[n] + 1; }
+    g.globalCompositeOperation = 'source-in'; g.fillStyle = color; g.fillRect(0, 0, c.width, 9);
+    c.className = 'px'; c.style.width = c.width * scale + 'px';
+    c.setAttribute('aria-hidden', 'true');
+    el.setAttribute('aria-label', text);
+    el.replaceChildren(c);
   };
   const dlg = () => document.getElementById('dialog');
   UI.confirm = (title, text, yes) => new Promise(done => {
@@ -132,7 +145,7 @@
           const rest = items.filter(i => i !== it);
           onChange(r.remove ? rest : [...rest, r], r.remove ? 'Removed ' + UI.short(it.id) : (it ? 'Edited ' : 'Added ') + UI.short(r.id));
         } });
-      if (it) { b.append(UI.icon(it.id), h('span', {}, UI.plain(it.name) || UI.short(it.id))); if (it.count > 1) b.append(h('span', { className: 'n' }, String(it.count))); }
+      if (it) { b.append(UI.icon(it.id)); if (it.count > 1) b.append(h('span', { className: 'n' }, String(it.count))); }
       else if (hint) b.append(h('span', { className: 'hint' }, hint));
       return b;
     };
