@@ -27,7 +27,37 @@
     }
     return best;
   }
+  // The game keeps one bit per taken map number, right after each player's own list of maps.
+  const TABLE = 'data/largeMapDataMappings.dat';
+  function takenAt(b) {
+    const d = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    let p = 4;
+    for (let n = d.getUint32(0); n > 0 && p + 32 <= b.length; n--) p += 32 + 16 * d.getUint32(p + 28);
+    return p;
+  }
+  function newMap(a) {
+    const maps = a.names().map(n => /^data\/map_(\d+)\.dat$/.exec(n)).filter(Boolean);
+    if (!maps.length) throw new Error('Make one map in the game first. The site copies it to make more.');
+    const t = a.has(TABLE) && a.get(TABLE), at = t ? takenAt(t) : 0;
+    const taken = i => (t[at + (i >> 3)] >> (i & 7)) & 1;
+    if (!t || at >= t.length || !maps.every(m => at + (m[1] >> 3) < t.length && taken(+m[1])))
+      throw new Error('This save keeps its map list in a way I do not know, so I will not add a map to it.');
+    let id = 0;
+    while (taken(id) || a.has(`data/map_${id}.dat`)) id++;
+    if (at + (id >> 3) >= t.length || id > 32767) throw new Error('This save has no free map numbers left.');
+    const blank = PSE.players.patch(a.get(maps[0][0]), v => {
+      const d = (v.data || { v }).v;
+      d.colors.v.fill(0);
+      lock(d, true);
+      delete d.LFxCenter; delete d.LFzCenter;
+    });
+    a.add(`data/map_${id}.dat`, blank, maps[0][0]);
+    t[at + (id >> 3)] |= 1 << (id & 7);
+    a.set(TABLE, t);
+    return id;
+  }
   PSE.world = {
+    newMap,
     readLevel(bytes) {
       const out = {};
       for (const [k, t] of Object.entries(root(N.read(bytes).tag).v))

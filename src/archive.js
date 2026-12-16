@@ -39,6 +39,13 @@
       time: n => Number(new DataView(find(n).tail.buffer).getBigUint64(0, true)),
       get: n => find(n).body.slice(),
       set: (n, b) => { find(n).body = b.slice(); },
+      // A new file takes its date from a file already in the save.
+      add(n, b, like) {
+        const head = new Uint8Array(128), v = new DataView(head.buffer);
+        for (let i = 0; i < n.length; i++) v.setUint16(i * 2, n.charCodeAt(i), true);
+        entries.push({ name: n, head, tail: find(like).tail.slice(), body: b.slice() });
+      },
+      remove: n => { entries.splice(entries.indexOf(find(n)), 1); },
       inflated,
       async pack() {
         const raw = inflated(), z = await pipe(raw, new CompressionStream('deflate'));

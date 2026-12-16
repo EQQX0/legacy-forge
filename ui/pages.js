@@ -291,6 +291,16 @@
     count();
   }
 
+  function newMap() {
+    let id;
+    try { edit('New map', a => { id = W.newMap(a); }); } catch (e) { return UI.toast(e.message); }
+    if (id === undefined) return;
+    const card = document.querySelector(`.maps .card[data-map="${id}"]`);
+    card?.scrollIntoView({ block: 'center' });
+    card?.querySelector('.put').focus({ preventScroll: true });
+    UI.toast(`Map ${id} is ready. Put a picture on it, then give it to players.`);
+  }
+
   function maps() {
     const files = A().names().filter(n => /^data\/map_\d+\.dat$/.test(n)).sort((a, b) => parseInt(a.match(/\d+/)) - parseInt(b.match(/\d+/)));
     const cards = files.map(n => {
@@ -305,11 +315,11 @@
       };
       const locked = W.mapLocked(A().get(n)), title = n.slice(5, -4).replace('_', ' ');
       const num = parseInt(n.match(/\d+/)), owners = [...new Set(playerFiles().filter(f => P.hasMap(A().get(f), num)).map(who))];
-      return h('div', { className: 'card' }, c, h('h2', {}, title, locked ? h('span', { className: 'locked' }, 'Locked') : null), input,
+      return h('div', { className: 'card', 'data-map': num }, c, h('h2', {}, title, locked ? h('span', { className: 'locked' }, 'Locked') : null), input,
         h('p', { className: 'dim map-owners' }, owners.length ? `${owners.slice(0, 3).join(', ')}${owners.length > 3 ? ` and ${owners.length - 3} more` : ''} ${owners.length === 1 ? 'has' : 'have'} it` : 'Nobody has it'),
         h('div', { className: 'row' },
           h('button', { type: 'button', className: 'primary', onclick: e => mapGiver(e.target.closest('.card'), n) }, 'Give to players'),
-          h('button', { type: 'button', onclick: () => input.click() }, 'Put a picture on it'),
+          h('button', { type: 'button', className: 'put', onclick: () => input.click() }, 'Put a picture on it'),
           h('button', { type: 'button', onclick: () => edit(`${locked ? 'Unlocked' : 'Locked'} ${title}`, a => a.set(n, W.setMapLock(a.get(n), !locked))) }, locked ? 'Unlock' : 'Lock picture')));
     });
     const open = files.filter(n => !W.mapLocked(A().get(n)));
@@ -317,7 +327,7 @@
       h('h1', {}, 'Map pictures'),
       mapGuide(),
       untested('A locked map should keep its picture when people walk around holding it. New pictures are locked for you.'),
-      h('div', { className: 'row maps-lock' }, h('button', { type: 'button', className: 'primary', disabled: !open.length, onclick: () => edit(`Locked ${open.length} maps`, a => open.forEach(n => a.set(n, W.setMapLock(a.get(n), true)))) }, open.length ? `Lock all ${open.length} unlocked maps` : 'All maps are locked')),
+      h('div', { className: 'row maps-lock' }, h('button', { type: 'button', className: 'primary', onclick: newMap }, 'New map'), h('button', { type: 'button', className: 'primary', disabled: !open.length, onclick: () => edit(`Locked ${open.length} maps`, a => open.forEach(n => a.set(n, W.setMapLock(a.get(n), true)))) }, open.length ? `Lock all ${open.length} unlocked maps` : 'All maps are locked')),
       h('div', { className: 'maps' }, cards));
   }
 
