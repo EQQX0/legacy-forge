@@ -66,6 +66,15 @@
     d.showModal();
   });
   UI.field = (label, input) => h('label', { className: 'f' }, label, input);
+  // A slider tied to a number box: drag for the usual range, type for anything up to the box's max.
+  UI.slide = (input, sliderMax, label) => {
+    input.setAttribute('aria-label', label);
+    const r = h('input', { type: 'range', min: input.min, max: sliderMax, step: 1, value: input.value });
+    r.setAttribute('aria-label', label + ' slider');
+    r.oninput = () => { input.value = r.value; };
+    input.addEventListener('input', () => { r.value = input.value; });
+    return h('span', { className: 'slide' }, r, input);
+  };
   UI.select = (options, value) => {
     const s = h('select', {}, options.map(o => h('option', { value: o.id }, o.name)));
     if (value != null) {
@@ -84,6 +93,17 @@
     const name = h('input', { value: it.name, placeholder: 'Leave empty for the normal name' });
     const lore = h('textarea', { value: it.lore.join('\n'), rows: 2 });
     const unb = h('input', { type: 'checkbox', checked: it.unbreakable });
+    const find = h('input', { type: 'search', placeholder: 'sword, apple, shulker...' });
+    const found = h('div', { className: 'picks', hidden: true });
+    find.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); found.querySelector('button')?.click(); } };
+    find.oninput = () => {
+      const words = find.value.toLowerCase().split(/\s+/).filter(Boolean);
+      const hits = words.length ? C.items.filter(v => words.every(w => UI.short(v).includes(w))) : [];
+      found.hidden = !words.length;
+      found.replaceChildren(...(hits.length ? hits.slice(0, 40).map(v => h('button', { type: 'button', onclick: () => {
+        id.value = v; find.value = ''; found.hidden = true; count.focus();
+      } }, UI.icon(v), h('span', {}, UI.short(v)))) : [h('p', {}, 'No item with that name. You can still type its id below.')]));
+    };
     let last = name;
     name.onfocus = () => (last = name); lore.onfocus = () => (last = lore);
     const sw = h('div', { className: 'swatches' }, C.colorCodes.map(c => h('button', {
@@ -93,7 +113,7 @@
     const ench = h('div', { className: 'lines' }), pot = h('div', { className: 'lines' });
     const x = row => h('button', { type: 'button', 'aria-label': 'Remove', onclick: () => row.remove() }, '✕');
     const addEnch = e => {
-      const row = h('div', { className: 'line two' }, UI.select(C.enchants, e.id), h('input', { type: 'number', value: e.lvl, min: 1, max: 32767, 'aria-label': 'Level' }));
+      const row = h('div', { className: 'line two' }, UI.select(C.enchants, e.id), UI.slide(h('input', { type: 'number', value: e.lvl, min: 1, max: 32767 }), 1000, 'Level'));
       row.append(x(row)); ench.append(row);
     };
     const addPot = e => {
@@ -106,16 +126,18 @@
     const close = v => { d.close(); done(v); };
     const form = h('form', { className: 'dlg' },
       h('h2', {}, item ? 'Edit item' : 'Add item'),
-      UI.field('Item (type to search, or enter any id)', id),
+      UI.field('Look up an item by name', find), found,
+      UI.field('Item id', id),
       h('datalist', { id: 'items' }, C.items.map(v => h('option', { value: v }))),
-      h('div', { className: 'row' }, UI.field('Amount', count), UI.field('Damage or variant', damage)),
+      h('div', { className: 'f' }, 'Amount', UI.slide(count, 127, 'Amount')),
+      h('label', { className: 'check' }, unb, 'Unbreakable'),
+      UI.field('Damage or variant', damage),
       UI.field('Name', name), UI.field('Lore, one line per row', lore), sw,
       h('p', { className: 'dim' }, 'On PS4, name colors only show when the item is in an item frame.'),
       h('div', {}, h('h2', {}, 'Enchantments'), ench,
         h('button', { type: 'button', onclick: () => addEnch({ id: 16, lvl: 5 }) }, 'Add enchantment')),
       h('div', {}, h('h2', {}, 'Potion effects'), h('p', { className: 'dim' }, 'For potions. Columns: effect, level, seconds.'), pot,
         h('button', { type: 'button', onclick: () => addPot({ id: 1, amp: 1, ticks: 36000 }) }, 'Add effect')),
-      h('label', { className: 'check' }, unb, 'Unbreakable'),
       h('div', { className: 'foot' },
         item ? h('button', { type: 'button', className: 'danger', onclick: () => close({ remove: true }) }, 'Remove item') : null,
         h('button', { type: 'button', onclick: () => close(null) }, 'Cancel'),
@@ -127,7 +149,7 @@
       if (!v.includes(':')) v = 'minecraft:' + v;
       close({ ...it, slot, id: v, count: +count.value || 1, damage: +damage.value || 0, name: name.value,
         lore: lore.value ? lore.value.split('\n') : [], unbreakable: unb.checked,
-        ench: [...ench.children].map(r => ({ id: +r.children[0].value, lvl: +r.children[1].value })),
+        ench: [...ench.children].map(r => ({ id: +r.children[0].value, lvl: +r.querySelector('input[type=number]').value })),
         potion: [...pot.children].map(r => ({ id: +r.children[0].value, amp: r.children[1].value - 1, ticks: r.children[2].value * 20 })) });
     };
     d.replaceChildren(form);

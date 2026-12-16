@@ -43,6 +43,12 @@ body.home main{background:none;border:0;box-shadow:none;color:#fff}
 .list{background:var(--slot);padding:6px;display:grid;gap:4px;max-height:70vh;overflow:auto;box-shadow:inset 3px 3px 0 #373737,inset -3px -3px 0 var(--hi)}
 .list button{justify-content:space-between;text-align:left;background:#6d6d6d}
 .list button[aria-current]{background:var(--green);box-shadow:inset 2px 2px 0 var(--green-hi),inset -2px -4px 0 var(--green-lo)}
+.split>div:first-child{display:grid;gap:8px;min-width:0}
+.list .who{display:grid;min-width:0;overflow-wrap:anywhere}
+.list small{font-weight:400;font-size:12px}
+.picks{display:grid;gap:4px;max-height:230px;overflow:auto}
+.picks button{justify-content:flex-start;text-align:left}
+.picks p{margin:0}
 .card{background:var(--gui-in);padding:16px;box-shadow:inset 3px 3px 0 #8a8a8a,inset -3px -3px 0 #e2e2e2}
 .card>h1:first-child{margin-top:0}
 .row{display:flex;gap:8px;align-items:end;flex-wrap:wrap}
@@ -55,6 +61,10 @@ body.home main{background:none;border:0;box-shadow:none;color:#fff}
 .slot .hint{color:#1f1f1f}
 .slot.ench{background:#8d79b5}
 .noicon{display:grid;place-items:center;width:100%;height:100%;font-size:10px;overflow-wrap:anywhere;text-align:center;text-shadow:none}
+.slide{display:flex;gap:10px;align-items:center;min-width:0}
+.slide input[type=range]{flex:1 1 80px;min-width:0;padding:0;background:none;border:0;accent-color:var(--green)}
+.slide input[type=number]{width:88px;flex:none}
+div.f{display:grid;gap:6px;font-size:14px;font-weight:600;color:var(--dim)}
 label.f{display:grid;gap:6px;font-size:14px;font-weight:600;color:var(--dim);flex:1 1 150px}
 input,select,textarea{font:inherit;font-weight:400;color:#fff;background:#000;border:2px solid #a0a0a0;border-radius:0;min-height:44px;padding:9px 11px;min-width:0;width:100%;color-scheme:dark}
 input::placeholder{color:#9a9a9a}
@@ -70,7 +80,9 @@ dialog::backdrop{background:#000b}
 .swatches button{min-height:30px;width:30px;padding:0}
 .lines{display:grid;gap:8px}
 .line{display:grid;grid-template-columns:1fr 92px 92px 44px;gap:6px}
-.line.two{grid-template-columns:1fr 100px 44px}
+.line.two{grid-template-columns:1fr 44px}
+.line.two .slide{grid-column:1/-1;grid-row:2}
+.line.two button{grid-column:2;grid-row:1}
 .line button{padding:0}
 table{border-collapse:collapse;width:100%}
 th,td{text-align:left;padding:8px;vertical-align:middle}

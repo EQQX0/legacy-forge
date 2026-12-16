@@ -13,6 +13,32 @@
   const number = (value, attrs = {}) => h('input', { type: 'number', value, step: 'any', ...attrs });
   const untested = t => h('p', { className: 'note' }, h('span', { className: 'badge' }, 'Not tested on a PS4 yet. '), t);
 
+  function playerList(files, current) {
+    const rows = files.map(f => {
+      const r = P.read(A().get(f)), has = h('small', { hidden: true });
+      const b = h('button', { type: 'button', ...(f === current ? { 'aria-current': 'true' } : {}), onclick: () => { S.file = f; UI.render(); } },
+        h('span', { className: 'who' }, label(f), has), h('span', {}, String(r.items.length)));
+      const where = (list, place) => list.map(i => ({ place, text: (UI.plain(i.name) ? UI.plain(i.name) + ', ' : '') + UI.short(i.id) }));
+      return { b, has, name: label(f).toLowerCase(), items: [...where(r.items, 'has'), ...where(r.ender, 'ender chest')] };
+    });
+    const none = h('p', { hidden: true }, 'No player or item with that name.');
+    const box = h('input', { type: 'search', value: S.query || '', placeholder: 'Player or item name', 'aria-label': 'Search players by name or by an item they have' });
+    const run = () => {
+      const q = (S.query = box.value).trim().toLowerCase();
+      let shown = 0;
+      for (const r of rows) {
+        const byName = !q || r.name.includes(q), hit = byName ? null : r.items.find(i => i.text.toLowerCase().includes(q));
+        r.b.hidden = !byName && !hit;
+        r.has.hidden = !hit;
+        r.has.textContent = hit ? `${hit.place}: ${hit.text}` : '';
+        shown += !r.b.hidden;
+      }
+      none.hidden = !!shown;
+    };
+    box.oninput = run; run();
+    return [box, none, h('div', { className: 'list' }, rows.map(r => r.b))];
+  }
+
   function players() {
     const files = playerFiles();
     if (!files.includes(S.file)) S.file = files[0];
@@ -40,8 +66,7 @@
       h('h1', {}, 'Players'),
       h('div', { className: 'split' },
         h('div', {},
-          h('div', { className: 'list' }, files.map(f => h('button', { type: 'button', ...(f === n ? { 'aria-current': 'true' } : {}), onclick: () => { S.file = f; UI.render(); } },
-            h('span', {}, label(f)), h('span', { className: 'dim' }, String(P.read(A().get(f)).items.length))))),
+          playerList(files, n),
           h('p', {}), h('button', { type: 'button', className: 'danger', onclick: clearAll }, `Clear all ${files.length} players`)),
         h('div', { className: 'card' },
           h('h1', {}, label(n)),
