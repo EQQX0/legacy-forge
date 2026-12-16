@@ -1,98 +1,192 @@
-// The whole saved world in 3D, drawn with WebGL. Each chunk becomes one mesh of the faces that touch air, built nearest first.
+// The whole saved world in 3D, drawn with WebGL 2: Minecraft textures, sun shadows and fog. Chunks are built nearest first.
 (() => {
   const PSE = globalThis.PSE, UI = PSE.ui, { h } = UI, B = PSE.blockInfo;
-  const FACES = [
-    { n: [0, 1, 0], c: [[0, 1, 0], [0, 1, 1], [1, 1, 1], [1, 1, 0]], light: 1 },
-    { n: [1, 0, 0], c: [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]], light: .78 },
-    { n: [-1, 0, 0], c: [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]], light: .78 },
-    { n: [0, 0, 1], c: [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]], light: .62 },
-    { n: [0, 0, -1], c: [[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]], light: .62 },
-    { n: [0, -1, 0], c: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], light: .45 },
-  ];
   const rgb = {};
   const color = (id, data) => (rgb[id * 16 + data] ||= (B.colorOf(id, data) || '#9a8f7f').replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3').match(/[0-9a-f]{2}/gi).map(x => parseInt(x, 16)));
   function mesh(world, dim, c) {
     let top = 0;
     for (const t of c.tops) if (t > top) top = t;
-    const x0 = c.x * 16, z0 = c.z * 16, H = top + 2, s = world.copy(dim, [x0 - 1, 0, z0 - 1], [x0 + 16, H - 1, z0 + 16]);
-    const at = (x, y, z) => (y < 0 ? 1 : y >= H ? 0 : s.blocks[(y * 18 + z + 1) * 18 + x + 1]);
-    let buf = new ArrayBuffer(12 * 6 * 1024), i16 = new Int16Array(buf), u8 = new Uint8Array(buf), n = 0;
-    for (let y = 0; y < H; y++) for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) {
-      const id = at(x, y, z);
-      if (!id) continue;
-      for (const f of FACES) {
-        if (at(x + f.n[0], y + f.n[1], z + f.n[2])) continue;
-        if ((n + 6) * 12 > buf.byteLength) {
-          const bigger = new ArrayBuffer(buf.byteLength * 2);
-          new Uint8Array(bigger).set(u8);
-          buf = bigger; i16 = new Int16Array(buf); u8 = new Uint8Array(buf);
-        }
-        const [r, g, b] = color(id, s.data[(y * 18 + z + 1) * 18 + x + 1]);
-        for (const k of [0, 1, 2, 0, 2, 3]) {
-          const q = f.c[k];
-          i16[n * 6] = x0 + x + q[0]; i16[n * 6 + 1] = y + q[1]; i16[n * 6 + 2] = z0 + z + q[2];
-          u8[n * 12 + 8] = r * f.light; u8[n * 12 + 9] = g * f.light; u8[n * 12 + 10] = b * f.light; u8[n * 12 + 11] = 255;
-          n++;
-        }
-      }
-    }
-    return { bytes: u8.subarray(0, n * 12), count: n };
+    const x0 = c.x * 16, z0 = c.z * 16;
+    const s = world.copy(dim, [x0 - 1, 0, z0 - 1], [x0 + 16, top + 1, z0 + 16]);
+    return PSE.mesh.build(s, { origin: [x0 - 1, 0, z0 - 1], tex: PSE.blockTextures, color, ground: true });
   }
+  const HEAD = `#version 300 es
+precision highp float;
+precision highp sampler2DArray;
+precision highp sampler2DShadow;
+`;
+  const VS = HEAD + `in vec3 pos; in uint tile; in vec4 uvlf; in vec3 tint;
+uniform mat4 cam, sunm;
+out vec3 vuv, vtint, vshadow; out float vao, vdepth; flat out int vface;
+void main(){
+  vec4 w = vec4(pos / 16., 1.);
+  gl_Position = cam * w;
+  vuv = vec3(uvlf.xy / 16., float(tile));
+  vao = uvlf.z / 255.; vface = int(uvlf.w); vtint = tint / 255.;
+  vshadow = (sunm * w).xyz * .5 + .5;
+  vdepth = gl_Position.w;
+}`;
+  const FS = HEAD + `in vec3 vuv, vtint, vshadow; in float vao, vdepth; flat in int vface;
+uniform sampler2DArray tex; uniform sampler2DShadow shade;
+uniform vec3 sun, sunColor, skyLight, sky; uniform float fogFrom, fogTo, texel;
+out vec4 frag;
+const vec3 N[7] = vec3[7](vec3(0,1,0), vec3(1,0,0), vec3(-1,0,0), vec3(0,0,1), vec3(0,0,-1), vec3(0,-1,0), vec3(0,1,0));
+const float SIDE[7] = float[7](1., .8, .8, .7, .7, .55, .95);
+void main(){
+  vec4 t = texture(tex, vuv);
+  if (t.a < .35) discard;
+  float facing = max(dot(N[vface], sun), 0.);
+  float lit = 0.;
+  if (facing > 0.) {
+    vec3 p = vshadow; p.z -= .0012;
+    for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) lit += texture(shade, p + vec3(float(x), float(y), 0.) * texel);
+    lit /= 9.;
+  }
+  vec3 light = skyLight * SIDE[vface] + sunColor * facing * lit;
+  vec3 c = t.rgb * vtint * light * vao;
+  frag = vec4(mix(c, sky, smoothstep(fogFrom, fogTo, vdepth)), 1.);
+}`;
+  const SVS = HEAD + `in vec3 pos; in uint tile; in vec4 uvlf;
+uniform mat4 sunm; out vec3 vuv;
+void main(){ gl_Position = sunm * vec4(pos / 16., 1.); vuv = vec3(uvlf.xy / 16., float(tile)); }`;
+  const SFS = HEAD + `in vec3 vuv; uniform sampler2DArray tex;
+void main(){ if (texture(tex, vuv).a < .35) discard; }`;
+  const START = { yaw: .7, pitch: .65, dist: 150 };
+  const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
   let live = null;
   UI.world3d = (world, dim, start) => {
     const key = dim + ':' + world.edits();
     if (live && live.world === world && live.key === key) { live.wake(); return live.el; }
-    const cam = live && live.world === world && live.dim === dim ? live.cam : { x: start[0], y: start[1], z: start[2], yaw: .7, pitch: .65, dist: 150 };
+    const same = live && live.world === world && live.dim === dim;
+    const cam = same ? live.cam : { x: start[0], y: start[1], z: start[2], time: 10, ...START };
     live?.drop();
     const cv = h('canvas', { className: 'w3-canvas', tabIndex: 0, role: 'img', 'aria-label': 'Your world in 3D. Drag to turn, right drag or arrow keys to move, scroll to zoom.' });
     const status = h('span', { className: 'dim', role: 'status' });
+    const clock = h('span', {}), time = h('input', { type: 'range', min: 6.5, max: 17.5, step: .25, value: cam.time });
     const el = h('div', { className: 'w3' }, cv,
       h('div', { className: 'row w3-bar' },
-        h('button', { type: 'button', onclick: () => { Object.assign(cam, { x: start[0], y: start[1], z: start[2], yaw: .7, pitch: .65, dist: 150 }); paint(); } }, 'Back to spawn'),
+        h('button', { type: 'button', onclick: () => { Object.assign(cam, { x: start[0], y: start[1], z: start[2], ...START }); paint(); } }, 'Back to spawn'),
         h('button', { type: 'button', onclick: () => { Object.assign(cam, { x: 0, z: 0, pitch: 1, dist: 900 }); paint(); } }, 'See the whole map'),
+        h('label', { className: 'w3-time' }, clock, time),
         status),
       h('p', { className: 'dim' }, 'Left drag to turn. Right drag or the arrow keys to move. Scroll to zoom.'));
-    const gl = cv.getContext('webgl', { antialias: true, preserveDrawingBuffer: true });
+    const gl = cv.getContext('webgl2', { antialias: true, preserveDrawingBuffer: true });
     if (!gl) { el.replaceChildren(h('p', { className: 'note' }, 'Your browser has 3D turned off, so this view cannot open. Try Chrome or Edge.')); return el; }
-    const make = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
-    const prog = gl.createProgram();
-    gl.attachShader(prog, make(gl.VERTEX_SHADER, 'attribute vec3 p;attribute vec4 c;uniform mat4 m;varying vec4 v;void main(){gl_Position=m*vec4(p,1.);v=c;}'));
-    gl.attachShader(prog, make(gl.FRAGMENT_SHADER, 'precision mediump float;varying vec4 v;void main(){gl_FragColor=v;}'));
-    gl.linkProgram(prog); gl.useProgram(prog);
-    const aP = gl.getAttribLocation(prog, 'p'), aC = gl.getAttribLocation(prog, 'c'), uM = gl.getUniformLocation(prog, 'm');
-    gl.enableVertexAttribArray(aP); gl.enableVertexAttribArray(aC);
+    const program = (vs, fs) => {
+      const p = gl.createProgram();
+      for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+        const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s));
+        gl.attachShader(p, s);
+      }
+      ['pos', 'tile', 'uvlf', 'tint'].forEach((n, i) => gl.bindAttribLocation(p, i, n));
+      gl.linkProgram(p);
+      return p;
+    };
+    const main = program(VS, FS), shadow = program(SVS, SFS), U = n => gl.getUniformLocation(main, n);
     gl.enable(gl.DEPTH_TEST);
+    const size = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE));
+    const depth = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, depth);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, size, size);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    const fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const atlas = gl.createTexture();
+    let ready = false;
+    const img = new Image();
+    img.onload = () => {
+      if (dead) return;
+      const c = h('canvas', { width: 16, height: img.height }), g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(img, 0, 0);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, atlas);
+      gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 5, gl.RGBA8, 16, 16, PSE.blockTextures.count);
+      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, 16, 16, PSE.blockTextures.count, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(g.getImageData(0, 0, 16, img.height).data.buffer));
+      gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_LINEAR);
+      ready = true; paint();
+    };
+    img.src = 'data:image/png;base64,' + PSE.blockTextures.png;
     const meshes = [];
-    let queued = false, dead = false, timer = 0;
+    let queued = false, dead = false, timer = 0, sunDirty = true;
+    const todo = [...world.surfaces(dim)].sort((a, b) => Math.hypot(a.x * 16 - cam.x, a.z * 16 - cam.z) - Math.hypot(b.x * 16 - cam.x, b.z * 16 - cam.z));
+    const box = [Infinity, 0, Infinity, -Infinity, 16, -Infinity];
+    for (const c of todo) {
+      box[0] = Math.min(box[0], c.x * 16); box[2] = Math.min(box[2], c.z * 16); box[3] = Math.max(box[3], c.x * 16 + 16); box[5] = Math.max(box[5], c.z * 16 + 16);
+      for (const t of c.tops) if (t >= box[4]) box[4] = t + 1;
+    }
+    let sun = [0, 1, 0], sunm = null;
+    function aimSun() {
+      const a = (cam.time - 6) / 12 * Math.PI, raw = [Math.cos(a), Math.sin(a), .45], len = Math.hypot(...raw);
+      sun = raw.map(v => v / len);
+      const z = sun, xl = Math.hypot(z[2], z[0]), x = [z[2] / xl, 0, -z[0] / xl];
+      const y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
+      const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+      for (let i = 0; i < 8; i++) {
+        const p = [box[i & 1 ? 3 : 0], box[i & 2 ? 4 : 1], box[i & 4 ? 5 : 2]];
+        [x, y, z].forEach((ax, k) => { const d = ax[0] * p[0] + ax[1] * p[1] + ax[2] * p[2]; lo[k] = Math.min(lo[k], d); hi[k] = Math.max(hi[k], d); });
+      }
+      const s = [2 / (hi[0] - lo[0]), 2 / (hi[1] - lo[1]), -2 / (hi[2] - lo[2])];
+      const t = [-(hi[0] + lo[0]) / (hi[0] - lo[0]), -(hi[1] + lo[1]) / (hi[1] - lo[1]), (hi[2] + lo[2]) / (hi[2] - lo[2])];
+      sunm = [s[0] * x[0], s[1] * y[0], s[2] * z[0], 0, s[0] * x[1], s[1] * y[1], s[2] * z[1], 0, s[0] * x[2], s[1] * y[2], s[2] * z[2], 0, t[0], t[1], t[2], 1];
+      const hr = Math.floor(cam.time), min = Math.round((cam.time - hr) * 60);
+      clock.textContent = `Sun: ${((hr + 11) % 12) + 1}:${String(min).padStart(2, '0')} ${hr < 12 ? 'am' : 'pm'}`;
+      sunDirty = true;
+    }
+    aimSun();
+    time.oninput = () => { cam.time = +time.value; aimSun(); paint(); };
+    function drawMeshes() {
+      for (const m of meshes) { gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES, 0, m.count); }
+      gl.bindVertexArray(null);
+    }
     function draw() {
       queued = false;
-      if (dead) return;
+      if (dead || !ready) return;
       const w = cv.clientWidth, ht = cv.clientHeight;
       if (!w) return;
       if (cv.width !== w || cv.height !== ht) { cv.width = w; cv.height = ht; }
+      if (sunDirty) {
+        sunDirty = false;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null);
+        gl.viewport(0, 0, size, size); gl.clear(gl.DEPTH_BUFFER_BIT);
+        gl.useProgram(shadow);
+        gl.uniformMatrix4fv(gl.getUniformLocation(shadow, 'sunm'), false, sunm);
+        gl.uniform1i(gl.getUniformLocation(shadow, 'tex'), 0);
+        drawMeshes();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      }
+      const low = Math.min(1, Math.max(0, sun[1] * 1.6)), sky = mix([.95, .66, .48], [.53, .72, .92], low);
       gl.viewport(0, 0, w, ht);
-      gl.clearColor(.53, .72, .92, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.clearColor(...sky, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
       const z = [-sy * cp, sp, cy * cp], x = [cy, 0, sy], y = [sy * sp, cp, -cy * sp];
       const eye = [cam.x + z[0] * cam.dist, cam.y + z[1] * cam.dist, cam.z + z[2] * cam.dist];
       const dot = a => a[0] * eye[0] + a[1] * eye[1] + a[2] * eye[2];
       const near = 1, far = 6000, f = 1 / Math.tan(.5), A = (far + near) / (near - far), D = 2 * far * near / (near - far), fx = f * ht / w;
       const tx = -dot(x), ty = -dot(y), tz = -dot(z);
-      gl.uniformMatrix4fv(uM, false, [
+      gl.useProgram(main);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, depth);
+      gl.uniform1i(U('tex'), 0); gl.uniform1i(U('shade'), 1);
+      gl.uniformMatrix4fv(U('cam'), false, [
         fx * x[0], f * y[0], A * z[0], -z[0],
         fx * x[1], f * y[1], A * z[1], -z[1],
         fx * x[2], f * y[2], A * z[2], -z[2],
         fx * tx, f * ty, A * tz + D, -tz,
       ]);
-      for (const m of meshes) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, m.buf);
-        gl.vertexAttribPointer(aP, 3, gl.SHORT, false, 12, 0);
-        gl.vertexAttribPointer(aC, 4, gl.UNSIGNED_BYTE, true, 12, 8);
-        gl.drawArrays(gl.TRIANGLES, 0, m.count);
-      }
+      gl.uniformMatrix4fv(U('sunm'), false, sunm);
+      gl.uniform3fv(U('sun'), sun);
+      gl.uniform3fv(U('sunColor'), mix([.75, .5, .3], [.52, .5, .44], low));
+      gl.uniform3fv(U('skyLight'), mix([.55, .5, .55], [.62, .65, .7], low));
+      gl.uniform3fv(U('sky'), sky);
+      gl.uniform1f(U('fogFrom'), cam.dist + 260); gl.uniform1f(U('fogTo'), cam.dist + 1300);
+      gl.uniform1f(U('texel'), 1 / size);
+      drawMeshes();
     }
     const paint = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
-    const todo = [...world.surfaces(dim)].sort((a, b) => Math.hypot(a.x * 16 - cam.x, a.z * 16 - cam.z) - Math.hypot(b.x * 16 - cam.x, b.z * 16 - cam.z));
     const total = todo.length;
     let done = 0;
     function work() {
@@ -101,11 +195,19 @@
       while (done < total && performance.now() - t0 < 40) {
         const m = mesh(world, dim, todo[done++]);
         if (!m.count) continue;
-        const buf = gl.createBuffer();
+        const vao = gl.createVertexArray(), buf = gl.createBuffer();
+        gl.bindVertexArray(vao);
         gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, m.bytes, gl.STATIC_DRAW);
-        meshes.push({ buf, count: m.count });
+        for (let i = 0; i < 4; i++) gl.enableVertexAttribArray(i);
+        gl.vertexAttribPointer(0, 3, gl.SHORT, false, 16, 0);
+        gl.vertexAttribIPointer(1, 1, gl.UNSIGNED_SHORT, 16, 6);
+        gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, false, 16, 8);
+        gl.vertexAttribPointer(3, 3, gl.UNSIGNED_BYTE, false, 16, 12);
+        gl.bindVertexArray(null);
+        meshes.push({ vao, count: m.count });
       }
       status.textContent = done < total ? `Building your map in 3D: ${Math.floor(done / total * 100)}%` : '';
+      if (done >= total) sunDirty = true;
       paint();
       if (done < total) timer = setTimeout(work, 10);
     }
