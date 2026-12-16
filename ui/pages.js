@@ -20,8 +20,8 @@
     UI.render();
   };
   const playerFiles = () => (host = findHost(), P.hostFirst(A().names().filter(isPlayer).sort((a, b) => (b[0] === 'P') - (a[0] === 'P') || who(a).localeCompare(who(b))), host, f => A().time(f)));
-  const edit = (label, fn) => {
-    try { S.session.edit(label, fn); UI.toast(label); } catch (e) { UI.toast('That did not work: ' + e.message); }
+  const edit = (label, fn, key, same) => {
+    try { S.session.edit(label, fn, key, same); UI.toast(label); } catch (e) { UI.toast('That did not work: ' + e.message); }
     UI.render();
   };
   const number = (value, attrs = {}) => h('input', { type: 'number', value, step: 'any', ...attrs });
@@ -127,10 +127,10 @@
           h('h2', {}, 'Ender chest'), end,
           h('h2', {}, 'Teleport'),
           h('div', { className: 'row' }, UI.field('X', x), UI.field('Y', y), UI.field('Z', z),
-            h('button', { type: 'button', onclick: () => edit(`${name}: moved to ${+x.value} ${+y.value} ${+z.value}`, a => a.set(n, P.setPos(a.get(n), [+x.value, +y.value, +z.value]))) }, 'Move player')),
+            h('button', { type: 'button', onclick: () => edit(`${name}: moved to ${+x.value} ${+y.value} ${+z.value}`, a => a.set(n, P.setPos(a.get(n), [+x.value, +y.value, +z.value])), 'pos:' + n) }, 'Move player')),
           h('h2', {}, 'Hearts and levels'),
           h('div', { className: 'row' }, UI.field('Hearts', hp), UI.field('XP level', xp),
-            h('button', { type: 'button', onclick: () => edit(`${name}: ${+hp.value} hearts, level ${+xp.value}`, a => a.set(n, P.setStats(a.get(n), { health: hp.value * 2, maxHealth: hp.value * 2, xp: +xp.value }))) }, 'Save')),
+            h('button', { type: 'button', onclick: () => edit(`${name}: ${+hp.value} hearts, level ${+xp.value}`, a => a.set(n, P.setStats(a.get(n), { health: hp.value * 2, maxHealth: hp.value * 2, xp: +xp.value })), 'stats:' + n) }, 'Save')),
           h('h2', {}, 'Effects'),
           h('p', { className: 'dim' }, 'Effect, level, seconds. Leave seconds empty for forever.'), fx,
           h('p', {}),
@@ -253,7 +253,7 @@
     card.replaceChildren(cv, h('h2', {}, title), h('p', { className: 'dim' }, 'Drag the picture to move it.'),
       h('div', { className: 'row' }, fits), UI.field('Zoom', zoom), UI.field('Color around it', back),
       h('div', { className: 'row' },
-        h('button', { type: 'button', className: 'primary', onclick: () => edit(`New picture on ${title}`, a => a.set(n, W.setMapPixels(a.get(n), px))) }, 'Put it on the map'),
+        h('button', { type: 'button', className: 'primary', onclick: () => edit(`New picture on ${title}`, a => a.set(n, W.setMapPixels(a.get(n), px)), 'picture:' + n) }, 'Put it on the map'),
         h('button', { type: 'button', onclick: () => UI.render() }, 'Cancel')));
     paint();
     card.scrollIntoView({ block: 'nearest' });
@@ -328,7 +328,7 @@
         h('div', { className: 'row' },
           h('button', { type: 'button', className: 'primary', onclick: e => mapGiver(e.target.closest('.card'), n) }, 'Give to players'),
           h('button', { type: 'button', className: 'put', onclick: () => input.click() }, 'Put a picture on it'),
-          h('button', { type: 'button', onclick: () => edit(`${locked ? 'Unlocked' : 'Locked'} ${title}`, a => a.set(n, W.setMapLock(a.get(n), !locked))) }, locked ? 'Unlock' : 'Lock picture')));
+          h('button', { type: 'button', onclick: () => edit(`${locked ? 'Unlocked' : 'Locked'} ${title}`, a => a.set(n, W.setMapLock(a.get(n), !locked)), 'lock:' + n, W.sameMap) }, locked ? 'Unlock' : 'Lock picture')));
     });
     const open = files.filter(n => !W.mapLocked(A().get(n)));
     return h('div', {},

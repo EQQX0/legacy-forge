@@ -1,5 +1,6 @@
 (() => {
   const PSE = (globalThis.PSE ||= {});
+  const equal = (a, b) => (typeof a === 'string' ? a === b : a.length === b.length && a.every((x, i) => x === b[i]));
   async function open(bytes, saved) {
     const archive = await PSE.archive.open(saved ? saved.now : bytes), history = saved ? saved.history : [];
     let edits = 0;
@@ -8,7 +9,9 @@
     return {
       archive,
       original: bytes.slice(),
-      edit(label, fn) {
+      // Edits with the same key are one change, as long as nothing in between touched the same files.
+      // A change that leaves every file the way it was (by `same`) is not a change at all.
+      edit(label, fn, key, same = equal) {
         const before = new Map();
         const tracked = { ...archive,
           set(n, b) { if (!before.has(n)) before.set(n, archive.get(n)); archive.set(n, b); },
@@ -18,7 +21,15 @@
           revert(before);
           throw e;
         }
-        if (before.size) { history.push({ label, before }); edits++; }
+        if (!before.size) return;
+        let i = key ? history.findLastIndex(h => h.key === key) : -1;
+        if (i >= 0 && history.slice(i + 1).some(h => [...before.keys()].some(n => h.before.has(n)))) i = -1;
+        const entry = i >= 0 ? history.splice(i, 1)[0] : { key, before: new Map() };
+        for (const [n, b] of before) if (!entry.before.has(n)) entry.before.set(n, b);
+        entry.label = label;
+        if ([...entry.before].every(([n, b]) => b && same(b, archive.get(n)))) revert(entry.before);
+        else history.push(entry);
+        edits++;
       },
       undo() {
         const h = history.pop();

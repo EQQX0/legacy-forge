@@ -81,6 +81,16 @@
       const v = N.read(bytes).tag.v, d = (v.data || { v }).v;
       return !!d.locked?.v || d.xCenter?.v === FAR;
     },
+    // Whether two copies of a map are the same to the game: an unlocked map may or may not spell out locked=0.
+    sameMap(a, b) {
+      const plain = x => {
+        const r = N.read(x), d = (r.tag.v.data || r.tag).v;
+        if (!d.locked?.v) delete d.locked;
+        return N.write(r.name, r.tag);
+      };
+      const p = plain(a), q = plain(b);
+      return p.length === q.length && p.every((x, i) => x === q[i]);
+    },
     setMapLock: (bytes, on) => PSE.players.patch(bytes, v => lock((v.data || { v }).v, on)),
     mapToRgba(bytes) {
       const c = this.mapColors(bytes), out = new Uint8ClampedArray(c.length * 4), by = new Map(palette.map(x => [x.i, x.rgb]));
