@@ -10,7 +10,7 @@ test('a solid red picture becomes one palette index everywhere', async () => {
   const b = (await h.open()).get('data/map_0.dat'), px = new Uint8ClampedArray(128 * 128 * 4);
   for (let i = 0; i < px.length; i += 4) px.set([255, 0, 0, 255], i);
   const o = PSE.world.setMapPixels(b, px);
-  assert.equal(o.length, b.length);
+  assert.equal(PSE.world.mapColors(o).length, PSE.world.mapColors(b).length); // the file itself grows: locking remembers the old area
   assert.equal(new Set(PSE.world.mapColors(o)).size, 1);
   const back = PSE.world.mapToRgba(o);
   assert.ok(back[0] > 200 && back[1] < 60 && back[2] < 60);

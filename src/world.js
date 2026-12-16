@@ -6,6 +6,18 @@
   for (let b = 1; b < base.length; b++)
     for (let s = 0; s < 4; s++)
       palette.push({ i: b * 4 + s, rgb: [16, 8, 0].map(k => Math.floor(((base[b] >> k) & 255) * shades[s] / 255)) });
+  // A map repaints for players inside its area, so a locked map also has its area moved far away. The old area is kept for unlocking.
+  const FAR = 20000000;
+  function lock(d, on) {
+    if (on) {
+      if (d.xCenter && d.xCenter.v !== FAR) { d.LFxCenter = N.I(d.xCenter.v); d.LFzCenter = N.I(d.zCenter.v); }
+      d.xCenter = N.I(FAR); d.zCenter = N.I(FAR);
+    } else {
+      d.xCenter = N.I(d.LFxCenter?.v ?? 0); d.zCenter = N.I(d.LFzCenter?.v ?? 0);
+      delete d.LFxCenter; delete d.LFzCenter;
+    }
+    d.locked = N.B(on ? 1 : 0);
+  }
   const colorTag = v => (v.data || { v }).v.colors;
   function nearest(r, g, b) {
     let best = 0, bd = Infinity;
@@ -31,10 +43,15 @@
     setMapPixels: (bytes, rgba) => PSE.players.patch(bytes, v => {
       const c = colorTag(v).v, d = (v.data || { v }).v;
       // The game draws terrain onto any map whose area a player walks through.
-      d.xCenter = N.I(20000000); d.zCenter = N.I(20000000);
+      lock(d, true);
       for (let p = 0; p < c.length; p++)
         c[p] = rgba[p * 4 + 3] < 128 ? 0 : nearest(rgba[p * 4], rgba[p * 4 + 1], rgba[p * 4 + 2]);
     }),
+    mapLocked(bytes) {
+      const v = N.read(bytes).tag.v, d = (v.data || { v }).v;
+      return !!d.locked?.v || d.xCenter?.v === FAR;
+    },
+    setMapLock: (bytes, on) => PSE.players.patch(bytes, v => lock((v.data || { v }).v, on)),
     mapToRgba(bytes) {
       const c = this.mapColors(bytes), out = new Uint8ClampedArray(c.length * 4), by = new Map(palette.map(x => [x.i, x.rgb]));
       c.forEach((v, p) => { const rgb = by.get(v); if (rgb) out.set([...rgb, 255], p * 4); });

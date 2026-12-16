@@ -83,3 +83,42 @@ test('a duplicate is a separate entity', () => {
   assert.notEqual(l[0].ref, l[1].ref);
   assert.deepEqual(l[1].pos, [2, 2, 3]);
 });
+const villagerWith = trades => { const c = { chunks: [], tail: new Uint8Array() }; return { c, ref: PSE.entities.add(c, { id: 'minecraft:villager', pos: [1, 2, 3], trades }) }; };
+test('a villager\'s profession and trades are read, including a second price', () => {
+  const { ref } = villagerWith([{ buy: { id: 'minecraft:emerald', count: 5 }, buy2: { id: 'minecraft:book', count: 1 }, sell: { id: 'minecraft:bow', count: 1 } }]);
+  const v = PSE.entities.villager(ref);
+  assert.equal(v.profession, 0);
+  assert.deepEqual(v.trades.map(t => [t.buy.id, t.buy.count, t.buy2.id, t.sell.id]), [['minecraft:emerald', 5, 'minecraft:book', 'minecraft:bow']]);
+});
+test('a villager with no trades yet reads as an empty list', () => {
+  const { ref } = villagerWith();
+  assert.deepEqual(PSE.entities.villager(ref), { profession: 0, trades: [] });
+});
+test('new trades and a profession are written so they survive a save and reload', () => {
+  const { c, ref } = villagerWith();
+  PSE.entities.setVillager(ref, { profession: 3, trades: [{ buy: { id: 'minecraft:dirt', count: 1 }, sell: { id: 'minecraft:diamond', count: 64 } }] });
+  const back = PSE.entities.list(PSE.entities.read(PSE.entities.write(c)))[0].ref, v = PSE.entities.villager(back);
+  assert.equal(v.profession, 3);
+  assert.deepEqual([v.trades[0].sell.id, v.trades[0].sell.count, v.trades[0].buy2], ['minecraft:diamond', 64, null]);
+  assert.ok(back.v.CareerLevel.v >= 1);
+});
+test('editing a trade keeps fields the editor does not know about', () => {
+  const N = PSE.nbt, { ref } = villagerWith([{ buy: { id: 'minecraft:dirt', count: 1 }, buy2: { id: 'minecraft:stone', count: 1 }, sell: { id: 'minecraft:bow', count: 1 } }]);
+  ref.v.Offers.v.Recipes.v[0].v.priceMultiplier = N.F(0.5);
+  const v = PSE.entities.villager(ref);
+  v.trades[0].sell = { ...v.trades[0].sell, id: 'minecraft:arrow', count: 64 };
+  v.trades[0].buy2 = null;
+  PSE.entities.setVillager(ref, v);
+  const r = ref.v.Offers.v.Recipes.v[0].v;
+  assert.equal(r.priceMultiplier.v, 0.5);
+  assert.equal(r.sell.v.id.v, 'minecraft:arrow');
+  assert.ok(!r.buyB);
+});
+test('saved trades are restocked and never run out', () => {
+  const { ref } = villagerWith([{ buy: { id: 'minecraft:dirt', count: 1 }, sell: { id: 'minecraft:bow', count: 1 } }]);
+  const r = ref.v.Offers.v.Recipes.v[0].v;
+  r.uses.v = 7; r.maxUses.v = 7;
+  PSE.entities.setVillager(ref, PSE.entities.villager(ref));
+  const n = ref.v.Offers.v.Recipes.v[0].v;
+  assert.deepEqual([n.uses.v, n.maxUses.v], [0, 2147483647]);
+});

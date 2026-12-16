@@ -48,7 +48,7 @@
     if (A().has(d.file)) E.list(E.read(A().get(d.file))).forEach((m, i) => {
       if (m.pos.length !== 3 || M.hide.has(kindOf(m.id))) return;
       const short = m.id.replace('minecraft:', '');
-      out.push({ key: `e${i}:${m.id}`, index: i, id: m.id, opts: E.options(m.ref), title: UI.short(m.id) + (m.name ? ` "${UI.plain(m.name)}"` : ''), pos: m.pos, icon: PSE.textures.icons['mob/' + short] ? 'mob/' + short : short });
+      out.push({ key: `e${i}:${m.id}`, index: i, id: m.id, opts: E.options(m.ref), villager: UI.villagers.isVillager(m.id) ? E.villager(m.ref) : null, title: UI.short(m.id) + (m.name ? ` "${UI.plain(m.name)}"` : ''), pos: m.pos, icon: PSE.textures.icons['mob/' + short] ? 'mob/' + short : short });
     });
     return out;
   }
@@ -194,12 +194,13 @@
       marks.set(sp, [L.SpawnX, 0, L.SpawnZ]);
       world.append(sp);
     }
-    const panel = h('div', { className: 'card wm-panel' });
+    const panel = h('div', { className: 'card wm-panel' }), below = h('div', {});
     const num = (value, name) => h('input', { type: 'number', step: 'any', value: round(value), 'aria-label': name });
     const show = () => {
       for (const b of world.querySelectorAll('.wm-mark')) b.classList.toggle('on', b.dataset.key === M.sel);
       const t = all.find(t => t.key === M.sel);
       pin.hidden = !spot || !!t || tool === 'blocks';
+      below.replaceChildren(...(t?.villager && tool !== 'blocks' ? [UI.villagers.editor(d, t)] : []));
       if (tool === 'blocks') {
         panel.replaceChildren(...blockPanel(d, box, draw));
       } else if (t) {
@@ -215,6 +216,7 @@
               ? h('button', { type: 'button', onclick: () => { S.file = t.file; S.query = ''; location.hash = 'players'; } }, 'Open inventory and mod')
               : h('button', { type: 'button', className: 'danger', onclick: () => remove(d, t) }, 'Delete'),
             h('button', { type: 'button', onclick: () => { M.sel = null; show(); } }, 'Close')),
+          t.villager ? h('button', { type: 'button', className: 'primary vl-jump', onclick: () => below.scrollIntoView({ block: 'start' }) }, 'Trades and loadouts') : '',
           ...(t.player ? [] : entityOptions(d, t)));
       } else if (spot) {
         place(pin, spot[0], spot[1]);
@@ -222,14 +224,21 @@
         const type = UI.select(PSE.catalog.mobs.map(m => ({ id: m, name: UI.short(m) })), 'minecraft:villager');
         type.setAttribute('aria-label', 'Mob');
         const x = num(spot[0], 'X'), y = num(L.SpawnY, 'Y'), z = num(spot[1], 'Z'), name = h('input', { placeholder: 'Optional' });
+        const list = UI.villagers.loadouts(), kit = UI.select([{ id: '', name: 'No trades yet' }, ...list], '');
+        const kitField = UI.field('Villager loadout', kit);
+        kitField.hidden = !UI.villagers.isVillager(type.value);
+        type.onchange = () => { kitField.hidden = !UI.villagers.isVillager(type.value); };
         panel.replaceChildren(
           h('h2', {}, 'Add a mob here'),
-          UI.field('Mob', type), UI.field('Name', name),
+          UI.field('Mob', type), kitField, UI.field('Name', name),
           h('div', { className: 'wm-xyz' }, UI.field('X', x), UI.field('Height', y), UI.field('Z', z)),
           h('div', { className: 'row' },
             h('button', { type: 'button', className: 'primary', disabled: !A().has(d.file), onclick: () => edit(`Added ${UI.short(type.value)} at ${+x.value} ${+y.value} ${+z.value}`, a => {
               const c = E.read(a.get(d.file));
-              E.add(c, { id: type.value, pos: [+x.value, +y.value, +z.value], name: name.value });
+              const ref = E.add(c, { id: type.value, pos: [+x.value, +y.value, +z.value], name: name.value });
+              const l = UI.villagers.isVillager(type.value) && list.find(o => o.id === kit.value);
+              if (l) E.setVillager(ref, { profession: 0, trades: UI.villagers.fresh(l.trades) });
+              M.sel = `e${E.list(c).findIndex(o => o.ref === ref)}:${type.value}`;
               a.set(d.file, E.write(c));
             }) }, 'Add mob'),
             h('button', { type: 'button', onclick: () => { spot = null; show(); } }, 'Cancel')));
@@ -324,7 +333,7 @@
             h('button', { type: 'button', 'aria-label': 'Zoom out', onclick: () => zoom(1 / 1.5) }, '−'),
             h('button', { type: 'button', onclick: () => { Object.assign(v, fit()); draw(); } }, 'Show everything')),
           where),
-        panel));
+        panel), below);
   }
   const { players, ...rest } = UI.pages;
   UI.pages = { players, map: ['Map', page], ...rest };

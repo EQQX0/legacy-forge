@@ -103,9 +103,31 @@
     listFor(c, pos).push(copy);
     return copy;
   }
+  function villager(ref) {
+    const item = c => (c ? PSE.players.itemFromTag(c) : null);
+    return {
+      profession: Number(ref.v.Profession?.v ?? 0),
+      trades: (ref.v.Offers?.v.Recipes?.v || []).map(r => ({ buy: item(r.v.buy), buy2: item(r.v.buyB), sell: item(r.v.sell), raw: r })),
+    };
+  }
+  function setVillager(ref, { profession, trades }) {
+    const v = ref.v;
+    if (profession !== Number(v.Profession?.v ?? 0) || !v.Profession) v.Profession = N.I(profession);
+    // Without a career level the game treats the villager as new and rolls its own trades over these.
+    if (trades.length) { v.Career ||= N.I(1); v.CareerLevel = N.I(10); }
+    const offers = (v.Offers ||= N.C({}));
+    offers.v.Recipes = N.List(10, trades.map(t => {
+      const r = t.raw ? structuredClone(t.raw) : N.C({});
+      r.v.buy = stack(t.buy);
+      if (t.buy2) r.v.buyB = stack(t.buy2); else delete r.v.buyB;
+      Object.assign(r.v, { sell: stack(t.sell), uses: N.I(0), maxUses: N.I(2147483647) });
+      r.v.rewardExp ||= N.B(0);
+      return r;
+    }));
+  }
   const list = c => c.chunks.flatMap(k => (k.tag.v.Entities?.v || []).map(e => ({
     ref: e, raw: e, id: e.v.id?.v || '?', name: e.v.CustomName?.v || '',
     pos: (e.v.Pos?.v || []).map(x => x.v), health: e.v.Health ? Number(e.v.Health.v) : null,
   })));
-  PSE.entities = { read, write, add, remove, move, list, options, setOptions, duplicate };
+  PSE.entities = { read, write, add, remove, move, list, options, setOptions, duplicate, villager, setVillager };
 })();

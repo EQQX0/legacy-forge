@@ -279,12 +279,18 @@
         const px = g.getImageData(0, 0, 128, 128).data;
         edit(`New picture on ${n.slice(5, -4).replace('_', ' ')}`, a => a.set(n, W.setMapPixels(a.get(n), px)));
       };
-      return h('div', { className: 'card' }, c, h('h2', {}, n.slice(5, -4).replace('_', ' ')), input,
-        h('button', { type: 'button', onclick: () => input.click() }, 'Put a picture on it'));
+      const locked = W.mapLocked(A().get(n)), title = n.slice(5, -4).replace('_', ' ');
+      return h('div', { className: 'card' }, c, h('h2', {}, title, locked ? h('span', { className: 'locked' }, 'Locked') : null), input,
+        h('div', { className: 'row' },
+          h('button', { type: 'button', onclick: () => input.click() }, 'Put a picture on it'),
+          h('button', { type: 'button', onclick: () => edit(`${locked ? 'Unlocked' : 'Locked'} ${title}`, a => a.set(n, W.setMapLock(a.get(n), !locked))) }, locked ? 'Unlock' : 'Lock picture')));
     });
+    const open = files.filter(n => !W.mapLocked(A().get(n)));
     return h('div', {},
       h('h1', {}, 'Map pictures'),
       mapGuide(),
+      untested('A locked map should keep its picture when people walk around holding it. New pictures are locked for you.'),
+      h('div', { className: 'row maps-lock' }, h('button', { type: 'button', className: 'primary', disabled: !open.length, onclick: () => edit(`Locked ${open.length} maps`, a => open.forEach(n => a.set(n, W.setMapLock(a.get(n), true)))) }, open.length ? `Lock all ${open.length} unlocked maps` : 'All maps are locked')),
       h('div', { className: 'maps' }, cards));
   }
 
