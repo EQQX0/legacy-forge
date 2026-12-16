@@ -157,83 +157,6 @@
       h('div', { className: 'row' }, UI.field('They pay', cost), h('button', { type: 'button', onclick: shop }, 'Add villager at spawn')));
   }
 
-  function mobs() {
-    const dims = [{ id: 'entities.dat', name: 'Overworld' }, { id: 'DIM-1entities.dat', name: 'Nether' }, { id: 'DIM1/entities.dat', name: 'The End' }].filter(d => A().has(d.id));
-    const dim = UI.select(dims, S.dim); dim.onchange = () => { S.dim = dim.value; UI.render(); };
-    const f = S.dim, list = E.list(E.read(A().get(f)));
-    const at = (i, fn, label) => edit(label, a => { const c = E.read(a.get(f)); fn(c, E.list(c)[i].ref); a.set(f, E.write(c)); });
-    const L = W.readLevel(A().get('level.dat'));
-    const type = UI.select(PSE.catalog.mobs.map(m => ({ id: m, name: UI.short(m) })), 'minecraft:zombie');
-    const name = h('input', { placeholder: 'Optional' }), health = number('', { placeholder: 'Normal', min: 1 }), size = number('', { placeholder: 'Slimes only', min: 0 });
-    const x = number(L.SpawnX), y = number(L.SpawnY), z = number(L.SpawnZ);
-    const gearIds = { head: 'Helmet', chest: 'Chestplate', legs: 'Leggings', feet: 'Boots', hand: 'In hand' };
-    const gear = {}, gearRow = h('div', { className: 'row' }, Object.entries(gearIds).map(([k, t]) => {
-      const i = h('input', { placeholder: 'Empty' }); i.setAttribute('list', 'items'); gear[k] = i; return UI.field(t, i);
-    }));
-    const lvl = number('', { placeholder: 'No enchants', min: 1 });
-    const add = () => {
-      const g = {};
-      for (const [k, i] of Object.entries(gear)) if (i.value.trim())
-        g[k] = { id: i.value.includes(':') ? i.value.trim() : 'minecraft:' + i.value.trim(), count: 1, ench: lvl.value ? [{ id: k === 'hand' ? 16 : 0, lvl: +lvl.value }] : [] };
-      edit(`Added ${UI.short(type.value)}${name.value ? ' "' + name.value + '"' : ''}`, a => {
-        const c = E.read(a.get(f));
-        E.add(c, { id: type.value, pos: [+x.value, +y.value, +z.value], name: name.value, health: +health.value || null, size: size.value === '' ? null : +size.value, gear: g });
-        a.set(f, E.write(c));
-      });
-    };
-    const rows = list.map((m, i) => {
-      const p = [0, 1, 2].map(k => number(Math.round((m.pos[k] || 0) * 10) / 10, { 'aria-label': 'XYZ'[k], style: 'width:84px' }));
-      return h('tr', {}, h('td', {}, UI.short(m.id), m.name ? h('div', { className: 'dim' }, UI.plain(m.name)) : null),
-        h('td', {}, h('div', { className: 'row', style: 'flex-wrap:nowrap' }, p, h('button', { type: 'button', onclick: () => at(i, (c, r) => E.move(c, r, p.map(e => +e.value)), `Moved ${UI.short(m.id)}`) }, 'Move'))),
-        h('td', {}, h('button', { type: 'button', className: 'danger', onclick: () => at(i, (c, r) => E.remove(c, r), `Deleted ${UI.short(m.id)}`) }, 'Delete')));
-    });
-    return h('div', {},
-      h('h1', {}, 'Mobs'),
-      h('datalist', { id: 'items' }, PSE.catalog.items.map(v => h('option', { value: v }))),
-      h('div', { className: 'row', style: 'max-width:320px' }, UI.field('World', dim)),
-      h('h2', {}, 'Add a mob'),
-      L.Difficulty === 0 ? h('p', { className: 'note' }, 'This world is on Peaceful, so zombies, slimes and other hostile mobs disappear as soon as it loads. The PS4 picks the difficulty when you load the world, so choose Easy or higher in the game before you load it.') : null,
-      untested('New mobs, their gear, health and size need one test load.'),
-      h('div', { className: 'card' },
-        h('div', { className: 'row' }, UI.field('Mob', type), UI.field('Name', name), UI.field('Health', health), UI.field('Size', size)),
-        h('p', {}), h('div', { className: 'row' }, UI.field('X', x), UI.field('Y', y), UI.field('Z', z)),
-        h('p', {}), gearRow, h('p', {}),
-        h('div', { className: 'row' }, UI.field('Gear enchant level (Protection / Sharpness)', lvl), h('button', { type: 'button', className: 'primary', onclick: add }, 'Add mob'))),
-      h('h2', {}, `In the save (${list.length})`),
-      list.length ? h('div', { className: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Mob'), h('th', {}, 'Position (X Y Z)'), h('th', {}, ''))), h('tbody', {}, rows)))
-        : h('p', { className: 'dim' }, 'Nothing is saved in this world. Add a mob above.'));
-  }
-
-  function villagers() {
-    const L = W.readLevel(A().get('level.dat'));
-    const name = h('input', { value: '§6Shop' }), x = number(L.SpawnX + 2), y = number(L.SpawnY), z = number(L.SpawnZ);
-    const trades = (S.trades ||= [{ buy: { id: 'minecraft:dirt', count: 1 }, sell: { id: 'minecraft:diamond_sword', count: 1, ench: [{ id: 16, lvl: 1000 }] } }]);
-    const pick = (t, k, text) => h('button', { type: 'button', onclick: async () => {
-      const r = await UI.itemDialog(t[k], 0);
-      if (r && !r.remove) { t[k] = r; UI.render(); }
-    } }, UI.icon(t[k].id, t[k].damage), `${text}: ${t[k].count || 1} × ${UI.plain(t[k].name || '') || UI.short(t[k].id)}`);
-    const make = () => {
-      if (!trades.length) return UI.toast('Add at least one trade first');
-      edit(`Added villager "${UI.plain(name.value)}"`, a => {
-        const c = E.read(a.get('entities.dat'));
-        E.add(c, { id: 'minecraft:villager', pos: [+x.value, +y.value, +z.value], name: name.value, health: 1000, trades: structuredClone(trades) });
-        a.set('entities.dat', E.write(c));
-      });
-    };
-    return h('div', {},
-      h('h1', {}, 'Villagers'),
-      h('p', {}, 'Make a villager that sells whatever you want, for whatever you want. Trades never run out.'),
-      h('div', { className: 'card' },
-        h('div', { className: 'row' }, UI.field('Name', name), UI.field('X', x), UI.field('Y', y), UI.field('Z', z)),
-        h('h2', {}, 'Trades'),
-        h('div', { className: 'lines' }, trades.map(t => h('div', { className: 'row' }, pick(t, 'buy', 'They pay'), pick(t, 'sell', 'They get'),
-          h('button', { type: 'button', className: 'danger', onclick: () => { trades.splice(trades.indexOf(t), 1); UI.render(); } }, 'Remove')))),
-        h('p', {}),
-        h('div', { className: 'row' },
-          h('button', { type: 'button', onclick: () => { trades.push({ buy: { id: 'minecraft:dirt', count: 1 }, sell: { id: 'minecraft:diamond', count: 64 } }); UI.render(); } }, 'Add trade'),
-          h('button', { type: 'button', className: 'primary', onclick: make }, 'Add villager to world'))));
-  }
-
   let tipId = 0;
   const tip = text => {
     const id = 'tip' + ++tipId;
@@ -373,7 +296,7 @@
       h('h2', {}, 'Switching between EU and US'),
       h('p', {}, 'The region is in the locked save, so GAMEDATA stays the same. Export here as normal, then use the re-region command on your bot with a save from the region you want.'));
   }
-  UI.pages = { players: ['Players', players], loot: ['Join loot', loot], mobs: ['Mobs', mobs], villagers: ['Villagers', villagers], maps: ['Maps', maps], world: ['World', world], export: [null, exportPage] };
+  UI.pages = { players: ['Players', players], loot: ['Join loot', loot], maps: ['Maps', maps], world: ['World', world], export: [null, exportPage] };
   UI.download = download;
   UI.kit2 = { edit, label, playerFiles };
 })();

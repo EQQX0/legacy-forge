@@ -142,6 +142,28 @@
         h('button', { type: 'button', disabled: !w.edits(), onclick: () => { w.undo(); done('Undid the last change'); } }, 'Undo'))];
   }
 
+  // Health, size and gear for a mob that is about to be added. Returns the form and a reader for its values.
+  function mobExtras() {
+    const num = (placeholder, min) => h('input', { type: 'number', min, placeholder });
+    const health = num('Normal', 1), size = num('Slimes only', 0), lvl = num('No enchants', 1), gear = {};
+    const fields = Object.entries({ head: 'Helmet', chest: 'Chestplate', legs: 'Leggings', feet: 'Boots', hand: 'In hand' }).map(([k, t]) => {
+      const i = gear[k] = h('input', { placeholder: 'Empty' });
+      i.setAttribute('list', 'items');
+      return UI.field(t, i);
+    });
+    const form = h('details', { className: 'wm-more' }, h('summary', {}, 'Health, size and gear'),
+      h('div', { className: 'wm-more-fields' }, UI.field('Health', health), UI.field('Size', size), fields, UI.field('Gear enchant level (Protection / Sharpness)', lvl)));
+    const read = () => {
+      const g = {};
+      for (const [k, i] of Object.entries(gear)) {
+        const id = i.value.trim();
+        if (id) g[k] = { id: id.includes(':') ? id : 'minecraft:' + id, count: 1, ench: lvl.value ? [{ id: k === 'hand' ? 16 : 0, lvl: +lvl.value }] : [] };
+      }
+      return { health: +health.value || null, size: size.value === '' ? null : +size.value, gear: g };
+    };
+    return { form, read };
+  }
+
   function page() {
     const dims = DIMS.filter(d => d.id === 0 || A().has(d.file));
     const d = dims.find(x => x.id === M.dim) || dims[0];
@@ -221,17 +243,19 @@
         type.setAttribute('aria-label', 'Mob');
         const x = num(spot[0], 'X'), y = num(L.SpawnY, 'Y'), z = num(spot[1], 'Z'), name = h('input', { placeholder: 'Optional' });
         const list = UI.villagers.loadouts(), kit = UI.select([{ id: '', name: 'No trades yet' }, ...list], '');
-        const kitField = UI.field('Villager loadout', kit);
+        const kitField = UI.field('Villager loadout', kit), more = mobExtras();
         kitField.hidden = !UI.villagers.isVillager(type.value);
         type.onchange = () => { kitField.hidden = !UI.villagers.isVillager(type.value); };
         panel.replaceChildren(
           h('h2', {}, 'Add a mob here'),
+          L.Difficulty === 0 ? h('p', { className: 'note' }, 'This world is on Peaceful, so hostile mobs disappear as soon as it loads. Choose Easy or higher in the game before you load it.') : '',
           UI.field('Mob', type), kitField, UI.field('Name', name),
           h('div', { className: 'wm-xyz' }, UI.field('X', x), UI.field('Y', y), UI.field('Z', z)),
+          more.form,
           h('div', { className: 'row' },
             h('button', { type: 'button', className: 'primary', disabled: !A().has(d.file), onclick: () => edit(`Added ${UI.short(type.value)} at ${+x.value} ${+y.value} ${+z.value}`, a => {
               const c = E.read(a.get(d.file));
-              const ref = E.add(c, { id: type.value, pos: [+x.value, +y.value, +z.value], name: name.value });
+              const ref = E.add(c, { id: type.value, pos: [+x.value, +y.value, +z.value], name: name.value, ...more.read() });
               const l = UI.villagers.isVillager(type.value) && list.find(o => o.id === kit.value);
               if (l) E.setVillager(ref, { profession: 0, trades: UI.villagers.fresh(l.trades) });
               M.sel = `e${E.list(c).findIndex(o => o.ref === ref)}:${type.value}`;
@@ -321,6 +345,7 @@
     draw(); show();
     return h('div', {},
       h('h1', {}, 'Map'),
+      h('datalist', { id: 'items' }, PSE.catalog.items.map(v => h('option', { value: v }))),
       h('div', { className: 'row' }, UI.field('World', dim), UI.field('Find', pick)),
       filters, tools,
       h('div', { className: 'wm' },
