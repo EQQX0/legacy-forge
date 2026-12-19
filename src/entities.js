@@ -59,8 +59,8 @@
       Rotation: N.List(5, [0, 0].map(N.F)), PersistenceRequired: N.B(1),
     };
     if (s.name) { v.CustomName = N.Str(s.name); v.CustomNameVisible = N.B(1); }
-    // A name tag is only the name: a marker stand has nothing to see or hit.
-    if (s.tag) for (const k of ['Invisible', 'Marker', 'Invulnerable', 'NoGravity', 'NoBasePlate']) v[k] = N.B(1);
+    // A name tag is a crystal that cannot be broken, without the bedrock under it.
+    if (s.tag) { v.Invulnerable = v.NoGravity = N.B(1); v.ShowBottom = N.B(0); }
     if (s.health) {
       v.Health = N.F(s.health);
       PSE.players.setMaxHealth(v, s.health);

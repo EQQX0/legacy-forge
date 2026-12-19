@@ -316,17 +316,17 @@
         const addTag = () => {
           const text = words.value.trim();
           if (!text) return UI.toast('Type the text for the name tag first');
-          const pos = [mid[0], ground ? ground.y + 2 : L.SpawnY + 1, mid[1]];
+          const pos = [mid[0], ground ? ground.y + 1 : L.SpawnY, mid[1]];
           edit(`Added name tag "${text}" at ${pos.join(' ')}`, a => {
             const c = E.read(a.get(d.file));
-            const ref = E.add(c, { id: 'minecraft:armor_stand', pos, name: color.value + text, tag: true });
-            M.sel = `e${E.list(c).findIndex(o => o.ref === ref)}:minecraft:armor_stand`;
+            const ref = E.add(c, { id: 'minecraft:ender_crystal', pos, name: color.value + text, tag: true });
+            M.sel = `e${E.list(c).findIndex(o => o.ref === ref)}:minecraft:ender_crystal`;
             a.set(d.file, E.write(c));
           });
         };
         panel.replaceChildren(
           h('h2', {}, 'Floating name tag'),
-          h('p', { className: 'note' }, h('span', { className: 'badge' }, 'Not tested on a PS4 yet. '), 'Only the words show. It cannot be seen, hit or broken.'),
+          h('p', { className: 'note' }, h('span', { className: 'badge' }, 'Not tested on a PS4 yet. '), 'The words float over an end crystal, which you can see. It is set so it cannot be broken. Keep a backup: a crystal that breaks explodes.'),
           UI.field('Text', words), UI.field('Color', color),
           h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', disabled: !A().has(d.file), onclick: addTag }, 'Add name tag')),
           h('h2', {}, 'Add a mob here'),
