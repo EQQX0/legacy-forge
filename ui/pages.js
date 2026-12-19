@@ -345,7 +345,8 @@
         h('div', { className: 'row' },
           h('button', { type: 'button', className: 'primary', onclick: e => mapGiver(e.target.closest('.card'), n) }, 'Give to players'),
           h('button', { type: 'button', className: 'put', onclick: () => input.click() }, 'Put a picture on it'),
-          h('button', { type: 'button', onclick: () => edit(`${locked ? 'Unlocked' : 'Locked'} ${title}`, a => a.set(n, W.setMapLock(a.get(n), !locked)), 'lock:' + n, W.sameMap) }, locked ? 'Unlock' : 'Lock picture')));
+          h('button', { type: 'button', onclick: () => edit(`${locked ? 'Unlocked' : 'Locked'} ${title}`, a => a.set(n, W.setMapLock(a.get(n), !locked)), 'lock:' + n, W.sameMap) }, locked ? 'Unlock' : 'Lock picture'),
+          h('button', { type: 'button', disabled: W.mapColors(A().get(n)).every(v => !v), onclick: () => edit(`Emptied ${title}`, a => a.set(n, W.emptyMap(a.get(n))), 'empty:' + n) }, 'Empty the map')));
     });
     const open = files.filter(n => !W.mapLocked(A().get(n)));
     return h('div', {},

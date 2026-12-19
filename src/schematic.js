@@ -13,7 +13,7 @@
       tag = N.read(bytes).tag.v;
     } catch { throw new Error('That is not a .schematic file'); }
     if (PSE.schem?.is(tag)) return PSE.schem.convert(tag);
-    if (!tag.Width || !tag.Blocks) throw new Error('That is not a .schematic or .schem file. .litematic files are a different format.');
+    if (!tag.Width || !tag.Blocks) throw new Error('That is not a .schematic, .schem or .litematic file');
     const u = t => t.v & 0xffff, w = u(tag.Width), h = u(tag.Height), l = u(tag.Length), n = w * h * l;
     if (!n || tag.Blocks.v.length !== n || tag.Data?.v.length !== n) throw new Error('That .schematic is damaged: its size does not match its blocks');
     const blocks = Uint16Array.from(tag.Blocks.v), add = tag.AddBlocks?.v;
@@ -59,7 +59,9 @@
       blocks[to] = id; data[to] = turn.has(id) ? turn.get(id)(s.data[from]) : s.data[from];
     }
     const tiles = s.tiles.map(t => { const c = structuredClone(t), x = t.v.x.v, z = t.v.z.v; c.v.x = N.I(s.l - 1 - z); c.v.z = N.I(x); return c; });
-    return { w, h: s.h, l, blocks, data, tiles, ...(s.converted && { converted: s.converted }) };
+    // A build with no door has no front of its own, so the side its arrow marks is carried round with it.
+    const facing = { south: 'west', west: 'north', north: 'east', east: 'south' }[s.facing || 'south'];
+    return { w, h: s.h, l, blocks, data, tiles, ...(facing !== 'south' && { facing }), ...(s.converted && { converted: s.converted }) };
   }
   // A building as something the 3D view can draw: its bottom layer at y 1, on a patch of grass. layers cuts it off from the top.
   function asWorld(s, layers = s.h) {
@@ -108,7 +110,7 @@
       votes[side] += 1 / (1 + far) ** 2;
       door = true;
     }
-    return { side: Object.keys(votes).sort((a, b) => votes[b] - votes[a])[0], door };
+    return { side: door ? Object.keys(votes).sort((a, b) => votes[b] - votes[a])[0] : s.facing || 'south', door };
   }
   PSE.schematic = { asWorld, read, write, rotate, front };
 })();

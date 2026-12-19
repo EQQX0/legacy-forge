@@ -22,6 +22,11 @@ test('the outside door counts for more than rooms inside', () => {
 test('turning the building turns the front with it', () => {
   assert.equal(F.front(F.rotate(house([3, 8]))).side, 'west');
 });
+test('without a door the arrow still turns with the building', () => {
+  const sides = [house()];
+  for (let i = 0; i < 4; i++) sides.push(F.rotate(sides[i]));
+  assert.deepEqual(sides.map(s => F.front(s).side), ['south', 'west', 'north', 'east', 'south']);
+});
 test('without a door it says so', () => {
   assert.deepEqual(F.front(house()), { side: 'south', door: false });
 });

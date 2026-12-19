@@ -77,6 +77,11 @@
       for (let p = 0; p < c.length; p++)
         c[p] = rgba[p * 4 + 3] < 128 ? 0 : nearest(rgba[p * 4], rgba[p * 4 + 1], rgba[p * 4 + 2]);
     }),
+    // A blank map, locked so the game does not draw the land back onto it.
+    emptyMap: bytes => PSE.players.patch(bytes, v => {
+      colorTag(v).v.fill(0);
+      lock((v.data || { v }).v, true);
+    }),
     mapLocked(bytes) {
       const v = N.read(bytes).tag.v, d = (v.data || { v }).v;
       return !!d.locked?.v || d.xCenter?.v === FAR;

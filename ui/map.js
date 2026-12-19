@@ -179,13 +179,14 @@
   // Health, size and gear for a mob that is about to be added. Returns the form and a reader for its values.
   function mobExtras() {
     const num = (placeholder, min, max) => h('input', { type: 'number', min, max, placeholder });
-    const health = num('Normal', 1, 1024), size = num('Slimes only', 0, 16), gear = {}, slots = h('div', {});
+    const health = num('Normal', 1, 1024), size = num('Normal', 0, 16), gear = {}, slots = h('div', {});
     const paint = () => slots.replaceChildren(gearSlots(() => gear, (k, item) => { gear[k] = item; paint(); }));
     paint();
+    const sizeField = UI.field('Size', size);
     const form = h('details', { className: 'wm-more', open: true }, h('summary', {}, 'Armor, held items, health'),
-      h('div', { className: 'wm-more-fields' }, slots, UI.field('Health', health), UI.field('Size', size)));
+      h('div', { className: 'wm-more-fields' }, slots, UI.field('Health', health), sizeField));
     const read = () => ({ health: +health.value || null, size: size.value === '' ? null : +size.value, gear });
-    return { form, read };
+    return { form, read, sizeField };
   }
 
   function page() {
@@ -299,14 +300,13 @@
         const type = UI.select(PSE.catalog.mobs.map(m => ({ id: m, name: UI.short(m) })), 'minecraft:villager');
         type.setAttribute('aria-label', 'Mob');
         const x = num(spot[0], 'X'), y = num(L.SpawnY, 'Y'), z = num(spot[1], 'Z'), name = h('input', { placeholder: 'Optional' });
-        const list = UI.villagers.loadouts(), kit = UI.select([{ id: '', name: 'No trades yet' }, ...list], '');
-        const kitField = UI.field('Villager loadout', kit), more = mobExtras();
+        const more = mobExtras();
         const baby = h('input', { type: 'checkbox' }), babyField = h('label', { className: 'check' }, baby, 'Baby');
         const giantNote = h('p', { className: 'note' }, h('span', { className: 'badge' }, 'Not tested on a PS4 yet. '), 'A giant is a zombie 6 times normal size. It stands still and does not attack.');
         type.onchange = () => {
-          kitField.hidden = !UI.villagers.isVillager(type.value);
           babyField.hidden = !E.canBaby(type.value);
           giantNote.hidden = type.value !== 'minecraft:giant';
+          more.sizeField.hidden = !/slime|magma_cube/.test(type.value);
         };
         type.onchange();
         const words = h('input', { placeholder: 'Text to show', maxLength: 60 });
@@ -331,15 +331,13 @@
           h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', disabled: !A().has(d.file), onclick: addTag }, 'Add name tag')),
           h('h2', {}, 'Add a mob here'),
           L.Difficulty === 0 ? h('p', { className: 'note' }, 'This world is on Peaceful, so hostile mobs disappear as soon as it loads. Choose Easy or higher in the game before you load it.') : '',
-          UI.field('Mob', type), giantNote, babyField, kitField, UI.field('Name', name),
+          UI.field('Mob', type), giantNote, babyField, UI.field('Name', name),
           h('div', { className: 'wm-xyz' }, UI.field('X', x), UI.field('Y', y), UI.field('Z', z)),
           more.form,
           h('div', { className: 'row' },
             h('button', { type: 'button', className: 'primary', disabled: !A().has(d.file), onclick: () => edit(`Added ${UI.short(type.value)} at ${+x.value} ${+y.value} ${+z.value}`, a => {
               const c = E.read(a.get(d.file));
               const ref = E.add(c, { id: type.value, pos: [+x.value, +y.value, +z.value], name: name.value, baby: baby.checked, ...more.read() });
-              const l = UI.villagers.isVillager(type.value) && list.find(o => o.id === kit.value);
-              if (l) E.setVillager(ref, { profession: 0, trades: UI.villagers.fresh(l.trades) });
               M.sel = `e${E.list(c).findIndex(o => o.ref === ref)}:${type.value}`;
               a.set(d.file, E.write(c));
             }) }, 'Add mob'),

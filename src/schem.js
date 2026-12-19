@@ -1,7 +1,7 @@
-// Modern .schem files (WorldEdit/Sponge, blocks stored by name) turned into the numeric blocks the PS4 uses.
+// Modern .schem (WorldEdit/Sponge) and .litematic files, blocks stored by name, turned into the numeric blocks the PS4 uses.
 (() => {
   const PSE = (globalThis.PSE ||= {});
-  const MAX = 3e6, MAX_H = 240;
+  const MAX = 3e6, MAX_H = 240, SOURCE_MAX = 40e6;
   const colors = 'white orange magenta light_blue yellow lime pink gray light_gray cyan purple blue brown green red black'.split(' ');
   const dyed = { wool: 35, stained_glass: 95, terracotta: 159, stained_glass_pane: 160, carpet: 171, concrete: 251, concrete_powder: 252 };
   const woods = { oak: 0, spruce: 1, birch: 2, jungle: 3, acacia: 4, dark_oak: 5, mangrove: 3, cherry: 2, bamboo: 2, crimson: 4, warped: 1, pale_oak: 2 };
@@ -44,6 +44,12 @@
     if (name === 'wall_torch') return [50, { east: 1, west: 2, south: 3, north: 4 }[p.facing] || 5];
     if (name === 'ladder' || /(^|_)chest$/.test(name) || name === 'furnace') return [name === 'ladder' ? 65 : name === 'furnace' ? 61 : 54, { north: 2, south: 3, west: 4, east: 5 }[p.facing] || 2];
     const w = wood(name);
+    // PS4 has no blackstone: its shapes borrow the nether brick ones, which stay dark.
+    if (/blackstone.*_(stairs|slab|wall)$/.test(name)) {
+      if (name.endsWith('_wall')) return [113, 0];
+      if (name.endsWith('_stairs')) return [114, facing4(p, ['east', 'west', 'south', 'north']) | (p.half === 'top' ? 4 : 0)];
+      return [p.type === 'double' ? 43 : 44, 6 | (p.type === 'top' ? 8 : 0)];
+    }
     if ((m = /^(.+)_stairs$/.exec(name))) return [stairs[m[1]] ?? (w ? stairs[Object.keys(woods)[woods[w]]] : 67), facing4(p, ['east', 'west', 'south', 'north']) | (p.half === 'top' ? 4 : 0)];
     if ((m = /^(.+)_slab$/.exec(name))) {
       const top = p.type === 'top' ? 8 : 0, dbl = p.type === 'double';
@@ -72,30 +78,59 @@
     for (const kv of (m[2] || '').split(',')) { const [k, v] = kv.split('='); if (v) p[k] = v; }
     return [m[1].replace(/^minecraft:/, ''), p];
   }
-  function convert(tag) {
-    const t = tag.Schematic ? tag.Schematic.v : tag, b = t.Blocks?.t === 10 ? t.Blocks.v : t;
-    const palette = b.Palette?.v, bytes = (b.Data || t.BlockData)?.v;
-    const damaged = new Error('That .schem is damaged: its size does not match its blocks');
-    if (!palette || !bytes || !t.Width || !t.Height || !t.Length) throw damaged;
-    const [W, H, L] = [t.Width, t.Height, t.Length].map(x => x.v & 0xffff), N = W * H * L;
-    if (!N || bytes.length < N) throw damaged;
-    const map = [], unknown = new Set();
-    for (const [key, x] of Object.entries(palette)) {
-      const [name, p] = parse(key);
-      let to = block(name, p);
-      if (!to) { to = [1, 0]; unknown.add(name.replace(/^.*:/, '').replace(/_/g, ' ')); }
-      map[x.v] = (to[0] << 4) | (to[1] || 0);
+  // .litematic (Litematica): one or more boxes, each with a palette and palette numbers packed end to end into longs.
+  function litematic(t) {
+    const damaged = new Error('That .litematic is damaged: its size does not match its blocks');
+    const num = c => [c.v.x.v, c.v.y.v, c.v.z.v];
+    let regions;
+    try {
+      regions = Object.values(t.Regions.v).map(({ v: r }) => {
+        const size = num(r.Size), from = num(r.Position).map((p, i) => p + (size[i] < 0 ? size[i] + 1 : 0));
+        return { from, size: size.map(Math.abs), palette: r.BlockStatePalette.v, longs: r.BlockStates.v };
+      }).filter(r => r.size.every(n => n > 0));
+    } catch { throw damaged; }
+    if (!regions.length) throw damaged;
+    const low = [0, 1, 2].map(i => Math.min(...regions.map(r => r.from[i])));
+    const [W, H, L] = [0, 1, 2].map(i => Math.max(...regions.map(r => r.from[i] + r.size[i])) - low[i]);
+    if (W * H * L > SOURCE_MAX) throw new Error('That .litematic is too big to open');
+    const src = new Uint16Array(W * H * L), unknown = new Set();
+    for (const r of regions) {
+      const map = r.palette.map(({ v: e }) => {
+        const props = Object.fromEntries(Object.entries(e.Properties?.v || {}).map(([k, x]) => [k, x.v]));
+        return packed(e.Name.v.replace(/^minecraft:/, ''), props, unknown);
+      });
+      const [w, h, l] = r.size, n = w * h * l, bits = Math.max(2, Math.ceil(Math.log2(map.length))), mask = (1 << bits) - 1;
+      if (r.longs.length < Math.ceil(n * bits / 64)) throw damaged;
+      const words = new Uint32Array(r.longs.length * 2);
+      r.longs.forEach((x, i) => { const u = BigInt.asUintN(64, x); words[2 * i] = Number(u & 0xffffffffn); words[2 * i + 1] = Number(u >> 32n); });
+      const [ox, oy, oz] = r.from.map((p, i) => p - low[i]);
+      for (let y = 0, k = 0; y < h; y++) for (let z = 0; z < l; z++) for (let x = 0; x < w; x++, k++) {
+        const bit = k * bits, at = bit >>> 5, off = bit & 31;
+        let v = words[at] >>> off;
+        if (off + bits > 32) v |= words[at + 1] << (32 - off);
+        const q = map[v & mask];
+        if (q === undefined) throw damaged;
+        if (q >> 4) src[((y + oy) * L + z + oz) * W + x + ox] = q;
+      }
     }
+    let k = 0;
+    return fit(W, H, L, () => src[k++], unknown);
+  }
+  // A block by name as one number: id * 16 + data.
+  function packed(name, p, unknown) {
+    let to = block(name, p);
+    if (!to) { to = [1, 0]; unknown.add(name.replace(/^.*:/, '').replace(/_/g, ' ')); }
+    return (to[0] << 4) | (to[1] || 0);
+  }
+  // Scales the source down if it is too big. next() gives its blocks one by one, along x, then z, then y.
+  function fit(W, H, L, next, unknown) {
+    const N = W * H * L;
     let f = Math.min(1, MAX_H / H, Math.cbrt(MAX / N)), w, h, l;
     for (;; f *= .995) { [w, h, l] = [W, H, L].map(n => Math.max(1, Math.floor(n * f))); if (w * h * l <= MAX) break; }
     // When shrinking, several blocks land on one spot: the most common of them wins (majority vote), and air never votes.
     const pick = new Uint16Array(w * h * l), votes = new Int32Array(w * h * l);
-    let i = 0;
     for (let k = 0; k < N; k++) {
-      let v = 0, s = 0, c;
-      do { if (i >= bytes.length) throw damaged; c = bytes[i++] & 255; v |= (c & 127) << s; s += 7; } while (c & 128);
-      const q = map[v];
-      if (q === undefined) throw damaged;
+      const q = next();
       if (!(q >> 4)) continue;
       const o = (Math.floor(Math.floor(k / (W * L)) * h / H) * l + Math.floor((Math.floor(k / W) % L) * l / L)) * w + Math.floor((k % W) * w / W);
       if (!votes[o]) { pick[o] = q; votes[o] = 1; } else votes[o] += pick[o] === q ? 1 : -1;
@@ -104,5 +139,23 @@
     for (let o = 0; o < pick.length; o++) { blocks[o] = pick[o] >> 4; data[o] = pick[o] & 15; }
     return { w, h, l, blocks, data, tiles: [], converted: { from: f < 1 ? [W, H, L] : null, unknown: [...unknown].sort() } };
   }
-  PSE.schem = { convert, is: tag => !!(tag.Schematic || tag.Palette || tag.BlockData) };
+  function convert(tag) {
+    if (tag.Regions) return litematic(tag);
+    const t = tag.Schematic ? tag.Schematic.v : tag, b = t.Blocks?.t === 10 ? t.Blocks.v : t;
+    const palette = b.Palette?.v, bytes = (b.Data || t.BlockData)?.v;
+    const damaged = new Error('That .schem is damaged: its size does not match its blocks');
+    if (!palette || !bytes || !t.Width || !t.Height || !t.Length) throw damaged;
+    const [W, H, L] = [t.Width, t.Height, t.Length].map(x => x.v & 0xffff), N = W * H * L;
+    if (!N || bytes.length < N) throw damaged;
+    const map = [], unknown = new Set();
+    for (const [key, x] of Object.entries(palette)) map[x.v] = packed(...parse(key), unknown);
+    let i = 0;
+    return fit(W, H, L, () => {
+      let v = 0, s = 0, c;
+      do { if (i >= bytes.length) throw damaged; c = bytes[i++] & 255; v |= (c & 127) << s; s += 7; } while (c & 128);
+      if (map[v] === undefined) throw damaged;
+      return map[v];
+    }, unknown);
+  }
+  PSE.schem = { convert, is: tag => !!(tag.Schematic || tag.Palette || tag.BlockData || tag.Regions) };
 })();
