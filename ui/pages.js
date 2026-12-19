@@ -433,11 +433,6 @@
       auto(() => set(label, { [key]: Number(el.value), ['LF' + key]: Number(el.value) }), el);
       return UI.field(label, el);
     };
-    const tick = (key, label) => {
-      const el = h('input', { type: 'checkbox', checked: !!L[key] });
-      auto(() => set(label, { [key]: el.checked ? 1 : 0 }), el);
-      return h('label', { className: 'check' }, el, label);
-    };
     const skies = [['clear', 'Clear', 0, 0], ['rain', 'Rain', 1, 0], ['thunder', 'Thunder', 1, 1]];
     const sky = L.raining ? (L.thundering ? 'thunder' : 'rain') : 'clear';
     const weather = UI.select(skies.map(([id, name]) => ({ id, name })), sky);
@@ -461,8 +456,7 @@
     return h('div', {},
       h('h1', {}, 'World'),
       h('div', { className: 'world-cards' },
-        card('Game', pick('GameType', 'Game mode', ['Survival', 'Creative', 'Adventure']), pick('Difficulty', 'Difficulty', ['Peaceful', 'Easy', 'Normal', 'Hard']),
-          tick('allowCommands', 'Cheats')),
+        card('Game', pick('GameType', 'Game mode', ['Survival', 'Creative', 'Adventure']), pick('Difficulty', 'Difficulty', ['Peaceful', 'Easy', 'Normal', 'Hard'])),
         card('Weather and time', UI.field('Weather', weather), UI.field('Time', time)),
         card('Spawn point', h('div', { className: 'row' }, spawn)),
         card('Seed', UI.field('Seed', seed))));
