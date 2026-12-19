@@ -327,7 +327,7 @@ dialog#screen[open]{display:grid;place-items:center}
 .b-group{margin-top:10px;padding-top:10px;border-top:2px solid rgba(0,0,0,.25)}
 .b-group h3{margin:0 0 4px}
 .b-group .f{margin:0}
-.b-group .f+.f{margin-top:8px}
+.b-group>.f+.f{margin-top:8px}
 .b-corners .wm-xyz{margin:0 0 6px}
 .b-group .b-ticks{max-height:180px}
 .b-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;padding-top:12px;border-top:2px solid rgba(0,0,0,.25)}
