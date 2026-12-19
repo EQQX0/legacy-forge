@@ -14,7 +14,7 @@
     if (world && saved?.blocks) world.restore(saved.blocks);
     S.session = session; S.blocks = world && { world, pictures: {} };
     S.sfo = found.sfo; S.worldName = saved?.worldName ?? null;
-    S.loot = saved?.loot || []; S.file = null; Object.assign(S.map, { dim: 0, sel: null, view: null });
+    S.loot = saved?.loot || []; S.file = null; Object.assign(S.map, { dim: 0, sel: null, view: null, box: null });
     UI.render();
     setTimeout(UI.warm3d, 300);
     return world;

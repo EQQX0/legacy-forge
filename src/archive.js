@@ -46,6 +46,9 @@
         entries.push({ name: n, head, tail: find(like).tail.slice(), body: b.slice() });
       },
       remove: n => { entries.splice(entries.indexOf(find(n)), 1); },
+      // The whole file with its name and date, so that a removed one can be put back as it was.
+      entry: n => structuredClone(find(n)),
+      restore: e => { entries.push(structuredClone(e)); },
       inflated,
       async pack() {
         const raw = inflated(), z = await pipe(raw, new CompressionStream('deflate'));

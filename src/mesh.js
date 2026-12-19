@@ -457,5 +457,25 @@
     }
     return out;
   }
-  PSE.mesh = { build, visible, fly, split, draws };
+  // Where a click on the 3D view looks. nx and ny run from -1 to 1 across the screen, aspect is width over height.
+  function ray(cam, nx, ny, aspect) {
+    const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+    const z = [-sy * cp, sp, cy * cp], x = [cy, 0, sy], y = [sy * sp, cp, -cy * sp], f = 1 / Math.tan(.5);
+    const dir = [0, 1, 2].map(i => -z[i] + x[i] * nx * aspect / f + y[i] * ny / f), len = Math.hypot(...dir);
+    return { eye: [cam.x, cam.y, cam.z].map((v, i) => v + z[i] * cam.dist), dir: dir.map(v => v / len) };
+  }
+  // Walks the ray one block at a time. Gives the first solid block and the side it was entered from.
+  function pick(solid, eye, dir, max) {
+    const at = eye.map(Math.floor), step = dir.map(Math.sign), face = [0, 0, 0];
+    const gap = dir.map(d => (d ? Math.abs(1 / d) : Infinity));
+    const next = dir.map((d, i) => (d ? (d > 0 ? at[i] + 1 - eye[i] : eye[i] - at[i]) * gap[i] : Infinity));
+    for (let far = 0; far <= max;) {
+      if (solid(...at)) return { at, face };
+      const i = next[0] <= next[1] && next[0] <= next[2] ? 0 : next[1] <= next[2] ? 1 : 2;
+      far = next[i]; next[i] += gap[i]; at[i] += step[i];
+      face.fill(0); face[i] = -step[i] || 0;
+    }
+    return null;
+  }
+  PSE.mesh = { build, visible, fly, split, draws, ray, pick };
 })();

@@ -4,8 +4,14 @@
   async function open(bytes, saved) {
     const archive = await PSE.archive.open(saved ? saved.now : bytes), history = saved ? saved.history : [];
     let edits = 0;
-    // A file that did not exist before the edit is remembered as null.
-    const revert = before => { for (const [n, b] of before) if (b) archive.set(n, b); else archive.remove(n); };
+    // A file that did not exist before the edit is remembered as null, and a removed one as its whole entry.
+    const revert = before => {
+      for (const [n, b] of before) {
+        if (!b) archive.remove(n);
+        else if (b.body) { if (archive.has(n)) archive.remove(n); archive.restore(b); }
+        else archive.set(n, b);
+      }
+    };
     return {
       archive,
       original: bytes.slice(),
@@ -14,6 +20,7 @@
       edit(label, fn, key, same = equal) {
         const before = new Map();
         const tracked = { ...archive,
+          remove(n) { const e = before.get(n) === null ? null : archive.entry(n); before.set(n, e); archive.remove(n); },
           set(n, b) { if (!before.has(n)) before.set(n, archive.get(n)); archive.set(n, b); },
           add(n, b, like) { if (archive.has(n)) throw new Error('The save already has ' + n); archive.add(n, b, like); before.set(n, null); },
         };
@@ -27,7 +34,7 @@
         const entry = i >= 0 ? history.splice(i, 1)[0] : { key, before: new Map() };
         for (const [n, b] of before) if (!entry.before.has(n)) entry.before.set(n, b);
         entry.label = label;
-        if ([...entry.before].every(([n, b]) => b && same(b, archive.get(n)))) revert(entry.before);
+        if ([...entry.before].every(([n, b]) => b && !b.body && archive.has(n) && same(b, archive.get(n)))) revert(entry.before);
         else history.push(entry);
         edits++;
       },

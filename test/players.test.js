@@ -85,3 +85,11 @@ test('the dimension a player is in is read', () => {
   const N = PSE.nbt;
   assert.equal(PSE.players.read(N.write('', N.C({ Dimension: N.I(-1) }))).dim, -1);
 });
+test('a loot chest holds as many whole kits as fit in its 27 slots', () => {
+  const kit = [{ slot: 103, id: 'minecraft:glass' }, { slot: 0, id: 'minecraft:stick' }];
+  const out = PSE.players.chestKits(kit);
+  assert.equal(out.length, 26);
+  assert.deepEqual(out.map(i => i.slot), [...out.keys()]);
+  assert.equal(out[25].id, 'minecraft:stick');
+  assert.equal(PSE.players.chestKits(Array.from({ length: 30 }, (_, slot) => ({ slot, id: 'minecraft:stick' }))).length, 27);
+});

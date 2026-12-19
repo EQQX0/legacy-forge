@@ -35,3 +35,15 @@ test('block edits come back after a refresh, and can still be undone', async () 
   assert.deepEqual(r.changed(), []);
   assert.deepEqual(await r.export(), []);
 });
+test('a removed player is gone from the save, and undo brings the same file back, also after a refresh', async () => {
+  const f = await found(), s = await PSE.save.open(f.main.bytes);
+  const name = s.archive.names().find(n => /^[PN]_.*\.dat$/.test(n)), body = s.archive.get(name), time = s.archive.time(name);
+  s.edit('Cleared', a => a.remove(name));
+  assert.ok(!s.archive.has(name));
+  assert.ok(!(await PSE.archive.open(await s.export())).has(name));
+  const r = await PSE.save.resume(f.main.bytes, later(await s.dump()));
+  assert.ok(!r.archive.has(name));
+  assert.equal(r.undo(), 'Cleared');
+  assert.deepEqual(r.archive.get(name), body);
+  assert.equal(r.archive.time(name), time);
+});

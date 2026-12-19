@@ -368,6 +368,28 @@
         const e = t?.v.ExitPortal?.v;
         return e ? [e.X.v, e.Y.v, e.Z.v] : null;
       },
+      gateways(dim) {
+        const out = [];
+        for (const k of chunks.values()) {
+          if (k.dim !== dim) continue;
+          if (k.gatesOf !== k.raw) {
+            k.gatesOf = k.raw;
+            k.gates = (extras(k.raw)?.tag.v.TileEntities.v || []).filter(t => t.v.id?.v === 'minecraft:end_gateway' && t.v.ExitPortal)
+              .map(t => ({ pos: [t.v.x.v, t.v.y.v, t.v.z.v], to: ['X', 'Y', 'Z'].map(n => t.v.ExitPortal.v[n].v) }));
+          }
+          out.push(...k.gates);
+        }
+        return out;
+      },
+      // Puts a teleport block somewhere else, still sending to the same place. One undo step.
+      moveTeleport(dim, from, to) {
+        const dest = this.destination(dim, ...from);
+        if (!dest || this.get(dim, ...to).id || !this.teleport(dim, to, dest)) return false;
+        this.fill(dim, from, from, 0, 0);
+        const [a, b] = history.splice(-2);
+        history.push([...a, ...b.filter(([k]) => !a.some(([j]) => j === k))]);
+        return true;
+      },
       containers(dim) {
         const out = [];
         for (const k of chunks.values()) {

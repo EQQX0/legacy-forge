@@ -239,3 +239,20 @@ test('the world stamp is different after undoing and making another edit, even t
   assert.equal(w.edits(), 1);
   assert.notEqual(w.stamp(), first);
 });
+test('a moved teleport block keeps its destination, and one undo puts it back', async () => {
+  const w = await T.open(files());
+  w.teleport(0, [5, 14, 7], [100, 20, -60]);
+  assert.equal(w.moveTeleport(0, [5, 14, 7], [9, 15, 2]), true);
+  assert.deepEqual(w.gateways(0), [{ pos: [9, 15, 2], to: [100, 20, -60] }]);
+  assert.equal(w.get(0, 5, 14, 7).id, 0);
+  w.undo();
+  assert.deepEqual(w.gateways(0), [{ pos: [5, 14, 7], to: [100, 20, -60] }]);
+  assert.equal(w.get(0, 9, 15, 2).id, 0);
+});
+test('a teleport block is not moved into another block', async () => {
+  const w = await T.open(files());
+  w.teleport(0, [5, 14, 7], [1, 2, 3]);
+  w.fill(0, [9, 15, 2], [9, 15, 2], 1, 0);
+  assert.equal(w.moveTeleport(0, [5, 14, 7], [9, 15, 2]), false);
+  assert.equal(w.get(0, 5, 14, 7).id, 209);
+});

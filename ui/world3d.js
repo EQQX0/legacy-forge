@@ -67,6 +67,11 @@ void main(){
   vec3 c = t.rgb * vtint * light * vao;
   frag = vec4(mix(c, sky, smoothstep(fogFrom, fogTo, vdepth)), solid);
 }`;
+  // The wire cube that shows which block is meant.
+  const LINE_VS = HEAD + `in vec3 p; uniform mat4 cam; uniform vec3 at; uniform float grow;
+void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
+  const LINE_FS = HEAD + `uniform vec3 ink; out vec4 frag; void main(){ frag = vec4(ink, 1.); }`;
+  const CUBE = [0, 1, 2].flatMap(axis => [[0, 0], [0, 1], [1, 0], [1, 1]].flatMap(([a, b]) => [0, 1].flatMap(end => { const v = [a, b]; v.splice(axis, 0, end); return v; })));
   const START = { yaw: .7, pitch: .65, dist: 150 };
   const WHOLE = { x: 0, z: 0, pitch: 1, dist: 900 };
   // One fixed late-morning sun.
@@ -78,13 +83,15 @@ void main(){
     const slot = opts.slot || 'map', owner = opts.owner || world, home = { ...START, dist: opts.dist || START.dist };
     const key = dim + ':' + (opts.key ?? world.stamp());
     let live = views.get(slot);
-    if (live && live.owner === owner && live.key === key) { live.wake(); return live.el; }
+    // The Map view stays up when blocks change and only rebuilds the chunks that did.
+    if (live && slot === 'map' && live.owner === owner && live.dim === dim && live.key !== key) live.refresh(key);
+    if (live && live.owner === owner && live.key === key) { if (opts.edit) live.edit = opts.edit; live.wake(); return live.el; }
     const same = live && live.owner === owner && live.dim === dim;
     const cam = opts.cam || (same ? live.cam : { x: start[0], y: start[1], z: start[2], ...home });
     live?.drop();
     const cv = h('canvas', { className: 'w3-canvas', tabIndex: 0, role: 'img', 'aria-label': 'Your world in 3D. Drag to turn, right drag or arrow keys to move, scroll to zoom.' });
     const status = h('span', { className: 'dim', role: 'status' });
-    const speedText = h('span', {}, '14');
+    const speedText = h('span', {}, '120');
     const stage = h('div', { className: 'w3-stage' }, cv, h('p', { className: 'w3-keys' }, 'W A S D to move   Mouse to look   Space up   Shift down   Arrows ↑ ↓ speed: ', speedText, '   Esc to leave'));
     const full = () => document.fullscreenElement === stage;
     const fullBtn = h('button', { type: 'button', onclick: () => {
@@ -155,6 +162,32 @@ void main(){
     // Signs written before the site's font arrived are written again in it.
     document.fonts?.load(FONT).then(() => { if (dead) return; written.forEach(w => ink(w.lines, w.layer)); paint(); }, () => {});
     const meshes = [];
+    const line = program(LINE_VS, LINE_FS), L = n => gl.getUniformLocation(line, n), lines = gl.createVertexArray();
+    gl.bindVertexArray(lines);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(CUBE), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    gl.bindVertexArray(null);
+    let hover = null;
+    function outline(view) {
+      const edit = live.edit;
+      if (!edit) return;
+      gl.useProgram(line); gl.bindVertexArray(lines);
+      gl.uniformMatrix4fv(L('cam'), false, view);
+      const cube = (at, ink, grow) => { gl.uniform3fv(L('at'), at); gl.uniform3fv(L('ink'), ink); gl.uniform1f(L('grow'), grow); gl.drawArrays(gl.LINES, 0, CUBE.length / 3); };
+      if (hover && !cam.fly) { cube(hover.at, [0, 0, 0], 1.008); cube(hover.at, [1, 1, 1], 1.03); }
+      // Start and end show through walls, so they are not lost behind a building.
+      gl.disable(gl.DEPTH_TEST);
+      for (const p of edit.gates()) for (const grow of [1.12, 1.16]) cube(p, [.8, .3, 1], grow);
+      for (const [point, ink] of [[edit.box.from, [.15, .45, 1]], [edit.box.to, [1, .15, .15]]])
+        if (point && point.every(v => v != null)) for (const grow of [1, 1.05, 1.1]) cube(point, ink, grow);
+      gl.enable(gl.DEPTH_TEST);
+      gl.bindVertexArray(null);
+    }
+    function aim(e) {
+      const r = cv.getBoundingClientRect();
+      const { eye, dir } = PSE.mesh.ray(cam, (e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2, r.width / r.height);
+      return PSE.mesh.pick((x, y, z) => y >= 0 && y < 256 && world.get(dim, x, y, z).id !== 0, eye, dir, cam.dist + 1300);
+    }
     let queued = false, dead = false, timer = 0;
     // Nearest first to what the view is about, so that part is there at once and the rest fills in.
     const first = opts.whole ? { x: start[0], z: start[2] } : cam;
@@ -205,6 +238,7 @@ void main(){
       gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.depthMask(false);
       drawMeshes(view, eye, cam.dist + 1300, true);
       gl.disable(gl.BLEND); gl.depthMask(true);
+      outline(view);
     }
     const paint = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
     const total = todo.length;
@@ -214,8 +248,15 @@ void main(){
       // While the view is closed, build in shorter bursts so the rest of the site stays smooth.
       const t0 = performance.now(), open = cv.isConnected && !el.hidden;
       while (done < total && performance.now() - t0 < (open ? 40 : 12)) {
-        const m = mesh(world, dim, todo[done++], sign);
-        if (!m.count) continue;
+        upload(todo[done++]);
+      }
+      status.textContent = done < total ? `Building your map in 3D: ${Math.floor(done / total * 100)}%` : '';
+      paint();
+      if (done < total) timer = setTimeout(work, open ? 10 : 30);
+    }
+    function upload(c) {
+        const m = mesh(world, dim, c, sign);
+        if (!m.count) return;
         const split = PSE.mesh.split(m.bytes), vao = gl.createVertexArray(), buf = gl.createBuffer();
         gl.bindVertexArray(vao);
         gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, split.bytes, gl.STATIC_DRAW);
@@ -225,13 +266,26 @@ void main(){
         gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, false, 16, 8);
         gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, false, 16, 12);
         gl.bindVertexArray(null);
-        meshes.push({ vao, parts: split.parts, box: m.box });
-      }
-      status.textContent = done < total ? `Building your map in 3D: ${Math.floor(done / total * 100)}%` : '';
-      paint();
-      if (done < total) timer = setTimeout(work, open ? 10 : 30);
+        meshes.push({ vao, buf, parts: split.parts, box: m.box, x: c.x, z: c.z });
     }
-    let drag = null, speed = 14, flying = 0;
+    function refresh(next) {
+      const now = new Map([...world.surfaces(dim)].map(c => [c.x + ',' + c.z, c])), stale = new Set();
+      todo.forEach((c, i) => {
+        const fresh = now.get(c.x + ',' + c.z);
+        if (!fresh || fresh === c) return;
+        todo[i] = fresh;
+        // A block on a chunk edge also changes which faces the neighbor shows.
+        for (const [x, z] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) stale.add((c.x + x) + ',' + (c.z + z));
+      });
+      for (let i = meshes.length - 1; i >= 0; i--) {
+        const m = meshes[i];
+        if (!stale.has(m.x + ',' + m.z)) continue;
+        gl.deleteVertexArray(m.vao); gl.deleteBuffer(m.buf); meshes.splice(i, 1);
+      }
+      for (const c of todo.slice(0, done)) if (stale.has(c.x + ',' + c.z)) upload(c);
+      live.key = next; hover = null;
+    }
+    let drag = null, speed = 120, flying = 0;
     const keys = new Set(), FLY_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'ShiftRight'];
     // Flying is the same camera with no distance to its target, so it starts and ends where you are looking from.
     function setFly(on) {
@@ -273,18 +327,38 @@ void main(){
         cv.focus({ preventScroll: true });
         if (document.pointerLockElement === cv) return;
         if (e.pointerType === 'mouse') cv.requestPointerLock?.()?.catch?.(() => {});
-      } cv.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, pan: e.button !== 0 || e.shiftKey }; };
+      }
+      // Pressing on a teleport block picks it up instead of turning the view.
+      let hold = null;
+      if (live.edit && !cam.fly && e.button === 0) { const at = aim(e)?.at; hold = at && live.edit.gates().find(p => p.every((n, i) => n === at[i])); }
+      cv.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, fromX: e.clientX, fromY: e.clientY, button: e.button, pan: e.button !== 0 || e.shiftKey, hold }; };
     const pan = (dx, dy) => {
       const k = cam.dist / cv.clientHeight * 1.1, cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
       cam.x -= (dx * cy - dy * sy) * k; cam.z -= (dx * sy + dy * cy) * k;
     };
     cv.onpointermove = e => {
+      // While a teleport block is held, the outline shows where it will land.
+      if ((!drag || drag.hold) && live.edit && !cam.fly) { hover = aim(e); paint(); }
+      if (drag?.hold) return;
       if (!drag || document.pointerLockElement === cv) return;
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       drag.x = e.clientX; drag.y = e.clientY;
       if (drag.pan && !cam.fly) { pan(dx, dy); paint(); } else look(dx, dy, .006);
     };
-    cv.onpointerup = cv.onpointercancel = () => { drag = null; };
+    cv.onpointercancel = () => { drag = null; };
+    cv.onpointerleave = () => { hover = null; paint(); };
+    cv.onpointerup = e => {
+      const d = drag;
+      drag = null;
+      // A click that did not turn or move the view chooses a block.
+      if (!d || !live.edit || cam.fly || (d.button !== 0 && d.button !== 2)) return;
+      const moved = Math.hypot(e.clientX - d.fromX, e.clientY - d.fromY) > 4;
+      if (moved && !d.hold) return;
+      const hit = aim(e);
+      if (moved) { if (hit) live.edit.move(d.hold, hit.at.map((n, i) => n + hit.face[i])); return paint(); }
+      if (hit) live.edit.pick(hit, d.button);
+      paint();
+    };
     const faster = up => { speed = Math.max(3, Math.min(120, speed * (up ? 1.25 : .8))); speedText.textContent = Math.round(speed); };
     cv.onkeydown = e => {
       if (cam.fly && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); faster(e.key === 'ArrowUp'); return; }
@@ -303,7 +377,8 @@ void main(){
       if (cam.fly) { faster(e.deltaY < 0); return; }
       cam.dist = Math.max(12, Math.min(2500, cam.dist * (e.deltaY < 0 ? 1 / 1.15 : 1.15))); paint(); }, { passive: false });
     new ResizeObserver(paint).observe(cv);
-    live = { owner, dim, key, cam, el, wake() { paint(); }, drop() { dead = true; clearTimeout(timer); gl.getExtension('WEBGL_lose_context')?.loseContext(); } };
+    el.wake = paint;
+    live = { owner, dim, key, cam, el, edit: opts.edit || null, refresh, wake() { paint(); }, drop() { dead = true; clearTimeout(timer); gl.getExtension('WEBGL_lose_context')?.loseContext(); } };
     views.set(slot, live);
     work();
     return el;

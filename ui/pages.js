@@ -88,6 +88,7 @@
 
   function players() {
     const files = playerFiles();
+    if (!files.length) return h('div', {}, h('h1', {}, 'Players'), h('p', {}, 'There are no players in this save. Everyone joins as new. Press Undo to bring them back.'));
     const last = P.latest(files, f => A().time(f));
     if (!files.includes(S.file) || (!S.showOld && !last.has(S.file))) S.file = files.find(f => last.has(f));
     const n = S.file, b = A().get(n), p = P.read(b), name = who(n);
@@ -107,8 +108,8 @@
     const inv = UI.inventory(p.items, (list, label) => items('Inventory')({ items: list, label }));
     const end = UI.inventory(p.ender, (list, label) => items('EnderItems')({ items: list, label }), { ender: true });
     const clearAll = async () => {
-      if (!await UI.confirm('Clear all players?', `This empties the inventory and armor of all ${last.size} players. Ender chests stay. You can undo it.`, 'Clear everyone')) return;
-      edit(`Cleared all ${last.size} players`, a => files.forEach(f => a.set(f, P.clear(a.get(f), { ender: false }))));
+      if (!await UI.confirm('Clear all players?', `This removes all ${last.size} players from the save, you included. Each joins as a new player: empty inventory and ender chest, at spawn. You can undo it.`, 'Clear everyone')) return;
+      edit(`Cleared all ${last.size} players`, a => files.forEach(f => a.remove(f)));
     };
     return h('div', {},
       h('h1', {}, 'Players'),
@@ -140,8 +141,9 @@
           privileges(n, p, name),
           h('h2', {}, 'Ender chest and inventory'),
           h('button', { type: 'button', className: 'danger', onclick: async () => {
-            if (await UI.confirm(`Clear ${name}?`, 'This empties their inventory, armor and ender chest. You can undo it.', 'Clear player'))
-              edit(`Cleared ${name}`, a => a.set(n, P.clear(a.get(n), { ender: true })));
+            if (await UI.confirm(`Clear ${name}?`, 'This removes them from the save. They join as a new player: empty inventory and ender chest, at spawn. You can undo it.', 'Clear player'))
+              // Older copies go too, or the player would come back with one of them.
+              edit(`Cleared ${name}`, a => files.filter(f => who(f) === name).forEach(f => a.remove(f)));
           } }, 'Clear this player'))));
   }
 
@@ -170,6 +172,18 @@
         a.set('entities.dat', E.write(c));
       });
     };
+    const chest = () => {
+      const w = S.blocks?.world;
+      if (!w) return UI.toast('A chest needs your .1 files in the zip too');
+      if (!S.loot.length) return UI.toast('Put at least one item in the loot first');
+      try {
+        const pos = w.spotNear(0, [L.SpawnX, L.SpawnY, L.SpawnZ]);
+        if (!pos || !w.addChest(0, pos, P.chestKits(S.loot).map(i => P.itemToTag(i)))) return UI.toast('There is no free spot for a chest at spawn');
+        S.blocks.pictures = {};
+        UI.toast(`Loot chest placed at ${pos.join(' ')}`);
+      } catch (e) { return UI.toast(e.message); }
+      UI.render();
+    };
     return h('div', {},
       h('h1', {}, 'Join loot'),
       h('datalist', { id: 'items' }, PSE.catalog.items.map(v => h('option', { value: v }))),
@@ -178,7 +192,10 @@
       h('h2', {}, 'For players who already joined'),
       h('div', { className: 'row' }, UI.field('How', mode), h('button', { type: 'button', className: 'primary', onclick: giveAll }, `Give to all ${people}`)),
       h('h2', {}, 'For brand new players'),
-      h('p', {}, `Adds a villager at world spawn (${L.SpawnX}, ${L.SpawnY}, ${L.SpawnZ}) who sells each item above for one of the item below, as many times as people want.`),
+      h('p', {}, 'A save has nothing for someone who never joined, so the game cannot hand them items. Leave the loot at spawn instead.'),
+      h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', onclick: chest }, 'Put a loot chest at spawn')),
+      h('p', { className: 'dim' }, 'It holds as many copies of the loot as fit. It is empty once they are taken.'),
+      h('p', {}, `For loot that never runs out, add a villager at world spawn (${L.SpawnX}, ${L.SpawnY}, ${L.SpawnZ}) who sells each item above for one of the item below, as many times as people want.`),
       h('div', { className: 'row' }, UI.field('They pay', cost), h('button', { type: 'button', onclick: shop }, 'Add villager at spawn')));
   }
 
@@ -360,7 +377,7 @@
       const show = l => l.length ? l.map(i => (UI.plain(i.name) || UI.short(i.id)) + (i.count > 1 ? ' ×' + i.count : '')).join(', ') : 'empty';
       before.append(h('h2', {}, 'Before and after'), h('div', { className: 'scroll' }, h('table', {},
         h('thead', {}, h('tr', {}, ['Player', 'Inventory before', 'Inventory after'].map(t => h('th', {}, t)))),
-        h('tbody', {}, touched.map(n => h('tr', {}, h('td', {}, who(n)), h('td', {}, show(P.read(o.get(n)).items)), h('td', {}, show(P.read(s.archive.get(n)).items))))))));
+        h('tbody', {}, touched.map(n => h('tr', {}, h('td', {}, who(n)), h('td', {}, show(P.read(o.get(n)).items)), h('td', {}, s.archive.has(n) ? show(P.read(s.archive.get(n)).items) : 'removed, joins as new')))))));
     });
     const sfo = S.sfo || [], main = sfo.find(f => f.slot === '0');
     let was = null;

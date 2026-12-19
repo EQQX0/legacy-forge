@@ -95,5 +95,20 @@
       },
     };
   }
-  PSE.schematic = { asWorld, read, write, rotate };
+  const DOORS = new Set([64, 71, 193, 194, 195, 196, 197]);
+  // Which way a building looks: the side its doors are closest to. An outside door counts for more than one deep inside.
+  function front(s) {
+    const votes = { south: 0, north: 0, west: 0, east: 0 };
+    let door = false;
+    for (let y = 0; y < s.h; y++) for (let z = 0; z < s.l; z++) for (let x = 0; x < s.w; x++) {
+      const i = (y * s.l + z) * s.w + x;
+      // Only the bottom half, so a door counts once.
+      if (!DOORS.has(s.blocks[i]) || s.data[i] & 8) continue;
+      const [side, far] = [['south', s.l - 1 - z], ['north', z], ['west', x], ['east', s.w - 1 - x]].sort((a, b) => a[1] - b[1])[0];
+      votes[side] += 1 / (1 + far) ** 2;
+      door = true;
+    }
+    return { side: Object.keys(votes).sort((a, b) => votes[b] - votes[a])[0], door };
+  }
+  PSE.schematic = { asWorld, read, write, rotate, front };
 })();

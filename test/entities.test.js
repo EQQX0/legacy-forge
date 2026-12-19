@@ -149,3 +149,9 @@ test('the giant zombie is in the mob list', () => {
   require('../data/catalog.js');
   assert.ok(PSE.catalog.mobs.includes('minecraft:giant'));
 });
+test('a floating name tag is an armor stand that cannot be seen, hit or broken, and does not fall', () => {
+  const N = PSE.nbt, E = PSE.entities, c = { chunks: [] };
+  const v = E.add(c, { id: 'minecraft:armor_stand', pos: [1, 70, 2], name: 'Shop', tag: true }).v;
+  assert.equal(v.CustomName.v, 'Shop');
+  for (const k of ['CustomNameVisible', 'Invisible', 'Marker', 'Invulnerable', 'NoGravity', 'NoBasePlate']) assert.equal(v[k]?.v, 1, k);
+});

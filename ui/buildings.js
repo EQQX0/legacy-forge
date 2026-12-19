@@ -132,6 +132,27 @@
       g.strokeStyle = importing ? '#1d5fe0' : '#ffc81e'; g.lineWidth = 2;
       g.fillRect(sx(box[0]), sz(box[1]), box[2] * v.s, box[3] * v.s);
       g.strokeRect(sx(box[0]), sz(box[1]), box[2] * v.s, box[3] * v.s);
+      const model = importing ? M.s : cut;
+      if (model) marks(g, box, F.front(model), sx, sz);
+    };
+    // The middle of the building, and an arrow out of the side it faces.
+    const marks = (g, [x, z, w, l], { side }, sx, sz) => {
+      const [dx, dz] = { north: [0, -1], south: [0, 1], west: [-1, 0], east: [1, 0] }[side];
+      const mx = Math.floor(x + (w - 1) / 2), mz = Math.floor(z + (l - 1) / 2), cx = sx(mx + .5), cz = sz(mz + .5);
+      const size = Math.max(8, v.s), len = (dx ? w : l) * v.s / 2 + 22;
+      const path = () => {
+        g.beginPath(); g.moveTo(cx, cz); g.lineTo(cx + dx * len, cz + dz * len);
+        for (const k of [-1, 1]) { g.moveTo(cx + dx * len, cz + dz * len); g.lineTo(cx + dx * (len - 11) - dz * k * 8, cz + dz * (len - 11) + dx * k * 8); }
+        g.stroke();
+      };
+      g.lineCap = 'round';
+      for (const [color, width] of [['#000', 6], ['#fff', 3]]) { g.strokeStyle = color; g.lineWidth = width; path(); }
+      g.fillStyle = '#ffe14d'; g.strokeStyle = '#000'; g.lineWidth = 2;
+      g.fillRect(cx - size / 2, cz - size / 2, size, size); g.strokeRect(cx - size / 2, cz - size / 2, size, size);
+    };
+    const facing = (s, at) => {
+      const f = F.front(s), mid = at && `Middle block: X ${at[0] + Math.floor((s.w - 1) / 2)}, Z ${at[2] + Math.floor((s.l - 1) / 2)}. `;
+      return h('p', { className: 'b-facing' }, mid || '', f.door ? `The front (arrow) faces ${f.side}, where its door is.` : `No door found, so the arrow marks its ${f.side} side.`);
     };
     const zoom = k => { v.s = Math.max(.5, Math.min(30, v.s * k)); draw(); };
     const blockAt = e => {
@@ -216,7 +237,7 @@
         c.unknown.length ? h('p', {}, `These blocks are not on the PS4, so they became stone: ${c.unknown.slice(0, 8).join(', ')}${c.unknown.length > 8 ? `, and ${c.unknown.length - 8} more` : ''}.`) : null));
       out.push(h('p', {}, 'More builds: ', site()));
       if (!M.at) return [...out, h('p', { className: 'note' }, 'Now click the map where it should go.')];
-      out.push(h('h3', {}, 'North-west bottom corner'), h('div', { className: 'wm-xyz' }, xyz(M.at, (k, n) => { M.at[k] = n; })),
+      out.push(facing(M.s, M.at), h('h3', {}, 'North-west bottom corner'), h('div', { className: 'wm-xyz' }, xyz(M.at, (k, n) => { M.at[k] = n; })),
         h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: M.air, onchange: e => { M.air = e.target.checked; refresh(); } }), 'Clear what is inside its empty space'));
       const p = world.planPaste(M.dim, M.at, M.s, { air: M.air });
       const gone = Object.entries(p.replaced).sort((a, b) => b[1] - a[1]), lost = gone.reduce((t, r) => t + r[1], 0);
@@ -272,7 +293,7 @@
       if (size > MAX) return [...out, h('p', { className: 'note' }, `That box is ${num(size)} blocks. Make it smaller: the most is ${num(MAX)}.`)];
       cut = src.copy(T.dim, a, b);
       const total = counts(cut).reduce((t, r) => t + r[1], 0);
-      out.push(h('h3', {}, 'What will happen'),
+      out.push(facing(cut, a), h('h3', {}, 'What will happen'),
         h('ul', { className: 'b-plan' },
           h('li', {}, h('b', {}, num(total)), borrowing ? ' blocks taken from that map' : ' blocks saved to a file'),
           cut.tiles.length ? h('li', {}, h('b', {}, num(cut.tiles.length)), ' chests, signs or similar, with what is in them') : null,

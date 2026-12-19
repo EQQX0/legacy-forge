@@ -7,6 +7,10 @@
     'generic.movementSpeed': [-.9, 10], 'generic.maxHealth': [-18, 1000], 'generic.attackDamage': [0, 2048], 'generic.attackSpeed': [-.9, 10],
     'generic.knockbackResistance': [0, 1], 'generic.armor': [0, 30], 'generic.armorToughness': [0, 20], 'generic.luck': [-1024, 1024],
   };
+  // The console stores each attribute as a number, not by the Java edition's name.
+  const ATTR = { 'generic.maxHealth': 0, 'generic.knockbackResistance': 2, 'generic.movementSpeed': 3, 'generic.attackDamage': 4, 'generic.attackSpeed': 7, 'generic.armor': 8, 'generic.armorToughness': 9, 'generic.luck': 10 };
+  const attrName = v => (v.ID ? Object.keys(ATTR).find(k => ATTR[k] === num(v.ID)) || 'id:' + num(v.ID) : v.AttributeName?.v || v.Name?.v || '');
+  const attrId = name => ATTR[name] ?? +String(name).replace('id:', '');
   const limits = PSE.limits = {
     fit, amounts: AMOUNT,
     amount: (attr, x) => fit(x, ...(AMOUNT[attr] || [-2048, 2048])),
@@ -26,7 +30,7 @@
       ench: (tag.ench?.v || []).map(e => ({ id: num(e.v.id), lvl: num(e.v.lvl) })),
       unbreakable: !!num(tag.Unbreakable),
       potion: (tag.CustomPotionEffects?.v || []).map(fxFromTag),
-      attrs: (tag.AttributeModifiers?.v || []).map(a => ({ attr: a.v.AttributeName?.v || '', amount: num(a.v.Amount), op: num(a.v.Operation), slot: a.v.Slot?.v || '', raw: a })),
+      attrs: (tag.AttributeModifiers?.v || []).map(a => ({ attr: attrName(a.v), amount: num(a.v.Amount), op: num(a.v.Operation), slot: a.v.Slot?.v || '', raw: a })),
       inside: (tag.BlockEntityTag?.v.Items?.v || []).map(itemFromTag),
       raw: c,
     };
@@ -48,7 +52,8 @@
     if (changed('ench')) put(tag, 'ench', full.ench.length, () => N.List(10, full.ench.map(e => N.C({ id: N.S(e.id), lvl: N.S(limits.level(e.id, e.lvl)) }))));
     if (changed('unbreakable')) put(tag, 'Unbreakable', full.unbreakable, () => N.B(1));
     if (changed('potion')) put(tag, 'CustomPotionEffects', full.potion.length, () => N.List(10, full.potion.map(fxToTag)));
-    if (changed('attrs')) put(tag, 'AttributeModifiers', full.attrs.length, () => N.List(10, full.attrs.map(attrToTag)));
+    // Attributes written by name do nothing in the game, so they are rewritten even when untouched.
+    if (changed('attrs') || tag.v.AttributeModifiers?.v.some(a => !a.v.ID)) put(tag, 'AttributeModifiers', full.attrs.length, () => N.List(10, full.attrs.map(attrToTag)));
     if (changed('inside')) {
       const be = tag.v.BlockEntityTag || N.C({});
       put(be, 'Items', full.inside.length, () => N.List(10, full.inside.map(i => itemToTag(i))));
@@ -58,10 +63,12 @@
     return c;
   }
   // The game tells modifiers apart by their UUID, so a new one gets random numbers.
-  const random64 = () => crypto.getRandomValues(new BigInt64Array(1))[0] || 1n;
+  const randomId = () => (crypto.getRandomValues(new Uint32Array(1))[0] >>> 2) + 1000;
   function attrToTag(a) {
-    const c = a.raw ? structuredClone(a.raw) : N.C({ Name: N.Str(a.attr), UUIDMost: { t: 4, v: random64() }, UUIDLeast: { t: 4, v: random64() } });
-    Object.assign(c.v, { AttributeName: N.Str(a.attr), Amount: N.D(limits.amount(a.attr, a.amount)), Operation: N.I(a.op) });
+    const c = a.raw ? structuredClone(a.raw) : N.C({});
+    for (const k of ['AttributeName', 'Name', 'UUIDMost', 'UUIDLeast']) delete c.v[k];
+    c.v.UUID ||= N.I(randomId());
+    Object.assign(c.v, { ID: N.I(attrId(a.attr)), Amount: N.D(limits.amount(a.attr, a.amount)), Operation: N.I(a.op) });
     if (a.slot) c.v.Slot = N.Str(a.slot); else delete c.v.Slot;
     return c;
   }
@@ -84,9 +91,22 @@
   };
   const bitOf = k => (PRIV[k] < 0 ? -PRIV[k] - 1 : PRIV[k]);
   const readPriv = n => Object.fromEntries(Object.keys(PRIV).map(k => [k, !!((n >> bitOf(k)) & 1) !== (PRIV[k] < 0)]));
-  const attr = (v, name) => v.Attributes?.v.find(a => a.v.Name?.v === name);
+  const attr = (v, name) => v.Attributes?.v.find(a => num(a.v.ID, -1) === ATTR[name]);
+  // Sets the most hearts an entity or player can have. Entries the game cannot read are dropped.
+  function setMaxHealth(v, hp) {
+    const list = (v.Attributes ||= N.List(10, []));
+    list.it = 10; list.v = list.v.filter(a => a.v.ID);
+    let a = attr(v, 'generic.maxHealth');
+    if (!a) list.v.push(a = N.C({ ID: N.I(ATTR['generic.maxHealth']) }));
+    a.v.Base = N.D(hp);
+  }
   PSE.players = {
-    itemFromTag, itemToTag, fxToTag, fxFromTag, patch,
+    itemFromTag, itemToTag, fxToTag, fxFromTag, patch, setMaxHealth,
+    // The loot laid out for a chest: whole copies, so several new players can take one each.
+    chestKits(loot) {
+      const copies = Math.max(1, Math.floor(27 / loot.length));
+      return Array.from({ length: copies }, () => loot).flat().slice(0, 27).map((it, slot) => ({ ...it, slot }));
+    },
     // Player files with the host's first. The save does not say who that is, so the name comes from the person using the site.
     // The game writes the players who are in the world when it saves it, so a player alone at [file, time] next to level.dat is the host.
     guessHost(times) {
@@ -149,14 +169,7 @@
     setStats: (bytes, s) => patch(bytes, v => {
       if (s.health != null) { const hp = fit(s.health, 2, 1024); v.Health = v.Health?.t === 2 ? N.S(hp) : N.F(hp); }
       if (s.xp != null) v.XpLevel = N.I(fit(s.xp, 0, 21863));
-      if (s.maxHealth != null) {
-        let a = attr(v, 'generic.maxHealth');
-        if (!a) {
-          v.Attributes ||= N.List(10, []); v.Attributes.it = 10;
-          v.Attributes.v.push(a = N.C({ Name: N.Str('generic.maxHealth') }));
-        }
-        a.v.Base = N.D(fit(s.maxHealth, 2, 1024));
-      }
+      if (s.maxHealth != null) setMaxHealth(v, fit(s.maxHealth, 2, 1024));
     }),
     clear: (bytes, { ender }) => patch(bytes, v => {
       v.Inventory = N.List(0, []);

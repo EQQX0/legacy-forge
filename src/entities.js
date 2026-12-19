@@ -59,9 +59,11 @@
       Rotation: N.List(5, [0, 0].map(N.F)), PersistenceRequired: N.B(1),
     };
     if (s.name) { v.CustomName = N.Str(s.name); v.CustomNameVisible = N.B(1); }
+    // A name tag is only the name: a marker stand has nothing to see or hit.
+    if (s.tag) for (const k of ['Invisible', 'Marker', 'Invulnerable', 'NoGravity', 'NoBasePlate']) v[k] = N.B(1);
     if (s.health) {
       v.Health = N.F(s.health);
-      v.Attributes = N.List(10, [N.C({ Name: N.Str('generic.maxHealth'), Base: N.D(s.health) })]);
+      PSE.players.setMaxHealth(v, s.health);
     }
     if (s.size != null && /slime|magma_cube/.test(s.id)) v.Size = N.I(PSE.limits.fit(s.size, 0, 16));
     if (s.gear) setGear({ v }, s.gear);
@@ -111,9 +113,7 @@
       } else if (k === 'health' && x > 0) {
         x = PSE.limits.health(x);
         v.Health = N.F(x);
-        const list = (v.Attributes ||= N.List(10, [])), a = list.v.find(e => e.v.Name?.v === 'generic.maxHealth');
-        list.it = 10;
-        if (a) a.v.Base = N.D(x); else list.v.push(N.C({ Name: N.Str('generic.maxHealth'), Base: N.D(x) }));
+        PSE.players.setMaxHealth(v, x);
       }
     }
   }
