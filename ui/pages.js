@@ -330,6 +330,16 @@
     h('a', { href: url, download: name }).click();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
   }
+  // Three changes are enough to recognise the work; the button shows the rest.
+  function changeList(ch) {
+    const items = ch.map((c, i) => h('li', { hidden: i >= 3 }, c.label));
+    const more = ch.length > 3 && h('button', { type: 'button', 'aria-expanded': 'false', onclick: () => {
+      const open = more.getAttribute('aria-expanded') !== 'true';
+      items.forEach((li, i) => { li.hidden = !open && i >= 3; });
+      more.setAttribute('aria-expanded', String(open)); more.textContent = open ? 'Show less' : `Show ${ch.length - 3} more`;
+    } }, `Show ${ch.length - 3} more`);
+    return h('div', {}, h('ol', { className: 'steps' }, items), more || null);
+  }
   function exportPage() {
     const s = S.session, ch = s.changes(), w = S.blocks?.world;
     const sfo = S.sfo || [], main = sfo.find(f => f.slot === '0');
@@ -375,7 +385,7 @@
     return h('div', {},
       h('h1', {}, 'Export'),
       h('h2', {}, ch.length ? `Your changes (${ch.length})` : blocks || renamed ? 'No player or map changes' : 'No changes yet'),
-      ch.length ? h('ol', { className: 'steps' }, ch.map(c => h('li', {}, c.label))) : h('p', { className: 'dim' }, blocks ? 'You changed blocks. They are in the download below.' : renamed ? 'You renamed your world. That is in the download below.' : 'Edit something and it shows up here.'),
+      ch.length ? changeList(ch) : h('p', { className: 'dim' }, blocks ? 'You changed blocks. They are in the download below.' : renamed ? 'You renamed your world. That is in the download below.' : 'Edit something and it shows up here.'),
       rename,
       h('p', {}),
       h('div', { className: 'row' }, go),
