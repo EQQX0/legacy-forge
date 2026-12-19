@@ -28,25 +28,31 @@
   // There are no save buttons: a changed field saves itself, once the focus has moved on.
   const auto = (fn, ...fields) => fields.forEach(f => f.addEventListener('change', () => setTimeout(fn)));
 
-  const privGroups = [
-    ['Can do', [['build', 'Place blocks'], ['mine', 'Break blocks'], ['doors', 'Use doors and switches'], ['chests', 'Open chests'], ['pvp', 'Hit players'], ['mobs', 'Hit mobs'], ['animals', 'Hit animals']]],
-    ['Powers', [['creative', 'Creative mode'], ['fly', 'Flying'], ['invisible', 'Invisible'], ['invulnerable', 'Cannot be hurt'], ['noHunger', 'No hunger']]],
-  ];
-  const modPrivs = [['moderator', 'Moderator'], ['teleport', 'Teleport'], ['canFly', 'Turn flying on and off'], ['canInvisible', 'Turn invisibility on and off'], ['canNoHunger', 'Turn hunger on and off']];
+  // The game's own list, in its order and its words. One line there can be two switches in the save.
+  const playerPrivs = [[['build', 'mine'], 'Can Build and Mine'], [['doors'], 'Can Use Doors and Switches'], [['chests'], 'Can Open Containers'], [['pvp'], 'Can Attack Players'], [['animals'], 'Can Attack Animals']];
+  const modPrivs = [[['moderator'], 'Moderator'], [['canInvisible'], 'Can Become Invisible'], [['canFly'], 'Can Fly'], [['canNoHunger'], 'Can Disable Exhaustion'], [['teleport'], 'Can Teleport']];
   function privileges(n, p, name) {
-    const boxes = {};
-    const box = (k, text) => h('label', { className: 'check' }, boxes[k] = h('input', { type: 'checkbox', checked: p.priv[k] }), text);
-    const groups = privGroups.map(([title, list]) => h('div', { className: 'group', role: 'group', 'aria-label': title }, h('strong', {}, title), list.map(([k, t]) => box(k, t))));
+    const boxes = [];
+    const box = ([keys, text]) => {
+      const input = h('input', { type: 'checkbox', checked: keys.every(k => p.priv[k]) });
+      boxes.push([keys, input, input.checked]);
+      return h('label', { className: 'check' }, input, text);
+    };
+    // Creative is the player's own switch. Without it they follow the world's mode.
+    const world = ['Survival', 'Creative', 'Adventure'][PSE.world.readLevel(A().get('level.dat')).GameType];
+    const other = world && world !== 'Creative' ? world : 'Survival';
+    const mode = UI.select([{ id: 'own', name: other }, { id: 'creative', name: 'Creative' }], p.priv.creative ? 'creative' : 'own');
     const save = () => {
-      const changes = Object.fromEntries(Object.entries(boxes).filter(([k, b]) => b.checked !== p.priv[k]).map(([k, b]) => [k, b.checked]));
+      // Only what was clicked is written, so a line with two switches that differ is left as it was.
+      const changes = Object.fromEntries(boxes.filter(([, b, was]) => b.checked !== was).flatMap(([keys, b]) => keys.map(k => [k, b.checked])));
+      if ((mode.value === 'creative') !== p.priv.creative) changes.creative = mode.value === 'creative';
       if (!Object.keys(changes).length) return;
       edit(`${name}: ${changes.moderator === true ? 'made moderator' : changes.moderator === false ? 'mod removed' : 'privileges changed'}`, a => a.set(n, P.setPrivileges(a.get(n), changes)));
     };
-    auto(save, ...Object.values(boxes));
-    const part = (title, ...inside) => [h('h2', {}, title), h('div', { className: 'privs' }, ...inside)];
-    const mod = h('div', { className: 'group', role: 'group', 'aria-label': 'Moderator privileges' }, modPrivs.map(([k, t]) => box(k, t)));
-    return [...part('Player privileges', groups),
-      ...part('Moderator privileges', mod)];
+    const part = (title, list, ...more) => [h('h2', {}, title), h('div', { className: 'privs' }, h('div', { className: 'group', role: 'group', 'aria-label': title }, list.map(box), ...more))];
+    const out = [...part('Player privileges', playerPrivs), ...part('Moderator privileges', modPrivs, UI.field('Game Mode', mode))];
+    auto(save, mode, ...boxes.map(([, b]) => b));
+    return out;
   }
 
   function playerList(all, current) {
