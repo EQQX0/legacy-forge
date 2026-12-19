@@ -393,12 +393,12 @@
       tabs(),
       dims.length ? h('div', { className: 'row' }, UI.field('World', dim)) : null,
       h('div', { className: 'wm' },
-        h('div', {}, editing ? h('div', { className: 'row', role: 'group', 'aria-label': 'View' }, [[false, 'Top view'], [true, 'In 3D']].map(([on, text]) =>
-          h('button', { type: 'button', className: !!M.see3d === on ? 'primary' : '', 'aria-pressed': String(!!M.see3d === on), onclick: () => { M.see3d = on; UI.render(); } }, text))) : null,
+        h('div', {},
           in3d ? view3() : stage,
           h('div', { className: 'row wm-zoom' },
-            h('button', { type: 'button', 'aria-label': 'Zoom in', onclick: () => zoom(1.5) }, '+'),
-            h('button', { type: 'button', 'aria-label': 'Zoom out', onclick: () => zoom(1 / 1.5) }, '−'))),
+            in3d ? null : [h('button', { type: 'button', 'aria-label': 'Zoom in', onclick: () => zoom(1.5) }, '+'),
+              h('button', { type: 'button', 'aria-label': 'Zoom out', onclick: () => zoom(1 / 1.5) }, '−')],
+            editing ? h('button', { type: 'button', onclick: () => { M.see3d = !M.see3d; UI.render(); } }, in3d ? 'Top view' : '3D view') : null)),
         panel), compare, below);
   }
 })();

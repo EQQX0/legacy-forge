@@ -188,7 +188,7 @@
   }
 
   // Buildings are worked on from this page too: the same row of tools switches to them.
-  const TOOLS = [['move', 'Players and mobs'], ['blocks', 'Teleport blocks'], ['3d', '3D view'], ['edit', 'Edit blocks'], ['import', 'Import build'], ['export', 'Export build'], ['other', 'From another map'], ['picture', 'Pixel art']];
+  const TOOLS = [['move', 'Players and mobs'], ['blocks', 'Teleport blocks'], ['edit', 'Edit blocks'], ['import', 'Import build'], ['export', 'Export build'], ['other', 'From another map'], ['picture', 'Pixel art']];
   const BUILD = new Set(['edit', 'import', 'export', 'other', 'picture']);
   UI.mapTool = k => { M.tool = k; M.sel = null; UI.render(); };
   const toolRow = tool => h('div', { className: 'row wm-tools', role: 'group', 'aria-label': 'Tool' }, TOOLS.map(([k, text]) =>
@@ -462,11 +462,12 @@
     const filters = h('div', { className: 'wm-filters', role: 'group', 'aria-label': 'Show on the map' }, KINDS.map(([k, text]) =>
       h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: !M.hide.has(k), onchange: e => { e.target.checked ? M.hide.delete(k) : M.hide.add(k); UI.render(); } }), h('i', { className: `wm-swatch wm-k-${k}` }), text)));
     const tools = hasBlocks
-      ? toolRow(tool)
+      ? toolRow(tool === '3d' ? M.back || 'blocks' : tool)
       : h('div', { className: 'note wm-need' },
         h('p', {}, S.blocks ? 'Your save has no blocks for this dimension.' : 'Your zip has no .1 files, so there are no buildings to show. Decrypt your .0 and .1 files together with the bot and open that zip.'));
     draw(); show();
     if (tool === '3d') {
+      // Reached from under the map, and goes back to whichever tool it was opened from.
       const side = h('div', { className: 'card wm-panel' });
       let view = null;
       const list = () => side.replaceChildren(...blockPanel(d, box, () => view.wake?.()));
@@ -478,7 +479,7 @@
       return h('div', {},
         h('h1', {}, 'Map'), h('div', { className: 'row' }, UI.field('World', dim)), tools,
         h('p', { className: 'dim' }, 'Point at a block to outline it. Left click beside it for the start, right click for the end.'),
-        h('div', { className: 'wm' }, view, side));
+        h('div', { className: 'wm' }, h('div', {}, view, h('div', { className: 'row wm-zoom' }, h('button', { type: 'button', onclick: () => UI.mapTool(M.back || 'move') }, 'Top view'))), side));
     }
     return h('div', {},
       h('h1', {}, 'Map'),
@@ -491,7 +492,8 @@
           h('div', { className: 'row wm-zoom' },
             h('button', { type: 'button', 'aria-label': 'Zoom in', onclick: () => zoom(1.5) }, '+'),
             h('button', { type: 'button', 'aria-label': 'Zoom out', onclick: () => zoom(1 / 1.5) }, '−'),
-            h('button', { type: 'button', onclick: () => { Object.assign(v, fit()); draw(); } }, 'Show everything')),
+            h('button', { type: 'button', onclick: () => { Object.assign(v, fit()); draw(); } }, 'Show everything'),
+            hasBlocks ? h('button', { type: 'button', onclick: () => { M.back = tool; UI.mapTool('3d'); } }, '3D view') : null),
           where),
         panel), below);
   }
