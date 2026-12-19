@@ -122,7 +122,27 @@
           center: [at[0] + s.w / 2, at[1] + s.h / 3, at[2] + s.l / 2], dist: Math.max(50, Math.max(s.w, s.h, s.l) * 2), key: key + '|' + world.stamp() })));
     };
     let model = null;
-    const show3d = s => { if (s === model) return; model = s; view3d.set(s); below.replaceChildren(...(s ? [h('div', { className: 'card' }, h('h2', {}, '3D view'), view3d.el), blockList(s)] : [])); };
+    // With "was", the same box as the save was opened, the view can be switched between before and after.
+    const show3d = (s, was) => {
+      if (s === model) return;
+      model = s;
+      if (!s) { view3d.set(s); return below.replaceChildren(); }
+      let cam = null;
+      if (was) {
+        const key = [M.dim, T.box, T.y].join();
+        if (M.cam?.key !== key) M.cam = { key, x: s.w / 2, y: 1 + s.h / 3, z: s.l / 2, yaw: .7, pitch: .65, dist: Math.max(30, Math.max(s.w, s.h, s.l) * 1.9) };
+        cam = M.cam;
+      }
+      const tabs = h('div', { className: 'row ba-tabs', role: 'group', 'aria-label': 'Before or after' });
+      const show = side => {
+        M.side = side;
+        view3d.set(side === 'before' ? was : s, cam);
+        tabs.replaceChildren(...[['before', 'Before'], ['after', 'After']].map(([k, text]) =>
+          h('button', { type: 'button', className: k === side ? 'primary' : '', 'aria-pressed': String(k === side), onclick: () => show(k) }, text)));
+      };
+      if (was) show(M.side || 'after'); else view3d.set(s);
+      below.replaceChildren(h('div', { className: 'card' }, h('h2', {}, '3D view'), was ? tabs : null, view3d.el), blockList(s));
+    };
 
     const draw = () => {
       const g = stage.getContext('2d');
@@ -392,7 +412,7 @@
       panel.replaceChildren(...(importing ? importPanel() : exportPanel()).filter(Boolean));
       const [a, b] = corners() || [];
       Object.assign(clicked, { from: a || null, to: b || null });
-      show3d(in3d ? null : importing ? M.s : cut);
+      show3d(in3d ? null : importing ? M.s : cut, editing && !in3d && cut ? world.copy(T.dim, a, b, 'original') : null);
       showCompare();
       draw();
     }
