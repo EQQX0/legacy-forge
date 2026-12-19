@@ -58,6 +58,8 @@
   }
   PSE.world = {
     newMap,
+    // DayTime counts every tick since day one, so only the part inside the current day changes.
+    atTimeOfDay: (dayTime, tick) => String(BigInt(dayTime || 0) / 24000n * 24000n + BigInt(tick)),
     readLevel(bytes) {
       const out = {};
       for (const [k, t] of Object.entries(root(N.read(bytes).tag).v))

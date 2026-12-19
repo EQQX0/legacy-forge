@@ -371,6 +371,10 @@
         await UI.screen.painted();
         const files = [], add = (slot, name, bytes) => files.push({ name: `send with your .${slot} files/${name}`, bytes });
         if (ch.length) add(0, 'GAMEDATA', await s.export());
+        const L = W.readLevel(s.archive.get('level.dat'));
+        const menu = Object.fromEntries(['Difficulty', 'GameType'].filter(k => L['LF' + k] != null).map(k => [k, L['LF' + k]]));
+        const picture = S.thumb && Object.keys(menu).length ? PSE.thumb.write(S.thumb, menu) : null;
+        if (picture) add(0, 'THUMB', picture);
         if (blocks) for (const f of await w.export()) add(1, f.name, f.bytes);
         if (renamed) for (const f of sfo) if (f.slot === '0' || f.slot === '1') add(f.slot, 'param.sfo', PSE.sfo.rename(f.bytes, S.worldName));
         if (!files.length) { UI.screen.close(); UI.toast('There is nothing to download yet'); }
@@ -419,7 +423,52 @@
         h('li', {}, 'On the PS4: Settings, Application Saved Data Management, Saved Data on USB Storage Device, Copy to System Storage.')));
   }
 
-  UI.pages = { players: ['Players', players], loot: ['Join loot', loot], maps: ['Maps', maps], export: [null, exportPage] };
+  function world() {
+    const L = W.readLevel(A().get('level.dat'));
+    const set = (label, patch) => edit(`World: ${label}`, a => a.set('level.dat', W.setLevel(a.get('level.dat'), patch)));
+    // The load menu starts from the save's picture, not from level.dat, so these two go to both. The LF tag marks the picture for rewriting at export.
+    const menu = S.thumb && PSE.thumb.read(S.thumb);
+    const pick = (key, label, names) => {
+      const el = UI.select(names.map((name, id) => ({ id, name })), L['LF' + key] ?? menu?.[key] ?? L[key]);
+      auto(() => set(label, { [key]: Number(el.value), ['LF' + key]: Number(el.value) }), el);
+      return UI.field(label, el);
+    };
+    const tick = (key, label) => {
+      const el = h('input', { type: 'checkbox', checked: !!L[key] });
+      auto(() => set(label, { [key]: el.checked ? 1 : 0 }), el);
+      return h('label', { className: 'check' }, el, label);
+    };
+    const skies = [['clear', 'Clear', 0, 0], ['rain', 'Rain', 1, 0], ['thunder', 'Thunder', 1, 1]];
+    const sky = L.raining ? (L.thundering ? 'thunder' : 'rain') : 'clear';
+    const weather = UI.select(skies.map(([id, name]) => ({ id, name })), sky);
+    auto(() => {
+      const [, name, raining, thundering] = skies.find(([id]) => id === weather.value);
+      // Without the timers the game could change the weather again the moment the world loads.
+      set(`Weather ${name}`, { raining, thundering, rainTime: 12000, thunderTime: 12000, clearWeatherTime: raining ? 0 : 12000 });
+    }, weather);
+    const times = [['1000', 'Day'], ['6000', 'Noon'], ['13000', 'Night'], ['18000', 'Midnight']];
+    const now = String(BigInt(L.DayTime || 0) % 24000n);
+    const time = UI.select([...(times.some(([v]) => v === now) ? [] : [{ id: now, name: 'As saved' }]), ...times.map(([id, name]) => ({ id, name }))], now);
+    auto(() => set('Time', { DayTime: W.atTimeOfDay(L.DayTime, time.value) }), time);
+    const spawn = [['SpawnX', 'X', -2560, 2560], ['SpawnY', 'Y', 0, 255], ['SpawnZ', 'Z', -2560, 2560]].map(([key, label, min, max]) => {
+      const el = number(L[key], { min, max, step: 1 });
+      auto(() => el.value !== '' && set(`Spawn ${label}`, { [key]: Math.round(Number(el.value)) }), el);
+      return UI.field(label, el);
+    });
+    // The seed is shown and never written: changing it would break the join between old and new ground.
+    const seed = h('input', { value: L.RandomSeed ?? '', readOnly: true });
+    const card = (title, ...body) => h('div', { className: 'card' }, h('h2', {}, title), ...body);
+    return h('div', {},
+      h('h1', {}, 'World'),
+      h('div', { className: 'world-cards' },
+        card('Game', pick('GameType', 'Game mode', ['Survival', 'Creative', 'Adventure']), pick('Difficulty', 'Difficulty', ['Peaceful', 'Easy', 'Normal', 'Hard']),
+          tick('allowCommands', 'Cheats')),
+        card('Weather and time', UI.field('Weather', weather), UI.field('Time', time)),
+        card('Spawn point', h('div', { className: 'row' }, spawn)),
+        card('Seed', UI.field('Seed', seed))));
+  }
+
+  UI.pages = { players: ['Players', players], loot: ['Join loot', loot], maps: ['Maps', maps], world: ['World', world], export: [null, exportPage] };
   UI.download = download;
   UI.kit2 = { edit, label, playerFiles };
 })();

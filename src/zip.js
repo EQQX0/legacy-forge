@@ -6,13 +6,14 @@
     let end = b.length - 22;
     while (end >= 0 && d.getUint32(end, true) !== 0x06054b50) end--;
     if (end < 0) throw new Error('That is not a zip. Pick the Decrypted-Saves zip the bot sent you.');
-    const count = d.getUint16(end + 10, true), found = [], sfos = [];
+    const count = d.getUint16(end + 10, true), found = [], sfos = [], thumbs = [];
     let p = d.getUint32(end + 16, true);
     for (let i = 0; i < count; i++) {
       if (p + 46 > b.length || d.getUint32(p, true) !== 0x02014b50) throw new Error('That zip is damaged. Download it from the bot again.');
       const nameLen = d.getUint16(p + 28, true), path = new TextDecoder().decode(b.subarray(p + 46, p + 46 + nameLen));
       const name = path.split(/[/\\]/).pop();
       const slot = /\.(\d+)_[^/\\]*[/\\]sce_sys[/\\]param\.sfo$/i.exec(path)?.[1];
+      if (/\.0_[^/\\]*[/\\]THUMB$/i.test(path)) thumbs.push({ method: d.getUint16(p + 10, true), size: d.getUint32(p + 20, true), at: d.getUint32(p + 42, true) });
       if (slot) sfos.push({ slot, method: d.getUint16(p + 10, true), size: d.getUint32(p + 20, true), at: d.getUint32(p + 42, true) });
       if (/^GAMEDATA(_[0-9a-f]{8})?$/i.test(name)) found.push({ name, method: d.getUint16(p + 10, true), size: d.getUint32(p + 20, true), at: d.getUint32(p + 42, true), locked: d.getUint16(p + 8, true) & 1 });
       p += 46 + nameLen + d.getUint16(p + 30, true) + d.getUint16(p + 32, true);
@@ -31,7 +32,9 @@
     }));
     const sfo = [];
     for (const f of sfos) try { sfo.push({ slot: f.slot, bytes: await read(f) }); } catch { /* without it the world just cannot be renamed */ }
-    return { sfo, main: files.find(f => f.name.toUpperCase() === 'GAMEDATA'), blocks: files.filter(f => f.name.includes('_')) };
+    let thumb = null;
+    for (const f of thumbs) try { thumb = await read(f); } catch { /* without it the load menu keeps its own settings */ }
+    return { sfo, thumb, main: files.find(f => f.name.toUpperCase() === 'GAMEDATA'), blocks: files.filter(f => f.name.includes('_')) };
   }
   const crcs = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
   const crc32 = b => { let c = ~0; for (const x of b) c = crcs[(c ^ x) & 255] ^ (c >>> 8); return ~c >>> 0; };

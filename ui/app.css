@@ -306,3 +306,8 @@ dialog#screen[open]{display:grid;place-items:center}
 .scr .bar i{display:block;width:35%;height:100%;background:var(--green-hi);animation:scr-bar 1.2s linear infinite}
 @keyframes scr-bar{from{transform:translateX(-100%)}to{transform:translateX(290%)}}
 @media(prefers-reduced-motion:reduce){.scr .bar i{animation:none;width:100%;opacity:.7}}
+.world-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}
+.world-cards h2{margin-top:0}
+.world-cards .card>*{margin-bottom:10px}
+.world-cards .row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.world-cards .row input{width:100%;min-width:0}

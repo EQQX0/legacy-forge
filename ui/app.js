@@ -13,7 +13,7 @@
     const world = found.blocks.length ? await PSE.terrain.open(found.blocks) : null;
     if (world && saved?.blocks) world.restore(saved.blocks);
     S.session = session; S.blocks = world && { world, pictures: {} };
-    S.sfo = found.sfo; S.worldName = saved?.worldName ?? null;
+    S.sfo = found.sfo; S.thumb = found.thumb; S.worldName = saved?.worldName ?? null;
     S.loot = saved?.loot || []; S.file = null; Object.assign(S.map, { dim: 0, sel: null, view: null, box: null });
     UI.render();
     setTimeout(UI.warm3d, 300);
@@ -74,7 +74,7 @@
     const unsaved = S.session.changes().length || S.blocks?.world.edits() || S.worldName != null;
     if (unsaved && !await UI.confirm('Close this world?', 'Your changes are deleted from this browser. Export first if you want to keep them.', 'Close it')) return;
     lost = true;
-    S.session = null; S.blocks = null; S.sfo = []; S.worldName = null; kept = null;
+    S.session = null; S.blocks = null; S.sfo = []; S.thumb = null; S.worldName = null; kept = null;
     await UI.keep.clear().catch(() => {});
     lost = false;
     history.replaceState(null, '', location.pathname);
@@ -128,7 +128,7 @@
     box.ondrop = e => { e.preventDefault(); box.classList.remove('over'); load(e.dataTransfer.files); };
     return box;
   }
-  const tabs = { players: 'mob/player', map: 'compass', buildings: 'brick_block', loot: 'golden_apple', maps: 'filled_map' };
+  const tabs = { players: 'mob/player', map: 'compass', buildings: 'brick_block', loot: 'golden_apple', maps: 'filled_map', world: 'clock' };
   // Game textures have different amounts of empty space around the art, so crop to the art and scale it to one size.
   const fitted = {};
   function tabIcon(id) {

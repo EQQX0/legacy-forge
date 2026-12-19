@@ -34,3 +34,10 @@ test('a map with a picture is centered far from the play area, so the game canno
   const d = PSE.nbt.read(PSE.world.setMapPixels(b, new Uint8ClampedArray(128 * 128 * 4))).tag.v.data.v;
   assert.ok(Math.abs(d.xCenter.v) >= 10000000 && Math.abs(d.zCenter.v) >= 10000000);
 });
+
+test('setting the time of day keeps the day the world is on', () => {
+  const at = PSE.world.atTimeOfDay;
+  assert.equal(at('50500', 1000), '49000');
+  assert.equal(at('500', 13000), '13000');
+  assert.equal(at(undefined, 6000), '6000');
+});
