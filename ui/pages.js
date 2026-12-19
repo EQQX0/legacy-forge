@@ -116,13 +116,13 @@
           playerList(files, n),
           h('p', {}), h('button', { type: 'button', className: 'danger', onclick: clearAll }, `Clear all ${last.size} players`)),
         h('div', { className: 'card' },
-          h('h1', {}, S.showOld ? label(n) : name),
-          h('div', { className: 'row' }, name === host
+          h('div', { className: 'row p-head' }, h('h1', {}, S.showOld ? label(n) : name), name === host
             ? h('button', { type: 'button', onclick: () => setHost(null) }, 'This is not me')
             : h('button', { type: 'button', className: 'primary', onclick: () => setHost(name) }, 'This is me (host)')),
+          // What they carry on the left, everything about them on the right; one column when narrow.
+          h('div', { className: 'p-cols' }, h('div', {},
           h('h2', {}, 'Inventory'), inv,
-          h('p', { className: 'dim' }, 'Tap any slot to add or edit.'),
-          h('h2', {}, 'Ender chest'), end,
+          h('h2', {}, 'Ender chest'), end), h('div', {},
           h('h2', {}, 'Teleport'),
           h('div', { className: 'row' }, UI.field('X', x), UI.field('Y', y), UI.field('Z', z),
             h('button', { type: 'button', onclick: () => edit(`${name}: moved to ${+x.value} ${+y.value} ${+z.value}`, a => a.set(n, P.setPos(a.get(n), [+x.value, +y.value, +z.value])), 'pos:' + n) }, 'Move player')),
@@ -141,7 +141,7 @@
             if (await UI.confirm(`Clear ${name}?`, 'This removes them from the save. They join as a new player: empty inventory and ender chest, at spawn. You can undo it.', 'Clear player'))
               // Older copies go too, or the player would come back with one of them.
               edit(`Cleared ${name}`, a => files.filter(f => who(f) === name).forEach(f => a.remove(f)));
-          } }, 'Clear this player'))));
+          } }, 'Clear this player'))))));
   }
 
   function loot() {

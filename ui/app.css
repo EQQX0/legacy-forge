@@ -59,6 +59,11 @@ body.home main{background:none;border:0;box-shadow:none;color:#fff}
 .privs .group strong{display:block}
 .card{background:var(--gui-in);padding:16px;box-shadow:inset 3px 3px 0 #8a8a8a,inset -3px -3px 0 #e2e2e2}
 .card>h1:first-child{margin-top:0}
+.p-head{justify-content:space-between;align-items:center}
+.p-head h1{margin:0;overflow-wrap:anywhere}
+.p-cols{display:grid;grid-template-columns:minmax(0,1fr);gap:0 32px;align-items:start}
+.p-cols>div{min-width:0}
+@media(min-width:1200px){.p-cols{grid-template-columns:minmax(0,11fr) minmax(0,9fr)}.p-cols .grid{max-width:840px}.p-cols .gear{max-width:464px}.split .list{max-height:calc(100vh - 300px);min-height:420px}}
 .row{display:flex;gap:8px;align-items:end;flex-wrap:wrap}
 .grid{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:3px;max-width:600px}
 .gear{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;max-width:332px;margin-bottom:14px}
