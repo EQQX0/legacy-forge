@@ -191,7 +191,7 @@
         const per = new Map(), kinds = only && [].concat(only), inPart = part && part !== 'all';
         const written = only || inPart ? new Set() : null;
         // An id of null stands for every block, and air is not one.
-        const wanted = v => { const id = (v >> 4) & 0x7ff; return kinds.some(o => o.id == null ? id : id === o.id && (o.data == null || (v & 15) === o.data)); };
+        const wanted = v => { const id = (v >> 4) & 0x7ff; return kinds.some(o => o.id == null ? id : id === o.id && (o.data == null || (v & (o.mask ?? 15)) === o.data)); };
         let n = 0;
         for (let x = lo[0]; x <= hi[0]; x++) for (let z = lo[2]; z <= hi[2]; z++) {
           const k = at(dim, x, z);

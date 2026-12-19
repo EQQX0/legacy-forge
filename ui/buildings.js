@@ -321,21 +321,27 @@
     // Fill, replace or clear everything in the box.
     function editTools(a, b) {
       const value = (id, data) => (data == null ? String(id) : id + ':' + data);
-      const dyed = id => [35, 95, 159, 160, 171, 251, 252].includes(id);
-      const label = (id, data) => B.list.find(x => x.id === id && (data == null || x.data === data))?.name || B.name(id);
+      const label = (id, data) => B.list.find(x => x.id === id && (data == null || B.kind(id, x.data) === data))?.name || B.name(id);
       const there = new Map();
       for (let i = 0; i < cut.blocks.length; i++) {
         const id = cut.blocks[i];
-        if (id) there.set(value(id, dyed(id) ? cut.data[i] : null), label(id, dyed(id) ? cut.data[i] : null));
+        if (id) there.set(value(id, B.kind(id, cut.data[i])), label(id, B.kind(id, cut.data[i])));
       }
       const parts = [['all', 'Whole box'], ['walls', 'Walls'], ['floor', 'Floor'], ['top', 'Top'], ['shell', 'Outside'], ['inside', 'Inside']];
       const part = UI.select(parts.map(([id, name]) => ({ id, name })), M.part || 'all');
       part.onchange = () => { M.part = part.value; };
-      const block = UI.blockPick('Block', [{ id: '0:0', name: 'Air' }, ...B.list.map(x => ({ id: value(x.id, x.data), name: x.name }))], M.block || '1:0', id => { M.block = id; });
+      // The first box picks the block; a second one appears for those that come in kinds.
+      const groups = [{ name: 'Air', variants: [{ id: 0, data: 0, name: 'Air' }] }, ...B.families], keyOf = x => value(x.id, x.data);
+      const current = M.block || '1:0', family = groups.find(f => f.variants.some(x => keyOf(x) === current)) || groups[0];
+      const block = UI.blockPick('Block', groups.map(f => ({ id: f.name, name: f.name, tile: keyOf(f.variants[0]) })), family.name, id => {
+        const picked = groups.find(f => f.name === id);
+        M.block = picked ? keyOf(picked.variants[0]) : id; refresh();
+      }, B.list.map(x => ({ id: keyOf(x), name: x.name })));
+      const variant = family.variants.length > 1 ? UI.blockPick('Variant', family.variants.map(x => ({ id: keyOf(x), name: x.name })), current, k => { M.block = k; refresh(); }) : null;
       // What to replace: any number of kinds, or All.
       const amount = new Map();
       for (let i = 0; i < cut.blocks.length; i++) {
-        const id = cut.blocks[i], key = id ? value(id, dyed(id) ? cut.data[i] : null) : '0';
+        const id = cut.blocks[i], key = id ? value(id, B.kind(id, cut.data[i])) : '0';
         amount.set(key, (amount.get(key) || 0) + 1);
       }
       const chosen = new Set([...(M.only || [])].filter(k => k === '0' || there.has(k)));
@@ -351,14 +357,14 @@
         return { key, name, box, row: h('label', { className: 'check' }, box, key === 'all' ? null : UI.blockTile(key), h('span', {}, name), h('span', { className: 'dim b-count' }, count)) };
       });
       search.oninput = () => { const q = search.value.trim().toLowerCase(); for (const t of ticks) t.row.hidden = !t.name.toLowerCase().includes(q); };
-      const kinds = () => chosen.size ? [...chosen].map(k => { const [id, data] = k.split(':').map(Number); return { id, data: k.includes(':') ? data : null }; }) : { id: null };
+      const kinds = () => chosen.size ? [...chosen].map(k => { const [id, data] = k.split(':').map(Number); return { id, data: k.includes(':') ? data : null, mask: B.mask(id) }; }) : { id: null };
       const run = (verb, id, data, only) => {
         const n = world.fill(T.dim, a, b, id, data, only, M.part);
         if (!n) return UI.toast('Nothing to change there');
         after(`${verb} ${num(n)} blocks`);
       };
-      const pick = () => block.choice.split(':').map(Number);
-      return [UI.field('Where', part), block.el,
+      const pick = () => (M.block || '1:0').split(':').map(Number);
+      return [UI.field('Where', part), block.el, variant?.el,
         h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', onclick: () => run('Filled', ...pick()) }, 'Fill'),
           h('button', { type: 'button', className: 'danger', onclick: () => run('Cleared', 0, 0) }, 'Clear')),
         h('h3', {}, 'Replace'), search, h('div', { className: 'b-ticks', role: 'group', 'aria-label': 'Replace' }, ticks.map(t => t.row)),

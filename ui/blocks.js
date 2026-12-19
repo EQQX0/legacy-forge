@@ -20,27 +20,112 @@
   };
   const dyes = [['White', '#e9ecec'], ['Orange', '#f07613'], ['Magenta', '#bd44b3'], ['Light blue', '#3aafd9'], ['Yellow', '#f8c627'], ['Lime', '#70b919'], ['Pink', '#ed8dac'], ['Gray', '#3e4447'],
     ['Light gray', '#8e8e86'], ['Cyan', '#158991'], ['Purple', '#792aac'], ['Blue', '#35399d'], ['Brown', '#724728'], ['Green', '#546d1b'], ['Red', '#a12722'], ['Black', '#141519']];
-  const plain = [[2, 'Grass'], [3, 'Dirt'], [1, 'Stone'], [4, 'Cobblestone'], [98, 'Stone bricks'], [45, 'Bricks'], [5, 'Oak planks'], [17, 'Oak log'], [18, 'Oak leaves', 4], [20, 'Glass'],
-    [12, 'Sand'], [24, 'Sandstone'], [13, 'Gravel'], [9, 'Water'], [11, 'Lava'], [7, 'Bedrock'], [49, 'Obsidian'], [46, 'TNT'], [47, 'Bookshelf'], [89, 'Glowstone'], [169, 'Sea lantern'],
-    [57, 'Diamond block'], [41, 'Gold block'], [42, 'Iron block'], [133, 'Emerald block'], [22, 'Lapis block'], [152, 'Redstone block'], [173, 'Coal block'], [155, 'Quartz block'],
-    [79, 'Ice'], [174, 'Packed ice'], [80, 'Snow block'], [87, 'Netherrack'], [88, 'Soul sand'], [121, 'End stone'], [165, 'Slime block'], [19, 'Sponge'], [58, 'Crafting table'],
-    [86, 'Pumpkin'], [103, 'Melon'], [170, 'Hay bale'], [30, 'Cobweb'], [166, 'Barrier (invisible)'], [120, 'End portal frame']];
-  const list = plain.map(([id, name, data = 0]) => ({ id, data, name }));
-  for (const [kind, id] of [['wool', 35], ['concrete', 251], ['stained glass', 95], ['terracotta', 159]]) dyes.forEach(([c], data) => list.push({ id, data, name: `${c} ${kind}` }));
   const names = { 209: 'Teleport block' };
-  colors[209] = '#e040ff';
-  for (const b of list) names[b.id] ||= b.id === 35 ? 'Wool' : b.id === 251 ? 'Concrete' : b.id === 95 ? 'Stained glass' : b.id === 159 ? 'Terracotta' : b.name;
   // Every block id from 1 to 252, in order, for counts and lists.
   'stone,grass,dirt,cobblestone,planks,sapling,bedrock,flowing water,water,flowing lava,lava,sand,gravel,gold ore,iron ore,coal ore,log,leaves,sponge,glass,lapis ore,lapis block,dispenser,sandstone,note block,bed,powered rail,detector rail,sticky piston,cobweb,tall grass,dead bush,piston,piston head,wool,moving piston,dandelion,flower,brown mushroom,red mushroom,gold block,iron block,double stone slab,stone slab,bricks,TNT,bookshelf,mossy cobblestone,obsidian,torch,fire,monster spawner,oak stairs,chest,redstone wire,diamond ore,diamond block,crafting table,wheat,farmland,furnace,lit furnace,standing sign,oak door,ladder,rail,cobblestone stairs,wall sign,lever,stone pressure plate,iron door,wooden pressure plate,redstone ore,lit redstone ore,unlit redstone torch,redstone torch,stone button,snow layer,ice,snow block,cactus,clay,sugar cane,jukebox,oak fence,pumpkin,netherrack,soul sand,glowstone,nether portal,jack o\'lantern,cake,repeater,powered repeater,stained glass,trapdoor,monster egg,stone bricks,brown mushroom block,red mushroom block,iron bars,glass pane,melon,pumpkin stem,melon stem,vines,oak fence gate,brick stairs,stone brick stairs,mycelium,lily pad,nether bricks,nether brick fence,nether brick stairs,nether wart,enchanting table,brewing stand,cauldron,end portal,end portal frame,end stone,dragon egg,redstone lamp,lit redstone lamp,double wooden slab,wooden slab,cocoa,sandstone stairs,emerald ore,ender chest,tripwire hook,tripwire,emerald block,spruce stairs,birch stairs,jungle stairs,command block,beacon,cobblestone wall,flower pot,carrots,potatoes,wooden button,head,anvil,trapped chest,gold pressure plate,iron pressure plate,comparator,powered comparator,daylight sensor,redstone block,quartz ore,hopper,quartz block,quartz stairs,activator rail,dropper,terracotta,stained glass pane,leaves,log,acacia stairs,dark oak stairs,slime block,barrier,iron trapdoor,prismarine,sea lantern,hay bale,carpet,hardened clay,coal block,packed ice,tall flower,standing banner,wall banner,inverted daylight sensor,red sandstone,red sandstone stairs,double red sandstone slab,red sandstone slab,spruce fence gate,birch fence gate,jungle fence gate,dark oak fence gate,acacia fence gate,spruce fence,birch fence,jungle fence,dark oak fence,acacia fence,spruce door,birch door,jungle door,acacia door,dark oak door,end rod,chorus plant,chorus flower,purpur block,purpur pillar,purpur stairs,double purpur slab,purpur slab,end stone bricks,beetroot,grass path,end gateway,repeating command block,chain command block,frosted ice,magma block,nether wart block,red nether bricks,bone block,structure void,observer,white shulker box,orange shulker box,magenta shulker box,light blue shulker box,yellow shulker box,lime shulker box,pink shulker box,gray shulker box,light gray shulker box,cyan shulker box,purple shulker box,blue shulker box,brown shulker box,green shulker box,red shulker box,black shulker box,white glazed terracotta,orange glazed terracotta,magenta glazed terracotta,light blue glazed terracotta,yellow glazed terracotta,lime glazed terracotta,pink glazed terracotta,gray glazed terracotta,light gray glazed terracotta,cyan glazed terracotta,purple glazed terracotta,blue glazed terracotta,brown glazed terracotta,green glazed terracotta,red glazed terracotta,black glazed terracotta,concrete,concrete powder'.split(',').forEach((n, i) => { names[i + 1] ||= n[0].toUpperCase() + n.slice(1); });
   names[255] ||= 'Structure block';
   // Ids past 252, from the Aquatic update on. A blank entry is a number the game does not use.
   const newer = {
     256: 'conduit,uncarved pumpkin,kelp,coral block,purple shulker box', 263: 'coral,coral fan,dead coral fan,coral wall fan,coral wall fan,coral wall fan,dried kelp block,seagrass,sea pickle,bubble column,blue ice,spruce trapdoor,birch trapdoor,jungle trapdoor,acacia trapdoor,dark oak trapdoor,turtle egg',
-    291: 'prismarine stairs,prismarine brick stairs,dark prismarine stairs', 295: 'stripped spruce log,stripped birch log,stripped jungle log,stripped acacia log,stripped dark oak log,stripped oak log,acacia pressure plate,birch pressure plate,dark oak pressure plate,jungle pressure plate,spruce pressure plate,acacia button,birch button,dark oak button,jungle button,spruce button,double prismarine slab,prismarine slab,spruce wood,birch wood,jungle wood,acacia wood,dark oak wood,oak wood,bamboo,scaffolding,bamboo sapling',
+    291: 'prismarine stairs,prismarine brick stairs,dark prismarine stairs', 295: 'stripped spruce log,stripped birch log,stripped jungle log,stripped acacia log,stripped dark oak log,stripped oak log,acacia pressure plate,birch pressure plate,dark oak pressure plate,jungle pressure plate,spruce pressure plate,acacia button,birch button,dark oak button,jungle button,spruce button,double prismarine slab,prismarine slab,wood,birch wood,jungle wood,acacia wood,dark oak wood,oak wood,bamboo,scaffolding,bamboo sapling',
     323: 'stone stairs,mossy cobblestone stairs,andesite stairs,diorite stairs,granite stairs,polished andesite stairs,polished diorite stairs,polished granite stairs,smooth quartz stairs,mossy stone brick stairs,smooth sandstone stairs,smooth red sandstone stairs,red nether brick stairs,end stone brick stairs,spruce sign,birch sign,acacia sign,jungle sign,dark oak sign,spruce wall sign,birch wall sign,acacia wall sign,jungle wall sign,dark oak wall sign',
     348: 'lectern,lantern,loom,composter,blast furnace', 354: 'bell,smoker', 357: 'fletching table,smithing table,grindstone,stonecutter,campfire,barrel,sweet berry bush,cartography table',
   };
   for (const [from, text] of Object.entries(newer)) text.split(',').forEach((n, i) => { names[+from + i] ||= n[0].toUpperCase() + n.slice(1); });
+  // The blocks offered for building, grouped: one choice in the first box, its variants in the second.
+  const woods = ['Oak', 'Spruce', 'Birch', 'Jungle', 'Acacia', 'Dark oak'];
+  const cap = n => n[0].toUpperCase() + n.slice(1);
+  // Variants that share one id and differ by data.
+  const data = (id, text) => text.split(',').map((n, i) => [n, id, i]).filter(v => v[0]);
+  // Variants that each have their own id.
+  const ids = (...list) => list.map(id => [names[id], id, 0]);
+  const named = pairs => pairs.map(([name, id, d = 0]) => [name, id, d]);
+  const dyed = (id, kind) => dyes.map(([c], d) => [`${c} ${kind}`, id, d]);
+  const woodBy = (kind, list) => list.map((id, i) => [`${woods[i]} ${kind}`, id, 0]);
+  const slabs = (old, red, purpur, sea, prefix) => [
+    ...data(old, 'stone,sandstone,old oak,cobblestone,brick,stone brick,nether brick,quartz').map(([n, id, d]) => [cap(`${prefix}${n} slab`), id, d]),
+    ...data(red, 'red sandstone,smooth red sandstone,polished andesite,andesite,diorite,polished diorite,granite,polished granite').map(([n, id, d]) => [cap(`${prefix}${n} slab`), id, d]),
+    ...data(purpur, `purpur,mossy stone brick,smooth quartz,${prefix ? 'smooth stone' : ''},cut sandstone,cut red sandstone,end stone brick`).map(([n, id, d]) => [cap(`${prefix}${n} slab`), id, d]),
+    ...data(sea, 'prismarine,prismarine brick,dark prismarine,mossy cobblestone,smooth sandstone,red nether brick').map(([n, id, d]) => [cap(`${prefix}${n} slab`), id, d]),
+  ];
+  const coral = (id, what) => ['tube', 'brain', 'bubble', 'fire', 'horn'].flatMap((n, i) => [[cap(`${n} ${what}`), id, i], [`Dead ${n} ${what}`, id, i + 8]]);
+  const groups = [
+    ['Grass', named([['Grass', 2]])],
+    ['Dirt', data(3, 'Dirt,Coarse dirt,Podzol')],
+    ['Stone', data(1, 'Stone,Granite,Polished granite,Diorite,Polished diorite,Andesite,Polished andesite')],
+    ['Cobblestone', named([['Cobblestone', 4], ['Mossy cobblestone', 48]])],
+    ['Stone bricks', data(98, 'Stone bricks,Mossy stone bricks,Cracked stone bricks,Chiseled stone bricks')],
+    ['Bricks', named([['Bricks', 45]])],
+    ['Planks', woods.map((w, d) => [`${w} planks`, 5, d])],
+    ['Log', [...woods.slice(0, 4).map((w, d) => [`${w} log`, 17, d]), ['Acacia log', 162, 0], ['Dark oak log', 162, 1]]],
+    ['Stripped log', woodBy('stripped log', [300, 295, 296, 297, 298, 299]).map(([n, id]) => [`Stripped ${n.replace(' stripped log', '').toLowerCase()} log`, id, 0])],
+    ['Wood', woods.map((w, d) => [`${w} wood`, 313, d])],
+    ['Leaves', [...woods.slice(0, 4).map((w, d) => [`${w} leaves`, 18, d + 4]), ['Acacia leaves', 161, 4], ['Dark oak leaves', 161, 5]]],
+    ['Sapling', woods.map((w, d) => [`${w} sapling`, 6, d])],
+    ['Glass', [['Glass', 20, 0], ...dyed(95, 'stained glass')]],
+    ['Glass pane', [['Glass pane', 102, 0], ...dyed(160, 'stained glass pane')]],
+    ['Wool', dyed(35, 'wool')],
+    ['Carpet', dyed(171, 'carpet')],
+    ['Concrete', dyed(251, 'concrete')],
+    ['Concrete powder', dyed(252, 'concrete powder')],
+    ['Terracotta', [['Terracotta', 172, 0], ...dyed(159, 'terracotta')]],
+    ['Glazed terracotta', dyes.map(([c], i) => [`${c} glazed terracotta`, 235 + i, 0])],
+    ['Shulker box', dyes.map(([c], i) => [`${c} shulker box`, 219 + i, 0])],
+    ['Sand', data(12, 'Sand,Red sand')],
+    ['Sandstone', data(24, 'Sandstone,Chiseled sandstone,Smooth sandstone')],
+    ['Red sandstone', data(179, 'Red sandstone,Chiseled red sandstone,Smooth red sandstone')],
+    ['Quartz', [['Quartz block', 155, 0], ['Chiseled quartz', 155, 1], ['Quartz pillar', 155, 2]]],
+    ['Prismarine', data(168, 'Prismarine,Prismarine bricks,Dark prismarine')],
+    ['Purpur', named([['Purpur block', 201], ['Purpur pillar', 202]])],
+    ['Nether bricks', named([['Nether bricks', 112], ['Red nether bricks', 215]])],
+    ['Ice', named([['Ice', 79], ['Packed ice', 174], ['Frosted ice', 212], ['Blue ice', 273]])],
+    ['Snow', named([['Snow block', 80], ['Snow layer', 78]])],
+    ['Sponge', data(19, 'Sponge,Wet sponge')],
+    ['Slab', slabs(44, 182, 205, 312, '')],
+    ['Double slab', slabs(43, 181, 204, 311, 'double ')],
+    ['Wooden slab', woods.map((w, d) => [`${w} slab`, 126, d])],
+    ['Double wooden slab', woods.map((w, d) => [`Double ${w.toLowerCase()} slab`, 125, d])],
+    ['Stairs', ids(53, 134, 135, 136, 163, 164, 67, 108, 109, 114, 128, 180, 156, 203, 291, 292, 293, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336)],
+    ['Fence', [['Oak fence', 85, 0], ...woodBy('fence', [85, 188, 189, 190, 192, 191]).slice(1), ['Nether brick fence', 113, 0]]],
+    ['Fence gate', woodBy('fence gate', [107, 183, 184, 185, 187, 186])],
+    ['Wall', data(139, 'cobblestone,mossy cobblestone,brick,stone brick,mossy stone brick,andesite,diorite,granite,sandstone,red sandstone,nether brick,red nether brick,end stone brick,prismarine').map(([n, id, d]) => [cap(`${n} wall`), id, d])],
+    ['Door', [...woodBy('door', [64, 193, 194, 195, 196, 197]), ['Iron door', 71, 0]]],
+    ['Trapdoor', [['Oak trapdoor', 96, 0], ...woodBy('trapdoor', [96, 274, 275, 276, 277, 278]).slice(1), ['Iron trapdoor', 167, 0]]],
+    ['Pressure plate', [['Stone pressure plate', 70, 0], ['Oak pressure plate', 72, 0], ['Spruce pressure plate', 305, 0], ['Birch pressure plate', 302, 0], ['Jungle pressure plate', 304, 0], ['Acacia pressure plate', 301, 0], ['Dark oak pressure plate', 303, 0], ['Gold pressure plate', 147, 0], ['Iron pressure plate', 148, 0]]],
+    ['Button', [['Stone button', 77, 5], ['Oak button', 143, 5], ['Spruce button', 310, 5], ['Birch button', 307, 5], ['Jungle button', 309, 5], ['Acacia button', 306, 5], ['Dark oak button', 308, 5]]],
+    ['Sign', [['Oak sign', 63, 0], ['Spruce sign', 337, 0], ['Birch sign', 338, 0], ['Jungle sign', 340, 0], ['Acacia sign', 339, 0], ['Dark oak sign', 341, 0]]],
+    ['Wall sign', [['Oak wall sign', 68, 2], ['Spruce wall sign', 342, 2], ['Birch wall sign', 343, 2], ['Jungle wall sign', 345, 2], ['Acacia wall sign', 344, 2], ['Dark oak wall sign', 346, 2]]],
+    ['Tall grass', data(31, 'Dead shrub,Short grass,Fern')],
+    ['Flower', [['Dandelion', 37, 0], ...data(38, 'Poppy,Blue orchid,Allium,Azure bluet,Red tulip,Orange tulip,White tulip,Pink tulip,Oxeye daisy,Cornflower,Lily of the valley')]],
+    ['Tall flower', data(175, 'Sunflower,Lilac,Double tallgrass,Large fern,Rose bush,Peony')],
+    ['Mushroom', named([['Brown mushroom', 39], ['Red mushroom', 40], ['Brown mushroom block', 99], ['Red mushroom block', 100]])],
+    ['Infested block', data(97, 'stone,cobblestone,stone bricks,mossy stone bricks,cracked stone bricks,chiseled stone bricks').map(([n, id, d]) => [`Infested ${n}`, id, d])],
+    ['Torch', named([['Torch', 50, 5], ['Redstone torch', 76, 5], ['Unlit redstone torch', 75, 5]])],
+    ['Rail', named([['Rail', 66], ['Powered rail', 27], ['Detector rail', 28], ['Activator rail', 157]])],
+    ['Anvil', [['Anvil', 145, 0], ['Chipped anvil', 145, 4], ['Damaged anvil', 145, 8]]],
+    ['Water', named([['Water', 9], ['Flowing water', 8]])],
+    ['Lava', named([['Lava', 11], ['Flowing lava', 10]])],
+    ['Coral block', coral(259, 'coral block')],
+    ['Coral', coral(263, 'coral')],
+    ['Coral fan', [...coral(264, 'coral fan').filter(v => v[2] < 8), ...['tube', 'brain', 'bubble', 'fire', 'horn'].map((n, i) => [`Dead ${n} coral fan`, 265, i])]],
+    ['Coral wall fan', ids(266, 267, 268).map(([, id], i) => [`Coral wall fan ${i + 1}`, id, 0])],
+  ];
+  // Every other block stands on its own. 34 and 36 are the insides of a piston; 260 and 314 to 318 repeat blocks above.
+  const covered = new Set([34, 36, 260, 314, 315, 316, 317, 318, ...groups.flatMap(g => g[1].map(v => v[1]))]);
+  const start = { 54: 2, 61: 2, 65: 2, 69: 5, 106: 1, 144: 1, 146: 2, 177: 2 };
+  for (const id of Object.keys(names).map(Number).sort((p, q) => p - q)) {
+    if (covered.has(id)) continue;
+    const name = id === 166 ? 'Barrier (invisible)' : names[id];
+    groups.push([name, [[name, id, start[id] || 0]]]);
+  }
+  const families = groups.map(([name, variants]) => ({ name, variants: variants.map(([n, id, d]) => ({ id, data: d, name: n })) }));
+  const list = families.flatMap(f => f.variants);
+  colors[209] = '#e040ff';
+  // Which bits of the data pick the variant. The others say which way the block is turned.
+  const mask = {};
+  for (const [bits, group] of [[3, [17, 18, 161, 162]], [7, [5, 6, 44, 125, 126, 175, 182, 205, 312]], [12, [145]],
+    [15, [1, 3, 12, 19, 24, 31, 35, 38, 43, 95, 97, 98, 139, 155, 159, 160, 168, 171, 179, 181, 204, 251, 252, 259, 263, 264, 265, 311, 313]]]) for (const id of group) mask[id] = bits;
+  const kind = (id, d) => (mask[id] ? d & mask[id] : null);
   const colorOf = (id, data) => ([35, 95, 159, 160, 171, 251, 252].includes(id) ? dyes[data][1] : colors[id]);
   // What someone typed, as one of the options: the whole name, or else a part of just one name.
   function find(options, text) {
@@ -51,5 +136,5 @@
     const some = options.filter(o => o.name.toLowerCase().includes(q));
     return some.length === 1 ? some[0] : null;
   }
-  PSE.blockInfo = { colors, list, colorOf, find, name: id => names[id] || (id ? `Block ${id}` : 'Air') };
+  PSE.blockInfo = { colors, list, families, kind, mask: id => mask[id], colorOf, find, name: id => names[id] || (id ? `Block ${id}` : 'Air') };
 })();

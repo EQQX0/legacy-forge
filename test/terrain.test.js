@@ -312,3 +312,10 @@ test('a chest outside the changed part keeps what is in it', async () => {
   w.fill(0, [30, 39, 30], [32, 41, 31], 41, 0, null, 'floor');
   assert.equal(w.containers(0).some(t => t.x === 32 && t.y === 40 && t.z === 30), true);
 });
+test('replacing a variant finds it however it is turned', async () => {
+  const w = await T.open(files());
+  w.fill(0, [30, 60, 30], [30, 60, 30], 17, 9);
+  w.fill(0, [31, 60, 30], [31, 60, 30], 17, 2);
+  assert.equal(w.fill(0, [30, 60, 30], [31, 60, 30], 41, 0, { id: 17, data: 1, mask: 3 }), 1);
+  assert.deepEqual(w.get(0, 31, 60, 30), { id: 17, data: 2 });
+});
