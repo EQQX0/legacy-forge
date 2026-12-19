@@ -105,6 +105,11 @@
     const pic = src ? terrain(src, T.dim) : null, v = (T.view ||= { x: 0, z: 0, s: 3 });
 
     const stage = h('canvas', { className: 'b-map', width: 640, height: 460, role: 'application', 'aria-label': 'World seen from above' });
+    // The canvas has as many pixels as it takes up on screen, so a wide window shows more of the world, sharply.
+    new ResizeObserver(() => {
+      const w = stage.clientWidth, tall = stage.clientHeight;
+      if (w && tall && (w !== stage.width || tall !== stage.height)) { stage.width = w; stage.height = tall; draw(); }
+    }).observe(stage);
     const panel = h('div', { className: 'card wm-panel b-panel' }), below = h('div', { className: 'b-below' }), view3d = UI.view3d(), compare = h('div', {});
     const showCompare = () => {
       const s = M.s, at = M.at;
@@ -229,7 +234,8 @@
       if (!M.s) return [...out, h('p', {}, 'Use a building you exported here, or download one from ', site(), '.'), h('p', { className: 'dim' }, '.schematic, .schem and .litematic work. A .schem or .litematic is converted for the PS4 by itself, and scaled down if it is too big.'), h('p', { className: 'dim' }, 'Nothing changes in your world until you press Place.')];
       out.push(h('p', { className: 'b-file' }, M.file),
         h('div', { className: 'row' }, h('button', { type: 'button', onclick: () => { M.s = F.rotate(M.s); refresh(); } }, 'Turn right'),
-          h('button', { type: 'button', onclick: () => { M.s = F.rotate(F.rotate(F.rotate(M.s))); refresh(); } }, 'Turn left')));
+          h('button', { type: 'button', onclick: () => { M.s = F.rotate(F.rotate(F.rotate(M.s))); refresh(); } }, 'Turn left'),
+          h('button', { type: 'button', className: 'danger', onclick: () => { M.s = null; M.at = null; refresh(); } }, 'Delete')));
       const c = M.s.converted;
       if (c) out.push(h('div', { className: 'note', role: 'status' },
         h('p', {}, 'Converted for the PS4.'),
