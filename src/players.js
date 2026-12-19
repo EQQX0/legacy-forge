@@ -104,7 +104,8 @@
     itemFromTag, itemToTag, fxToTag, fxFromTag, patch, setMaxHealth,
     // Player files with the host's first. The save does not say who that is, so the name comes from the person using the site.
     // The game writes the players who are in the world when it saves it, next to level.dat in [file, time].
-    // P_ files are players on the console that saved, N_ files joined it, so one P_ name among them is the host.
+    // The game names a file P_ only for the first user of the console that is saving; joined and split-screen players get N_.
+    // So the P_ file written with the world is the host's.
     guessHost(times) {
       const world = times.find(([n]) => n === 'level.dat')?.[1];
       const near = times.filter(([n, t]) => /^[PN]_.*\.dat$/.test(n) && Math.abs(t - world) < 60000).map(([n]) => n);
