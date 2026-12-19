@@ -122,7 +122,6 @@
           h('div', { className: 'row' }, name === host
             ? h('button', { type: 'button', onclick: () => setHost(null) }, 'This is not me')
             : h('button', { type: 'button', className: 'primary', onclick: () => setHost(name) }, 'This is me (host)')),
-          h('p', { className: 'dim' }, name === host ? 'You. This player stays at the top of the list.' : 'Press it on your own name to keep yourself at the top of the list.'),
           h('h2', {}, 'Inventory'), inv,
           h('p', { className: 'dim' }, 'Tap any slot to add or edit.'),
           h('h2', {}, 'Ender chest'), end,
@@ -133,7 +132,7 @@
           h('div', { className: 'row' }, UI.field('Hearts', hp), UI.field('XP level', xp),
             h('button', { type: 'button', onclick: () => edit(`${name}: ${+hp.value} hearts, level ${+xp.value}`, a => a.set(n, P.setStats(a.get(n), { health: hp.value * 2, maxHealth: hp.value * 2, xp: +xp.value })), 'stats:' + n) }, 'Save')),
           h('h2', {}, 'Effects'),
-          h('p', { className: 'dim' }, 'Effect, level, seconds. Leave seconds empty for forever.'), fx,
+          fx,
           h('p', {}),
           h('div', { className: 'row' },
             h('button', { type: 'button', onclick: () => addFx({ id: 1, amp: 1, ticks: 2147483647 }) }, 'Add effect'),
