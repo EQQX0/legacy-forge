@@ -33,17 +33,11 @@
     ['Powers', [['creative', 'Creative mode'], ['fly', 'Flying'], ['invisible', 'Invisible'], ['invulnerable', 'Cannot be hurt'], ['noHunger', 'No hunger']]],
     ['As a moderator, can', [['teleport', 'Teleport'], ['canFly', 'Turn flying on and off'], ['canInvisible', 'Turn invisibility on and off'], ['canNoHunger', 'Turn hunger on and off']]],
   ];
-  const presets = {
-    'Give mod': { moderator: true, build: true, mine: true, doors: true, chests: true, pvp: true, mobs: true, animals: true, teleport: true, canFly: true, canInvisible: true, canNoHunger: true },
-    'Normal player': { moderator: false, creative: false, build: true, mine: true, doors: true, chests: true, pvp: true, mobs: true, animals: true, fly: false, invisible: false, invulnerable: false, noHunger: false, teleport: false, canFly: false, canInvisible: false, canNoHunger: false },
-    'Visitor (look only)': { moderator: false, creative: false, build: false, mine: false, doors: false, chests: false, pvp: false, mobs: false, animals: false, fly: false, invisible: false, invulnerable: false, noHunger: false, teleport: false, canFly: false, canInvisible: false, canNoHunger: false },
-  };
   function privileges(n, p, name) {
     const boxes = {};
     const box = (k, text) => h('label', { className: 'check' }, boxes[k] = h('input', { type: 'checkbox', checked: p.priv[k] }), text);
     const top = box('moderator', 'Moderator');
     const groups = privGroups.map(([title, list]) => h('div', { className: 'group', role: 'group', 'aria-label': title }, h('strong', {}, title), list.map(([k, t]) => box(k, t))));
-    const set = v => { for (const k in v) boxes[k].checked = v[k]; save(); };
     const save = () => {
       const changes = Object.fromEntries(Object.entries(boxes).filter(([k, b]) => b.checked !== p.priv[k]).map(([k, b]) => [k, b.checked]));
       if (!Object.keys(changes).length) return;
@@ -51,7 +45,6 @@
     };
     auto(save, ...Object.values(boxes));
     return [h('h2', {}, 'Mod and privileges'),
-      h('div', { className: 'row' }, Object.entries(presets).map(([t, v]) => h('button', { type: 'button', onclick: () => set(v) }, t))),
       h('div', { className: 'privs' }, top, groups)];
   }
 
