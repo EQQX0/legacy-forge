@@ -362,13 +362,18 @@
     const go = h('button', { type: 'button', className: 'primary', disabled: !zero && !one, onclick: async () => {
       go.disabled = true;
       try {
+        UI.screen('loading', 'Saving world');
+        await UI.screen.painted();
         const files = [], add = (slot, name, bytes) => files.push({ name: `send with your .${slot} files/${name}`, bytes });
         if (ch.length) add(0, 'GAMEDATA', await s.export());
         if (blocks) for (const f of await w.export()) add(1, f.name, f.bytes);
         if (renamed) for (const f of sfo) if (f.slot === '0' || f.slot === '1') add(f.slot, 'param.sfo', PSE.sfo.rename(f.bytes, S.worldName));
-        if (!files.length) UI.toast('There is nothing to download yet');
-        else { download(PSE.zip.make(files), 'My-edited-save.zip'); UI.toast('Downloaded My-edited-save.zip'); }
-      } catch (e) { UI.toast('The download could not be made: ' + e.message); }
+        if (!files.length) { UI.screen.close(); UI.toast('There is nothing to download yet'); }
+        else {
+          download(PSE.zip.make(files), 'My-edited-save.zip');
+          UI.screen('success', 'Your save is ready', { text: 'My-edited-save.zip', actions: [['Back to editing'], ['HTOS Discord', () => open('https://discord.com/invite/htos', '_blank', 'noopener,noreferrer')]] });
+        }
+      } catch (e) { UI.screen('error', 'The download could not be made', { text: e.message, actions: [['OK']] }); }
       go.disabled = false;
     } }, 'Download my edited save (.zip)');
     let rename = null;

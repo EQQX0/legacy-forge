@@ -22,16 +22,19 @@
   async function load(list) {
     const files = [...list];
     if (!files.length) return;
-    if (files.length > 1 || !/\.zip$/i.test(files[0].name)) return UI.toast('This site opens one .zip: the Decrypted-Saves zip the bot sends you.');
+    const failed = text => UI.screen('error', 'Could not open that file', { text, actions: [['OK']] });
+    if (files.length > 1 || !/\.zip$/i.test(files[0].name)) return failed('This site opens one .zip: the Decrypted-Saves zip the bot sends you.');
     try {
-      UI.toast('Opening your world...');
+      UI.screen('loading', 'Loading world');
+      await UI.screen.painted();
       const zip = new Uint8Array(await files[0].arrayBuffer());
       const world = await openZip(zip);
       kept = null; lost = false;
       UI.keep.clear().then(() => UI.keep.set('zip', zip)).catch(noKeep);
       if (backupOnOpen) UI.download(zip, files[0].name);
+      UI.screen.close('loading');
       UI.toast((world ? 'Save opened with your real map.' : 'Save opened. No map: that zip has no .1 files.') + (backupOnOpen ? ' A backup of your zip was downloaded.' : ''));
-    } catch (e) { UI.toast(e.message); }
+    } catch (e) { failed(e.message); }
   }
   let kept = null, lost = false, keeping = false, session = null, stamp = 0;
   function noKeep() {
@@ -57,9 +60,15 @@
     try { [zip, saved] = [await UI.keep.get('zip'), await UI.keep.get('work')]; } catch { return; }
     if (!zip || S.session) return;
     try {
+      UI.screen('loading', 'Loading world');
+      await UI.screen.painted();
       await openZip(zip, saved);
+      UI.screen.close('loading');
       UI.toast('Your world is back where you left it.');
-    } catch { UI.keep.clear().catch(() => {}); }
+    } catch {
+      UI.screen.close('loading');
+      UI.keep.clear().catch(() => {});
+    }
   }
   document.getElementById('close').onclick = async () => {
     const unsaved = S.session.changes().length || S.blocks?.world.edits() || S.worldName != null;
