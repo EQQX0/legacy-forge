@@ -49,7 +49,7 @@
     };
     const out = [h('h2', {}, 'Picture to pixel art'),
       h('button', { type: 'button', className: art.bmp ? '' : 'primary', onclick: () => input.click() }, art.bmp ? 'Choose another picture' : 'Choose a picture'), input];
-    if (!art.bmp) return h('div', { className: 'card b-art' }, out, h('p', {}, 'Pick a photo, logo or drawing. It becomes colored blocks you can place in your world.'), h('p', { className: 'dim' }, 'Simple pictures with strong colors look best. See-through parts of a PNG stay empty.'));
+    if (!art.bmp) return h('div', { className: 'card b-art' }, out, h('p', {}, 'Pick a photo, logo or drawing. It becomes colored blocks you can place in your world.'));
     const cv = h('canvas', { className: 'b-art-view', role: 'img', 'aria-label': 'Preview of the pixel art' });
     const info = h('p', { role: 'status' });
     const paint = () => {
@@ -81,7 +81,6 @@
     const rows = counts(s), total = rows.reduce((t, r) => t + r[1], 0);
     return h('div', { className: 'card b-list' },
       h('h2', {}, `Blocks in it: ${num(total)}`),
-      h('p', { className: 'dim' }, `${s.w} wide (X), ${s.h} tall (Y), ${s.l} long (Z). ${rows.length} kind${rows.length === 1 ? '' : 's'} of block.`),
       h('div', { className: 'b-scroll' }, h('table', {},
         h('thead', {}, h('tr', {}, h('th', {}, 'Block'), h('th', {}, 'ID'), h('th', {}, 'How many'))),
         h('tbody', {}, rows.map(([id, n]) => h('tr', {},
@@ -154,10 +153,6 @@
       for (const [color, width] of [['#000', 6], ['#fff', 3]]) { g.strokeStyle = color; g.lineWidth = width; path(); }
       g.fillStyle = '#ffe14d'; g.strokeStyle = '#000'; g.lineWidth = 2;
       g.fillRect(cx - size / 2, cz - size / 2, size, size); g.strokeRect(cx - size / 2, cz - size / 2, size, size);
-    };
-    const facing = (s, at) => {
-      const f = F.front(s), mid = at && `Middle block: X ${at[0] + Math.floor((s.w - 1) / 2)}, Z ${at[2] + Math.floor((s.l - 1) / 2)}. `;
-      return h('p', { className: 'b-facing' }, mid || '', f.door ? `The front (arrow) faces ${f.side}, where its door is.` : `No door found, so the arrow marks its ${f.side} side.`);
     };
     const zoom = k => { v.s = Math.max(.5, Math.min(30, v.s * k)); draw(); };
     const blockAt = e => {
@@ -243,7 +238,7 @@
         c.unknown.length ? h('p', {}, `These blocks are not on the PS4, so they became stone: ${c.unknown.slice(0, 8).join(', ')}${c.unknown.length > 8 ? `, and ${c.unknown.length - 8} more` : ''}.`) : null));
       out.push(h('p', {}, 'More builds: ', site()));
       if (!M.at) return [...out, h('p', { className: 'note' }, 'Now click the map where it should go.')];
-      out.push(facing(M.s, M.at), h('h3', {}, 'North-west bottom corner'), h('div', { className: 'wm-xyz' }, xyz(M.at, (k, n) => { M.at[k] = n; })),
+      out.push(h('h3', {}, 'North-west bottom corner'), h('div', { className: 'wm-xyz' }, xyz(M.at, (k, n) => { M.at[k] = n; })),
         h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: M.air, onchange: e => { M.air = e.target.checked; refresh(); } }), 'Clear what is inside its empty space'));
       const p = world.planPaste(M.dim, M.at, M.s, { air: M.air });
       const gone = Object.entries(p.replaced).sort((a, b) => b[1] - a[1]), lost = gone.reduce((t, r) => t + r[1], 0);
@@ -256,7 +251,6 @@
           bad ? h('li', {}, h('b', {}, num(bad)), ' blocks are not on PS4 and are left out') : null),
         gone.length ? h('details', {}, h('summary', {}, 'What gets replaced'), h('ul', { className: 'b-plan' }, gone.map(([id, n]) => h('li', {}, h('b', {}, num(n)), ' ' + B.name(+id))))) : null,
         p.outside ? h('p', { className: 'note' }, `${num(p.outside)} blocks would be outside your saved world. Move it, or change Y so it fits between 0 and 255.`) : null,
-        h('p', { className: 'dim' }, 'Lighting is not recalculated, so the inside can look dark until you place or break a block there.'),
         h('div', { className: 'row' },
           h('button', { type: 'button', className: 'primary', disabled: !!p.outside, onclick: () => {
             try {
@@ -299,7 +293,7 @@
       if (size > MAX) return [...out, h('p', { className: 'note' }, `That box is ${num(size)} blocks. Make it smaller: the most is ${num(MAX)}.`)];
       cut = src.copy(T.dim, a, b);
       const total = counts(cut).reduce((t, r) => t + r[1], 0);
-      out.push(facing(cut, a), h('h3', {}, 'What will happen'),
+      out.push(h('h3', {}, 'What will happen'),
         h('ul', { className: 'b-plan' },
           h('li', {}, h('b', {}, num(total)), borrowing ? ' blocks taken from that map' : ' blocks saved to a file'),
           cut.tiles.length ? h('li', {}, h('b', {}, num(cut.tiles.length)), ' chests, signs or similar, with what is in them') : null,

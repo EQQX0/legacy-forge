@@ -331,23 +331,7 @@
     setTimeout(() => URL.revokeObjectURL(url), 5000);
   }
   function exportPage() {
-    const s = S.session, ch = s.changes(), w = S.blocks?.world, areas = w?.changed() || [];
-    const before = h('div', {}), compare = h('div', {});
-    const area = areas.find(a => a.dim === 0) || areas[0];
-    if (area) {
-      const span = Math.max(area.hi[0] - area.lo[0], area.hi[1] - area.lo[1]);
-      compare.append(h('h2', {}, 'Your world before and after'), UI.beforeAfter('export', w, {
-        dim: area.dim, jump: 'Go to your changes',
-        center: [(area.lo[0] + area.hi[0]) / 2, 30, (area.lo[1] + area.hi[1]) / 2], dist: Math.max(90, span * 1.3), key: area.dim + '|' + w.stamp() }));
-    }
-    PSE.archive.open(s.original).then(o => {
-      const touched = [...new Set(ch.flatMap(c => c.files))].filter(isPlayer);
-      if (!touched.length) return;
-      const show = l => l.length ? l.map(i => (UI.plain(i.name) || UI.short(i.id)) + (i.count > 1 ? ' ×' + i.count : '')).join(', ') : 'empty';
-      before.append(h('h2', {}, 'Before and after'), h('div', { className: 'scroll' }, h('table', {},
-        h('thead', {}, h('tr', {}, ['Player', 'Inventory before', 'Inventory after'].map(t => h('th', {}, t)))),
-        h('tbody', {}, touched.map(n => h('tr', {}, h('td', {}, who(n)), h('td', {}, show(P.read(o.get(n)).items)), h('td', {}, s.archive.has(n) ? show(P.read(s.archive.get(n)).items) : 'removed, joins as new')))))));
-    });
+    const s = S.session, ch = s.changes(), w = S.blocks?.world;
     const sfo = S.sfo || [], main = sfo.find(f => f.slot === '0');
     let was = null;
     try { was = main && PSE.sfo.name(main.bytes); } catch { /* an unreadable name file just hides the box */ }
@@ -392,7 +376,7 @@
       h('h1', {}, 'Export'),
       h('h2', {}, ch.length ? `Your changes (${ch.length})` : blocks || renamed ? 'No player or map changes' : 'No changes yet'),
       ch.length ? h('ol', { className: 'steps' }, ch.map(c => h('li', {}, c.label))) : h('p', { className: 'dim' }, blocks ? 'You changed blocks. They are in the download below.' : renamed ? 'You renamed your world. That is in the download below.' : 'Edit something and it shows up here.'),
-      before, compare, rename,
+      rename,
       h('p', {}),
       h('div', { className: 'row' }, go),
       h('h2', {}, 'Then put it on your PS4'),
