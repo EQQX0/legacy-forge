@@ -256,3 +256,28 @@ test('a teleport block is not moved into another block', async () => {
   assert.equal(w.moveTeleport(0, [5, 14, 7], [9, 15, 2]), false);
   assert.equal(w.get(0, 5, 14, 7).id, 209);
 });
+test('filling only one kind of block leaves the rest of the box alone', async () => {
+  const w = await T.open(files()), at = x => w.get(0, x, 40, 30);
+  w.paste(0, [30, 40, 30], house());
+  const before = [at(30), at(31), at(32)];
+  assert.equal(w.fill(0, [30, 40, 30], [32, 41, 31], 41, 0, { id: 1 }), 1);
+  assert.deepEqual(at(30), { id: 41, data: 0 });
+  assert.deepEqual([at(31), at(32)], before.slice(1));
+  // The chest keeps what is in it, and is only dropped when its own block is replaced.
+  assert.equal(w.containers(0).some(t => t.x === 32 && t.y === 40 && t.z === 30), true);
+  assert.equal(w.fill(0, [30, 40, 30], [32, 41, 31], 0, 0, { id: 54 }), 1);
+  assert.equal(w.containers(0).some(t => t.x === 32 && t.y === 40 && t.z === 30), false);
+});
+test('a colour can be replaced without touching the other colours', async () => {
+  const w = await T.open(files());
+  w.fill(0, [30, 60, 30], [30, 60, 30], 35, 14);
+  w.fill(0, [31, 60, 30], [31, 60, 30], 35, 3);
+  assert.equal(w.fill(0, [30, 60, 30], [31, 60, 30], 41, 0, { id: 35, data: 14 }), 1);
+  assert.equal(w.get(0, 30, 60, 30).id, 41);
+  assert.deepEqual(w.get(0, 31, 60, 30), { id: 35, data: 3 });
+});
+test('replacing a block that is not there changes nothing', async () => {
+  const w = await T.open(files());
+  assert.equal(w.fill(0, [30, 40, 30], [32, 41, 31], 41, 0, { id: 57 }), 0);
+  assert.equal(w.edits(), 0);
+});

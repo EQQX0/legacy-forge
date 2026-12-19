@@ -90,13 +90,13 @@
 
   function page() {
     const title = h('h1', {}, 'Buildings');
-    const tabs = () => h('div', { className: 'row wm-tools', role: 'group', 'aria-label': 'Import or export' }, [['import', 'Import'], ['export', 'Export'], ['other', 'From another map'], ['picture', 'Picture to pixel art']].map(([k, text]) =>
+    const tabs = () => h('div', { className: 'row wm-tools', role: 'group', 'aria-label': 'Import or export' }, [['import', 'Import'], ['export', 'Export'], ['edit', 'Edit blocks'], ['other', 'From another map'], ['picture', 'Picture to pixel art']].map(([k, text]) =>
       h('button', { type: 'button', className: M.mode === k ? 'primary' : '', 'aria-pressed': String(M.mode === k), onclick: () => { M.mode = k; UI.render(); } }, text)));
     const world = S.blocks?.world;
     if (!world) return h('div', {}, title, h('p', { className: 'note' }, 'Your zip has no .1 files, so there are no blocks to copy or place. Decrypt your .0 and .1 files together with the bot and open that zip.'));
     if (owner !== world) { owner = world; other = null; Object.assign(M, { view: null, at: null, box: null, y: null }); }
     if (M.mode === 'picture') return h('div', {}, title, tabs(), picturePanel((s, file) => { Object.assign(M, { s, file, at: null, mode: 'import' }); UI.render(); }));
-    const importing = M.mode === 'import', borrowing = M.mode === 'other';
+    const importing = M.mode === 'import', borrowing = M.mode === 'other', editing = M.mode === 'edit';
     // T holds the map being looked at: this save, or the other one.
     const T = borrowing && other ? other : M, src = borrowing ? other?.world : world;
     const dims = src ? DIMS.filter(d => src.count(d.id)) : [];
@@ -185,7 +185,8 @@
         let lo = 255, hi = 0;
         const [x0, x1] = [T.box[0], T.box[2]].sort((a, b) => a - b), [z0, z1] = [T.box[1], T.box[3]].sort((a, b) => a - b);
         for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) { const t = pic ? pic.top(x, z) : -1; if (t >= 0) { lo = Math.min(lo, t); hi = Math.max(hi, t); } }
-        T.y = hi >= lo ? [Math.min(lo + 1, hi), hi] : [0, 0];
+        // Editing takes the ground in too; a building being copied does not.
+        T.y = hi >= lo ? [editing ? lo : Math.min(lo + 1, hi), hi] : [0, 0];
         refresh();
       } else if (importing && !d.moved && d.button === 0 && M.s) {
         const [x, z] = blockAt(e), t = pic ? pic.top(x, z) : -1;
@@ -281,10 +282,10 @@
     }
     function exportPanel() {
       cut = null;
-      const out = [h('h2', {}, borrowing ? 'Take a building from another map' : 'Export a building'), ...(borrowing ? openOther() : [])];
+      const out = [h('h2', {}, editing ? 'Edit blocks' : borrowing ? 'Take a building from another map' : 'Export a building'), ...(borrowing ? openOther() : [])];
       if (borrowing && !other) return [...out, h('p', {}, 'Open the Decrypted-Saves zip of the map that has the build you want. It needs its .0 and .1 files, like yours.'), h('p', { className: 'dim' }, 'That map is only read. It is never changed.')];
       if (borrowing) out.push(h('p', { className: 'b-file' }, other.name));
-      if (!T.box || !T.y) return [...out, h('p', {}, 'Hold left click on the map and drag a box around the building.'), h('p', { className: 'dim' }, 'Right click and drag to move the map. Scroll to zoom.')];
+      if (!T.box || !T.y) return [...out, h('p', {}, editing ? 'Hold left click on the map and drag a box around the part to change.' : 'Hold left click on the map and drag a box around the building.'), editing ? null : h('p', { className: 'dim' }, 'Right click and drag to move the map. Scroll to zoom.')];
       const a = [Math.min(T.box[0], T.box[2]), T.y[0], Math.min(T.box[1], T.box[3])], b = [Math.max(T.box[0], T.box[2]), T.y[1], Math.max(T.box[1], T.box[3])];
       const setA = (k, n) => { if (k === 1) T.y[0] = Math.max(0, Math.min(255, n)); else T.box = [k ? a[0] : n, k ? n : a[2], b[0], b[2]]; };
       const setB = (k, n) => { if (k === 1) T.y[1] = Math.max(0, Math.min(255, n)); else T.box = [a[0], a[2], k ? b[0] : n, k ? n : b[2]]; };
@@ -293,6 +294,7 @@
       if (size > MAX) return [...out, h('p', { className: 'note' }, `That box is ${num(size)} blocks. Make it smaller: the most is ${num(MAX)}.`)];
       cut = src.copy(T.dim, a, b);
       const total = counts(cut).reduce((t, r) => t + r[1], 0);
+      if (editing) return [...out, ...editTools(a, b)];
       out.push(h('h3', {}, 'What will happen'),
         h('ul', { className: 'b-plan' },
           h('li', {}, h('b', {}, num(total)), borrowing ? ' blocks taken from that map' : ' blocks saved to a file'),
@@ -313,6 +315,36 @@
           UI.toast('Building downloaded');
         } }, 'Export building'));
       return out;
+    }
+    // Fill, replace or clear everything in the box.
+    function editTools(a, b) {
+      const value = (id, data) => (data == null ? String(id) : id + ':' + data);
+      const dyed = id => [35, 95, 159, 160, 171, 251, 252].includes(id);
+      const label = (id, data) => B.list.find(x => x.id === id && (data == null || x.data === data))?.name || B.name(id);
+      const there = new Map();
+      for (let i = 0; i < cut.blocks.length; i++) {
+        const id = cut.blocks[i];
+        if (id) there.set(value(id, dyed(id) ? cut.data[i] : null), label(id, dyed(id) ? cut.data[i] : null));
+      }
+      const block = UI.select(B.list.map(x => ({ id: value(x.id, x.data), name: x.name })), M.block || '1:0');
+      block.onchange = () => { M.block = block.value; };
+      const from = UI.select([...there].map(([id, name]) => ({ id, name })), there.has(M.only) ? M.only : there.keys().next().value);
+      from.onchange = () => { M.only = from.value; };
+      const run = (verb, id, data, only) => {
+        const n = world.fill(T.dim, a, b, id, data, only);
+        if (!n) return UI.toast('Nothing to change there');
+        after(`${verb} ${num(n)} blocks`);
+      };
+      const pick = () => block.value.split(':').map(Number);
+      return [UI.field('Block', block),
+        h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', onclick: () => run('Filled', ...pick()) }, 'Fill'),
+          h('button', { type: 'button', className: 'danger', onclick: () => run('Cleared', 0, 0) }, 'Clear')),
+        ...(there.size ? [UI.field('Only replace', from),
+          h('div', { className: 'row' }, h('button', { type: 'button', onclick: () => {
+            const [id, data] = from.value.split(':').map(Number);
+            run('Replaced', ...pick(), { id, data: from.value.includes(':') ? data : null });
+          } }, 'Replace'))] : []),
+        h('div', { className: 'row' }, h('button', { type: 'button', disabled: !world.edits(), onclick: () => { world.undo(); after('Undid the last block change'); } }, 'Undo'))];
     }
     function refresh() {
       panel.replaceChildren(...(importing ? importPanel() : exportPanel()).filter(Boolean));

@@ -180,27 +180,35 @@
         const v = base < 0 ? 0 : readGrid(k.raw, base, key & 63).blocks[i];
         return v === 0xffff ? { id: 0, data: 0 } : { id: (v >> 4) & 0x7ff, data: v & 15 };
       },
-      fill(dim, a, b, id, data) {
+      // With only = { id, data? }, just the blocks of that kind change.
+      fill(dim, a, b, id, data, only) {
         const lo = a.map((v, i) => Math.min(v, b[i])), hi = a.map((v, i) => Math.max(v, b[i]));
         lo[1] = Math.max(0, lo[1]); hi[1] = Math.min(255, hi[1]);
-        const per = new Map();
+        const per = new Map(), written = only && new Set();
         let n = 0;
         for (let x = lo[0]; x <= hi[0]; x++) for (let z = lo[2]; z <= hi[2]; z++) {
           const k = at(dim, x, z);
           if (!k) continue;
           let changed = per.get(k);
-          if (!changed) per.set(k, changed = new Map());
+          let fresh = !changed;
+          if (!changed) changed = new Map();
           for (let y = lo[1]; y <= hi[1]; y++) {
             const [key, i] = gridOf(x, y, z);
             let g = changed.get(key);
             if (!g) { const base = section(k.raw, key >> 6); changed.set(key, g = base < 0 ? { blocks: new Uint16Array(64), liquid: null } : readGrid(k.raw, base, key & 63)); }
+            if (only) {
+              const v = g.blocks[i] === 0xffff ? 0 : g.blocks[i];
+              if (((v >> 4) & 0x7ff) !== only.id || (only.data != null && (v & 15) !== only.data)) continue;
+              written.add(x + ',' + y + ',' + z);
+            }
             g.blocks[i] = (id << 4) | data;
             if (g.liquid) g.liquid[i] = 0;
             n++;
+            if (fresh) { per.set(k, changed); fresh = false; }
           }
         }
         if (!n) return 0;
-        const inside = t => [t.v.x.v, t.v.y.v, t.v.z.v].every((v, i) => v >= lo[i] && v <= hi[i]);
+        const inside = t => written ? written.has([t.v.x.v, t.v.y.v, t.v.z.v].join()) : [t.v.x.v, t.v.y.v, t.v.z.v].every((v, i) => v >= lo[i] && v <= hi[i]);
         const next = [...per].map(([k, changed]) => [k, withExtras(rebuild(k.raw, changed), list => {
           const keep = list.v.filter(t => !inside(t)), removed = keep.length !== list.v.length;
           list.v = keep;
