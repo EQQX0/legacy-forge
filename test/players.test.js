@@ -85,3 +85,13 @@ test('the dimension a player is in is read', () => {
   const N = PSE.nbt;
   assert.equal(PSE.players.read(N.write('', N.C({ Dimension: N.I(-1) }))).dim, -1);
 });
+test('flying and no damage are also given in the abilities, and creative keeps them', () => {
+  const N = PSE.nbt, b = N.write('', N.C({ GamePrivileges: N.I(0), abilities: N.C({ mayfly: N.B(0), invulnerable: N.B(0), instabuild: N.B(0), mayBuild: N.B(1) }) }));
+  const ab = o => Object.fromEntries(Object.entries(N.read(o).tag.v.abilities.v).map(([k, t]) => [k, t.v]));
+  let o = PSE.players.setPrivileges(b, { fly: true, invulnerable: true });
+  assert.deepEqual(ab(o), { mayfly: 1, invulnerable: 1, instabuild: 0, mayBuild: 1 });
+  o = PSE.players.setPrivileges(PSE.players.setPrivileges(o, { creative: true }), { creative: false });
+  assert.deepEqual(ab(o), { mayfly: 1, invulnerable: 1, instabuild: 0, mayBuild: 1 });
+  o = PSE.players.setPrivileges(o, { fly: false, invulnerable: false });
+  assert.deepEqual(ab(o), { mayfly: 0, invulnerable: 0, instabuild: 0, mayBuild: 1 });
+});

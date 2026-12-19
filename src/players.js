@@ -140,9 +140,15 @@
       for (const [k, on] of Object.entries(changes)) {
         if (!(k in PRIV) || before[k] === !!on) continue;
         n = (!!on !== (PRIV[k] < 0)) ? n | (1 << bitOf(k)) : n & ~(1 << bitOf(k));
-        const ab = v.abilities?.v;
-        if (ab && k === 'build') ab.mayBuild = N.B(on ? 1 : 0);
-        if (ab && k === 'creative') for (const a of ['instabuild', 'mayfly', 'invulnerable']) ab[a] = N.B(on ? 1 : 0);
+      }
+      // The abilities say the same thing a second time. Creative flies and cannot be hurt whatever the other switches say.
+      const ab = v.abilities?.v, after = readPriv(n), moved = (...keys) => keys.some(k => after[k] !== before[k]);
+      if (ab) {
+        const set = (name, on) => { ab[name] = N.B(on ? 1 : 0); };
+        if (moved('build')) set('mayBuild', after.build);
+        if (moved('creative')) set('instabuild', after.creative);
+        if (moved('creative', 'fly')) set('mayfly', after.creative || after.fly);
+        if (moved('creative', 'invulnerable')) set('invulnerable', after.creative || after.invulnerable);
       }
       v.GamePrivileges = N.I(n);
     }),

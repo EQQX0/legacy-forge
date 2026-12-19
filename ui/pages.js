@@ -31,12 +31,11 @@
   const privGroups = [
     ['Can do', [['build', 'Place blocks'], ['mine', 'Break blocks'], ['doors', 'Use doors and switches'], ['chests', 'Open chests'], ['pvp', 'Hit players'], ['mobs', 'Hit mobs'], ['animals', 'Hit animals']]],
     ['Powers', [['creative', 'Creative mode'], ['fly', 'Flying'], ['invisible', 'Invisible'], ['invulnerable', 'Cannot be hurt'], ['noHunger', 'No hunger']]],
-    ['As a moderator, can', [['teleport', 'Teleport'], ['canFly', 'Turn flying on and off'], ['canInvisible', 'Turn invisibility on and off'], ['canNoHunger', 'Turn hunger on and off']]],
   ];
+  const modPrivs = [['moderator', 'Moderator'], ['teleport', 'Teleport'], ['canFly', 'Turn flying on and off'], ['canInvisible', 'Turn invisibility on and off'], ['canNoHunger', 'Turn hunger on and off']];
   function privileges(n, p, name) {
     const boxes = {};
     const box = (k, text) => h('label', { className: 'check' }, boxes[k] = h('input', { type: 'checkbox', checked: p.priv[k] }), text);
-    const top = box('moderator', 'Moderator');
     const groups = privGroups.map(([title, list]) => h('div', { className: 'group', role: 'group', 'aria-label': title }, h('strong', {}, title), list.map(([k, t]) => box(k, t))));
     const save = () => {
       const changes = Object.fromEntries(Object.entries(boxes).filter(([k, b]) => b.checked !== p.priv[k]).map(([k, b]) => [k, b.checked]));
@@ -44,8 +43,10 @@
       edit(`${name}: ${changes.moderator === true ? 'made moderator' : changes.moderator === false ? 'mod removed' : 'privileges changed'}`, a => a.set(n, P.setPrivileges(a.get(n), changes)));
     };
     auto(save, ...Object.values(boxes));
-    return [h('h2', {}, 'Mod and privileges'),
-      h('div', { className: 'privs' }, top, groups)];
+    const part = (title, ...inside) => [h('h2', {}, title), h('div', { className: 'privs' }, ...inside)];
+    const mod = h('div', { className: 'group', role: 'group', 'aria-label': 'Moderator privileges' }, modPrivs.map(([k, t]) => box(k, t)));
+    return [...part('Player privileges', groups),
+      ...part('Moderator privileges', mod)];
   }
 
   function playerList(all, current) {
