@@ -147,7 +147,7 @@
   function loot() {
     const files = playerFiles(), people = new Set(files.map(who)).size;
     const grid = UI.inventory(S.loot, list => { S.loot = list; UI.render(); });
-    const mode = UI.select([{ id: 'replace', name: 'Empty their inventory' }, { id: 'add', name: 'Keep their items, fill these slots only' }], S.lootMode);
+    const mode = UI.select([{ id: 'replace', name: 'Empty their inventory' }, { id: 'add', name: 'Keep their items, replace these slots only' }], S.lootMode);
     mode.onchange = () => { S.lootMode = mode.value; };
     const giveAll = async () => {
       // With no loot, emptying is the whole job.
