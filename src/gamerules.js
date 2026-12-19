@@ -18,6 +18,18 @@
     sticky_piston: 29, stone: 1, stone_button: 77, stone_pressure_plate: 70, stonebrick: 98, string: 287, structure_block: 255, tnt: 46, torch: 50, totem_of_undying: 449,
     trapped_chest: 146, water_bucket: 326, web: 30, wool: 35,
   }));
+  for (const pair of `bowl:281 mushroom_stew:282 wheat_seeds:295 wheat:296 flint:318 porkchop:319 wooden_door:324 iron_door:330 brick:336 clay_ball:337 reeds:338 paper:339 book:340
+    chest_minecart:342 furnace_minecart:343 glowstone_dust:348 sugar:353 repeater:356 pumpkin_seeds:361 melon_seeds:362 beef:363 chicken:365 rotten_flesh:367 gold_nugget:371
+    nether_wart:372 glass_bottle:374 spider_eye:375 fermented_spider_eye:376 blaze_powder:377 magma_cream:378 cauldron:380 speckled_melon:382 writable_book:386
+    written_book:387 flower_pot:390 carrot:391 potato:392 baked_potato:393 poisonous_potato:394 carrot_on_a_stick:398 pumpkin_pie:400 firework_charge:402 enchanted_book:403
+    comparator:404 netherbrick:405 tnt_minecart:407 hopper_minecart:408 prismarine_shard:409 prismarine_crystals:410 rabbit:411 cooked_rabbit:412 rabbit_stew:413
+    rabbit_foot:414 rabbit_hide:415 iron_horse_armor:417 golden_horse_armor:418 diamond_horse_armor:419 command_block_minecart:422 mutton:423 cooked_mutton:424
+    end_crystal:426 spruce_door:427 birch_door:428 jungle_door:429 acacia_door:430 dark_oak_door:431 chorus_fruit_popped:433 beetroot:434 beetroot_seeds:435 beetroot_soup:436
+    dragon_breath:437 spectral_arrow:439 tipped_arrow:440 spruce_boat:444 birch_boat:445 jungle_boat:446 acacia_boat:447 dark_oak_boat:448 shulker_shell:450 iron_nugget:452
+    leather_horse_armor:453 turtle_shell_piece:455 turtle_helmet:456 kelp:457 dried_kelp:458 fish_bucket:459 salmon_bucket:460 puffer_bucket:461 tropical_bucket:462
+    nautilus_core:463 nautilus:464 phantom_membrane:465 sign_spruce:466 sign_birch:467 sign_acacia:468 sign_jungle:469 sign_dark_oak:470 banner_pattern:472 record_13:2256
+    record_cat:2257 record_blocks:2258 record_chirp:2259 record_far:2260 record_mall:2261 record_mellohi:2262 record_stal:2263 record_strad:2264 record_ward:2265
+    record_11:2266 record_wait:2267`.split(/\s+/)) { const [name, id] = pair.split(':'); ids.set(name, +id); }
   // Tools run shovel, pickaxe, axe, sword, hoe in each material; armor runs head to feet.
   for (const [tier, first, hoe] of [['wooden', 269, 290], ['stone', 273, 291], ['iron', 256, 292], ['diamond', 277, 293], ['golden', 284, 294]]) {
     const [shovel, pickaxe, axe, sword] = tier === 'iron' ? [256, 257, 258, 267] : tier === 'wooden' ? [269, 270, 271, 268] : [first, first + 1, first + 2, first - 1];
