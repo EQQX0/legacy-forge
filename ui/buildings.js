@@ -291,7 +291,7 @@
       const a = [Math.min(T.box[0], T.box[2]), T.y[0], Math.min(T.box[1], T.box[3])], b = [Math.max(T.box[0], T.box[2]), T.y[1], Math.max(T.box[1], T.box[3])];
       const setA = (k, n) => { if (k === 1) T.y[0] = Math.max(0, Math.min(255, n)); else T.box = [k ? a[0] : n, k ? n : a[2], b[0], b[2]]; };
       const setB = (k, n) => { if (k === 1) T.y[1] = Math.max(0, Math.min(255, n)); else T.box = [a[0], a[2], k ? b[0] : n, k ? n : b[2]]; };
-      out.push(h('h3', {}, 'From'), h('div', { className: 'wm-xyz' }, xyz(a, setA)), h('h3', {}, 'To'), h('div', { className: 'wm-xyz' }, xyz(b, setB)));
+      out.push(h('div', { className: 'b-group b-corners' }, h('h3', {}, 'From'), h('div', { className: 'wm-xyz' }, xyz(a, setA)), h('h3', {}, 'To'), h('div', { className: 'wm-xyz' }, xyz(b, setB))));
       const size = (b[0] - a[0] + 1) * (Math.abs(b[1] - a[1]) + 1) * (b[2] - a[2] + 1);
       if (size > MAX) return [...out, h('p', { className: 'note' }, `That box is ${num(size)} blocks. Make it smaller: the most is ${num(MAX)}.`)];
       cut = src.copy(T.dim, a, b);
@@ -336,7 +336,7 @@
       const block = UI.blockPick('Block', groups.map(f => ({ id: f.name, name: f.name, tile: keyOf(f.variants[0]) })), family.name, id => {
         const picked = groups.find(f => f.name === id);
         M.block = picked ? keyOf(picked.variants[0]) : id; refresh();
-      }, B.list.map(x => ({ id: keyOf(x), name: x.name })));
+      }, B.list.map(x => ({ id: keyOf(x), name: x.name })), '');
       const variant = family.variants.length > 1 ? UI.blockPick('Variant', family.variants.map(x => ({ id: keyOf(x), name: x.name })), current, k => { M.block = k; refresh(); }) : null;
       // What to replace: any number of kinds, or All.
       const amount = new Map();
@@ -364,12 +364,16 @@
         after(`${verb} ${num(n)} blocks`);
       };
       const pick = () => (M.block || '1:0').split(':').map(Number);
-      return [UI.field('Where', part), block.el, variant?.el,
-        h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', onclick: () => run('Filled', ...pick()) }, 'Fill'),
-          h('button', { type: 'button', className: 'danger', onclick: () => run('Cleared', 0, 0) }, 'Clear')),
-        h('h3', {}, 'Replace'), search, h('div', { className: 'b-ticks', role: 'group', 'aria-label': 'Replace' }, ticks.map(t => t.row)),
-        h('div', { className: 'row' }, h('button', { type: 'button', onclick: () => run('Replaced', ...pick(), kinds()) }, 'Replace')),
-        h('div', { className: 'row' }, h('button', { type: 'button', disabled: !world.edits(), onclick: () => { world.undo(); after('Undid the last block change'); } }, 'Undo'))];
+      // Alike things sit together, and every button is at the bottom.
+      const group = (...kids) => h('div', { className: 'b-group' }, ...kids);
+      const button = (text, onclick, more = {}) => h('button', { type: 'button', onclick, ...more }, text);
+      return [group(UI.field('Where', part)), group(h('h3', {}, 'Fill'), block.el, variant?.el),
+        group(h('h3', {}, 'Replace'), search, h('div', { className: 'b-ticks', role: 'group', 'aria-label': 'Replace' }, ticks.map(t => t.row))),
+        h('div', { className: 'b-actions' },
+          button('Fill', () => run('Filled', ...pick()), { className: 'primary' }),
+          button('Replace', () => run('Replaced', ...pick(), kinds())),
+          button('Clear', () => run('Cleared', 0, 0), { className: 'danger' }),
+          button('Undo', () => { world.undo(); after('Undid the last block change'); }, { disabled: !world.edits() }))];
     }
     const in3d = editing && M.see3d;
     const corners = () => T.box && T.y && [[Math.min(T.box[0], T.box[2]), T.y[0], Math.min(T.box[1], T.box[3])], [Math.max(T.box[0], T.box[2]), T.y[1], Math.max(T.box[1], T.box[3])]];

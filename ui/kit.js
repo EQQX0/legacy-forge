@@ -111,7 +111,7 @@
   };
   // Choosing a block works like choosing an item, folded into one button until you press it. .choice is what was picked.
   // extra: choices that only turn up when you search for them.
-  UI.blockPick = (label, options, value, onPick, extra = []) => {
+  UI.blockPick = (label, options, value, onPick, extra = [], shown = label) => {
     let chosen = options.find(o => String(o.id) === String(value)) || options[0];
     const search = h('input', { type: 'search', placeholder: 'stone, glass, wool...', 'aria-label': label + ': search' });
     const found = h('div', { className: 'picks' });
@@ -137,7 +137,7 @@
       if (hit) choose(hit); else found.querySelector('button')?.click();
     };
     show();
-    return { el: h('div', { className: 'f' }, label, button, body), get choice() { return chosen.id; } };
+    return { el: h('div', { className: 'f' }, shown, button, body), get choice() { return chosen.id; } };
   };
   UI.select = (options, value) => {
     const s = h('select', {}, options.map(o => h('option', { value: o.id }, o.name)));
