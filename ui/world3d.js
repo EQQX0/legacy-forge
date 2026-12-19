@@ -78,16 +78,18 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
   const SUN = (v => v.map(x => x / Math.hypot(...v)))([.5, .866, .45]);
   const SKY = [.53, .72, .92], SUN_COLOR = [.52, .5, .44], SKY_LIGHT = [.62, .65, .7];
   const views = new Map();
+  // What signs say, numbered once for all views, because built chunks refer to the numbers.
+  const written = new Map(), MAX_SIGNS = 512;
   // opts, for anything other than the Map tab: slot names the view, owner and key say when it has to be rebuilt, cam and dist place the camera.
   UI.world3d = (world, dim, start, opts = {}) => {
     const slot = opts.slot || 'map', owner = opts.owner || world, home = { ...START, dist: opts.dist || START.dist };
     const key = dim + ':' + (opts.key ?? world.stamp());
     let live = views.get(slot);
-    // The Map view stays up when blocks change and only rebuilds the chunks that did.
-    if (live && slot === 'map' && live.owner === owner && live.dim === dim && live.key !== key) live.refresh(key);
+    // A view stays up when blocks change and only rebuilds the chunks that did.
+    if (live && live.owner === owner && live.dim === dim && live.key !== key) live.refresh(key, world, opts.cam);
     if (live && live.owner === owner && live.key === key) { if (opts.edit) live.edit = opts.edit; live.wake(); return live.el; }
     const same = live && live.owner === owner && live.dim === dim;
-    const cam = opts.cam || (same ? live.cam : { x: start[0], y: start[1], z: start[2], ...home });
+    let cam = opts.cam || (same ? live.cam : { x: start[0], y: start[1], z: start[2], ...home });
     live?.drop();
     const cv = h('canvas', { className: 'w3-canvas', tabIndex: 0, role: 'img', 'aria-label': 'Your world in 3D. Drag to turn, right drag or arrow keys to move, scroll to zoom.' });
     const status = h('span', { className: 'dim', role: 'status' });
@@ -134,7 +136,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     };
     img.src = 'data:image/png;base64,' + PSE.blockTextures.png;
     // One small picture for each different thing the signs say.
-    const written = new Map(), MAX_SIGNS = 512;
+    let inked = 0;
     const signTex = gl.createTexture(), pad = h('canvas', { width: 128, height: 64 }), pen = pad.getContext('2d', { willReadFrequently: true });
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, signTex);
     gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 128, 64, MAX_SIGNS);
@@ -153,12 +155,13 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       if (!written.has(k)) {
         if (written.size >= MAX_SIGNS) return -1;
         written.set(k, { lines, layer: written.size });
-        ink(lines, written.get(k).layer);
       }
       return written.get(k).layer;
     };
+    // A chunk from the cache may name signs this view has not drawn yet.
+    const catchUp = () => { if (inked < written.size) { for (const w of [...written.values()].slice(inked)) ink(w.lines, w.layer); inked = written.size; } };
     // Signs written before the site's font arrived are written again in it.
-    document.fonts?.load(FONT).then(() => { if (dead) return; written.forEach(w => ink(w.lines, w.layer)); paint(); }, () => {});
+    document.fonts?.load(FONT).then(() => { if (dead) return; inked = 0; paint(); }, () => {});
     const meshes = [];
     const line = program(LINE_VS, LINE_FS), L = n => gl.getUniformLocation(line, n), lines = gl.createVertexArray();
     gl.bindVertexArray(lines);
@@ -204,6 +207,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     function draw() {
       queued = false;
       if (dead || !ready) return;
+      catchUp();
       const w = cv.clientWidth, ht = cv.clientHeight;
       if (!w) return;
       if (cv.width !== w || cv.height !== ht) { cv.width = w; cv.height = ht; }
@@ -241,21 +245,30 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     const paint = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
     const total = todo.length;
     let done = 0;
+    // What each chunk on screen was built from, so a change can tell which ones it touched.
+    const have = new Map(), signed = c => world.signature?.(dim, c.x, c.z);
+    let fresh = false;
     function work() {
       if (dead) return;
       // While the view is closed, build in shorter bursts so the rest of the site stays smooth.
       const t0 = performance.now(), open = cv.isConnected && !el.hidden;
-      while (done < total && performance.now() - t0 < (open ? 40 : 12)) {
+      while (done < total && performance.now() - t0 < (open ? 40 : 30)) {
         upload(todo[done++]);
       }
-      status.textContent = done < total ? `Building your map in 3D: ${Math.floor(done / total * 100)}%` : '';
+      status.textContent = done < total && fresh ? `Building your map in 3D: ${Math.floor(done / total * 100)}%` : '';
       paint();
-      if (done < total) timer = setTimeout(work, open ? 10 : 30);
+      if (done < total) timer = setTimeout(work, open ? 10 : 8);
     }
     function upload(c) {
-        const m = mesh(world, dim, c, sign);
-        if (!m.count) return;
-        const split = PSE.mesh.split(m.bytes), vao = gl.createVertexArray(), buf = gl.createBuffer();
+        const key = signed(c);
+        have.set(c.x + ',' + c.z, key);
+        const { split, box } = PSE.mesh.cached(key, () => {
+          fresh = true;
+          const m = mesh(world, dim, c, sign);
+          return { box: m.box, split: m.count ? PSE.mesh.split(m.bytes) : null };
+        });
+        if (!split) return;
+        const vao = gl.createVertexArray(), buf = gl.createBuffer();
         gl.bindVertexArray(vao);
         gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, split.bytes, gl.STATIC_DRAW);
         for (let i = 0; i < 4; i++) gl.enableVertexAttribArray(i);
@@ -264,16 +277,18 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
         gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, false, 16, 8);
         gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, false, 16, 12);
         gl.bindVertexArray(null);
-        meshes.push({ vao, buf, parts: split.parts, box: m.box, x: c.x, z: c.z });
+        meshes.push({ vao, buf, parts: split.parts, box, x: c.x, z: c.z });
     }
-    function refresh(next) {
+    function refresh(next, nextWorld, nextCam) {
+      world = nextWorld;
+      if (nextCam) cam = live.cam = nextCam;
       const now = new Map([...world.surfaces(dim)].map(c => [c.x + ',' + c.z, c])), stale = new Set();
       todo.forEach((c, i) => {
-        const fresh = now.get(c.x + ',' + c.z);
-        if (!fresh || fresh === c) return;
-        todo[i] = fresh;
-        // A block on a chunk edge also changes which faces the neighbor shows.
-        for (const [x, z] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) stale.add((c.x + x) + ',' + (c.z + z));
+        const at = c.x + ',' + c.z, latest = now.get(at);
+        if (!latest) return;
+        todo[i] = latest;
+        const key = signed(latest);
+        if (i < done && (key == null || have.get(at) !== key)) stale.add(at);
       });
       for (let i = meshes.length - 1; i >= 0; i--) {
         const m = meshes[i];

@@ -146,6 +146,10 @@
   // The PS4 has blocks above 255 (the ocean update), so only ids far outside its range are refused.
   const known = id => id > 0 && id < 512;
   const dimOf = name => ({ '0000': 0, '0001': -1, '0002': 1 })[/^GAMEDATA_([0-9a-f]{4})[0-9a-f]{4}$/i.exec(name)?.[1]];
+  // A number for each version of a chunk's bytes. An edit makes new bytes, and undo brings the old ones back.
+  const numbers = new WeakMap();
+  let numbered = 0;
+  const number = o => numbers.get(o) || (numbers.set(o, ++numbered), numbered);
   async function open(files) {
     const regions = [], chunks = new Map(), history = [];
     let undos = 0;
@@ -246,12 +250,25 @@
         }
         return { w, h, l, blocks, data, tiles };
       },
+      // What a chunk looks like depends on its own bytes and on those of the chunks around it.
+      signature(dim, x, z, field = 'raw') {
+        let s = '';
+        for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const k = at(dim, (x + i) * 16, (z + j) * 16); s += (k ? number(k[field]) : 0) + ','; }
+        return s;
+      },
       // Part of the world for the 3D view, as it is, as it was opened, or with a building laid over it. Nothing is written.
       preview(dim, lo, hi, { original = false, paste = null } = {}) {
         const world = this, field = original ? 'original' : 'raw';
         const mine = [...chunks.values()].filter(k => k.dim === dim && k.x >= lo[0] >> 4 && k.x <= hi[0] >> 4 && k.z >= lo[1] >> 4 && k.z <= hi[1] >> 4);
         return {
           count: () => mine.length,
+          signature(d, x, z) {
+            const s = world.signature(dim, x, z, field);
+            if (!paste) return s;
+            // Only chunks the building reaches, or touches, look different with it.
+            const { origin, s: b, air } = paste, near = (v, from, len) => v * 16 + 16 >= from && v * 16 - 1 <= from + len - 1;
+            return near(x, origin[0], b.w) && near(z, origin[2], b.l) ? `${s}${number(b)}@${origin}${air ? 'air' : ''}` : s;
+          },
           edits: () => 0,
           stamp: () => '',
           *surfaces() {

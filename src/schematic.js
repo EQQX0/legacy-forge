@@ -64,11 +64,16 @@
     return { w, h: s.h, l, blocks, data, tiles, ...(facing !== 'south' && { facing }), ...(s.converted && { converted: s.converted }) };
   }
   // A building as something the 3D view can draw: its bottom layer at y 1, on a patch of grass. layers cuts it off from the top.
+  const numbers = new WeakMap();
+  let numbered = 0;
   function asWorld(s, layers = s.h) {
+    if (!numbers.has(s)) numbers.set(s, ++numbered);
     const M = 8, at = (x, y, z) => (x < 0 || z < 0 || x >= s.w || z >= s.l || y < 1 || y > layers ? -1 : ((y - 1) * s.l + z) * s.w + x);
     const lawn = (x, z) => x >= -M && z >= -M && x < s.w + M && z < s.l + M;
     return {
       edits: () => 0,
+      // Names what a chunk of this model looks like, so the 3D view builds it only once.
+      signature: (dim, x, z) => `model${numbers.get(s)}:${layers}:${x},${z}`,
       *surfaces() {
         for (let cx = -M >> 4; cx <= (s.w + M - 1) >> 4; cx++) for (let cz = -M >> 4; cz <= (s.l + M - 1) >> 4; cz++) {
           const out = { x: cx, z: cz, ids: new Uint16Array(256), tops: new Int16Array(256).fill(-1) };

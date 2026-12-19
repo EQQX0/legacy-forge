@@ -477,5 +477,18 @@
     }
     return null;
   }
-  PSE.mesh = { build, visible, fly, split, draws, ray, pick };
+  // Built chunks, kept for every 3D view. The key says what is in the chunk and around it, so a change builds only that part again.
+  const store = new Map(), size = v => (v.split?.bytes.byteLength || 0) + 200;
+  let held = 0;
+  function cached(key, make) {
+    if (key == null) return make();
+    let v = store.get(key);
+    if (v) { store.delete(key); store.set(key, v); return v; }
+    store.set(key, v = make());
+    held += size(v);
+    // The one unused for longest goes first.
+    for (const [k, old] of store) { if (held <= PSE.mesh.cacheLimit) break; store.delete(k); held -= size(old); }
+    return v;
+  }
+  PSE.mesh = { build, visible, fly, split, draws, ray, pick, cached, cacheLimit: 4e8 };
 })();
