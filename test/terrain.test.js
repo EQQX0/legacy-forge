@@ -296,3 +296,19 @@ test('air can be the block that is replaced', async () => {
   assert.equal(w.get(0, 30, 60, 30).id, 1);
   assert.equal(w.get(0, 31, 60, 30).id, 41);
 });
+test('several kinds of block can be replaced at once', async () => {
+  const w = await T.open(files());
+  [1, 3, 57].forEach((id, i) => w.fill(0, [30 + i, 60, 30], [30 + i, 60, 30], id, 0));
+  assert.equal(w.fill(0, [30, 60, 30], [33, 60, 30], 41, 0, [{ id: 1 }, { id: 57 }, { id: 0 }]), 3);
+  assert.deepEqual([30, 31, 32, 33].map(x => w.get(0, x, 60, 30).id), [41, 3, 41, 41]);
+});
+test('a change can be kept to one part of the box', async () => {
+  const count = async part => (await T.open(files())).fill(0, [30, 60, 30], [34, 63, 34], 41, 0, null, part);
+  assert.deepEqual(await Promise.all(['all', 'walls', 'floor', 'top', 'shell', 'inside'].map(count)), [100, 64, 25, 25, 82, 18]);
+});
+test('a chest outside the changed part keeps what is in it', async () => {
+  const w = await T.open(files());
+  w.paste(0, [30, 40, 30], house());
+  w.fill(0, [30, 39, 30], [32, 41, 31], 41, 0, null, 'floor');
+  assert.equal(w.containers(0).some(t => t.x === 32 && t.y === 40 && t.z === 30), true);
+});

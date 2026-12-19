@@ -185,10 +185,13 @@
         return v === 0xffff ? { id: 0, data: 0 } : { id: (v >> 4) & 0x7ff, data: v & 15 };
       },
       // With only = { id, data? }, just the blocks of that kind change.
-      fill(dim, a, b, id, data, only) {
+      fill(dim, a, b, id, data, only, part) {
         const lo = a.map((v, i) => Math.min(v, b[i])), hi = a.map((v, i) => Math.max(v, b[i]));
         lo[1] = Math.max(0, lo[1]); hi[1] = Math.min(255, hi[1]);
-        const per = new Map(), written = only && new Set();
+        const per = new Map(), kinds = only && [].concat(only), inPart = part && part !== 'all';
+        const written = only || inPart ? new Set() : null;
+        // An id of null stands for every block, and air is not one.
+        const wanted = v => { const id = (v >> 4) & 0x7ff; return kinds.some(o => o.id == null ? id : id === o.id && (o.data == null || (v & 15) === o.data)); };
         let n = 0;
         for (let x = lo[0]; x <= hi[0]; x++) for (let z = lo[2]; z <= hi[2]; z++) {
           const k = at(dim, x, z);
@@ -200,12 +203,12 @@
             const [key, i] = gridOf(x, y, z);
             let g = changed.get(key);
             if (!g) { const base = section(k.raw, key >> 6); changed.set(key, g = base < 0 ? { blocks: new Uint16Array(64), liquid: null } : readGrid(k.raw, base, key & 63)); }
-            if (only) {
-              const v = g.blocks[i] === 0xffff ? 0 : g.blocks[i];
-              // An id of null stands for every block, and air is not one.
-              if (only.id == null ? !((v >> 4) & 0x7ff) : ((v >> 4) & 0x7ff) !== only.id || (only.data != null && (v & 15) !== only.data)) continue;
-              written.add(x + ',' + y + ',' + z);
+            if (inPart) {
+              const wall = x === lo[0] || x === hi[0] || z === lo[2] || z === hi[2], shell = wall || y === lo[1] || y === hi[1];
+              if (!{ walls: wall, floor: y === lo[1], top: y === hi[1], shell, inside: !shell }[part]) continue;
             }
+            if (only && !wanted(g.blocks[i] === 0xffff ? 0 : g.blocks[i])) continue;
+            written?.add(x + ',' + y + ',' + z);
             g.blocks[i] = (id << 4) | data;
             if (g.liquid) g.liquid[i] = 0;
             n++;

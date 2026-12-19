@@ -68,7 +68,7 @@ void main(){
   frag = vec4(mix(c, sky, smoothstep(fogFrom, fogTo, vdepth)), solid);
 }`;
   // The wire cube that shows which block is meant.
-  const LINE_VS = HEAD + `in vec3 p; uniform mat4 cam; uniform vec3 at; uniform float grow;
+  const LINE_VS = HEAD + `in vec3 p; uniform mat4 cam; uniform vec3 at; uniform vec3 grow;
 void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
   const LINE_FS = HEAD + `uniform vec3 ink; out vec4 frag; void main(){ frag = vec4(ink, 1.); }`;
   const CUBE = [0, 1, 2].flatMap(axis => [[0, 0], [0, 1], [1, 0], [1, 1]].flatMap(([a, b]) => [0, 1].flatMap(end => { const v = [a, b]; v.splice(axis, 0, end); return v; })));
@@ -174,11 +174,16 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       if (!edit) return;
       gl.useProgram(line); gl.bindVertexArray(lines);
       gl.uniformMatrix4fv(L('cam'), false, view);
-      const cube = (at, ink, grow) => { gl.uniform3fv(L('at'), at); gl.uniform3fv(L('ink'), ink); gl.uniform1f(L('grow'), grow); gl.drawArrays(gl.LINES, 0, CUBE.length / 3); };
+      const cube = (at, ink, grow, size = [1, 1, 1]) => { gl.uniform3fv(L('at'), at); gl.uniform3fv(L('ink'), ink); gl.uniform3fv(L('grow'), size.map(n => n * grow)); gl.drawArrays(gl.LINES, 0, CUBE.length / 3); };
       if (hover && !cam.fly) { cube(hover.at, [0, 0, 0], 1.008); cube(hover.at, [1, 1, 1], 1.03); }
       // Start and end show through walls, so they are not lost behind a building.
       gl.disable(gl.DEPTH_TEST);
       for (const p of edit.gates()) for (const grow of [1.12, 1.16]) cube(p, [.8, .3, 1], grow);
+      const area = edit.area?.();
+      if (area) {
+        const [lo, hi] = area, size = hi.map((n, i) => n - lo[i] + 1);
+        for (const grow of [1, 1.004]) cube(lo.map((n, i) => n + (size[i] - 1) / 2), [1, .8, .1], grow, size);
+      }
       for (const [point, ink] of [[edit.box.from, [.15, .45, 1]], [edit.box.to, [1, .15, .15]]])
         if (point && point.every(v => v != null)) for (const grow of [1, 1.05, 1.1]) cube(point, ink, grow);
       gl.enable(gl.DEPTH_TEST);

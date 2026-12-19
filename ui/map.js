@@ -187,7 +187,14 @@
     return { form, read, sizeField };
   }
 
+  // Buildings are worked on from this page too: the same row of tools switches to them.
+  const TOOLS = [['move', 'Players and mobs'], ['blocks', 'Teleport blocks'], ['3d', '3D view'], ['edit', 'Edit blocks'], ['import', 'Import build'], ['export', 'Export build'], ['other', 'From another map'], ['picture', 'Pixel art']];
+  const BUILD = new Set(['edit', 'import', 'export', 'other', 'picture']);
+  UI.mapTool = k => { M.tool = k; M.sel = null; UI.render(); };
+  const toolRow = tool => h('div', { className: 'row wm-tools', role: 'group', 'aria-label': 'Tool' }, TOOLS.map(([k, text]) =>
+    h('button', { type: 'button', className: tool === k ? 'primary' : '', 'aria-pressed': String(tool === k), onclick: () => UI.mapTool(k) }, text)));
   function page() {
+    if (BUILD.has(M.tool) && S.blocks?.world) return UI.buildPage(M.tool, toolRow(M.tool), M);
     const dims = DIMS.filter(d => d.id === 0 || A().has(d.file));
     const d = dims.find(x => x.id === M.dim) || dims[0];
     const all = things(d), L = W.readLevel(A().get('level.dat'));
@@ -455,8 +462,7 @@
     const filters = h('div', { className: 'wm-filters', role: 'group', 'aria-label': 'Show on the map' }, KINDS.map(([k, text]) =>
       h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: !M.hide.has(k), onchange: e => { e.target.checked ? M.hide.delete(k) : M.hide.add(k); UI.render(); } }), h('i', { className: `wm-swatch wm-k-${k}` }), text)));
     const tools = hasBlocks
-      ? h('div', { className: 'row wm-tools', role: 'group', 'aria-label': 'Tool' }, [['move', 'Players and mobs'], ['blocks', 'Teleport blocks'], ['3d', '3D view']].map(([k, text]) =>
-        h('button', { type: 'button', className: tool === k ? 'primary' : '', 'aria-pressed': String(tool === k), onclick: () => { M.tool = k; M.sel = null; UI.render(); } }, text)))
+      ? toolRow(tool)
       : h('div', { className: 'note wm-need' },
         h('p', {}, S.blocks ? 'Your save has no blocks for this dimension.' : 'Your zip has no .1 files, so there are no buildings to show. Decrypt your .0 and .1 files together with the bot and open that zip.'));
     draw(); show();

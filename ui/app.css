@@ -311,3 +311,16 @@ dialog#screen[open]{display:grid;place-items:center}
 .world-cards .card>*{margin-bottom:10px}
 .world-cards .row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .world-cards .row input{width:100%;min-width:0}
+.b-ticks{max-height:220px;overflow:auto;background:rgba(255,255,255,.35);border:2px solid #000;padding:0 8px;margin-top:6px}
+.b-ticks .check{display:flex;min-height:36px;align-items:center;gap:8px}
+.b-ticks .check[hidden]{display:none}
+.b-count{margin-left:auto;font-variant-numeric:tabular-nums}
+.b-tile{width:24px;height:24px;flex:none;display:inline-block;image-rendering:pixelated;background-color:#9a8f7f;border:1px solid #000}
+.b-tile.air{background:transparent;border-style:dashed}
+.b-pick{width:100%;justify-content:flex-start;text-align:left;gap:8px}
+.b-pick::after{content:'▾';margin-left:auto}
+.b-pick-body{display:grid;gap:6px;margin-top:6px}
+.b-pick-body[hidden]{display:none}
+.b-pick-body .picks{max-height:200px}
+.b-pick-body .picks button{gap:8px;flex:none}
+.b-pick-body .picks button[aria-pressed=true]{outline:3px solid #ffc81e;outline-offset:-3px}

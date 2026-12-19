@@ -97,19 +97,45 @@
     input.addEventListener('input', () => { r.value = input.value; });
     return h('span', { className: 'slide' }, r, input);
   };
-  // A box you can type in that still offers the whole list. Its .choice is the id of the last name it matched.
-  let combos = 0;
-  UI.combo = (options, value, find) => {
-    const list = h('datalist', { id: 'combo' + ++combos }, options.map(o => h('option', { value: o.name })));
+  // A small picture of a block, cut out of the 3D view's texture strip.
+  UI.blockTile = key => {
+    const tex = PSE.blockTextures, [id, data = 0] = String(key).split(':'), t = tex && (tex.map[id + ':' + data] || tex.map[id]);
+    const el = h('i', { className: 'b-tile' + (id === '0' ? ' air' : ''), 'aria-hidden': 'true' });
+    if (t && id !== '0') {
+      if (!UI.blockTile.ready) { document.documentElement.style.setProperty('--tiles', `url(data:image/png;base64,${tex.png})`); UI.blockTile.ready = true; }
+      el.style.backgroundImage = 'var(--tiles)';
+      el.style.backgroundSize = `100% ${tex.count * 100}%`;
+      el.style.backgroundPosition = `0 ${t[1] / (tex.count - 1) * 100}%`;
+    }
+    return el;
+  };
+  // Choosing a block works like choosing an item, folded into one button until you press it. .choice is what was picked.
+  UI.blockPick = (label, options, value, onPick) => {
     let chosen = options.find(o => String(o.id) === String(value)) || options[0];
-    const input = h('input', { type: 'text', value: chosen.name, autocomplete: 'off' });
-    input.setAttribute('list', list.id);
-    // The list only offers names that match what is in the box, so it opens empty.
-    input.onfocus = () => { input.value = ''; input.placeholder = chosen.name; };
-    input.onblur = () => { input.value = chosen.name; };
-    input.addEventListener('input', () => { chosen = find(options, input.value) || chosen; });
-    input.addEventListener('change', () => { if (!find(options, input.value)) UI.toast(`No single block is called "${input.value}"`); });
-    return { nodes: [input, list], input, get choice() { return chosen.id; } };
+    const search = h('input', { type: 'search', placeholder: 'stone, glass, wool...', 'aria-label': label + ': search' });
+    const found = h('div', { className: 'picks' });
+    const body = h('div', { className: 'b-pick-body', hidden: true }, search, found);
+    const button = h('button', { type: 'button', className: 'b-pick', 'aria-label': label, 'aria-expanded': 'false', onclick: () => open(body.hidden) });
+    const show = () => button.replaceChildren(UI.blockTile(chosen.id), h('span', {}, chosen.name));
+    const choose = o => { chosen = o; show(); open(false); button.focus(); onPick(o.id); };
+    function list() {
+      const q = search.value.trim().toLowerCase(), hits = options.filter(o => o.name.toLowerCase().includes(q));
+      found.replaceChildren(...(hits.length ? hits.map(o => h('button', { type: 'button', 'aria-pressed': String(o === chosen), onclick: () => choose(o) }, UI.blockTile(o.id), h('span', {}, o.name))) : [h('p', {}, 'No block with that name.')]));
+    }
+    function open(on) {
+      body.hidden = !on; button.setAttribute('aria-expanded', String(on));
+      if (on) { search.value = ''; list(); search.focus(); }
+    }
+    search.oninput = list;
+    search.onkeydown = e => {
+      if (e.key === 'Escape') { open(false); button.focus(); }
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const hit = PSE.blockInfo.find(options, search.value);
+      if (hit) choose(hit); else found.querySelector('button')?.click();
+    };
+    show();
+    return { el: h('div', { className: 'f' }, label, button, body), get choice() { return chosen.id; } };
   };
   UI.select = (options, value) => {
     const s = h('select', {}, options.map(o => h('option', { value: o.id }, o.name)));

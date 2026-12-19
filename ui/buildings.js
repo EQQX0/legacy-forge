@@ -88,14 +88,16 @@
           h('td', {}, String(id)), h('td', {}, num(n))))))));
   }
 
-  function page() {
-    const title = h('h1', {}, 'Buildings');
-    const tabs = () => h('div', { className: 'row wm-tools', role: 'group', 'aria-label': 'Import or export' }, [['import', 'Import'], ['export', 'Export'], ['edit', 'Edit blocks'], ['other', 'From another map'], ['picture', 'Picture to pixel art']].map(([k, text]) =>
-      h('button', { type: 'button', className: M.mode === k ? 'primary' : '', 'aria-pressed': String(M.mode === k), onclick: () => { M.mode = k; UI.render(); } }, text)));
+  // Shown inside the Map page, which hands over its row of tools and the dimension it is looking at.
+  let shared = {};
+  UI.buildPage = (mode, tools, map) => { shared = map; M.mode = mode; if (map.dim != null) M.dim = map.dim; return page(tools); };
+  function page(tools) {
+    const title = h('h1', {}, 'Map');
+    const tabs = () => tools;
     const world = S.blocks?.world;
     if (!world) return h('div', {}, title, h('p', { className: 'note' }, 'Your zip has no .1 files, so there are no blocks to copy or place. Decrypt your .0 and .1 files together with the bot and open that zip.'));
     if (owner !== world) { owner = world; other = null; Object.assign(M, { view: null, at: null, box: null, y: null }); }
-    if (M.mode === 'picture') return h('div', {}, title, tabs(), picturePanel((s, file) => { Object.assign(M, { s, file, at: null, mode: 'import' }); UI.render(); }));
+    if (M.mode === 'picture') return h('div', {}, title, tabs(), picturePanel((s, file) => { Object.assign(M, { s, file, at: null, mode: 'import' }); UI.mapTool('import'); }));
     const importing = M.mode === 'import', borrowing = M.mode === 'other', editing = M.mode === 'edit';
     // T holds the map being looked at: this save, or the other one.
     const T = borrowing && other ? other : M, src = borrowing ? other?.world : world;
@@ -302,8 +304,8 @@
           h('li', {}, borrowing ? 'Next you pick where it goes in your world' : 'Your world is not changed')));
       if (borrowing) {
         out.push(h('button', { type: 'button', className: 'primary', disabled: !total, onclick: () => {
-          Object.assign(M, { s: cut, file: `Building from ${other.name}`, at: null, mode: 'import' });
-          UI.render();
+          Object.assign(M, { s: cut, file: `Building from ${other.name}`, at: null });
+          UI.mapTool('import');
         } }, 'Add it to my world'));
         return out;
       }
@@ -326,45 +328,77 @@
         const id = cut.blocks[i];
         if (id) there.set(value(id, dyed(id) ? cut.data[i] : null), label(id, dyed(id) ? cut.data[i] : null));
       }
-      const block = UI.combo([{ id: '0:0', name: 'Air' }, ...B.list.map(x => ({ id: value(x.id, x.data), name: x.name }))], M.block || '1:0', B.find);
-      block.input.addEventListener('input', () => { M.block = block.choice; });
-      const from = UI.combo([{ id: 'all', name: 'All' }, { id: '0', name: 'Air' }, ...[...there].map(([id, name]) => ({ id, name }))], there.has(M.only) || M.only === '0' ? M.only : 'all', B.find);
-      from.input.addEventListener('input', () => { M.only = from.choice; });
+      const parts = [['all', 'Whole box'], ['walls', 'Walls'], ['floor', 'Floor'], ['top', 'Top'], ['shell', 'Outside'], ['inside', 'Inside']];
+      const part = UI.select(parts.map(([id, name]) => ({ id, name })), M.part || 'all');
+      part.onchange = () => { M.part = part.value; };
+      const block = UI.blockPick('Block', [{ id: '0:0', name: 'Air' }, ...B.list.map(x => ({ id: value(x.id, x.data), name: x.name }))], M.block || '1:0', id => { M.block = id; });
+      // What to replace: any number of kinds, or All.
+      const amount = new Map();
+      for (let i = 0; i < cut.blocks.length; i++) {
+        const id = cut.blocks[i], key = id ? value(id, dyed(id) ? cut.data[i] : null) : '0';
+        amount.set(key, (amount.get(key) || 0) + 1);
+      }
+      const chosen = new Set([...(M.only || [])].filter(k => k === '0' || there.has(k)));
+      const search = h('input', { type: 'search', placeholder: 'Type to find', 'aria-label': 'Find a block to replace' });
+      const ticks = [['all', 'All'], ['0', 'Air'], ...[...there].sort((p, q) => amount.get(q[0]) - amount.get(p[0]))].map(([key, name]) => {
+        const box = h('input', { type: 'checkbox', checked: key === 'all' ? !chosen.size : chosen.has(key) });
+        box.onchange = () => {
+          if (key === 'all') chosen.clear(); else box.checked ? chosen.add(key) : chosen.delete(key);
+          M.only = [...chosen];
+          for (const t of ticks) t.box.checked = t.key === 'all' ? !chosen.size : chosen.has(t.key);
+        };
+        const count = key === 'all' ? '' : num(amount.get(key) || 0);
+        return { key, name, box, row: h('label', { className: 'check' }, box, key === 'all' ? null : UI.blockTile(key), h('span', {}, name), h('span', { className: 'dim b-count' }, count)) };
+      });
+      search.oninput = () => { const q = search.value.trim().toLowerCase(); for (const t of ticks) t.row.hidden = !t.name.toLowerCase().includes(q); };
+      const kinds = () => chosen.size ? [...chosen].map(k => { const [id, data] = k.split(':').map(Number); return { id, data: k.includes(':') ? data : null }; }) : { id: null };
       const run = (verb, id, data, only) => {
-        const n = world.fill(T.dim, a, b, id, data, only);
+        const n = world.fill(T.dim, a, b, id, data, only, M.part);
         if (!n) return UI.toast('Nothing to change there');
         after(`${verb} ${num(n)} blocks`);
       };
       const pick = () => block.choice.split(':').map(Number);
-      return [UI.field('Block', block.input), block.nodes[1],
+      return [UI.field('Where', part), block.el,
         h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', onclick: () => run('Filled', ...pick()) }, 'Fill'),
           h('button', { type: 'button', className: 'danger', onclick: () => run('Cleared', 0, 0) }, 'Clear')),
-        UI.field('Replace', from.input), from.nodes[1],
-          h('div', { className: 'row' }, h('button', { type: 'button', onclick: () => {
-            const [id, data] = from.choice.split(':').map(Number);
-            run('Replaced', ...pick(), { id: from.choice === 'all' ? null : id, data: from.choice.includes(':') ? data : null });
-          } }, 'Replace')),
+        h('h3', {}, 'Replace'), search, h('div', { className: 'b-ticks', role: 'group', 'aria-label': 'Replace' }, ticks.map(t => t.row)),
+        h('div', { className: 'row' }, h('button', { type: 'button', onclick: () => run('Replaced', ...pick(), kinds()) }, 'Replace')),
         h('div', { className: 'row' }, h('button', { type: 'button', disabled: !world.edits(), onclick: () => { world.undo(); after('Undid the last block change'); } }, 'Undo'))];
     }
+    const in3d = editing && M.see3d;
+    const corners = () => T.box && T.y && [[Math.min(T.box[0], T.box[2]), T.y[0], Math.min(T.box[1], T.box[3])], [Math.max(T.box[0], T.box[2]), T.y[1], Math.max(T.box[1], T.box[3])]];
+    // Left click puts one corner on the block, right click the other.
+    const clicked = { from: null, to: null };
+    const choose = (at, button) => {
+      const [a, b] = corners() || [at, at];
+      const p = button === 2 ? a : at, q = button === 2 ? at : b;
+      T.box = [p[0], p[2], q[0], q[2]]; T.y = [Math.min(p[1], q[1]), Math.max(p[1], q[1])];
+      refresh();
+    };
+    const view3 = () => UI.world3d(world, T.dim, T.box ? [(T.box[0] + T.box[2]) / 2, T.y[0], (T.box[1] + T.box[3]) / 2] : [v.x, 64, v.z], {
+      slot: 'edit', dist: 60, edit: { box: clicked, area: corners, gates: () => [], pick: (hit, button) => choose(hit.at, button) },
+    });
     function refresh() {
       panel.replaceChildren(...(importing ? importPanel() : exportPanel()).filter(Boolean));
-      show3d(importing ? M.s : cut);
+      const [a, b] = corners() || [];
+      Object.assign(clicked, { from: a || null, to: b || null });
+      show3d(in3d ? null : importing ? M.s : cut);
       showCompare();
       draw();
     }
     const dim = UI.select(dims, T.dim);
-    dim.onchange = () => { Object.assign(T, { dim: +dim.value, view: null, box: null, y: null }); if (T === M) M.at = null; UI.render(); };
+    dim.onchange = () => { Object.assign(T, { dim: +dim.value, view: null, box: null, y: null }); if (T === M) { M.at = null; shared.dim = T.dim; } UI.render(); };
     refresh();
     return h('div', {}, title,
       tabs(),
       dims.length ? h('div', { className: 'row' }, UI.field('World', dim)) : null,
       h('div', { className: 'wm' },
-        h('div', {}, stage,
+        h('div', {}, editing ? h('div', { className: 'row', role: 'group', 'aria-label': 'View' }, [[false, 'Top view'], [true, 'In 3D']].map(([on, text]) =>
+          h('button', { type: 'button', className: !!M.see3d === on ? 'primary' : '', 'aria-pressed': String(!!M.see3d === on), onclick: () => { M.see3d = on; UI.render(); } }, text))) : null,
+          in3d ? view3() : stage,
           h('div', { className: 'row wm-zoom' },
             h('button', { type: 'button', 'aria-label': 'Zoom in', onclick: () => zoom(1.5) }, '+'),
             h('button', { type: 'button', 'aria-label': 'Zoom out', onclick: () => zoom(1 / 1.5) }, '−'))),
         panel), compare, below);
   }
-  const { export: exportPage, maps, world, ...rest } = UI.pages;
-  UI.pages = { ...rest, buildings: ['Buildings', page], maps, world, export: exportPage };
 })();

@@ -128,7 +128,7 @@
     box.ondrop = e => { e.preventDefault(); box.classList.remove('over'); load(e.dataTransfer.files); };
     return box;
   }
-  const tabs = { players: 'mob/player', map: 'compass', buildings: 'brick_block', loot: 'golden_apple', maps: 'filled_map', world: 'clock' };
+  const tabs = { players: 'mob/player', map: 'compass', loot: 'golden_apple', maps: 'filled_map', world: 'clock' };
   // Game textures have different amounts of empty space around the art, so crop to the art and scale it to one size.
   const fitted = {};
   function tabIcon(id) {
