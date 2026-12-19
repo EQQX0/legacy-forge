@@ -25,7 +25,6 @@
     UI.render();
   };
   const number = (value, attrs = {}) => h('input', { type: 'number', value, step: 'any', ...attrs });
-  const untested = t => h('p', { className: 'note' }, h('span', { className: 'badge' }, 'Not tested on a PS4 yet. '), t);
 
   const privGroups = [
     ['Can do', [['build', 'Place blocks'], ['mine', 'Break blocks'], ['doors', 'Use doors and switches'], ['chests', 'Open chests'], ['pvp', 'Hit players'], ['mobs', 'Hit mobs'], ['animals', 'Hit animals']]],
@@ -49,7 +48,6 @@
       edit(`${name}: ${changes.moderator === true ? 'made moderator' : changes.moderator === false ? 'mod removed' : 'privileges changed'}`, a => a.set(n, P.setPrivileges(a.get(n), changes)));
     };
     return [h('h2', {}, 'Mod and privileges'),
-      untested('These are read from your save correctly. Changing them needs one test load.'),
       h('div', { className: 'row' }, Object.entries(presets).map(([t, v]) => h('button', { type: 'button', onclick: () => set(v) }, t))),
       h('div', { className: 'privs' }, top, groups),
       h('button', { type: 'button', className: 'primary', onclick: save }, 'Save privileges')];
@@ -351,7 +349,6 @@
     return h('div', {},
       h('h1', {}, 'Map pictures'),
       mapGuide(),
-      untested('A locked map should keep its picture when people walk around holding it. New pictures are locked for you.'),
       h('div', { className: 'row maps-lock' }, h('button', { type: 'button', className: 'primary', onclick: newMap }, 'New map'), h('button', { type: 'button', className: 'primary', disabled: !open.length, onclick: () => edit(`Locked ${open.length} maps`, a => open.forEach(n => a.set(n, W.setMapLock(a.get(n), true)))) }, open.length ? `Lock all ${open.length} unlocked maps` : 'All maps are locked')),
       h('div', { className: 'maps' }, cards));
   }
@@ -410,8 +407,7 @@
       box.onkeydown = e => { if (e.key === 'Enter') set(); };
       rename = [h('h2', {}, 'World name'),
         h('div', { className: 'row' }, UI.field('Name shown on your PS4', box), h('button', { type: 'button', onclick: set }, 'Rename'),
-          renamed ? h('button', { type: 'button', onclick: () => { S.worldName = null; UI.render(); } }, `Keep "${was}"`) : null),
-        renamed ? h('p', { className: 'note' }, h('span', { className: 'badge' }, 'Not tested on a PS4 yet. '), `"${was}" becomes "${S.worldName}".`) : null];
+          renamed ? h('button', { type: 'button', onclick: () => { S.worldName = null; UI.render(); } }, `Keep "${was}"`) : null)];
     }
     const steps = [];
     const part = (slot, what) => {
@@ -425,7 +421,6 @@
       h('h2', {}, ch.length ? `Your changes (${ch.length})` : blocks || renamed ? 'No player or map changes' : 'No changes yet'),
       ch.length ? h('ol', { className: 'steps' }, ch.map(c => h('li', {}, c.label))) : h('p', { className: 'dim' }, blocks ? 'You changed blocks. They are in the download below.' : renamed ? 'You renamed your world. That is in the download below.' : 'Edit something and it shows up here.'),
       before, compare, rename,
-      blocks ? h('p', { className: 'note' }, h('span', { className: 'badge' }, 'Block changes are not tested on a PS4 yet. '), 'Keep your original files somewhere safe before you load this.') : null,
       h('p', {}),
       h('div', { className: 'row' }, go),
       h('h2', {}, 'Then put it on your PS4'),

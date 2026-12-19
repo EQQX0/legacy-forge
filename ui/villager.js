@@ -68,7 +68,6 @@
       };
       box.replaceChildren(
         h('h2', {}, `Trades for ${t.title}`),
-        h('p', { className: 'note' }, h('span', { className: 'badge' }, 'Not tested on a PS4 yet. '), 'Try one villager first and keep your original files.'),
         h('div', { className: 'row' }, UI.field('Loadout', pick), UI.field('Job', job)),
         h('div', { className: 'vl-trades' }, draft.trades.length ? draft.trades.map(tr => h('div', { className: 'vl-trade' },
           slot(tr, 'buy', 'They pay'), slot(tr, 'buy2', 'And (optional)'), slot(tr, 'sell', 'They get'),

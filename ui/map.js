@@ -154,7 +154,6 @@
     };
     const dest = on ? w.destination(d.id, ...box.from) : null;
     return [h('h2', {}, 'Teleport blocks'),
-      h('p', { className: 'note' }, h('span', { className: 'badge' }, 'Not tested on a PS4 yet. '), 'Try one first and keep your original files.'),
       h('p', {}, on ? `There is a teleport block here${dest ? `. It sends players to ${dest.join(' ')}` : ''}.` : !box.from ? 'Left click the map for the start (blue).' : !box.to ? 'Now right click where it should send players (red).' : 'Both points are set. Press Place teleport block.'),
       h('ul', { className: 'wm-keys' }, h('li', {}, h('i', { className: 'wm-dot wm-dot-a' }), 'Left click: start'), h('li', {}, h('i', { className: 'wm-dot wm-dot-b' }), 'Right click: end')),
       h('h3', {}, 'Teleport block at'),
@@ -301,10 +300,8 @@
         const x = num(spot[0], 'X'), y = num(L.SpawnY, 'Y'), z = num(spot[1], 'Z'), name = h('input', { placeholder: 'Optional' });
         const more = mobExtras();
         const baby = h('input', { type: 'checkbox' }), babyField = h('label', { className: 'check' }, baby, 'Baby');
-        const giantNote = h('p', { className: 'note' }, h('span', { className: 'badge' }, 'Not tested on a PS4 yet. '), 'A giant is a zombie 6 times normal size. It stands still and does not attack.');
         type.onchange = () => {
           babyField.hidden = !E.canBaby(type.value);
-          giantNote.hidden = type.value !== 'minecraft:giant';
           more.sizeField.hidden = !/slime|magma_cube/.test(type.value);
         };
         type.onchange();
@@ -325,12 +322,11 @@
         };
         panel.replaceChildren(
           h('h2', {}, 'Floating name tag'),
-          h('p', { className: 'note' }, h('span', { className: 'badge' }, 'Not tested on a PS4 yet. '), 'The words float over an end crystal, which you can see. It is set so it cannot be broken. Keep a backup: a crystal that breaks explodes.'),
           UI.field('Text', words), UI.field('Color', color),
           h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', disabled: !A().has(d.file), onclick: addTag }, 'Add name tag')),
           h('h2', {}, 'Add a mob here'),
           L.Difficulty === 0 ? h('p', { className: 'note' }, 'This world is on Peaceful, so hostile mobs disappear as soon as it loads. Choose Easy or higher in the game before you load it.') : '',
-          UI.field('Mob', type), giantNote, babyField, UI.field('Name', name),
+          UI.field('Mob', type), babyField, UI.field('Name', name),
           h('div', { className: 'wm-xyz' }, UI.field('X', x), UI.field('Y', y), UI.field('Z', z)),
           more.form,
           h('div', { className: 'row' },
