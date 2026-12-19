@@ -51,11 +51,16 @@
   }
 
   function playerList(all, current) {
-    const last = P.latest(all, f => A().time(f)), older = all.length - last.size;
+    const last = P.latest(all, f => A().time(f)), copies = P.older(all, f => A().time(f)), older = copies.length;
+    const count = `${older} older ${older === 1 ? 'copy' : 'copies'}`;
+    const clearCopies = older ? h('button', { type: 'button', className: 'danger', onclick: async () => {
+      if (!await UI.confirm(`Delete ${count}?`, 'The newest copy of each player stays. Someone who joins again from the account or console of a deleted copy starts as new. You can undo it.', 'Delete')) return;
+      edit(`Deleted ${count}`, a => copies.forEach(f => a.remove(f)));
+    } }, `Delete ${count}`) : null;
     const files = S.showOld ? all : all.filter(f => last.has(f));
     const toggle = older ? h('label', { className: 'check' },
       h('input', { type: 'checkbox', checked: !!S.showOld, onchange: e => { S.showOld = e.target.checked; UI.render(); } }),
-      `Show ${older} older ${older === 1 ? 'copy' : 'copies'}`) : null;
+      `Show ${count}`) : null;
     const rows = files.map(f => {
       const r = P.read(A().get(f)), has = h('small', { hidden: true });
       const b = h('button', { type: 'button', ...(f === current ? { 'aria-current': 'true' } : {}), onclick: () => { S.file = f; UI.render(); } },
@@ -78,7 +83,7 @@
       none.hidden = !!shown;
     };
     box.oninput = run; run();
-    return [box, toggle, none, h('div', { className: 'list' }, rows.map(r => r.b))];
+    return [box, toggle, clearCopies, none, h('div', { className: 'list' }, rows.map(r => r.b))];
   }
 
   function players() {

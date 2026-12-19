@@ -103,10 +103,13 @@
   PSE.players = {
     itemFromTag, itemToTag, fxToTag, fxFromTag, patch, setMaxHealth,
     // Player files with the host's first. The save does not say who that is, so the name comes from the person using the site.
-    // The game writes the players who are in the world when it saves it, so a player alone at [file, time] next to level.dat is the host.
+    // The game writes the players who are in the world when it saves it, next to level.dat in [file, time].
+    // P_ files are players on the console that saved, N_ files joined it, so one P_ name among them is the host.
     guessHost(times) {
       const world = times.find(([n]) => n === 'level.dat')?.[1];
-      const names = new Set(times.filter(([n, t]) => /^[PN]_.*\.dat$/.test(n) && Math.abs(t - world) < 60000).map(([n]) => n.replace(/^[PN]_[0-9a-f]+_\d+_/, '').replace(/\.dat$/, '')));
+      const near = times.filter(([n, t]) => /^[PN]_.*\.dat$/.test(n) && Math.abs(t - world) < 60000).map(([n]) => n);
+      const local = near.filter(n => n[0] === 'P');
+      const names = new Set((local.length ? local : near).map(n => n.replace(/^[PN]_[0-9a-f]+_\d+_/, '').replace(/\.dat$/, '')));
       return names.size === 1 ? [...names][0] : null;
     },
     // One file per name: the one the game wrote last. A save keeps an older file for a player who joined from another console or account slot.
@@ -118,6 +121,10 @@
       }
       const keep = new Set(best.values());
       return new Set(files.filter(f => keep.has(f)));
+    },
+    older(files, time) {
+      const keep = this.latest(files, time);
+      return files.filter(f => !keep.has(f));
     },
     hostFirst(files, host, time = () => 0) {
       const mine = f => f.replace(/^[PN]_[0-9a-f]+_\d+_/, '').replace(/\.dat$/, '') === host;
