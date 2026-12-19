@@ -113,12 +113,12 @@
       if (name.value !== o.name) ch.name = name.value;
       if (hp.value !== '' && +hp.value !== o.health) ch.health = +hp.value;
       for (const [k, b] of Object.entries(boxes)) if (b.checked !== o[k]) ch[k] = b.checked;
-      if (!Object.keys(ch).length) return UI.toast('Nothing changed');
+      if (!Object.keys(ch).length) return;
       change(d, t, `Changed ${t.title}`, (c, ref) => E.setOptions(ref, ch));
     };
+    for (const f of [name, hp, ...Object.values(boxes)]) f.onchange = () => setTimeout(save);
     return [UI.field('Name', name), UI.field('Health', hp), h('div', { className: 'wm-flags' }, flags),
       h('div', { className: 'row' },
-        h('button', { type: 'button', className: 'primary', onclick: save }, 'Save options'),
         h('button', { type: 'button', onclick: () => change(d, t, `Copied ${t.title}`, (c, ref) => E.duplicate(c, ref)) }, 'Make a copy')),
       ...(kindOf(t.id) === 'decor' && t.id !== 'minecraft:armor_stand' ? [] : [h('h3', {}, 'Armor and held items'),
         gearSlots(() => t.gear, (k, item) => change(d, t, `Changed what ${t.title} wears or holds`, (c, ref) => E.setGear(ref, { ...E.gear(ref), [k]: item })))])];
@@ -277,11 +277,11 @@
       } else if (t) {
         const [x, y, z] = [num(t.pos[0], 'X'), num(t.pos[1], 'Y'), num(t.pos[2], 'Z')];
         const to = pos => () => move(d, t, pos());
+        for (const f of [x, y, z]) f.onchange = () => setTimeout(to(() => [+x.value, +y.value, +z.value]));
         panel.replaceChildren(
           h('h2', {}, t.title),
           h('div', { className: 'wm-xyz' }, UI.field('X', x), UI.field('Y', y), UI.field('Z', z)),
           h('div', { className: 'row' },
-            h('button', { type: 'button', className: 'primary', onclick: to(() => [+x.value, +y.value, +z.value]) }, 'Move here'),
             d.id === 0 ? h('button', { type: 'button', onclick: to(() => [L.SpawnX + .5, L.SpawnY, L.SpawnZ + .5]) }, 'Send to spawn') : null,
             t.player
               ? h('button', { type: 'button', onclick: () => { S.file = t.file; S.query = ''; location.hash = 'players'; } }, 'Open inventory and mod')

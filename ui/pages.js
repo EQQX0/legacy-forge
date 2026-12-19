@@ -25,6 +25,8 @@
     UI.render();
   };
   const number = (value, attrs = {}) => h('input', { type: 'number', value, step: 'any', ...attrs });
+  // There are no save buttons: a changed field saves itself, once the focus has moved on.
+  const auto = (fn, ...fields) => fields.forEach(f => f.addEventListener('change', () => setTimeout(fn)));
 
   const privGroups = [
     ['Can do', [['build', 'Place blocks'], ['mine', 'Break blocks'], ['doors', 'Use doors and switches'], ['chests', 'Open chests'], ['pvp', 'Hit players'], ['mobs', 'Hit mobs'], ['animals', 'Hit animals']]],
@@ -41,16 +43,16 @@
     const box = (k, text) => h('label', { className: 'check' }, boxes[k] = h('input', { type: 'checkbox', checked: p.priv[k] }), text);
     const top = box('moderator', 'Moderator');
     const groups = privGroups.map(([title, list]) => h('div', { className: 'group', role: 'group', 'aria-label': title }, h('strong', {}, title), list.map(([k, t]) => box(k, t))));
-    const set = v => { for (const k in v) boxes[k].checked = v[k]; };
+    const set = v => { for (const k in v) boxes[k].checked = v[k]; save(); };
     const save = () => {
       const changes = Object.fromEntries(Object.entries(boxes).filter(([k, b]) => b.checked !== p.priv[k]).map(([k, b]) => [k, b.checked]));
-      if (!Object.keys(changes).length) return UI.toast('Nothing changed');
+      if (!Object.keys(changes).length) return;
       edit(`${name}: ${changes.moderator === true ? 'made moderator' : changes.moderator === false ? 'mod removed' : 'privileges changed'}`, a => a.set(n, P.setPrivileges(a.get(n), changes)));
     };
+    auto(save, ...Object.values(boxes));
     return [h('h2', {}, 'Mod and privileges'),
       h('div', { className: 'row' }, Object.entries(presets).map(([t, v]) => h('button', { type: 'button', onclick: () => set(v) }, t))),
-      h('div', { className: 'privs' }, top, groups),
-      h('button', { type: 'button', className: 'primary', onclick: save }, 'Save privileges')];
+      h('div', { className: 'privs' }, top, groups)];
   }
 
   function playerList(all, current) {
@@ -98,10 +100,14 @@
       const row = h('div', { className: 'line' }, Object.assign(UI.select(PSE.catalog.effects, e.id), { ariaLabel: 'Effect' }),
         number(e.amp + 1, { min: 1, max: 128, 'aria-label': 'Level', title: 'Level' }),
         number(forever ? '' : Math.round(e.ticks / 20), { min: 1, max: 100000000, placeholder: 'forever', 'aria-label': 'Seconds, empty for forever', title: 'Seconds, empty for forever' }));
-      row.append(h('button', { type: 'button', 'aria-label': 'Remove', onclick: () => row.remove() }, '✕'));
+      row.append(h('button', { type: 'button', 'aria-label': 'Remove', onclick: () => { row.remove(); saveFx(); } }, '✕'));
       fx.append(row);
     };
     p.effects.forEach(addFx);
+    const saveFx = () => edit(`${name}: effects changed`, a => a.set(n, P.setEffects(a.get(n), [...fx.children].map(r => ({ id: +r.children[0].value, amp: r.children[1].value - 1, ticks: r.children[2].value ? Math.min(2147483646, r.children[2].value * 20) : 2147483647 })))), 'fx:' + n);
+    auto(saveFx, fx);
+    auto(() => edit(`${name}: moved to ${+x.value} ${+y.value} ${+z.value}`, a => a.set(n, P.setPos(a.get(n), [+x.value, +y.value, +z.value])), 'pos:' + n), x, y, z);
+    auto(() => edit(`${name}: ${+hp.value} hearts, level ${+xp.value}`, a => a.set(n, P.setStats(a.get(n), { health: hp.value * 2, maxHealth: hp.value * 2, xp: +xp.value })), 'stats:' + n), hp, xp);
     const items = key => next => edit(`${name}: ${next.label}`, a => a.set(n, P.setItems(a.get(n), key, next.items)));
     const inv = UI.inventory(p.items, (list, label) => items('Inventory')({ items: list, label }));
     const end = UI.inventory(p.ender, (list, label) => items('EnderItems')({ items: list, label }), { ender: true });
@@ -124,17 +130,14 @@
           h('h2', {}, 'Inventory'), inv,
           h('h2', {}, 'Ender chest'), end), h('div', {},
           h('h2', {}, 'Teleport'),
-          h('div', { className: 'row' }, UI.field('X', x), UI.field('Y', y), UI.field('Z', z),
-            h('button', { type: 'button', onclick: () => edit(`${name}: moved to ${+x.value} ${+y.value} ${+z.value}`, a => a.set(n, P.setPos(a.get(n), [+x.value, +y.value, +z.value])), 'pos:' + n) }, 'Move player')),
+          h('div', { className: 'row' }, UI.field('X', x), UI.field('Y', y), UI.field('Z', z)),
           h('h2', {}, 'Hearts and levels'),
-          h('div', { className: 'row' }, UI.field('Hearts', hp), UI.field('XP level', xp),
-            h('button', { type: 'button', onclick: () => edit(`${name}: ${+hp.value} hearts, level ${+xp.value}`, a => a.set(n, P.setStats(a.get(n), { health: hp.value * 2, maxHealth: hp.value * 2, xp: +xp.value })), 'stats:' + n) }, 'Save')),
+          h('div', { className: 'row' }, UI.field('Hearts', hp), UI.field('XP level', xp)),
           h('h2', {}, 'Effects'),
           fx,
           h('p', {}),
           h('div', { className: 'row' },
-            h('button', { type: 'button', onclick: () => addFx({ id: 1, amp: 1, ticks: 2147483647 }) }, 'Add effect'),
-            h('button', { type: 'button', onclick: () => edit(`${name}: effects changed`, a => a.set(n, P.setEffects(a.get(n), [...fx.children].map(r => ({ id: +r.children[0].value, amp: r.children[1].value - 1, ticks: r.children[2].value ? Math.min(2147483647, r.children[2].value * 20) : 2147483647 }))))) }, 'Save effects')),
+            h('button', { type: 'button', onclick: () => { addFx({ id: 1, amp: 1, ticks: 2147483647 }); saveFx(); } }, 'Add effect')),
           privileges(n, p, name),
           h('h2', {}, 'Ender chest and inventory'),
           h('button', { type: 'button', className: 'danger', onclick: async () => {
@@ -160,12 +163,26 @@
         a.set(f, P.setItems(b, 'Inventory', [...keep, ...structuredClone(S.loot)]));
       }));
     };
+    const R = PSE.gamerules, ruled = A().has(R.FILE) && R.ours(A().get(R.FILE));
+    const giveNew = () => {
+      if (!S.loot.length) return UI.toast('Put at least one item in the loot first');
+      // A tutorial or mash-up world has rules of its own, which must not be lost.
+      if (A().has(R.FILE) && !ruled) return UI.toast('This world has its own game rules, so they were left alone');
+      const L = PSE.world.readLevel(A().get('level.dat'));
+      const { bytes, skipped } = R.write(S.loot, [L.SpawnX, L.SpawnY, L.SpawnZ]);
+      if (skipped.length === S.loot.length) return UI.toast('None of these items can be given to new players');
+      edit(`New players start with the loot${skipped.length ? `, without ${skipped.map(UI.short).join(', ')}` : ''}`,
+        a => ruled ? a.set(R.FILE, bytes) : a.add(R.FILE, bytes, 'level.dat'));
+    };
     return h('div', {},
       h('h1', {}, 'Join loot'),
       h('datalist', { id: 'items' }, PSE.catalog.items.map(v => h('option', { value: v }))),
       h('div', { className: 'card' }, grid),
       h('h2', {}, 'For players who already joined'),
-      h('div', { className: 'row' }, UI.field('How', mode), h('button', { type: 'button', className: 'primary', onclick: giveAll }, `Give to all ${people}`)));
+      h('div', { className: 'row' }, UI.field('How', mode), h('button', { type: 'button', className: 'primary', onclick: giveAll }, `Give to all ${people}`)),
+      h('h2', {}, 'For new players'),
+      h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', onclick: giveNew }, 'Give to new players'),
+        ruled ? h('button', { type: 'button', onclick: () => edit('New players start with nothing again', a => a.remove(R.FILE)) }, 'Stop') : null));
   }
 
   let tipId = 0;
@@ -372,7 +389,7 @@
       };
       box.onkeydown = e => { if (e.key === 'Enter') set(); };
       rename = [h('h2', {}, 'World name'),
-        h('div', { className: 'row' }, UI.field('Name shown on your PS4', box), h('button', { type: 'button', onclick: set }, 'Rename'),
+        h('div', { className: 'row' }, UI.field('Name shown on your PS4', box), 
           renamed ? h('button', { type: 'button', onclick: () => { S.worldName = null; UI.render(); } }, `Keep "${was}"`) : null)];
     }
     const steps = [];

@@ -160,11 +160,15 @@
     const n = S.session.changes().length + (S.blocks?.world.edits() || 0);
     undo.disabled = !n; exp.textContent = n ? `Export (${n})` : 'Export';
     const y = window.scrollY, listY = view.querySelector('.list')?.scrollTop || 0;
+    // Edits save as you go, which redraws the page: whoever was tabbing through the fields stays where they were.
+    const fields = () => [...view.querySelectorAll('input,select,textarea')], at = fields().indexOf(document.activeElement), from = view.dataset.page;
     view.replaceChildren(UI.pages[key][1]());
     const list = view.querySelector('.list');
     if (list) list.scrollTop = listY;
     const title = view.querySelector('h1');
     if (title) UI.pixel(title, 3, '#3f3f3f');
+    view.dataset.page = location.hash;
+    if (at >= 0 && from === location.hash) fields()[at]?.focus({ preventScroll: true });
     window.scrollTo(0, y);
   };
   // A file dropped on a page goes to that page's own file button, as if it had been picked there.

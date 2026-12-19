@@ -113,7 +113,7 @@
     const syncInside = () => {
       const n = room(id.value);
       inside.hidden = !n;
-      inside.replaceChildren(...(n ? [h('h2', {}, 'What is inside'), h('p', { className: 'dim' }, 'Tap a slot to add or change an item. Press "Save item" when you are done.'),
+      inside.replaceChildren(...(n ? [h('h2', {}, 'What is inside'), h('p', { className: 'dim' }, 'Tap a slot to add or change an item.'),
         UI.inventory(it.inside, list => { it.inside = list; syncInside(); }, { slots: n })] : []));
     };
     const id = h('input', { value: it.id || '', placeholder: 'minecraft:diamond_sword', required: true });
@@ -255,21 +255,27 @@
       potSection,
       h('div', { className: 'foot' },
         item ? h('button', { type: 'button', className: 'danger', onclick: () => close({ remove: true }) }, 'Remove item') : null,
-        h('button', { type: 'button', onclick: () => close(null) }, 'Cancel'),
-        h('button', { className: 'primary' }, 'Save item')));
+        h('button', { type: 'button', className: 'primary', onclick: () => finish() }, 'Done')));
+    const made = v => ({ ...it, slot, id: v, count: +count.value || 1, damage: +damage.value || 0, name: name.value,
+        unbreakable: unb.checked && (!!PSE.variants.of(v)?.max || v === item?.id),
+        ench: [...ench.children].map(r => ({ id: +r.children[0].value, lvl: +r.querySelector('input[type=number]').value })),
+        potion: [...pot.children].map(r => ({ id: +r.children[0].value, amp: r.children[1].value - 1, ticks: r.children[2].value * 20 })),
+        attrs: [...attrs.children].map(r => r.read()) });
+    // What the window held when it opened, so that looking at an item is not an edit.
+    const asText = o => JSON.stringify(o, (_, x) => (typeof x === 'bigint' ? String(x) : x));
     form.onsubmit = ev => {
       ev.preventDefault();
       let v = id.value.trim();
       if (!v) return;
       if (!v.includes(':')) v = 'minecraft:' + v;
-      close({ ...it, slot, id: v, count: +count.value || 1, damage: +damage.value || 0, name: name.value,
-        unbreakable: unb.checked && (!!PSE.variants.of(v)?.max || v === item?.id),
-        ench: [...ench.children].map(r => ({ id: +r.children[0].value, lvl: +r.querySelector('input[type=number]').value })),
-        potion: [...pot.children].map(r => ({ id: +r.children[0].value, amp: r.children[1].value - 1, ticks: r.children[2].value * 20 })),
-        attrs: [...attrs.children].map(r => r.read()) });
+      const out = made(v);
+      close(item && asText(out) === opened ? null : out);
     };
     d.replaceChildren(form);
-    d.oncancel = () => { d.remove(); done(null); };
+    // Closing the window keeps what is in it. With no item picked there is nothing to keep.
+    const finish = () => id.value.trim() ? form.requestSubmit() : close(null);
+    d.oncancel = e => { e.preventDefault(); finish(); };
+    const opened = item && asText(made(id.value));
     document.body.append(d);
     d.showModal();
   });

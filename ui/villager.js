@@ -30,16 +30,16 @@
     const draw = () => {
       const list = loadouts();
       const pick = UI.select([{ id: '', name: 'Choose a loadout...' }, ...list], '');
-      pick.onchange = () => { const l = list.find(x => x.id === pick.value); if (l) { draft.trades = fresh(l.trades); draw(); UI.toast(`"${l.name}" loaded. Press Save villager to keep it.`); } };
+      pick.onchange = () => { const l = list.find(x => x.id === pick.value); if (l) { draft.trades = fresh(l.trades); save(); } };
       const job = UI.select(jobs, draft.profession);
-      job.onchange = () => { draft.profession = +job.value; };
+      job.onchange = () => { draft.profession = +job.value; setTimeout(save); };
       const slot = (tr, k, text) => {
         const it = tr[k];
         return h('button', { type: 'button', className: 'vl-item', onclick: async () => {
           const r = await UI.itemDialog(it, 0);
           if (!r) return;
           if (r.remove) { if (k === 'buy2') tr.buy2 = null; else return UI.toast('A trade needs this item. Remove the whole trade instead.'); } else tr[k] = r;
-          draw();
+          save();
         } }, it ? UI.icon(it.id, it.damage) : null, h('span', {}, h('small', {}, text), it ? `${it.count} × ${UI.plain(it.name || '') || UI.short(it.id)}` : 'Nothing'));
       };
       const name = h('input', { placeholder: 'My shop' });
@@ -50,6 +50,8 @@
         if (!store({ ...load(), [n]: fresh(draft.trades) })) return UI.toast('Your browser would not save it');
         UI.toast(`Saved "${n}"`); draw();
       };
+      // A name typed here is the whole action; leaving it empty does nothing.
+      name.onchange = () => { if (name.value.trim()) setTimeout(saveLoadout); };
       const value = () => ({ profession: draft.profession, trades: structuredClone(draft.trades) });
       const save = () => edit(`Saved ${t.title}`, a => {
         const c = E.read(a.get(d.file));
@@ -71,14 +73,12 @@
         h('div', { className: 'row' }, UI.field('Loadout', pick), UI.field('Job', job)),
         h('div', { className: 'vl-trades' }, draft.trades.length ? draft.trades.map(tr => h('div', { className: 'vl-trade' },
           slot(tr, 'buy', 'They pay'), slot(tr, 'buy2', 'And (optional)'), slot(tr, 'sell', 'They get'),
-          h('button', { type: 'button', className: 'danger', onclick: () => { draft.trades.splice(draft.trades.indexOf(tr), 1); draw(); } }, 'Remove')))
+          h('button', { type: 'button', className: 'danger', onclick: () => { draft.trades.splice(draft.trades.indexOf(tr), 1); save(); } }, 'Remove')))
           : h('p', { className: 'dim' }, 'No trades yet. Choose a loadout or press Add trade.')),
         h('div', { className: 'row' },
-          h('button', { type: 'button', onclick: () => { draft.trades.push(T(em(1), I('diamond'))); draw(); } }, 'Add trade'),
-          h('button', { type: 'button', className: 'primary', onclick: save }, 'Save villager'),
+          h('button', { type: 'button', onclick: () => { draft.trades.push(T(em(1), I('diamond'))); save(); } }, 'Add trade'),
           h('button', { type: 'button', onclick: all }, 'Give these trades to all villagers')),
-        h('div', { className: 'row vl-save' }, UI.field('Keep these trades as your own loadout', name),
-          h('button', { type: 'button', onclick: saveLoadout }, 'Save loadout')));
+        h('div', { className: 'row vl-save' }, UI.field('Keep these trades as your own loadout', name)));
     };
     draw();
     return box;
