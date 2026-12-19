@@ -38,20 +38,15 @@
       boxes.push([keys, input, input.checked]);
       return h('label', { className: 'check' }, input, text);
     };
-    // Creative is the player's own switch. Without it they follow the world's mode.
-    const world = ['Survival', 'Creative', 'Adventure'][PSE.world.readLevel(A().get('level.dat')).GameType];
-    const other = world && world !== 'Creative' ? world : 'Survival';
-    const mode = UI.select([{ id: 'own', name: other }, { id: 'creative', name: 'Creative' }], p.priv.creative ? 'creative' : 'own');
     const save = () => {
       // Only what was clicked is written, so a line with two switches that differ is left as it was.
       const changes = Object.fromEntries(boxes.filter(([, b, was]) => b.checked !== was).flatMap(([keys, b]) => keys.map(k => [k, b.checked])));
-      if ((mode.value === 'creative') !== p.priv.creative) changes.creative = mode.value === 'creative';
       if (!Object.keys(changes).length) return;
       edit(`${name}: ${changes.moderator === true ? 'made moderator' : changes.moderator === false ? 'mod removed' : 'privileges changed'}`, a => a.set(n, P.setPrivileges(a.get(n), changes)));
     };
-    const part = (title, list, ...more) => [h('h2', {}, title), h('div', { className: 'privs' }, h('div', { className: 'group', role: 'group', 'aria-label': title }, list.map(box), ...more))];
-    const out = [...part('Player privileges', playerPrivs), ...part('Moderator privileges', modPrivs, UI.field('Game Mode', mode))];
-    auto(save, mode, ...boxes.map(([, b]) => b));
+    const part = (title, list) => [h('h2', {}, title), h('div', { className: 'privs' }, h('div', { className: 'group', role: 'group', 'aria-label': title }, list.map(box)))];
+    const out = [...part('Player privileges', playerPrivs), ...part('Moderator privileges', modPrivs)];
+    auto(save, ...boxes.map(([, b]) => b));
     return out;
   }
 
