@@ -136,8 +136,8 @@
       g.strokeStyle = importing ? '#1d5fe0' : '#ffc81e'; g.lineWidth = 2;
       g.fillRect(sx(box[0]), sz(box[1]), box[2] * v.s, box[3] * v.s);
       g.strokeRect(sx(box[0]), sz(box[1]), box[2] * v.s, box[3] * v.s);
-      const model = importing ? M.s : cut;
-      if (model) marks(g, box, F.front(model), sx, sz);
+      // Which way it faces matters only for a building being placed.
+      if (importing) marks(g, box, F.front(M.s), sx, sz);
     };
     // The middle of the building, and an arrow out of the side it faces.
     const marks = (g, [x, z, w, l], { side }, sx, sz) => {
