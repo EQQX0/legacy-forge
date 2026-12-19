@@ -121,8 +121,7 @@
         h('button', { type: 'button', className: 'primary', onclick: save }, 'Save options'),
         h('button', { type: 'button', onclick: () => change(d, t, `Copied ${t.title}`, (c, ref) => E.duplicate(c, ref)) }, 'Make a copy')),
       ...(kindOf(t.id) === 'decor' && t.id !== 'minecraft:armor_stand' ? [] : [h('h3', {}, 'Armor and held items'),
-        gearSlots(() => t.gear, (k, item) => change(d, t, `Changed what ${t.title} wears or holds`, (c, ref) => E.setGear(ref, { ...E.gear(ref), [k]: item }))),
-        h('p', { className: 'dim' }, 'Click a slot to pick the item and its enchants. Animals carry gear without showing it.')])];
+        gearSlots(() => t.gear, (k, item) => change(d, t, `Changed what ${t.title} wears or holds`, (c, ref) => E.setGear(ref, { ...E.gear(ref), [k]: item })))])];
   }
   function blockPanel(d, box, redraw) {
     const b = S.blocks, w = b.world, B = PSE.blockInfo;

@@ -250,7 +250,6 @@
       h('div', {}, h('h2', {}, 'Enchantments'), ench,
         h('button', { type: 'button', onclick: () => addEnch({ id: 16, lvl: 5 }) }, 'Add enchantment')),
       h('div', {}, h('h2', {}, 'Attributes'),
-        h('p', { className: 'dim' }, "These work while you hold or wear the item. An item with an attribute loses its normal damage or armor, so add Damage or Armor points if you want those. Not tested on a PS4 yet."),
         attrs,
         h('button', { type: 'button', onclick: () => addAttr({ attr: 'generic.movementSpeed', amount: 1, op: 1, slot: '' }) }, 'Add attribute')),
       potSection,
