@@ -281,3 +281,18 @@ test('replacing a block that is not there changes nothing', async () => {
   assert.equal(w.fill(0, [30, 40, 30], [32, 41, 31], 41, 0, { id: 57 }), 0);
   assert.equal(w.edits(), 0);
 });
+test('replacing all changes every block and leaves the air alone', async () => {
+  const w = await T.open(files());
+  w.fill(0, [30, 60, 30], [30, 60, 30], 35, 14);
+  w.fill(0, [31, 60, 30], [31, 60, 30], 1, 0);
+  assert.equal(w.fill(0, [30, 60, 30], [32, 60, 30], 41, 0, { id: null }), 2);
+  assert.equal(w.get(0, 31, 60, 30).id, 41);
+  assert.equal(w.get(0, 32, 60, 30).id, 0);
+});
+test('air can be the block that is replaced', async () => {
+  const w = await T.open(files());
+  w.fill(0, [30, 60, 30], [30, 60, 30], 1, 0);
+  assert.equal(w.fill(0, [30, 60, 30], [31, 60, 30], 41, 0, { id: 0 }), 1);
+  assert.equal(w.get(0, 30, 60, 30).id, 1);
+  assert.equal(w.get(0, 31, 60, 30).id, 41);
+});

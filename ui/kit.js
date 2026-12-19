@@ -97,6 +97,20 @@
     input.addEventListener('input', () => { r.value = input.value; });
     return h('span', { className: 'slide' }, r, input);
   };
+  // A box you can type in that still offers the whole list. Its .choice is the id of the last name it matched.
+  let combos = 0;
+  UI.combo = (options, value, find) => {
+    const list = h('datalist', { id: 'combo' + ++combos }, options.map(o => h('option', { value: o.name })));
+    let chosen = options.find(o => String(o.id) === String(value)) || options[0];
+    const input = h('input', { type: 'text', value: chosen.name, autocomplete: 'off' });
+    input.setAttribute('list', list.id);
+    // The list only offers names that match what is in the box, so it opens empty.
+    input.onfocus = () => { input.value = ''; input.placeholder = chosen.name; };
+    input.onblur = () => { input.value = chosen.name; };
+    input.addEventListener('input', () => { chosen = find(options, input.value) || chosen; });
+    input.addEventListener('change', () => { if (!find(options, input.value)) UI.toast(`No single block is called "${input.value}"`); });
+    return { nodes: [input, list], input, get choice() { return chosen.id; } };
+  };
   UI.select = (options, value) => {
     const s = h('select', {}, options.map(o => h('option', { value: o.id }, o.name)));
     if (value != null) {

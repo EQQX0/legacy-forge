@@ -202,7 +202,8 @@
             if (!g) { const base = section(k.raw, key >> 6); changed.set(key, g = base < 0 ? { blocks: new Uint16Array(64), liquid: null } : readGrid(k.raw, base, key & 63)); }
             if (only) {
               const v = g.blocks[i] === 0xffff ? 0 : g.blocks[i];
-              if (((v >> 4) & 0x7ff) !== only.id || (only.data != null && (v & 15) !== only.data)) continue;
+              // An id of null stands for every block, and air is not one.
+              if (only.id == null ? !((v >> 4) & 0x7ff) : ((v >> 4) & 0x7ff) !== only.id || (only.data != null && (v & 15) !== only.data)) continue;
               written.add(x + ',' + y + ',' + z);
             }
             g.blocks[i] = (id << 4) | data;

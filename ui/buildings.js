@@ -326,24 +326,24 @@
         const id = cut.blocks[i];
         if (id) there.set(value(id, dyed(id) ? cut.data[i] : null), label(id, dyed(id) ? cut.data[i] : null));
       }
-      const block = UI.select(B.list.map(x => ({ id: value(x.id, x.data), name: x.name })), M.block || '1:0');
-      block.onchange = () => { M.block = block.value; };
-      const from = UI.select([...there].map(([id, name]) => ({ id, name })), there.has(M.only) ? M.only : there.keys().next().value);
-      from.onchange = () => { M.only = from.value; };
+      const block = UI.combo([{ id: '0:0', name: 'Air' }, ...B.list.map(x => ({ id: value(x.id, x.data), name: x.name }))], M.block || '1:0', B.find);
+      block.input.addEventListener('input', () => { M.block = block.choice; });
+      const from = UI.combo([{ id: 'all', name: 'All' }, { id: '0', name: 'Air' }, ...[...there].map(([id, name]) => ({ id, name }))], there.has(M.only) || M.only === '0' ? M.only : 'all', B.find);
+      from.input.addEventListener('input', () => { M.only = from.choice; });
       const run = (verb, id, data, only) => {
         const n = world.fill(T.dim, a, b, id, data, only);
         if (!n) return UI.toast('Nothing to change there');
         after(`${verb} ${num(n)} blocks`);
       };
-      const pick = () => block.value.split(':').map(Number);
-      return [UI.field('Block', block),
+      const pick = () => block.choice.split(':').map(Number);
+      return [UI.field('Block', block.input), block.nodes[1],
         h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', onclick: () => run('Filled', ...pick()) }, 'Fill'),
           h('button', { type: 'button', className: 'danger', onclick: () => run('Cleared', 0, 0) }, 'Clear')),
-        ...(there.size ? [UI.field('Only replace', from),
+        UI.field('Replace', from.input), from.nodes[1],
           h('div', { className: 'row' }, h('button', { type: 'button', onclick: () => {
-            const [id, data] = from.value.split(':').map(Number);
-            run('Replaced', ...pick(), { id, data: from.value.includes(':') ? data : null });
-          } }, 'Replace'))] : []),
+            const [id, data] = from.choice.split(':').map(Number);
+            run('Replaced', ...pick(), { id: from.choice === 'all' ? null : id, data: from.choice.includes(':') ? data : null });
+          } }, 'Replace')),
         h('div', { className: 'row' }, h('button', { type: 'button', disabled: !world.edits(), onclick: () => { world.undo(); after('Undid the last block change'); } }, 'Undo'))];
     }
     function refresh() {
