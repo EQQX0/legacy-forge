@@ -160,42 +160,12 @@
         a.set(f, P.setItems(b, 'Inventory', [...keep, ...structuredClone(S.loot)]));
       }));
     };
-    const L = W.readLevel(A().get('level.dat'));
-    const cost = h('input', { value: S.lootCost ?? 'minecraft:dirt', oninput: e => { S.lootCost = e.target.value; } }); cost.setAttribute('list', 'items');
-    const shop = () => {
-      if (!S.loot.length) return UI.toast('Put at least one item in the loot first');
-      edit('Join loot villager added at spawn', a => {
-        const c = E.read(a.get('entities.dat'));
-        E.add(c, { id: 'minecraft:villager', pos: [L.SpawnX + .5, L.SpawnY, L.SpawnZ + .5], name: '§bFree loot', health: 1000,
-          trades: S.loot.map(i => ({ buy: { id: cost.value, count: 1 }, sell: { ...i, raw: undefined } })) });
-        a.set('entities.dat', E.write(c));
-      });
-    };
-    const chest = () => {
-      const w = S.blocks?.world;
-      if (!w) return UI.toast('A chest needs your .1 files in the zip too');
-      if (!S.loot.length) return UI.toast('Put at least one item in the loot first');
-      try {
-        const pos = w.spotNear(0, [L.SpawnX, L.SpawnY, L.SpawnZ]);
-        if (!pos || !w.addChest(0, pos, P.chestKits(S.loot).map(i => P.itemToTag(i)))) return UI.toast('There is no free spot for a chest at spawn');
-        S.blocks.pictures = {};
-        UI.toast(`Loot chest placed at ${pos.join(' ')}`);
-      } catch (e) { return UI.toast(e.message); }
-      UI.render();
-    };
     return h('div', {},
       h('h1', {}, 'Join loot'),
       h('datalist', { id: 'items' }, PSE.catalog.items.map(v => h('option', { value: v }))),
-      h('p', {}, 'Build what people get, like a glass block helmet with your server name on it. Tap a slot.'),
       h('div', { className: 'card' }, grid),
       h('h2', {}, 'For players who already joined'),
-      h('div', { className: 'row' }, UI.field('How', mode), h('button', { type: 'button', className: 'primary', onclick: giveAll }, `Give to all ${people}`)),
-      h('h2', {}, 'For brand new players'),
-      h('p', {}, 'A save has nothing for someone who never joined, so the game cannot hand them items. Leave the loot at spawn instead.'),
-      h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', onclick: chest }, 'Put a loot chest at spawn')),
-      h('p', { className: 'dim' }, 'It holds as many copies of the loot as fit. It is empty once they are taken.'),
-      h('p', {}, `For loot that never runs out, add a villager at world spawn (${L.SpawnX}, ${L.SpawnY}, ${L.SpawnZ}) who sells each item above for one of the item below, as many times as people want.`),
-      h('div', { className: 'row' }, UI.field('They pay', cost), h('button', { type: 'button', onclick: shop }, 'Add villager at spawn')));
+      h('div', { className: 'row' }, UI.field('How', mode), h('button', { type: 'button', className: 'primary', onclick: giveAll }, `Give to all ${people}`)));
   }
 
   let tipId = 0;

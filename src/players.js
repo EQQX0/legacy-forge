@@ -102,11 +102,6 @@
   }
   PSE.players = {
     itemFromTag, itemToTag, fxToTag, fxFromTag, patch, setMaxHealth,
-    // The loot laid out for a chest: whole copies, so several new players can take one each.
-    chestKits(loot) {
-      const copies = Math.max(1, Math.floor(27 / loot.length));
-      return Array.from({ length: copies }, () => loot).flat().slice(0, 27).map((it, slot) => ({ ...it, slot }));
-    },
     // Player files with the host's first. The save does not say who that is, so the name comes from the person using the site.
     // The game writes the players who are in the world when it saves it, so a player alone at [file, time] next to level.dat is the host.
     guessHost(times) {
