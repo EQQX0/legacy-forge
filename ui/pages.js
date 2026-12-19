@@ -147,12 +147,14 @@
   function loot() {
     const files = playerFiles(), people = new Set(files.map(who)).size;
     const grid = UI.inventory(S.loot, list => { S.loot = list; UI.render(); });
-    const mode = UI.select([{ id: 'replace', name: 'Replace what they have' }, { id: 'add', name: 'Keep their items, fill these slots only' }], S.lootMode);
+    const mode = UI.select([{ id: 'replace', name: 'Empty their inventory' }, { id: 'add', name: 'Keep their items, fill these slots only' }], S.lootMode);
     mode.onchange = () => { S.lootMode = mode.value; };
     const giveAll = async () => {
-      if (!S.loot.length) return UI.toast('Put at least one item in the loot first');
-      if (mode.value === 'replace' && !await UI.confirm('Replace everyone\'s inventory?', `All ${people} players will have exactly this loot. You can undo it.`, 'Give to everyone')) return;
-      edit(`Join loot given to ${people} players`, a => files.forEach(f => {
+      // With no loot, emptying is the whole job.
+      const bare = !S.loot.length;
+      if (mode.value === 'add' && bare) return UI.toast('Put at least one item in the loot first');
+      if (mode.value === 'replace' && !await UI.confirm('Empty everyone\'s inventory?', `All ${people} players will have ${bare ? 'nothing' : 'only this loot'}. You can undo it.`, bare ? 'Empty them' : 'Give to everyone')) return;
+      edit(bare ? `Emptied the inventory of ${people} players` : `Join loot given to ${people} players`, a => files.forEach(f => {
         const b = a.get(f), mine = new Set(S.loot.map(i => i.slot));
         const keep = mode.value === 'add' ? P.read(b).items.filter(i => !mine.has(i.slot)) : [];
         a.set(f, P.setItems(b, 'Inventory', [...keep, ...structuredClone(S.loot)]));
