@@ -332,7 +332,8 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     // What the camera wants built, and what it can let go of. Runs when the camera moved, and while work is waiting.
     function scan() {
       scanTimer = 0;
-      if (dead || lost || !chunks) return;
+      // Nothing is known about where the camera is until the first frame has been drawn; drawing asks for the scan.
+      if (dead || lost || !chunks || !lastPlanes) return;
       if (hiddenNow()) return trimHidden();
       stats.scans++;
       lastScan = { x: eye[0], z: eye[2], at: performance.now() };
@@ -505,7 +506,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
         dead = true; chunks?.drop(); clearTimeout(scanTimer); clearTimeout(tileTimer); clearInterval(sweeper);
         res.dispose(); ovl.dispose();
         gl.getExtension('WEBGL_lose_context')?.loseContext();
-      }, stats: () => ({ ...stats, resident: res.count(), residentBytes: res.bytes(), overviewTiles: ovl.count(), overviewBytes: ovl.bytes(), levels: [res.list.filter(m => m.level === 0).length, res.list.filter(m => m.level === 1).length], chunks: chunks?.stats(), lost }) };
+      }, stats: () => ({ ...stats, resident: res.count(), residentBytes: res.bytes(), overviewTiles: ovl.count(), overviewBytes: ovl.bytes(), levels: [res.list.filter(m => m.level === 0).length, res.list.filter(m => m.level === 1).length], chunks: chunks?.stats(), lost, eye: eye.map(Math.round), hidden: hiddenNow() }) };
     views.set(slot, live);
     // Nearest first to what the view is about, so that part is there at once and the rest fills in.
     chunks = PSE.meshJobs.view(workers, {
