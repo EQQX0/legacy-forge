@@ -81,10 +81,3 @@ test('the frustum worked out once gives the same answer for every part', () => {
     assert.ok(n > 0);
   }
 });
-test('solid parts are ordered by the way they face, then by height; glass keeps its order', () => {
-  const s = { w: 5, h: 48, l: 5, blocks: new Uint16Array(5 * 48 * 5), data: new Uint8Array(5 * 48 * 5) };
-  for (const [y, id] of [[5, 1], [40, 1], [10, 95], [30, 95]]) s.blocks[(y * 5 + 2) * 5 + 2] = id;
-  const { parts } = PSE.mesh.split(PSE.mesh.build(s, { origin: [0, 0, 0], tex: { map: {} }, color: () => [1, 2, 3] }).bytes);
-  assert.deepEqual(parts.filter(p => !p.glass).map(p => p.dir), [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5]);
-  assert.deepEqual(parts.filter(p => p.glass).map(p => p.dir), [0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5]);
-});

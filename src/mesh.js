@@ -460,7 +460,7 @@
     cam.z += (side * s - ahead * c) * speed * dt;
     cam.y += up * speed * dt;
   }
-  // Sorts a mesh's triangles into parts that can be skipped on their own: by the way they face, and by 16 blocks of height.
+  // Sorts a mesh's triangles into parts that can be skipped on their own: by 16 blocks of height, and by the way they face.
   // dir is 0 up, 1 east, 2 west, 3 south, 4 north, 5 down, and 6 for anything at an angle.
   function split(bytes) {
     const p = new Int16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2), groups = new Map();
@@ -469,10 +469,7 @@
       const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
       const dir = !nx && !nz && ny ? (ny > 0 ? 0 : 5) : !ny && !nz && nx ? (nx > 0 ? 1 : 2) : !nx && !ny && nz ? (nz > 0 ? 3 : 4) : 6;
-      const glass = bytes[t * 48 + 15] > 0, band = Math.floor(Math.min(p[a + 1], p[b + 1], p[c + 1]) / 256);
-      // Solid parts that face the same way sit together, so what is turned away leaves one gap, not one in every band.
-      // Glass is blended in the order it is drawn, so it stays in order of height.
-      const key = glass ? 1e6 + band * 8 + dir : dir * 1e4 + band;
+      const glass = bytes[t * 48 + 15] > 0, key = (glass ? 1e6 : 0) + Math.floor(Math.min(p[a + 1], p[b + 1], p[c + 1]) / 256) * 8 + dir;
       let g = groups.get(key);
       if (!g) groups.set(key, g = { dir, glass, tris: [], box: [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity] });
       g.tris.push(t);
