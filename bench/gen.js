@@ -63,18 +63,19 @@ function region(PSE, chunks) {
 }
 
 // Writes the world once, with whichever engine is given, and returns its region files.
-async function files(PSE, kind) {
+// side is how many chunks each way; bigger worlds repeat the same 8 by 8 chunks of building.
+async function files(PSE, kind, side = SIDE) {
   if (kind === 'real') {
     const dir = path.join(__dirname, '..', 'test', 'fixtures', 'regions');
     return fs.readdirSync(dir).map(name => ({ name, bytes: new Uint8Array(fs.readFileSync(path.join(dir, name))) }));
   }
   const chunks = [];
-  for (let cx = 0; cx < SIDE; cx++) for (let cz = 0; cz < SIDE; cz++) chunks.push(chunk(PSE, cx, cz));
+  for (let cx = 0; cx < side; cx++) for (let cz = 0; cz < side; cz++) chunks.push(chunk(PSE, cx, cz));
   const world = await PSE.terrain.open([{ name: 'GAMEDATA_00000000', bytes: region(PSE, chunks) }]);
   if (kind === 'empty') return [{ name: 'GAMEDATA_00000000', bytes: region(PSE, chunks) }];
   const s = blocks(kind), N = PSE.nbt;
   s.tiles = s.tiles.map(t => N.C({ id: N.Str(t.id), x: N.I(t.x), y: N.I(t.y), z: N.I(t.z), ...(t.text ? { Text1: N.Str(t.text) } : {}), ...(t.skull != null ? { SkullType: N.B(t.skull), Rot: N.B(t.skull * 2) } : {}) }));
-  if (!world.paste(0, [0, 0, 0], s)) throw new Error('could not build ' + kind);
+  for (let x = 0; x < side; x += SIDE) for (let z = 0; z < side; z += SIDE) if (!world.paste(0, [x * 16, 0, z * 16], s)) throw new Error('could not build ' + kind);
   return world.export();
 }
 module.exports = { files, SIDE, KINDS: ['empty', 'solid', 'rolling', 'caves', 'trees', 'mixed', 'real'] };
