@@ -363,23 +363,28 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       if (dead || lost || !overviewState) return;
       // Not on the page yet, or hidden: look again shortly.
       if (hiddenNow()) { tileTimer = setTimeout(growOverview, 250); return; }
-      const todo = overviewState.pending(eye[0], eye[2]), end = performance.now() + 8;
+      // Chunks near the camera come first: while they are being built the overview takes a small share of each moment.
+      const busy = chunks && (chunks.stats().queued || chunks.stats().inFlight);
+      const todo = overviewState.pending(eye[0], eye[2]), end = performance.now() + (busy ? 4 : 10);
       let n = 0;
       while (todo.length && (n === 0 || performance.now() < end)) {
         const t = todo.shift(), key = 'T' + t.key, built = overviewState.build(t);
         stats.tileBuilds++; n++;
         ovl.drop(key, 0);
-        if (built) ovl.put(key, 0, built.split, built.box, { x: t.tx * config.tile, z: t.tz * config.tile, high: 0 });
+        if (built) ovl.put(key, 0, built.split, built.box, { x: t.tx * config.tile, z: t.tz * config.tile, high: 0, step: overviewState.step });
+        // Judge by the tiles built at this size so far: if the whole would not fit the share, go coarser now, before more is built.
+        const mine = ovl.list.filter(m => m.step === overviewState.step);
+        if (mine.length >= 3 && mine.reduce((n, m) => n + m.bytes, 0) / mine.length * overviewState.tiles.size > config.overview && overviewState.coarser()) { todo.length = 0; break; }
       }
       paint();
-      if (todo.length) { tileTimer = setTimeout(growOverview, 16); return; }
+      if (todo.length || overviewState.pending(0, 0).length) { tileTimer = setTimeout(growOverview, busy ? 24 : 16); return; }
       // Done at this size and over the overview's share of the card: go coarser and build the tiles again.
-      if (ovl.bytes() > config.overview && overviewState.coarser()) tileTimer = setTimeout(growOverview, 16);
+      if (ovl.bytes() > config.overview * 1.2 && overviewState.coarser()) tileTimer = setTimeout(growOverview, 16);
     }
     function startOverview() {
       if (!chunks) return;
       const count = [...chunks.entries()].length;
-      overviewState = PSE.stream.overview(world, dim, { color: PSE.blockColor, tile: config.tile, step: count > 8192 ? 4 : count > 2048 ? 2 : 1, signature: c => world.signature?.(dim, c.x, c.z) });
+      overviewState = PSE.stream.overview(world, dim, { color: PSE.blockColor, tile: config.tile, step: count > 8192 ? 8 : count > 2048 ? 4 : 1, signature: c => world.signature?.(dim, c.x, c.z) });
       growOverview();
     }
     // Called every frame, and keeps scanning going while the camera moves.
