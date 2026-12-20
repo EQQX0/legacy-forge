@@ -98,3 +98,15 @@ test('a save that does not show its ground is refused', async () => {
   assert.equal(w.superflat(), null);
   await assert.rejects(w.generate([[0, 0]]));
 });
+test('other layers are learnt just the same', async () => {
+  const src = files(), w = await T.open(src), top = w.superflat().layers.at(-1).to;
+  // Sandstone over the whole world, two levels thick, in place of the grass and one above it.
+  w.fill(0, [-432, top, -432], [431, top + 1, 431], 24, 0);
+  const custom = after(src, await w.export()), c = await T.open(custom), ground = c.superflat();
+  assert.deepEqual(ground.layers.at(-1), { id: 24, data: 0, from: top, to: top + 1 });
+  const [x, z] = c.missing(64)[0];
+  await c.generate([[x, z]]);
+  const again = await T.open(after(custom, await c.export()));
+  assert.equal(again.get(0, x * 16 + 5, top + 1, z * 16 + 5).id, 24);
+  assert.equal(again.get(0, x * 16 + 5, top + 2, z * 16 + 5).id, 0);
+});
