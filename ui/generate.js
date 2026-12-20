@@ -71,7 +71,7 @@
       const list = world.missing(width);
       if (!list.length) return UI.toast('There are no missing chunks in that area');
       const mb = Math.max(1, Math.round(list.length * BYTES / 1e6));
-      if (await UI.confirm(`Generate ${num(list.length)} chunks?`, `This adds about ${mb} MB to your save. It has not been tried on a PS4, so keep a copy of your old save.`, 'Generate')) await run(world, list, L.XZSize);
+      if (await UI.confirm(`Generate ${num(list.length)} chunks?`, `This adds about ${mb} MB to your save. Keep a copy of your old save.`, 'Generate')) await run(world, list, L.XZSize);
     };
     const map = L.XZSize ? chunkMap(world, L.XZSize) : null;
     return h('div', { className: 'card gen-card' }, h('h2', {}, 'Chunks'), area ? UI.field('Area', area) : null,

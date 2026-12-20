@@ -110,3 +110,11 @@ test('other layers are learnt just the same', async () => {
   assert.equal(again.get(0, x * 16 + 5, top + 1, z * 16 + 5).id, 24);
   assert.equal(again.get(0, x * 16 + 5, top + 2, z * 16 + 5).id, 0);
 });
+test('the export knows when it holds block files the save did not have', async () => {
+  const w = await T.open(files());
+  assert.equal(w.addsFiles(), false);
+  await w.generate(w.missing(72));
+  assert.equal(w.addsFiles(), true);
+  w.undo();
+  assert.equal(w.addsFiles(), false);
+});

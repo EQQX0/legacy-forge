@@ -404,7 +404,9 @@
     const steps = [];
     const part = (slot, what) => {
       steps.push(h('li', {}, `In your bot thread, run /encrypt with both options False and send it your original .${slot} and .${slot}.bin files.`));
-      steps.push(h('li', {}, `When it asks for replacement files, send everything from the folder "send with your .${slot} files" (${what}). Keep the names as they are.`));
+      // The bot turns away files the save did not have when they are attached in Discord, but not from a Drive link.
+      if (slot === 1 && w?.addsFiles()) steps.push(h('li', {}, `When it asks for replacement files, put everything from the folder "send with your .1 files" in a Google Drive folder and send it the folder's link. Attaching them in Discord will not work. Keep the names as they are.`));
+      else steps.push(h('li', {}, `When it asks for replacement files, send everything from the folder "send with your .${slot} files" (${what}). Keep the names as they are.`));
     };
     if (zero || !one) part(0, [ch.length || !renamed ? 'GAMEDATA' : null, renamed ? 'param.sfo' : null].filter(Boolean).join(' and '));
     if (one) part(1, [blocks ? 'the GAMEDATA_ files' : null, renamed ? 'param.sfo' : null].filter(Boolean).join(' and '));

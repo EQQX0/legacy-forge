@@ -229,7 +229,7 @@
     const at = (dim, x, z) => chunks.get(`${dim}:${x >> 4}:${z >> 4}`);
     const regionFor = name => {
       let r = regions.find(r => r.name === name);
-      if (!r) regions.push(r = { name, bytes: new Uint8Array(8192), chunks: [] });
+      if (!r) regions.push(r = { name, bytes: new Uint8Array(8192), chunks: [], fresh: true });
       return r;
     };
     // A chunk this site makes. It has no "original": it was not in the save that was opened.
@@ -313,6 +313,8 @@
         }
         return step.length;
       },
+      // Whether the download will hold block files the opened save did not have.
+      addsFiles: () => regions.some(r => r.fresh && r.chunks.length > 0),
       isGenerated: (dim, x, z) => !!chunks.get(`${dim}:${x}:${z}`)?.base,
       // Every chunk, as [x, z, made by this site].
       *places(dim) { for (const k of chunks.values()) if (k.dim === dim) yield [k.x, k.z, !!k.base]; },

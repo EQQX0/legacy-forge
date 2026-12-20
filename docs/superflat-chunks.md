@@ -19,4 +19,6 @@
 
 ## PS4
 
-Not tested on a console. Open questions: whether the save container has room for the extra data, and whether the bot accepts `GAMEDATA_` files the save did not have before.
+Tested on a PS4 on 2026-12-20: generated chunks load, both in region files the save had and in new ones. The bot's `/encrypt` takes new `GAMEDATA_` files from a Google Drive folder link and refuses them as Discord attachments.
+
+Not tested: a whole Large world (about 29 MB of block files).
