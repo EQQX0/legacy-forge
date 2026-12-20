@@ -220,8 +220,8 @@
         let lo = 255, hi = 0;
         const [x0, x1] = [T.box[0], T.box[2]].sort((a, b) => a - b), [z0, z1] = [T.box[1], T.box[3]].sort((a, b) => a - b);
         for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) { const t = pic ? pic.top(x, z) : -1; if (t >= 0) { lo = Math.min(lo, t); hi = Math.max(hi, t); } }
-        // Editing starts a block under the lowest ground, as the owner asked; a building being copied starts above the ground.
-        T.y = hi >= lo ? [editing ? Math.max(0, lo - 1) : Math.min(lo + 1, hi), hi] : [0, 0];
+        // Editing starts on the lowest ground block; a building being copied starts above the ground.
+        T.y = hi >= lo ? [editing ? lo : Math.min(lo + 1, hi), hi] : [0, 0];
         refresh();
       } else if (importing && !d.moved && d.button === 0 && M.s) {
         const [x, z] = blockAt(e), t = topAt(x, z);
