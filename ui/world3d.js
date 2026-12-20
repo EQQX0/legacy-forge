@@ -94,7 +94,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     const cv = h('canvas', { className: 'w3-canvas', tabIndex: 0, role: 'img', 'aria-label': 'Your world in 3D. Drag to turn, right drag or arrow keys to move, scroll to zoom.' });
     const status = h('span', { className: 'dim', role: 'status' });
     const speedText = h('span', {}, '120');
-    const stage = h('div', { className: 'w3-stage' }, cv, h('p', { className: 'w3-keys' }, 'W A S D to move   Mouse to look   Space up   Shift down   Arrows ↑ ↓ speed: ', speedText, '   Esc to leave'));
+    const stage = h('div', { className: 'w3-stage' }, cv, h('p', { className: 'w3-keys' }, 'W A S D to move   Mouse to look   Space up   Shift down   Arrows ↑ ↓ speed: ', speedText, opts.compare ? '   B before / after' : '', '   Esc to leave'));
     const full = () => document.fullscreenElement === stage;
     const fullBtn = h('button', { type: 'button', onclick: () => {
       stage.requestFullscreen().catch(() => UI.toast('Your browser would not open full screen'));
@@ -388,6 +388,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     cv.onkeydown = e => {
       if (cam.fly && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); faster(e.key === 'ArrowUp'); return; }
       if (e.key === 'Escape' && full()) { document.exitFullscreen(); return; }
+      if (e.code === 'KeyB' && live.toggle && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); live.toggle(); return; }
       if (cam.fly && FLY_KEYS.includes(e.code) && !e.ctrlKey && !e.metaKey) {
         e.preventDefault(); keys.add(e.code);
         if (!flying) glide(performance.now());
@@ -410,20 +411,29 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
   };
   // Two views of the same spot with one camera, so switching between them only changes the blocks.
   const pairs = new Map();
-  UI.beforeAfter = (id, world, { dim, paste, center, dist, key, jump }) => {
+  UI.beforeAfter = (id, world, { dim, paste, center, dist, key, jump, edit, stay }) => {
     let p = pairs.get(id);
-    if (!p || p.world !== world || p.key !== key) pairs.set(id, p = { world, key, side: p?.side || 'after', cam: { x: center[0], y: center[1], z: center[2], ...START, ...WHOLE } });
+    // "stay" keeps the camera where it is when the key changes, so edits do not throw the view back to the start.
+    if (p && p.world === world && p.key !== key && stay) p.key = key;
+    else if (!p || p.world !== world || p.key !== key) pairs.set(id, p = { world, key, side: p?.side || 'after', cam: { x: center[0], y: center[1], z: center[2], ...START, ...WHOLE } });
     const all = [[-1e6, -1e6], [1e6, 1e6]];
-    const view = (side, o) => UI.world3d(world.preview(dim, ...all, o), dim, center, { slot: id + ':' + side, owner: world, key, cam: p.cam, dist, whole: jump });
+    const view = (side, o) => UI.world3d(world.preview(dim, ...all, o), dim, center, { slot: id + ':' + side, owner: world, key, cam: p.cam, dist, whole: jump, edit, compare: true });
     const els = { before: view('before', paste ? {} : { original: true }), after: view('after', paste ? { paste } : {}) };
     const tabs = h('div', { className: 'row ba-tabs', role: 'group', 'aria-label': 'Before or after' });
+    const stageOf = side => els[side].querySelector('.w3-stage');
     const show = side => {
+      const old = p.side, fs = document.fullscreenElement;
       p.side = side;
-      for (const [k, el] of Object.entries(els)) el.hidden = k !== side;
+      els[side].hidden = false;
+      // In full screen the other side takes over the screen first, then the one left behind is hidden.
+      const carry = fs && old !== side && fs === stageOf(old);
+      const hideOthers = () => { for (const [k, el] of Object.entries(els)) el.hidden = k !== side; };
+      if (carry) stageOf(side).requestFullscreen().then(hideOthers, hideOthers); else hideOthers();
       tabs.replaceChildren(...[['before', 'Before'], ['after', 'After']].map(([k, text]) =>
         h('button', { type: 'button', className: k === side ? 'primary' : '', 'aria-pressed': String(k === side), onclick: () => show(k) }, text)));
-      requestAnimationFrame(() => views.get(id + ':' + side)?.wake());
+      requestAnimationFrame(() => { const v = views.get(id + ':' + side); v?.wake(); if (carry) stageOf(side).querySelector('canvas')?.focus({ preventScroll: true }); });
     };
+    for (const side of ['before', 'after']) { const v = views.get(id + ':' + side); if (v) v.toggle = () => show(p.side === 'before' ? 'after' : 'before'); }
     show(p.side);
     return h('div', { className: 'ba' }, tabs, els.before, els.after);
   };

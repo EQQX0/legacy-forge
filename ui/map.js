@@ -194,8 +194,14 @@
   const TOOLS = [['move', 'Players and mobs'], ['blocks', 'Teleport blocks'], ['edit', 'Edit blocks'], ['import', 'Add a building'], ['export', 'Copy a building'], ['picture', 'Image converter']];
   const BUILD = new Set(['edit', 'import', 'export', 'picture']);
   UI.mapTool = k => { M.tool = k; M.sel = null; UI.render(); };
+  // The 3D view stays on while you change tools. Players and mobs have no 3D view, so that one goes back to the flat map.
   const toolRow = tool => h('div', { className: 'row wm-tools', role: 'group', 'aria-label': 'Tool' }, TOOLS.map(([k, text]) =>
-    h('button', { type: 'button', className: tool === k ? 'primary' : '', 'aria-pressed': String(tool === k), onclick: () => UI.mapTool(k) }, text)));
+    h('button', { type: 'button', className: tool === k ? 'primary' : '', 'aria-pressed': String(tool === k), onclick: () => {
+      const in3d = M.tool === '3d' || (BUILD.has(M.tool) && M.see3d);
+      M.see3d = in3d && BUILD.has(k);
+      if (in3d && k === 'blocks') { M.back = 'blocks'; return UI.mapTool('3d'); }
+      UI.mapTool(k);
+    } }, text)));
   function page() {
     if (BUILD.has(M.tool) && S.blocks?.world) return UI.buildPage(M.tool, toolRow(M.tool), M);
     const dims = DIMS.filter(d => d.id === 0 || A().has(d.file));

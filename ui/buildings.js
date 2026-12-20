@@ -38,7 +38,7 @@
     return [...n].sort((a, b) => b[1] - a[1]);
   }
   const num = v => v.toLocaleString('en-US');
-  const art = { bmp: null, name: '', size: 64, standing: true, s: null };
+  const art = { bmp: null, name: '', size: 64, standing: true, s: null, v: 0 };
   function picturePanel(done) {
     const input = h('input', { type: 'file', accept: 'image/*', hidden: true });
     input.onchange = async () => {
@@ -57,7 +57,7 @@
       const w = Math.max(1, Math.round(art.bmp.width * k)), hh = Math.max(1, Math.round(art.bmp.height * k));
       const t = h('canvas', { width: w, height: hh }), g = t.getContext('2d', { willReadFrequently: true });
       g.imageSmoothingQuality = 'high'; g.drawImage(art.bmp, 0, 0, w, hh);
-      art.s = PSE.pixelart.blocks(g.getImageData(0, 0, w, hh).data, w, hh, { standing: art.standing });
+      art.s = PSE.pixelart.blocks(g.getImageData(0, 0, w, hh).data, w, hh, { standing: art.standing }); art.v++;
       cv.width = w; cv.height = hh;
       const c = cv.getContext('2d'), img = c.createImageData(w, hh);
       for (let row = 0; row < hh; row++) for (let x = 0; x < w; x++) {
@@ -97,7 +97,15 @@
     const world = S.blocks?.world;
     if (!world) return h('div', {}, title, h('p', { className: 'note' }, 'Your zip has no .1 files, so there are no blocks to copy or place. Decrypt your .0 and .1 files together with the bot and open that zip.'));
     if (owner !== world) { owner = world; Object.assign(M, { view: null, at: null, box: null, y: null, from: null }); }
-    if (M.mode === 'picture') return h('div', {}, title, tabs(), picturePanel((s, file) => { Object.assign(M, { s, file, at: null, from: null, mode: 'import' }); UI.mapTool('import'); }));
+    if (M.mode === 'picture') {
+      const panel = picturePanel((s, file) => { Object.assign(M, { s, file, at: null, from: null, mode: 'import' }); UI.mapTool('import'); });
+      // The converted picture, standing in 3D, when the 3D view is on.
+      if (!shared.see3d || !art.s) return h('div', {}, title, tabs(), panel, art.s ? h('div', { className: 'row' }, h('button', { type: 'button', onclick: () => { shared.see3d = true; UI.render(); } }, '3D view')) : null);
+      const s = art.s;
+      return h('div', {}, title, tabs(), h('div', { className: 'wm' }, h('div', {}, UI.world3d(PSE.schematic.asWorld(s), 0, [s.w / 2, 1 + s.h / 3, s.l / 2],
+        { slot: 'building', owner: s, key: art.v, dist: Math.max(30, Math.max(s.w, s.h, s.l) * 1.9) }),
+        h('div', { className: 'row wm-zoom' }, h('button', { type: 'button', onclick: () => { shared.see3d = false; UI.render(); } }, 'Top view'))), panel));
+    }
     const importing = M.mode === 'import', editing = M.mode === 'edit';
     const T = M, src = world;
     const dims = src ? DIMS.filter(d => src.count(d.id)) : [];
@@ -117,7 +125,7 @@
     const showCompare = () => {
       const s = M.s, at = M.at;
       // The before and after view lays a building over the world as it is, which would still show a moved one in its old place.
-      if (!importing || !s || !at || M.from) return compare.replaceChildren();
+      if (!importing || !s || !at || M.from || shared.see3d) return compare.replaceChildren();
       const key = [M.dim, idOf(s), at, M.air].join('|');
       if (M.placed === key + '|' + world.stamp()) return compare.replaceChildren(h('p', { className: 'note' }, 'This building is in your world now. The Export page shows your whole world before and after.'));
       if (!M.open3d.compare) return compare.replaceChildren(closed('compare', 'Your world before and after', showCompare));
@@ -383,7 +391,7 @@
           button('Clear', () => run('Cleared', 0, 0), { className: 'danger' }),
           button('Undo', () => { world.undo(); after('Undid the last block change'); }, { disabled: !world.edits() }))];
     }
-    const in3d = editing && M.see3d;
+    const in3d = !!shared.see3d;
     const corners = () => T.box && T.y && [[Math.min(T.box[0], T.box[2]), T.y[0], Math.min(T.box[1], T.box[3])], [Math.max(T.box[0], T.box[2]), T.y[1], Math.max(T.box[1], T.box[3])]];
     // Left click puts one corner on the block, right click the other.
     const clicked = { from: null, to: null };
@@ -393,9 +401,24 @@
       T.box = [p[0], p[2], q[0], q[2]]; T.y = [Math.min(p[1], q[1]), Math.max(p[1], q[1])];
       refresh();
     };
-    const view3 = () => UI.world3d(world, T.dim, T.box ? [(T.box[0] + T.box[2]) / 2, T.y[0], (T.box[1] + T.box[3]) / 2] : [v.x, 64, v.z], {
-      slot: 'edit', dist: 60, edit: { box: clicked, area: corners, gates: () => [], pick: (hit, button) => choose(hit.at, button) },
-    });
+    // In 3D a click picks the same thing as on the flat map: the corners of a box, or where a building goes.
+    const pick3 = (hit, button) => {
+      if (!importing) return choose(hit.at, button);
+      if (!M.s) return UI.toast('Choose a building file first');
+      M.at = hit.at.map((n, i) => n + hit.face[i]); UI.render();
+    };
+    const footprint = () => importing ? (M.s && M.at ? [M.at, [M.at[0] + M.s.w - 1, M.at[1] + M.s.h - 1, M.at[2] + M.s.l - 1]] : null) : corners();
+    const view3 = () => {
+      const edit = { box: clicked, area: footprint, gates: () => [], pick: pick3 };
+      const placed = importing && M.s && M.at && !M.from;
+      const center = placed ? [M.at[0] + M.s.w / 2, M.at[1] + M.s.h / 3, M.at[2] + M.s.l / 2]
+        : T.box ? [(T.box[0] + T.box[2]) / 2, T.y[0], (T.box[1] + T.box[3]) / 2] : [v.x, 64, v.z];
+      // Before and after: the building laid over the world, or the world as it was opened. Press B in full screen to switch.
+      if (placed) return UI.beforeAfter('import3d', world, { dim: T.dim, edit, paste: { origin: [...M.at], s: M.s, air: M.air }, center, dist: Math.max(50, Math.max(M.s.w, M.s.h, M.s.l) * 2),
+        key: [T.dim, idOf(M.s), M.at, M.air, world.stamp()].join('|') });
+      if (editing && world.edits()) return UI.beforeAfter('edit3d', world, { dim: T.dim, edit, center, dist: 60, stay: true, key: [T.dim, world.stamp()].join('|') });
+      return UI.world3d(world, T.dim, center, { slot: 'edit', dist: 60, edit });
+    };
     function refresh() {
       panel.replaceChildren(...(importing ? importPanel() : exportPanel()).filter(Boolean));
       const [a, b] = corners() || [];
@@ -416,7 +439,7 @@
           h('div', { className: 'row wm-zoom' },
             in3d ? null : [h('button', { type: 'button', 'aria-label': 'Zoom in', onclick: () => zoom(1.5) }, '+'),
               h('button', { type: 'button', 'aria-label': 'Zoom out', onclick: () => zoom(1 / 1.5) }, '−')],
-            editing ? h('button', { type: 'button', onclick: () => { M.see3d = !M.see3d; UI.render(); } }, in3d ? 'Top view' : '3D view') : null)),
+            h('button', { type: 'button', onclick: () => { shared.see3d = !shared.see3d; UI.render(); } }, in3d ? 'Top view' : '3D view'))),
         panel), compare, below);
   }
 })();
