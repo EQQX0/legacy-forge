@@ -119,7 +119,7 @@
   }
 
   // The chunks of one view: what has to be built, in what order, and whether an answer is still wanted.
-  // show(chunk, { box, split }) and remove(chunk) change the screen. focus() is the point to build outward from.
+  // show(chunk, { box, split }, index) and remove(chunk) change the screen; index is the chunk's place among world.surfaces(). focus() is the point to build outward from.
   function view(pool, { world, dim, sign, focus, visible = () => true, show, remove, progress }) {
     const chunks = new Map();
     let queue = [], urgent = [], alive = true, gathering = true, unsorted = true, sorted = null, done = 0, fresh = false, gatherTimer = 0, timer = 0;
@@ -133,7 +133,7 @@
     function note(c) {
       const key = c.x + ',' + c.z, e = chunks.get(key);
       if (e) { e.c = c; e.seen = signed(c); return; }
-      const made = { c, seen: signed(c), rev: 0, have: undefined, done: false, flight: null, queued: false, local: false };
+      const made = { c, seen: signed(c), rev: 0, have: undefined, done: false, flight: null, queued: false, local: false, index: chunks.size };
       chunks.set(key, made);
       push(made);
     }
@@ -149,14 +149,15 @@
       if (!unsorted && sorted && Math.hypot(f.x - sorted.x, f.z - sorted.z) <= 32) return;
       sorted = { x: f.x, z: f.z };
       const far = e => Math.hypot(e.c.x * 16 - sorted.x, e.c.z * 16 - sorted.z);
-      queue.sort((a, b) => far(b) - far(a));
-      urgent.sort((a, b) => far(b) - far(a));
+      const last = (a, b) => far(b) - far(a) || b.index - a.index;
+      queue.sort(last);
+      urgent.sort(last);
       unsorted = false;
     }
     function accept(e, sig, value) {
       e.have = sig;
       if (!e.done) { e.done = true; done++; }
-      if (value.split) show(e.c, value); else remove(e.c);
+      if (value.split) show(e.c, value, e.index); else remove(e.c);
       progress?.(done, chunks.size, fresh);
     }
     function failed(e, sig, error) {

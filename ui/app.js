@@ -12,6 +12,7 @@
     const session = saved ? await PSE.save.resume(found.main.bytes, saved.session) : await PSE.save.open(found.main.bytes);
     const world = found.blocks.length ? await PSE.terrain.open(found.blocks) : null;
     if (world && saved?.blocks) world.restore(saved.blocks);
+    UI.drop3d();
     S.session = session; S.blocks = world && { world, pictures: {} };
     S.sfo = found.sfo; S.thumb = found.thumb; S.worldName = saved?.worldName ?? null;
     S.loot = saved?.loot || []; S.file = null; Object.assign(S.map, { dim: 0, sel: null, view: null, box: null });
@@ -74,6 +75,7 @@
     const unsaved = S.session.changes().length || S.blocks?.world.edits() || S.worldName != null;
     if (unsaved && !await UI.confirm('Close this world?', 'Your changes are deleted from this browser. Export first if you want to keep them.', 'Close it')) return;
     lost = true;
+    UI.drop3d();
     S.session = null; S.blocks = null; S.sfo = []; S.thumb = null; S.worldName = null; kept = null;
     await UI.keep.clear().catch(() => {});
     lost = false;

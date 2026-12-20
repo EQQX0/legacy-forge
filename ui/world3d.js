@@ -1,8 +1,6 @@
-// The whole saved world in 3D, drawn with WebGL 2: Minecraft textures and fog. Chunks are built nearest first.
+// The whole saved world in 3D, drawn with WebGL 2: Minecraft textures and fog. Chunks are built nearest first, in workers (src/meshjobs.js).
 (() => {
-  const PSE = globalThis.PSE, UI = PSE.ui, { h } = UI, B = PSE.blockInfo;
-  const rgb = {};
-  const color = (id, data) => (rgb[id * 16 + data] ||= (B.colorOf(id, data) || '#9a8f7f').replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3').match(/[0-9a-f]{2}/gi).map(x => parseInt(x, 16)));
+  const PSE = globalThis.PSE, UI = PSE.ui, { h } = UI;
   // Minecraft's chat colors, by the character after a section sign.
   const INK = { 0: '#000000', 1: '#0000aa', 2: '#00aa00', 3: '#00aaaa', 4: '#aa0000', 5: '#aa00aa', 6: '#ffaa00', 7: '#aaaaaa', 8: '#555555', 9: '#5555ff', a: '#55ff55', b: '#55ffff', c: '#ff5555', d: '#ff55ff', e: '#ffff55', f: '#ffffff' };
   const FONT = '13px "Legacy Pixel", monospace';
@@ -22,13 +20,6 @@
       for (const r of runs) { g.fillStyle = r.ink; g.fillText(r.text, x, 0); x += g.measureText(r.text).width; }
       g.restore();
     });
-  }
-  function mesh(world, dim, c, sign) {
-    let top = 0;
-    for (const t of c.tops) if (t > top) top = t;
-    const x0 = c.x * 16, z0 = c.z * 16;
-    const s = world.copy(dim, [x0 - 1, 0, z0 - 1], [x0 + 16, top + 1, z0 + 16]);
-    return { box: [x0, 0, z0, x0 + 16, top + 1, z0 + 16], ...PSE.mesh.build(s, { origin: [x0 - 1, 0, z0 - 1], tex: PSE.blockTextures, color, ground: true, sign }) };
   }
   const HEAD = `#version 300 es
 precision highp float;
@@ -80,6 +71,18 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
   const views = new Map();
   // What signs say, numbered once for all views, because built chunks refer to the numbers.
   const written = new Map(), MAX_SIGNS = 512;
+  // One set of workers for all views. A page opened from a file cannot start them, and then the chunks are built here.
+  const workers = PSE.meshJobs.pool({
+    spawn: typeof Worker === 'function' && (() => new Worker('src/meshworker.js')),
+    size: Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)),
+    hidden: () => document.hidden,
+  });
+  document.addEventListener('visibilitychange', () => workers.rearm());
+  // A closed world takes its views, their workers and its built chunks with it.
+  UI.drop3d = () => {
+    for (const v of views.values()) v.drop();
+    views.clear(); pairs.clear(); PSE.mesh.forget();
+  };
   // opts, for anything other than the Map tab: slot names the view, owner and key say when it has to be rebuilt, cam and dist place the camera.
   UI.world3d = (world, dim, start, opts = {}) => {
     const slot = opts.slot || 'map', owner = opts.owner || world, home = { ...START, dist: opts.dist || START.dist };
@@ -198,10 +201,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       const { eye, dir } = PSE.mesh.ray(cam, (e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2, r.width / r.height);
       return PSE.mesh.pick((x, y, z) => y >= 0 && y < 256 && world.get(dim, x, y, z).id !== 0, eye, dir, cam.dist + 1300);
     }
-    let queued = false, dead = false, timer = 0;
-    // Nearest first to what the view is about, so that part is there at once and the rest fills in.
-    const first = opts.whole ? { x: start[0], z: start[2] } : cam;
-    const todo = [...world.surfaces(dim)].sort((a, b) => Math.hypot(a.x * 16 - first.x, a.z * 16 - first.z) - Math.hypot(b.x * 16 - first.x, b.z * 16 - first.z));
+    let queued = false, dead = false, chunks = null;
     // Only what can show up is drawn: not what is behind or beside the camera, not faces turned away, not what the fog hides.
     function drawMeshes(planes, far, glass) {
       for (let i = 0; i < meshes.length; i++) {
@@ -255,60 +255,45 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       outline(view);
     }
     const paint = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
-    const total = todo.length;
-    let done = 0;
-    // What each chunk on screen was built from, so a change can tell which ones it touched.
-    const have = new Map(), signed = c => world.signature?.(dim, c.x, c.z);
-    let fresh = false;
-    function work() {
-      if (dead) return;
-      // While the view is closed, build in shorter bursts so the rest of the site stays smooth.
-      const t0 = performance.now(), open = cv.isConnected && !el.hidden;
-      while (done < total && performance.now() - t0 < (open ? 40 : 30)) {
-        upload(todo[done++]);
-      }
-      status.textContent = done < total && fresh ? `Building your map in 3D: ${Math.floor(done / total * 100)}%` : '';
+    // The mesh on screen for each chunk, so a newer one can take its place.
+    const built = new Map(), from = opts.whole ? { x: start[0], z: start[2] } : { x: cam.x, z: cam.z };
+    // Glass blends in the order chunks are drawn, so they are kept nearest first whichever answer lands first.
+    // A chunk built again after a change goes behind those from before that change.
+    let change = 0;
+    const after = (a, b) => a.change - b.change || a.far - b.far || a.index - b.index;
+    function remove(c) {
+      const at = c.x + ',' + c.z, m = built.get(at);
+      if (!m) return;
+      gl.deleteVertexArray(m.vao); gl.deleteBuffer(m.buf); meshes.splice(meshes.indexOf(m), 1); built.delete(at);
       paint();
-      if (done < total) timer = setTimeout(work, open ? 10 : 8);
     }
-    function upload(c) {
-        const key = signed(c);
-        have.set(c.x + ',' + c.z, key);
-        const { split, box } = PSE.mesh.cached(key, () => {
-          fresh = true;
-          const m = mesh(world, dim, c, sign);
-          return { box: m.box, split: m.count ? PSE.mesh.split(m.bytes) : null };
-        });
-        if (!split) return;
-        const vao = gl.createVertexArray(), buf = gl.createBuffer();
-        gl.bindVertexArray(vao);
-        gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, split.bytes, gl.STATIC_DRAW);
-        for (let i = 0; i < 4; i++) gl.enableVertexAttribArray(i);
-        gl.vertexAttribPointer(0, 3, gl.SHORT, false, 16, 0);
-        gl.vertexAttribIPointer(1, 1, gl.UNSIGNED_SHORT, 16, 6);
-        gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, false, 16, 8);
-        gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, false, 16, 12);
-        gl.bindVertexArray(null);
-        meshes.push({ vao, buf, parts: split.parts, box, x: c.x, z: c.z, glass: split.parts.some(p => p.glass), seen: false });
+    function show(c, { split, box }, index) {
+      const again = built.has(c.x + ',' + c.z);
+      remove(c);
+      const vao = gl.createVertexArray(), buf = gl.createBuffer();
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, split.bytes, gl.STATIC_DRAW);
+      for (let i = 0; i < 4; i++) gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(0, 3, gl.SHORT, false, 16, 0);
+      gl.vertexAttribIPointer(1, 1, gl.UNSIGNED_SHORT, 16, 6);
+      gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, false, 16, 8);
+      gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, false, 16, 12);
+      gl.bindVertexArray(null);
+      const m = { vao, buf, parts: split.parts, box, x: c.x, z: c.z, glass: split.parts.some(p => p.glass), seen: false, index, change: again ? change : 0, far: Math.hypot(c.x * 16 - from.x, c.z * 16 - from.z) };
+      let i = meshes.length;
+      while (i && after(meshes[i - 1], m) > 0) i--;
+      meshes.splice(i, 0, m); built.set(c.x + ',' + c.z, m);
+      paint();
+    }
+    function progress(done, total, fresh) {
+      const text = done < total && fresh ? `Building your map in 3D: ${Math.floor(done / total * 100)}%` : '';
+      if (status.textContent !== text) status.textContent = text;
     }
     function refresh(next, nextWorld, nextCam) {
       world = nextWorld;
       if (nextCam) cam = live.cam = nextCam;
-      const now = new Map([...world.surfaces(dim)].map(c => [c.x + ',' + c.z, c])), stale = new Set();
-      todo.forEach((c, i) => {
-        const at = c.x + ',' + c.z, latest = now.get(at);
-        if (!latest) return;
-        todo[i] = latest;
-        const key = signed(latest);
-        if (i < done && (key == null || have.get(at) !== key)) stale.add(at);
-      });
-      for (let i = meshes.length - 1; i >= 0; i--) {
-        const m = meshes[i];
-        if (!stale.has(m.x + ',' + m.z)) continue;
-        gl.deleteVertexArray(m.vao); gl.deleteBuffer(m.buf); meshes.splice(i, 1);
-      }
-      for (const c of todo.slice(0, done)) if (stale.has(c.x + ',' + c.z)) upload(c);
-      live.key = next; hover = null;
+      live.key = next; hover = null; change++;
+      chunks.refresh(world);
     }
     let drag = null, speed = 120, flying = 0;
     const keys = new Set(), FLY_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'ShiftRight'];
@@ -403,9 +388,14 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       cam.dist = Math.max(12, Math.min(2500, cam.dist * (e.deltaY < 0 ? 1 / 1.15 : 1.15))); paint(); }, { passive: false });
     new ResizeObserver(paint).observe(cv);
     el.wake = paint;
-    live = { owner, dim, key, cam, el, edit: opts.edit || null, refresh, wake() { paint(); }, drop() { dead = true; clearTimeout(timer); gl.getExtension('WEBGL_lose_context')?.loseContext(); } };
+    live = { owner, dim, key, cam, el, edit: opts.edit || null, refresh, wake() { paint(); }, drop() { dead = true; chunks?.drop(); gl.getExtension('WEBGL_lose_context')?.loseContext(); } };
     views.set(slot, live);
-    work();
+    // Nearest first to what the view is about, so that part is there at once and the rest fills in.
+    chunks = PSE.meshJobs.view(workers, {
+      world, dim, sign, show, remove, progress,
+      focus: () => (opts.whole ? { x: start[0], z: start[2] } : cam),
+      visible: () => cv.isConnected && !el.hidden,
+    });
     return el;
   };
   // Two views of the same spot with one camera, so switching between them only changes the blocks.
