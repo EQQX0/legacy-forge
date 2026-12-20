@@ -27,24 +27,30 @@ precision highp sampler2DArray;
 `;
   const VS = HEAD + `in vec3 pos; in uint tile; in vec4 uvlf; in vec4 tint;
 uniform mat4 cam;
-out vec3 vuv, vtint; out float vao, vdepth, vglass; flat out int vface;
+out vec3 vuv, vtint, vworld; out float vao, vdepth, vglass; flat out int vface;
 const vec3 OUT[7] = vec3[7](vec3(0,1,0), vec3(1,0,0), vec3(-1,0,0), vec3(0,0,1), vec3(0,0,-1), vec3(0,-1,0), vec3(0,1,0));
 void main(){
   vec4 w = vec4(pos / 16., 1.);
   // Writing lies on the face of its sign, lifted a hair so the board does not show through it.
   if (tile >= 32768u && tile < 65535u) w.xyz += OUT[int(uvlf.w)] * .012;
   gl_Position = cam * w;
+  vworld = w.xyz;
   vuv = vec3(uvlf.xy / 16., float(tile));
   vao = uvlf.z / 255.; vface = int(uvlf.w); vtint = tint.rgb / 255.; vglass = tint.a;
   vdepth = gl_Position.w;
 }`;
-  const FS = HEAD + `in vec3 vuv, vtint; in float vao, vdepth, vglass; flat in int vface;
-uniform sampler2DArray tex, signs;
+  const FS = HEAD + `in vec3 vuv, vtint, vworld; in float vao, vdepth, vglass; flat in int vface;
+uniform sampler2DArray tex, signs; uniform sampler2D mask; uniform int useMask; uniform ivec2 maskOrigin, maskSize;
 uniform vec3 sun, sunColor, skyLight, sky; uniform float fogFrom, fogTo;
 out vec4 frag;
 const vec3 N[7] = vec3[7](vec3(0,1,0), vec3(1,0,0), vec3(-1,0,0), vec3(0,0,1), vec3(0,0,-1), vec3(0,-1,0), vec3(0,1,0));
 const float SIDE[7] = float[7](1., .8, .8, .7, .7, .55, .95);
 void main(){
+  // The overview leaves out the chunks that have meshes of their own. A wall belongs to the column behind it, so it is looked up a little inside.
+  if (useMask == 1) {
+    ivec2 c = ivec2(floor((vworld.xz - N[vface].xz * .5) / 16.)) - maskOrigin;
+    if (c.x >= 0 && c.y >= 0 && c.x < maskSize.x && c.y < maskSize.y && texelFetch(mask, c, 0).r > .5) discard;
+  }
   // Clear glass is read at full size: shrunk down, its thin frame averages out to nothing.
   vec2 dx = dFdx(vuv.xy), dy = dFdy(vuv.xy);
   // Flat distant blocks (tile 65535) carry their whole colour in the vertex.
@@ -127,7 +133,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       gl.linkProgram(p);
       return p;
     };
-    let main, U, AT, atlas, signTex, line, L, lines, atlasPixels = null, ready = false, lost = false, inked = 0;
+    let main, U, AT, atlas, signTex, line, L, lines, maskTex, maskGrid = null, maskBox = null, maskSeen = -1, atlasPixels = null, ready = false, lost = false, inked = 0;
     // Written over every frame.
     const view = new Array(16), eye = [0, 0, 0];
     const pad = h('canvas', { width: 128, height: 64 }), pen = pad.getContext('2d', { willReadFrequently: true });
@@ -144,7 +150,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     function setup() {
       main = program(VS, FS); U = n => gl.getUniformLocation(main, n);
       // Asked for once: each asking makes a new object.
-      AT = Object.fromEntries(['tex', 'signs', 'cam', 'sun', 'sunColor', 'skyLight', 'sky', 'fogFrom', 'fogTo'].map(n => [n, U(n)]));
+      AT = Object.fromEntries(['tex', 'signs', 'mask', 'useMask', 'maskOrigin', 'maskSize', 'cam', 'sun', 'sunColor', 'skyLight', 'sky', 'fogFrom', 'fogTo'].map(n => [n, U(n)]));
       gl.enable(gl.DEPTH_TEST);
       atlas = gl.createTexture();
       ready = false;
@@ -163,6 +169,37 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(CUBE), gl.STATIC_DRAW);
       gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
       gl.bindVertexArray(null);
+      // Which chunks have a mesh of their own, one byte each, so the overview is not drawn inside them.
+      maskTex = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, maskTex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.activeTexture(gl.TEXTURE0);
+      maskBox = null; maskSeen = -1;
+    }
+    // The grid covers the chunks the world has, up to a limit; beyond it the overview is simply drawn under the detail.
+    function fitMask() {
+      let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
+      for (const e of chunks.entries()) { if (e.x < x0) x0 = e.x; if (e.x > x1) x1 = e.x; if (e.z < z0) z0 = e.z; if (e.z > z1) z1 = e.z; }
+      const n = chunks.progress().total;
+      if (x0 > x1 || (x1 - x0 + 1) * (z1 - z0 + 1) > 4e6) { maskBox = { none: true, n }; return; }
+      const w = x1 - x0 + 1, h = z1 - z0 + 1;
+      maskBox = { x0, z0, w, h, n };
+      maskGrid = new Uint8Array(w * h);
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, maskTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, w, h, 0, gl.RED, gl.UNSIGNED_BYTE, maskGrid);
+      gl.activeTexture(gl.TEXTURE0);
+      maskSeen = -1;
+    }
+    function writeMask() {
+      if (!maskBox || maskBox.none) return;
+      maskSeen = res.version;
+      const { x0, z0, w, h } = maskBox;
+      maskGrid.fill(0);
+      for (const m of res.list) { const i = (m.z - z0) * w + (m.x - x0); if (i >= 0 && i < maskGrid.length && m.x >= x0 && m.x < x0 + w) maskGrid[i] = 255; }
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, maskTex);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RED, gl.UNSIGNED_BYTE, maskGrid);
+      gl.activeTexture(gl.TEXTURE0);
     }
     setup();
     const img = new Image();
@@ -249,7 +286,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       const near = cam.fly ? .1 : 1, far = 6000, f = 1 / Math.tan(.5), A = (far + near) / (near - far), D = 2 * far * near / (near - far), fx = f * ht / w;
       const tx = -(cy * eye[0] + sy * eye[2]), ty = -(ux * eye[0] + cp * eye[1] + uz * eye[2]), tz = -(zx * eye[0] + sp * eye[1] + zz * eye[2]);
       gl.useProgram(main);
-      gl.uniform1i(AT.tex, 0); gl.uniform1i(AT.signs, 1);
+      gl.uniform1i(AT.tex, 0); gl.uniform1i(AT.signs, 1); gl.uniform1i(AT.mask, 2);
       view[0] = fx * cy; view[1] = f * ux; view[2] = A * zx; view[3] = -zx;
       view[4] = fx * 0; view[5] = f * cp; view[6] = A * sp; view[7] = -sp;
       view[8] = fx * sy; view[9] = f * uz; view[10] = A * zz; view[11] = -zz;
@@ -259,7 +296,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       gl.uniform3fv(AT.sunColor, SUN_COLOR);
       gl.uniform3fv(AT.skyLight, SKY_LIGHT);
       gl.uniform3fv(AT.sky, SKY);
-      const reach = cam.dist > 300 ? Math.min(5000, 1300 + (cam.dist - 300) * 3) : 1300;
+      const reach = 1300;
       gl.uniform1f(AT.fogFrom, cam.dist + 260); gl.uniform1f(AT.fogTo, cam.dist + reach);
       // What the camera can see is worked out once, for both passes.
       const planes = PSE.mesh.planes(view);
@@ -270,9 +307,16 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       // Faces that point away from the camera are never seen, so they are not shaded.
       gl.enable(gl.CULL_FACE);
       // The overview is pushed back a little, so wherever detail exists it wins.
+      // The overview is not drawn inside chunks that have a mesh of their own: its solid columns would show through every gap in a thin statue.
+      // Chunks that gather in slices, or an edit that makes new ones, change the area the grid has to cover.
+      if (!maskBox || maskBox.n !== chunks.progress().total) fitMask();
+      if (!maskBox.none && maskSeen !== res.version) writeMask();
+      gl.uniform1i(AT.useMask, maskBox.none ? 0 : 1);
+      if (!maskBox.none) gl.uniform2i(AT.maskOrigin, maskBox.x0, maskBox.z0), gl.uniform2i(AT.maskSize, maskBox.w, maskBox.h);
       gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(2, 8);
       drawMeshes(lakes, planes, cam.dist + reach, false);
       gl.disable(gl.POLYGON_OFFSET_FILL);
+      gl.uniform1i(AT.useMask, 0);
       drawMeshes(list, planes, cam.dist + reach, false);
       // Glass goes last and blends with what is behind it, without hiding anything itself.
       gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.depthMask(false);
@@ -318,16 +362,18 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       for (const t of c.tops) if (t > high) high = t;
       res.put(key, level, split, box, { x: c.x, z: c.z, high, index, change: again ? change : 0, far: Math.hypot(c.x * 16 - from.x, c.z * 16 - from.z) });
       // Going from detail to flat colour: the flat mesh is in place, so the detailed one can go. Going the other way is done by the view.
-      if (level === 1 && res.get(key, 0) && PSE.stream.levelFor(dist(res.get(key, 1)), 0, config) >= 1) { res.drop(key, 0); chunks.evicted(key, 0); }
+      if (level === 1 && res.get(key, 0) && (targets.get(key) ?? 2) >= 1) { res.drop(key, 0); chunks.evicted(key, 0); }
       if (level === 0 && res.get(key, 1)) { res.drop(key, 1); chunks.evicted(key, 1); }
       glassAt.n = -1;
       paint();
     }
     // Is this chunk still wanted at that level? An answer for a chunk the camera has left is not drawn.
     function keep(e, level) {
-      if (!lastPlanes && !eye[0] && !eye[2]) return true;
-      return PSE.stream.levelFor(Math.hypot(e.x * 16 + 8 - eye[0], e.high / 2 - eye[1], e.z * 16 + 8 - eye[2]), res.level(e.key), config) <= level;
+      if (!lastPlanes) return true;
+      return (targets.get(e.key) ?? 2) <= level;
     }
+    // The level the last scan meant every chunk in reach to have.
+    let targets = new Map();
     const inView = e => !lastPlanes || PSE.mesh.seen(lastPlanes, [e.x * 16, 0, e.z * 16, e.x * 16 + 16, e.high + 2, e.z * 16 + 16]);
     // What the camera wants built, and what it can let go of. Runs when the camera moved, and while work is waiting.
     function scan() {
@@ -335,15 +381,20 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       // Nothing is known about where the camera is until the first frame has been drawn; drawing asks for the scan.
       if (dead || lost || !chunks || !lastPlanes) return;
       if (hiddenNow()) return trimHidden();
-      stats.scans++;
+      stats.scans++; ledger.limit = config.budget;
       lastScan = { x: eye[0], z: eye[2], at: performance.now() };
-      const list = PSE.stream.plan(chunks.entries(), eye, e => res.level(e.key), inView, config, e => !!res.get(e.key, 1));
+      // Average mesh sizes so far say how many more fit in the budget.
+      let n0 = 0, b0 = 0, n1 = 0, b1 = 0;
+      for (const m of res.list) { if (m.level === 0) { n0++; b0 += m.bytes; } else { n1++; b1 += m.bytes; } }
+      const reach = 1300;
+      const list = PSE.stream.plan(chunks.entries(), eye, e => res.level(e.key), inView, config, e => !!res.get(e.key, 1), { reach: cam.dist + reach, avg0: n0 > 20 ? b0 / n0 : 0, avg1: n1 > 20 ? b1 / n1 : 0 });
+      targets = list.levels;
       stats.wanted = list.length;
       chunks.want(list);
       progress();
       // Detail the camera has gone far from goes, once the overview or flat mesh below it is in place.
       for (const [key, slots] of [...res.byKey]) {
-        const m = slots[0] || slots[1], level = PSE.stream.levelFor(dist(m), res.level(key), config);
+        const m = slots[0] || slots[1], level = targets.get(key) ?? 2;
         if (level === 2 && overviewReady(m)) { res.drop(key, 0); res.drop(key, 1); chunks.evicted(key, 0); chunks.evicted(key, 1); } else if (level === 1 && slots[0] && slots[1]) { res.drop(key, 0); chunks.evicted(key, 0); }
       }
       ledger.trim(config);
@@ -385,7 +436,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     function startOverview() {
       if (!chunks) return;
       const count = [...chunks.entries()].length;
-      overviewState = PSE.stream.overview(world, dim, { color: PSE.blockColor, tile: config.tile, step: count > 8192 ? 8 : count > 2048 ? 4 : 1, signature: c => world.signature?.(dim, c.x, c.z) });
+      overviewState = PSE.stream.overview(world, dim, { color: PSE.lod.faceColor, tile: config.tile, step: count > 8192 ? 8 : count > 2048 ? 4 : 1, signature: c => world.signature?.(dim, c.x, c.z) });
       growOverview();
     }
     // Called every frame, and keeps scanning going while the camera moves.

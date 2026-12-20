@@ -1,5 +1,5 @@
 // Builds chunks off the main thread. It is given copies of blocks and hands back vertex bytes; it never holds the world.
-importScripts('mesh.js', 'lod.js', '../data/blocktex.js', '../ui/blocks.js', 'meshjobs.js');
+importScripts('mesh.js', 'lod.js', '../data/blocktex.js', '../data/tileavg.js', '../ui/blocks.js', 'meshjobs.js');
 onmessage = ({ data: job }) => {
   const from = performance.now();
   try {

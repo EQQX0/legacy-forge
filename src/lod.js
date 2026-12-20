@@ -5,6 +5,21 @@
   const PSE = (globalThis.PSE ||= {});
   const FLAT = 65535, GLASS = 150;
 
+  // The colour a block face shows from far away: the average of its texture, as the full mesh would show it. face is 0 for a top, 1 for a side,
+  // 2 for a bottom. Without texture data it falls back to the map colour of the block.
+  let avg = null;
+  const colors = new Map();
+  function faceColor(id, data, face) {
+    const key = (id * 16 + data) * 3 + face;
+    let rgb = colors.get(key);
+    if (rgb) return rgb;
+    if (!avg && PSE.tileAvg) avg = typeof atob === 'function' ? Uint8Array.from(atob(PSE.tileAvg), ch => ch.charCodeAt(0)) : new Uint8Array(Buffer.from(PSE.tileAvg, 'base64'));
+    const map = PSE.blockTextures?.map, set = map && (map[id + ':' + data] || map[id]), tile = set && set[face];
+    rgb = avg && tile != null && tile * 3 + 2 < avg.length ? [avg[tile * 3], avg[tile * 3 + 1], avg[tile * 3 + 2]] : PSE.blockColor(id, data);
+    colors.set(key, rgb);
+    return rgb;
+  }
+
   // Vertices in sixteenths of a block, written the way mesh.js writes them.
   function writer() {
     let buf = new ArrayBuffer(16 * 6 * 512), i16 = new Int16Array(buf), u16 = new Uint16Array(buf), u8 = new Uint8Array(buf), n = 0;
@@ -76,7 +91,7 @@
           lo[axis] = (origin[axis] + q) * 16; hi[axis] = lo[axis] + 16;
           lo[a1] = (origin[a1] + i) * 16; hi[a1] = lo[a1] + mw * 16;
           lo[a2] = (origin[a2] + j) * 16; hi[a2] = lo[a2] + mh * 16;
-          out.quad(fi, lo, hi, color(v >> 4, v & 15), key >= 1 << 20 ? GLASS : 0);
+          out.quad(fi, lo, hi, color(v >> 4, v & 15, FACES[fi].t), key >= 1 << 20 ? GLASS : 0);
         });
       }
     }
@@ -97,7 +112,7 @@
       }
       H[(j + 1) * m + i + 1] = best; ID[(j + 1) * m + i + 1] = id;
     }
-    const cell = (i, j) => (j + 1) * m + i + 1, rgb = id => color(id, 0), px = v => v * 16;
+    const cell = (i, j) => (j + 1) * m + i + 1, rgb = (id, face = 0) => color(id, 0, face), px = v => v * 16;
     const top = new Int32Array(n * n);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = cell(i, j); top[j * n + i] = H[k] < 0 ? 0 : (H[k] + 1) * 65536 + ID[k] + 1; }
     merge(top, n, n, (i, j, w, h, key) => {
@@ -111,7 +126,7 @@
         let run = null;
         const flush = () => {
           if (!run) return;
-          const lo = px(run.bottom), hi = px(run.top), rgbv = rgb(run.id);
+          const lo = px(run.bottom), hi = px(run.top), rgbv = rgb(run.id, 1);
           if (dx) { const x = px(x0 + (run.at + (dx > 0 ? 1 : 0)) * step); out.quad(fi, [x, lo, px(z0 + run.from * step)], [x, hi, px(z0 + (run.to + 1) * step)], rgbv); }
           else { const z = px(z0 + (run.at + (dz > 0 ? 1 : 0)) * step); out.quad(fi, [px(x0 + run.from * step), lo, z], [px(x0 + (run.to + 1) * step), hi, z], rgbv); }
           run = null;
@@ -130,5 +145,5 @@
     }
     return out.done();
   }
-  PSE.lod = { FLAT, blocks, ground, merge };
+  PSE.lod = { FLAT, blocks, ground, merge, faceColor };
 })();

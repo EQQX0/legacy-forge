@@ -18,7 +18,7 @@
   // The build itself, the same code in a worker and in the fallback.
   function run({ s, origin, signs, level = 0 }) {
     if (level === 1) {
-      const m = PSE.lod.blocks(s, { origin, color: PSE.blockColor });
+      const m = PSE.lod.blocks(s, { origin, color: PSE.lod.faceColor });
       return { split: m.count ? PSE.mesh.split(m.bytes) : null, count: m.count };
     }
     const layers = new Map(signs);

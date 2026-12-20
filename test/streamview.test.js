@@ -1,7 +1,7 @@
 // A view that builds only what the camera wants: jobs, stale answers, edits and undo while streaming.
 const test = require('node:test'), assert = require('node:assert');
 for (const f of ['nbt', 'zip', 'terrain', 'mesh', 'lod']) require(`../src/${f}.js`);
-require('../data/blocktex.js'); require('../ui/blocks.js'); require('../src/meshjobs.js');
+require('../data/blocktex.js'); require('../data/tileavg.js'); require('../ui/blocks.js'); require('../src/meshjobs.js');
 const gen = require('../bench/gen');
 const J = PSE.meshJobs;
 let files;

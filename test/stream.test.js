@@ -1,7 +1,7 @@
 // Streaming: which chunks get detail, what the graphics card holds, and that nothing leaks.
 const test = require('node:test'), assert = require('node:assert');
 for (const f of ['nbt', 'zip', 'terrain', 'mesh', 'lod', 'stream']) require(`../src/${f}.js`);
-require('../data/blocktex.js'); require('../ui/blocks.js');
+require('../data/blocktex.js'); require('../data/tileavg.js'); require('../ui/blocks.js');
 const S = PSE.stream, cfg = S.config;
 
 // A graphics context that only counts.
@@ -19,42 +19,59 @@ function fakeGl() {
 const split = (bytes = 1600) => ({ bytes: new Uint8Array(bytes), parts: [{ glass: false }] });
 const box = [0, 0, 0, 16, 16, 16];
 
-test('levels follow distance, and a chunk on the boundary does not flicker', () => {
-  assert.equal(S.levelFor(100, 2), 0);
-  assert.equal(S.levelFor(300, 2), 1);
-  assert.equal(S.levelFor(900, 2), 2);
-  // Drawn in detail, a little past the line: stays. Drawn flat, a little before: stays flat.
-  assert.equal(S.levelFor(cfg.near + 20, 0), 0);
-  assert.equal(S.levelFor(cfg.near - 20, 1), 0);
-  assert.equal(S.levelFor(cfg.near + 20, 1), 1);
-  assert.equal(S.levelFor(cfg.medium + 20, 1), 1);
-  assert.equal(S.levelFor(cfg.medium + 20, 2), 2);
-  assert.equal(S.levelFor(cfg.near * cfg.hold + 5, 0), 1);
+const grid = n => { const out = []; for (let x = 0; x < n; x++) for (let z = 0; z < n; z++) out.push({ x, z, key: x + ',' + z, high: 40 }); return out; };
+const tight = { ...cfg, budget: 20 * 100e3 / .75, share: .75, queue: 1e9 };
+
+test('with room in the budget every chunk in reach gets the full mesh, however far', () => {
+  const entries = grid(40), eye = [8, 40, 8], big = { ...cfg, budget: 1e12, queue: 1e9 };
+  const list = S.plan(entries, eye, () => 2, () => true, big, () => false, { reach: 2000 });
+  assert.ok(list.length > 0 && list.every(w => w.level === 0), 'no flat meshes while the budget has room');
+  assert.equal(list.length, entries.filter(e => Math.hypot(e.x * 16 + 8 - 8, e.high / 2 - 40, e.z * 16 + 8 - 8) <= 2000).length);
+  assert.ok([...list.levels.values()].every(l => l === 0));
 });
 
-const grid = n => { const out = []; for (let x = 0; x < n; x++) for (let z = 0; z < n; z++) out.push({ x, z, key: x + ',' + z, high: 40 }); return out; };
+test('past the reach nothing is built; the overview covers it', () => {
+  const list = S.plan(grid(60), [8, 40, 8], () => 2, () => true, { ...cfg, queue: 1e9, budget: 1e12 }, () => false, { reach: 300 });
+  assert.ok(list.every(w => w.dist <= 300 * cfg.hold));
+  assert.ok(![...list.levels.values()].includes(undefined));
+  assert.ok(list.levels.size < 60 * 60);
+});
 
-test('the plan lists near chunks in view first, then flat ones, then what is behind', () => {
-  const entries = grid(60), eye = [8, 40, 8];
-  const behind = e => e.x > 3 || e.z > 3 ? false : true;
-  const list = S.plan(entries, eye, () => 2, e => behind(e));
-  assert.ok(list.length > 0);
-  const kind = w => (behind(w.e) ? (w.level === 0 ? 0 : 1) : w.level === 0 ? 2 : 3);
+test('over the budget the nearest chunks keep detail, the next get flat meshes, the rest the overview', () => {
+  const entries = grid(30), eye = [8, 40, 8];
+  const list = S.plan(entries, eye, () => 2, () => true, tight, () => false, { reach: 3000, avg0: 100e3, avg1: 25e3 });
+  const by = l => entries.filter(e => list.levels.get(e.key) === l);
+  assert.equal(by(0).length, 20, 'as many full meshes as the budget holds');
+  assert.ok(by(1).length > 0 && by(2).length > 0);
+  const d = e => Math.hypot(e.x * 16 + 8 - 8, e.z * 16 + 8 - 8);
+  assert.ok(Math.max(...by(0).map(d)) <= Math.min(...by(1).map(d)) + 1e-6, 'full meshes are the nearest');
+  assert.ok(list.every(w => w.level <= 1));
+});
+
+test('the plan lists near chunks in view first, then those out of view, nearest first within a class', () => {
+  const entries = grid(40), eye = [8, 40, 8], seen = e => e.x <= 3 && e.z <= 3;
+  const list = S.plan(entries, eye, () => 2, seen, { ...cfg, queue: 1e9, budget: 1e12 }, () => false, { reach: 2000 });
+  const near = w => w.dist < 2000 * .4, kind = w => (seen(w.e) ? (near(w) ? 0 : 1) : near(w) ? 2 : 3);
   for (let i = 1; i < list.length; i++) assert.ok(kind(list[i - 1]) <= kind(list[i]), 'class order');
-  // Within a class, nearest first.
   for (let i = 1; i < list.length; i++) if (kind(list[i - 1]) === kind(list[i])) assert.ok(list[i - 1].dist <= list[i].dist + 1e-6);
-  assert.ok(list.every(w => w.level <= 1), 'far chunks are the overview, not planned');
 });
 
 test('the plan is bounded and skips what is already as good as wanted', () => {
   const entries = grid(80), eye = [640, 40, 640];
-  assert.ok(S.plan(entries, eye, () => 2, () => true).length <= cfg.queue);
-  assert.equal(S.plan(entries, eye, () => 0, () => true, cfg, () => true).length, 0);
-  // Detail that has gone flat-distance and has no flat mesh yet wants one; with it, nothing.
-  const far = [{ x: 20, z: 0, key: '20,0', high: 40 }], at = [0, 40, 0];
-  const down = S.plan(far, at, () => 0, () => true, cfg, () => false);
-  assert.deepEqual(down.map(w => w.level), [1]);
-  assert.equal(S.plan(far, at, () => 0, () => true, cfg, () => true).length, 0);
+  assert.ok(S.plan(entries, eye, () => 2, () => true, cfg, () => false, { reach: 3000 }).length <= cfg.queue);
+  assert.equal(S.plan(entries, eye, () => 0, () => true, { ...cfg, budget: 1e12 }, () => true, { reach: 3000 }).length, 0);
+});
+
+test('detail pushed out by the budget asks for a flat mesh once, and a chunk on the edge does not swap places', () => {
+  const entries = grid(30), eye = [8, 40, 8], opts = { reach: 3000, avg0: 100e3, avg1: 25e3 };
+  const first = S.plan(entries, eye, () => 2, () => true, tight, () => false, opts);
+  // Everything planned is now drawn at its level. A second plan from the same eye changes nothing.
+  const have = e => first.levels.get(e.key) ?? 2;
+  assert.equal(S.plan(entries, eye, have, () => true, tight, () => true, opts).length, 0);
+  // The camera moves a little: the full meshes stay full, because drawn detail ranks nearer than it is.
+  const nudged = S.plan(entries, [8 + 20, 40, 8], have, () => true, tight, () => true, opts);
+  const flipped = entries.filter(e => have(e) === 0 && nudged.levels.get(e.key) !== 0);
+  assert.ok(flipped.length <= 3, `${flipped.length} chunks changed level for a nudge`);
 });
 
 test('every buffer put on the card is deleted when it goes, and the books balance', () => {
@@ -174,4 +191,18 @@ test('the overview covers a world with tiles, rebuilds only a tile whose chunk c
   for (const t of ov.tiles.values()) t.have = null;
   const order = ov.pending(0, 0);
   assert.ok(Math.hypot(order[0].tx, order[0].tz) <= Math.hypot(order.at(-1).tx, order.at(-1).tz));
+});
+
+test('flat and overview colours are the averages of the block textures, not the map colours', () => {
+  const grass = PSE.lod.faceColor(2, 0, 0), again = PSE.lod.faceColor(2, 0, 0);
+  assert.equal(grass, again, 'cached');
+  assert.equal(grass.length, 3);
+  assert.ok(grass.every(v => v >= 0 && v <= 255));
+  // The textured grass top is a dark green; the map colour is much brighter.
+  assert.ok(grass[1] > grass[0] && grass[1] > grass[2], 'green');
+  assert.ok(grass[1] < PSE.blockColor(2, 0)[1], 'darker than the map colour');
+  // The side of a grass block is different from its top.
+  assert.notDeepEqual(PSE.lod.faceColor(2, 0, 1), grass);
+  // A block nothing is known about falls back to the map colour.
+  assert.deepEqual(PSE.lod.faceColor(4000, 0, 0), PSE.blockColor(4000, 0));
 });

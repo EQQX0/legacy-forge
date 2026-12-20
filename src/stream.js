@@ -4,32 +4,41 @@
 // (src/lod.js). 2 is no mesh of its own: the chunk is part of an overview tile, which always stays.
 (() => {
   const PSE = (globalThis.PSE ||= {});
-  // Distances are in blocks from the camera. hold is how much farther a chunk may drift before it gives its detail up, so a camera standing on
-  // the line does not make chunks flicker between levels. budget and overview are bytes of vertex buffers on the graphics card.
-  const config = { near: 176, medium: 448, hold: 1.3, budget: 160e6, overview: 40e6, tile: 8, queue: 160, evict: 0.85 };
+  // Distances are in blocks from the camera eye. Detail is not given up for distance alone: every chunk the fog lets you see gets the full mesh
+  // while the budget has room, nearest first. Only what does not fit falls back to flat blocks (level 1) and then to the overview (level 2).
+  // budget and overview are bytes of vertex buffers on the graphics card; share of the budget goes to full meshes at most. hold is how much
+  // farther a chunk may drift before it gives its level up, and a chunk already drawn in detail ranks a little nearer, so a camera standing on
+  // the line does not make chunks trade places. guess0 and guess1 are the sizes assumed for a mesh before any has been built.
+  const config = { reach: 1500, hold: 1.15, budget: 128e6, share: .75, guess0: 100e3, guess1: 30e3, overview: 40e6, tile: 8, queue: 160, evict: .85 };
 
-  // The level a chunk this far away wants. had is the level it is drawn at now, 2 for none.
-  function levelFor(dist, had = 2, c = config) {
-    if (dist < c.near || (had === 0 && dist < c.near * c.hold)) return 0;
-    if (dist < c.medium || (had <= 1 && dist < c.medium * c.hold)) return 1;
-    return 2;
-  }
-
-  // What to build next, most wanted first. entries have x, z, key and high (the highest block); have(entry) is the level drawn now (2 for none);
-  // inView(entry) says whether the camera can see it. The order is: near and in view, in view at medium distance, near but not in view
-  // (so turning is smooth), medium distance not in view. Far chunks are the overview, which is not planned here. Gives at most c.queue.
-  function plan(entries, eye, have, inView, c = config, hasFlat = () => false) {
-    const out = [];
+  // What to build next, most wanted first, and the level every chunk in reach is meant to have (the list's .levels, by chunk key).
+  // entries have x, z, key and high (the highest block); have(entry) is the level drawn now (2 for none); inView(entry) says whether the camera
+  // can see it; hasFlat(entry) whether a flat mesh is there. ctx can give reach (how far the fog lets anything show) and avg0 and avg1, the
+  // average size of meshes built so far. The order is: near and in view, in view farther out, near but not in view (so turning is smooth), the
+  // rest, then flat meshes for detail that has been pushed out by the budget. Gives at most c.queue.
+  function plan(entries, eye, have, inView, c = config, hasFlat = () => false, ctx = {}) {
+    const reach = ctx.reach || c.reach, avg0 = Math.max(ctx.avg0 || c.guess0, 500), avg1 = Math.max(ctx.avg1 || c.guess1, 300), cand = [];
     for (const e of entries) {
       const dx = e.x * 16 + 8 - eye[0], dz = e.z * 16 + 8 - eye[2], dy = (e.high || 0) / 2 - eye[1], dist = Math.hypot(dx, dy, dz), had = have(e);
-      const level = levelFor(dist, had, c);
-      // Wanted better than drawn, or detail that has gone far enough to be flat and has no flat mesh yet.
+      if (dist > reach * (had < 2 ? c.hold : 1)) continue;
+      cand.push({ e, dist, had, rank: dist * (had === 0 ? .9 : had === 1 ? .95 : 1) });
+    }
+    cand.sort((a, b) => a.rank - b.rank);
+    const levels = new Map(), cap0 = c.budget * c.share, out = [];
+    let s0 = 0, s1 = 0;
+    for (const it of cand) {
+      let level = 2;
+      if (s0 + avg0 <= cap0) { level = 0; s0 += avg0; } else if (s0 + s1 + avg1 <= c.budget) { level = 1; s1 += avg1; }
+      levels.set(it.e.key, level);
+      const { e, dist, had } = it;
+      // Wanted better than drawn, or detail pushed out by the budget that has no flat mesh yet.
       if (level > 1 || !(had > level || (had === 0 && level === 1 && !hasFlat(e)))) continue;
-      const seen = inView(e), down = had < level;
-      out.push({ e, level, dist, rank: (down ? 4 : (seen ? (level === 0 ? 0 : 1) : level === 0 ? 2 : 3)) * 1e7 + dist });
+      const seen = inView(e), down = had < level, near = dist < reach * .4;
+      out.push({ e, level, dist, rank: (down ? 4 : (seen ? (near ? 0 : 1) : near ? 2 : 3)) * 1e7 + dist });
     }
     out.sort((a, b) => a.rank - b.rank);
     if (out.length > c.queue) out.length = c.queue;
+    out.levels = levels;
     return out;
   }
 
@@ -80,7 +89,7 @@
   // The pieces of one 3D view that live on the graphics card: for each chunk key, its mesh at level 0 and at level 1, and one flat list in
   // drawing order. gl is that view's own context (contexts cannot share buffers, so two views hold two copies). ledger keeps the books.
   function residency(gl, ledger, { name = 'view', rank = () => 0, lost = () => {} } = {}) {
-    const self = { uid: ++uids + name, list: [], byKey: new Map(), gl, lostKeys: [] };
+    const self = { uid: ++uids + name, list: [], byKey: new Map(), gl, lostKeys: [], version: 0 };
     const id = (key, level) => key + '#' + level;
     function make(split) {
       const vao = gl.createVertexArray(), buf = gl.createBuffer();
@@ -98,6 +107,7 @@
     self.put = (key, level, split, box, extra = {}) => {
       const made = make(split), m = { ...extra, ...made, key, level, parts: split.parts, box, bytes: split.bytes.byteLength, glass: split.parts.some(p => p.glass), seen: false };
       self.drop(key, level);
+      self.version++;
       let slots = self.byKey.get(key);
       if (!slots) self.byKey.set(key, slots = [null, null]);
       slots[level] = m;
@@ -112,6 +122,7 @@
       const slots = self.byKey.get(key), m = slots?.[level];
       if (!m) return false;
       slots[level] = null;
+      self.version++;
       if (!slots[0] && !slots[1]) self.byKey.delete(key);
       self.list.splice(self.list.indexOf(m), 1);
       if (!self.gone) { gl.deleteVertexArray(m.vao); gl.deleteBuffer(m.buf); }
@@ -127,7 +138,7 @@
       self.gone = true;
       self.lostKeys = self.list.map(m => ({ key: m.key, level: m.level }));
       for (const m of self.list) ledger.remove(self, id(m.key, m.level));
-      self.list.length = 0; self.byKey.clear();
+      self.list.length = 0; self.byKey.clear(); self.version++;
       return self.lostKeys;
     };
     // A new context: pieces are put on it again by the caller, from what lose() listed.
@@ -196,5 +207,5 @@
     };
     return o;
   }
-  PSE.stream = { config, levelFor, plan, Ledger, residency, overview };
+  PSE.stream = { config, plan, Ledger, residency, overview };
 })();

@@ -88,3 +88,24 @@ Worker use is unchanged: 2 workers, never more than 4 jobs out.
 - Glass sorting is by chunk, nearest the view start, as in Stage 2.
 - The overview is a heightmap: overhangs and caves do not appear in it.
 - Merging: this branch sits on Stage 2, which sits on the old master. The 3D page on `feature/3d-page` rewrote `ui/world3d.js`, so merging both will conflict in that file.
+
+## Final visual review (integration)
+
+A camera tour of a real 12,829-chunk save (12 shots: spawn, close, horizon, zoomed out, 300 and 600 blocks away, whole map, three pans) showed
+three problems with the first Stage 3 level rules, all from giving up detail by distance alone:
+
+- Statues and other thin builds near spawn turned into blobs once they sat past 176 blocks (flat level fills slabs and stairs to full cubes).
+- Flat and overview grass, sand and terracotta used map colours, brighter than the textured blocks.
+- The overview, a heightmap, showed through gaps in detailed chunks as solid columns.
+
+Fixes: a chunk gets the full mesh whenever the budget has room (nearest first, up to 75% of `budget`, 128 MB); flat meshes and the overview take
+over only for what does not fit, or lies beyond the fog. Drawn detail ranks slightly nearer than it is, so chunks on the line do not trade places.
+Flat and overview colours are the average of each block texture (`data/tileavg.js`, made by `bench/tileavg.py`). The overview skips every chunk that
+has a mesh of its own (a one-byte-per-chunk mask texture tested per fragment).
+
+Result on that save: all 12 shots are pixel-identical to Stage 2 (0.00% of pixels differ by more than 24/255), 52 MB of vertex buffers, no console errors.
+With a 6 MB budget forced, the flat and overview levels show matching colours and no sky patches; far statues look blocky, as intended at that budget.
+
+Benchmarks after the fix (median of 2, Stage 2 figures in brackets): 1,024 chunks 131 MB (151), full load 1.7 s (1.9); 16,384 chunks 142 MB (2,413),
+full load 5.7 s (16.3), first useful view 4.3 s (4.4 to 4.8), whole-map 6,922 draws (34,248); your save 52 MB (54.5), 5.6 ms median frames.
+The first Stage 3 rules reached 52 MB on the 1,024 world, but only by showing detail worse than Stage 2; this build keeps Stage 2's picture.

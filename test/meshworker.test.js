@@ -3,7 +3,7 @@ const test = require('node:test'), assert = require('node:assert');
 const fs = require('fs'), path = require('path');
 const { Worker } = require('node:worker_threads');
 for (const f of ['nbt', 'zip', 'terrain', 'mesh', 'schematic']) require(`../src/${f}.js`);
-require('../data/blocktex.js'); require('../ui/blocks.js'); require('../src/lod.js'); require('../src/meshjobs.js');
+require('../data/blocktex.js'); require('../data/tileavg.js'); require('../ui/blocks.js'); require('../src/lod.js'); require('../src/meshjobs.js');
 const gen = require('../bench/gen');
 const J = PSE.meshJobs, src = path.join(__dirname, '..', 'src');
 

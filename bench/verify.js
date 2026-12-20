@@ -71,7 +71,7 @@ const check = (name, ok, detail = '') => { results.push([name, ok, detail]); con
     await page.run(`[...document.querySelectorAll('button')].find(b => b.textContent === 'See the whole map')?.click()`);
     await sleep(3500);
     const whole = await sig(), sw = await stats(); await shot('5-whole');
-    check('whole map: drawn from the overview, nearly no detail kept', whole.sky < 29 * 17 * .98 && whole.s !== before.s && sw.tiles > 0 && sw.resident <= 40, `resident ${sw.resident}, tiles ${sw.tiles}, sky ${whole.sky}/${29 * 17}`);
+    check('whole map: the map is drawn and the view stays inside its budget', whole.sky < 29 * 17 * .98 && whole.s !== before.s && sw.tiles > 0 && sw.ledger <= 128e6, `resident ${sw.resident}, tiles ${sw.tiles}, sky ${whole.sky}/${29 * 17}`);
     await page.run(`[...document.querySelectorAll('button')].find(b => b.textContent === 'Back to spawn')?.click()`);
     await sleep(3500);
     const back = await sig(); await shot('6-back');
