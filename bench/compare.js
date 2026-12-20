@@ -40,7 +40,7 @@ async function worlds() {
       const m = meshes(x, y, sa[i], `${kind} chunk ${sa[i].x},${sa[i].z}`);
       if (olds.length < 64 && m.x.parts.length) {
         const bx = C.meshBox(sa[i]);
-        olds.push({ box: bx, parts: m.x.parts, split: m.x }); news.push({ box: bx, parts: m.y.parts, split: m.y, glass: m.y.parts.some(p => p.glass) });
+        olds.push({ box: bx, parts: m.x.parts, split: m.x, glass: m.x.parts.some(p => p.glass) }); news.push({ box: bx, parts: m.y.parts, split: m.y, glass: m.y.parts.some(p => p.glass) });
       }
     }
     // The same triangles are drawn from any camera.
