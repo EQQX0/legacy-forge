@@ -67,6 +67,17 @@ async function check(path) {
   }
   console.log('  edit:', steps.map(s => s[0]).join(', '), '- the same after each step');
 
+  // Copy an area with chests and signs spread over several chunks and paste it across new chunk borders.
+  for (const [x, z] of [[-4, -4], [20, -3], [-2, 19], [21, 22], [6, 9]]) { a.addChest(0, at(x, 50, z)); b.addChest(0, at(x, 50, z)); }
+  const [sa, sb] = [a, b].map(w => w.copy(0, at(-8, 49, -8), at(24, 52, 24)));
+  same(sa, sb, 'copy with chests');
+  assert.ok(sb.tiles.length >= 5);
+  const order = l => l.map(json).join() === sa.tiles.map(json).join();
+  assert.strictEqual(a.paste(0, at(-61, 60, -57), sa, {}), b.paste(0, at(-61, 60, -57), sb, {}));
+  const near = all.filter(k => k.dim === 0 && Math.abs(k.a[0] - mid[0]) <= 96 && Math.abs(k.a[2] - mid[2]) <= 96);
+  sameWorld(a, b, near, 'after pasting chests');
+  console.log('  paste:', sb.tiles.length, 'chests and signs, the same', order(sb.tiles) ? 'and in the same order' : 'but listed in another order');
+
   const exported = async (x, y, what) => {
     const ex = await x.export(), ey = await y.export();
     assert.deepStrictEqual(ex.map(f => f.name), ey.map(f => f.name), what);
