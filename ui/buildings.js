@@ -4,7 +4,7 @@
   const DIMS = [{ id: 0, name: 'Overworld' }, { id: -1, name: 'Nether' }, { id: 1, name: 'The End' }];
   const M = { open3d: {}, mode: 'import', dim: 0, view: null, s: null, from: null, file: '', at: null, air: false, box: null, y: null, name: 'my-building' };
   // A second save, opened only to take buildings out of it.
-  let owner = null, ground = new WeakMap(), other = null;
+  let owner = null, ground = new WeakMap();
   const MAX = 3e6;
   const ids = new WeakMap();
   let serial = 0;
@@ -47,10 +47,10 @@
       try { art.bmp = await createImageBitmap(f); } catch { return UI.toast('That file is not a picture I can read. Try a PNG or JPG.'); }
       art.name = f.name; UI.render();
     };
-    const out = [h('h2', {}, 'Picture to pixel art'),
+    const out = [h('h2', {}, 'Image converter'),
       h('button', { type: 'button', className: art.bmp ? '' : 'primary', onclick: () => input.click() }, art.bmp ? 'Choose another picture' : 'Choose a picture'), input];
     if (!art.bmp) return h('div', { className: 'card b-art' }, out, h('p', {}, 'Pick a photo, logo or drawing. It becomes colored blocks you can place in your world.'));
-    const cv = h('canvas', { className: 'b-art-view', role: 'img', 'aria-label': 'Preview of the pixel art' });
+    const cv = h('canvas', { className: 'b-art-view', role: 'img', 'aria-label': 'Preview of the converted image' });
     const info = h('p', { role: 'status' });
     const paint = () => {
       const long = Math.max(art.bmp.width, art.bmp.height), k = art.size / long;
@@ -96,16 +96,15 @@
     const tabs = () => tools;
     const world = S.blocks?.world;
     if (!world) return h('div', {}, title, h('p', { className: 'note' }, 'Your zip has no .1 files, so there are no blocks to copy or place. Decrypt your .0 and .1 files together with the bot and open that zip.'));
-    if (owner !== world) { owner = world; other = null; Object.assign(M, { view: null, at: null, box: null, y: null, from: null }); }
+    if (owner !== world) { owner = world; Object.assign(M, { view: null, at: null, box: null, y: null, from: null }); }
     if (M.mode === 'picture') return h('div', {}, title, tabs(), picturePanel((s, file) => { Object.assign(M, { s, file, at: null, from: null, mode: 'import' }); UI.mapTool('import'); }));
-    const importing = M.mode === 'import', borrowing = M.mode === 'other', editing = M.mode === 'edit';
-    // T holds the map being looked at: this save, or the other one.
-    const T = borrowing && other ? other : M, src = borrowing ? other?.world : world;
+    const importing = M.mode === 'import', editing = M.mode === 'edit';
+    const T = M, src = world;
     const dims = src ? DIMS.filter(d => src.count(d.id)) : [];
     if (dims.length && !dims.some(d => d.id === T.dim)) T.dim = dims[0].id;
     const pic = src ? terrain(src, T.dim) : null, v = (T.view ||= { x: 0, z: 0, s: 3 });
     // Where a building may go that the save has no chunks for yet: they are made when it is placed.
-    const reach = importing && !borrowing && M.dim === 0 ? UI.reach() : 0;
+    const reach = importing && M.dim === 0 ? UI.reach() : 0;
     const topAt = (x, z) => { const t = pic ? pic.top(x, z) : -1; return t >= 0 || !reach || !world.canMake(0, x, z, reach) ? t : world.groundTop(); };
 
     const stage = h('canvas', { className: 'b-map', width: 640, height: 460, role: 'application', 'aria-label': 'World seen from above' });
@@ -306,27 +305,9 @@
       return out;
     }
     let cut = null;
-    function openOther() {
-      const input = h('input', { type: 'file', accept: '.zip', hidden: true });
-      input.onchange = async () => {
-        const f = input.files[0];
-        if (!f) return;
-        UI.toast('Opening that map...');
-        try {
-          const z = await PSE.zip.openSave(new Uint8Array(await f.arrayBuffer()));
-          const w = z.blocks?.length ? await PSE.terrain.open(z.blocks) : null;
-          if (!w || !DIMS.some(d => w.count(d.id))) throw new Error('That zip has no blocks in it. It needs the .1 files too.');
-          other = { world: w, name: f.name, dim: 0, view: null, box: null, y: null };
-          UI.render();
-        } catch (e) { UI.toast(e.message); }
-      };
-      return [h('button', { type: 'button', className: other ? '' : 'primary', onclick: () => input.click() }, other ? 'Open a different map' : 'Open the other map (.zip)'), input];
-    }
     function exportPanel() {
       cut = null;
-      const out = [h('h2', {}, editing ? 'Edit blocks' : borrowing ? 'Take a building from another map' : 'Export a building'), ...(borrowing ? openOther() : [])];
-      if (borrowing && !other) return [...out, h('p', {}, 'Open the Decrypted-Saves zip of the map that has the build you want. It needs its .0 and .1 files, like yours.'), h('p', { className: 'dim' }, 'That map is only read. It is never changed.')];
-      if (borrowing) out.push(h('p', { className: 'b-file' }, other.name));
+      const out = [h('h2', {}, editing ? 'Edit blocks' : 'Export a building')];
       if (!T.box || !T.y) return [...out, h('p', {}, editing ? 'Hold left click on the map and drag a box around the part to change.' : 'Hold left click on the map and drag a box around the building.'), editing ? null : h('p', { className: 'dim' }, 'Right click and drag to move the map. Scroll to zoom.')];
       const a = [Math.min(T.box[0], T.box[2]), T.y[0], Math.min(T.box[1], T.box[3])], b = [Math.max(T.box[0], T.box[2]), T.y[1], Math.max(T.box[1], T.box[3])];
       const setA = (k, n) => { if (k === 1) T.y[0] = Math.max(0, Math.min(255, n)); else T.box = [k ? a[0] : n, k ? n : a[2], b[0], b[2]]; };
@@ -339,16 +320,9 @@
       if (editing) return [...out, ...editTools(a, b)];
       out.push(h('h3', {}, 'What will happen'),
         h('ul', { className: 'b-plan' },
-          h('li', {}, h('b', {}, num(total)), borrowing ? ' blocks taken from that map' : ' blocks saved to a file'),
+          h('li', {}, h('b', {}, num(total)), ' blocks saved to a file'),
           cut.tiles.length ? h('li', {}, h('b', {}, num(cut.tiles.length)), ' chests, signs or similar, with what is in them') : null,
-          h('li', {}, borrowing ? 'Next you pick where it goes in your world' : 'Your world is not changed')));
-      if (borrowing) {
-        out.push(h('button', { type: 'button', className: 'primary', disabled: !total, onclick: () => {
-          Object.assign(M, { s: cut, file: `Building from ${other.name}`, at: null, from: null });
-          UI.mapTool('import');
-        } }, 'Add it to my world'));
-        return out;
-      }
+          h('li', {}, 'Your world is not changed')));
       const name = h('input', { value: M.name });
       name.oninput = () => { M.name = name.value; };
       out.push(UI.field('File name', name),

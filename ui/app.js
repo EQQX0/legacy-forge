@@ -201,7 +201,7 @@
     if (files.length > 1) return UI.toast('Drop one file at a time.');
     const f = files[0], ok = [...view.querySelectorAll('input[type=file]')].filter(i => PSE.drop.fits(i.accept, f.name, f.type));
     const card = e.target.closest?.('.card'), input = ok.find(i => card?.contains(i)) || (ok.length === 1 ? ok[0] : null);
-    if (!input) return UI.toast(ok.length ? 'Drop the picture right on the map you want it on.' : 'This page does not take that file. Pictures go on Maps or Buildings > Picture to pixel art. Builds go on Buildings > Import.');
+    if (!input) return UI.toast(ok.length ? 'Drop the picture right on the map you want it on.' : 'This page does not take that file. Pictures go on Map pictures, or on World map > Image converter. Buildings go on World map > Add a building.');
     const box = new DataTransfer();
     box.items.add(f);
     input.files = box.files;

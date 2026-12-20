@@ -191,8 +191,8 @@
   }
 
   // Buildings are worked on from this page too: the same row of tools switches to them.
-  const TOOLS = [['move', 'Players and mobs'], ['blocks', 'Teleport blocks'], ['edit', 'Edit blocks'], ['import', 'Add a building'], ['export', 'Copy a building'], ['other', 'From another save'], ['picture', 'Pixel art']];
-  const BUILD = new Set(['edit', 'import', 'export', 'other', 'picture']);
+  const TOOLS = [['move', 'Players and mobs'], ['blocks', 'Teleport blocks'], ['edit', 'Edit blocks'], ['import', 'Add a building'], ['export', 'Copy a building'], ['picture', 'Image converter']];
+  const BUILD = new Set(['edit', 'import', 'export', 'picture']);
   UI.mapTool = k => { M.tool = k; M.sel = null; UI.render(); };
   const toolRow = tool => h('div', { className: 'row wm-tools', role: 'group', 'aria-label': 'Tool' }, TOOLS.map(([k, text]) =>
     h('button', { type: 'button', className: tool === k ? 'primary' : '', 'aria-pressed': String(tool === k), onclick: () => UI.mapTool(k) }, text)));
