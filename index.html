@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; script-src 'self' 'unsafe-inline' blob: data: https://accounts.google.com/gsi/client; connect-src https://www.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style">
 <title>Legacy Forge · PS4 Minecraft save editor</title>
 <link rel="stylesheet" href="ui/app.css">
 </head>
@@ -38,6 +38,7 @@
 <script src="src/pixelart.js"></script>
 <script src="src/mesh.js"></script>
 <script src="src/zip.js"></script>
+<script src="src/drive.js"></script>
 <script src="src/sfo.js"></script>
 <script src="src/thumb.js"></script>
 <script src="data/catalog.js"></script>

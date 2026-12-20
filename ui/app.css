@@ -344,3 +344,8 @@ dialog#screen[open]{display:grid;place-items:center}
 .gen-key li{display:flex;align-items:center;gap:6px}
 .gen-key i{width:14px;height:14px;border:1px solid #888}
 .dlg progress{width:100%;height:16px;accent-color:#22C55E}
+
+/* Google Drive links */
+.drive{display:grid;gap:8px;margin-top:12px}
+.drive .f{flex:1 1 280px}
+.drive input{width:100%}

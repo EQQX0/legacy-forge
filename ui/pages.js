@@ -342,6 +342,8 @@
       h('div', { className: 'maps' }, cards));
   }
 
+  // The folder links from the last upload to Google Drive.
+  const drive = { links: null };
   function download(bytes, name) {
     const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
     h('a', { href: url, download: name }).click();
@@ -364,27 +366,58 @@
     try { was = main && PSE.sfo.name(main.bytes); } catch { /* an unreadable name file just hides the box */ }
     const renamed = was != null && S.worldName != null, blocks = !!w?.edits();
     const zero = !!ch.length || renamed, one = blocks || (renamed && sfo.some(f => f.slot === '1'));
+    // Every file the bot needs, named as the folder for its half of the save wants it.
+    const collect = async () => {
+      const files = [], add = (slot, name, bytes) => files.push({ name: `send with your .${slot} files/${name}`, bytes });
+      if (ch.length) add(0, 'GAMEDATA', await s.export());
+      const L = W.readLevel(s.archive.get('level.dat'));
+      const menu = Object.fromEntries(['Difficulty', 'GameType', 'WorldSize'].filter(k => L['LF' + k] != null).map(k => [k, L['LF' + k]]));
+      const picture = S.thumb && Object.keys(menu).length ? PSE.thumb.write(S.thumb, menu) : null;
+      if (picture) add(0, 'THUMB', picture);
+      if (blocks) for (const f of await w.export()) add(1, f.name, f.bytes);
+      if (renamed) for (const f of sfo) if (f.slot === '0' || f.slot === '1') add(f.slot, 'param.sfo', PSE.sfo.rename(f.bytes, S.worldName));
+      return files;
+    };
+    const buttons = [];
+    const lock = on => buttons.forEach(b => { b.disabled = on || (!zero && !one); });
     const go = h('button', { type: 'button', className: 'primary', disabled: !zero && !one, onclick: async () => {
-      go.disabled = true;
+      lock(true);
       try {
         UI.screen('loading', 'Saving world');
         await UI.screen.painted();
-        const files = [], add = (slot, name, bytes) => files.push({ name: `send with your .${slot} files/${name}`, bytes });
-        if (ch.length) add(0, 'GAMEDATA', await s.export());
-        const L = W.readLevel(s.archive.get('level.dat'));
-        const menu = Object.fromEntries(['Difficulty', 'GameType', 'WorldSize'].filter(k => L['LF' + k] != null).map(k => [k, L['LF' + k]]));
-        const picture = S.thumb && Object.keys(menu).length ? PSE.thumb.write(S.thumb, menu) : null;
-        if (picture) add(0, 'THUMB', picture);
-        if (blocks) for (const f of await w.export()) add(1, f.name, f.bytes);
-        if (renamed) for (const f of sfo) if (f.slot === '0' || f.slot === '1') add(f.slot, 'param.sfo', PSE.sfo.rename(f.bytes, S.worldName));
+        const files = await collect();
         if (!files.length) { UI.screen.close(); UI.toast('There is nothing to download yet'); }
         else {
           download(PSE.zip.make(files), 'My-edited-save.zip');
           UI.screen('success', 'Your save is ready', { text: 'My-edited-save.zip', actions: [['Back to editing'], ['HTOS Discord', () => open('https://discord.com/invite/htos', '_blank', 'noopener,noreferrer')]] });
         }
       } catch (e) { UI.screen('error', 'The download could not be made', { text: e.message, actions: [['OK']] }); }
-      go.disabled = false;
+      lock(false);
     } }, 'Download my edited save (.zip)');
+    // The same files, put in the person's own Google Drive as folders the bot can open from a link.
+    const up = h('button', { type: 'button', disabled: !zero && !one, onclick: async () => {
+      lock(true);
+      try {
+        // Google's window only opens straight after the click, so signing in comes before the slow work.
+        UI.screen('loading', 'Signing in to Google', { text: 'Allow it in the Google window.' });
+        const token = await PSE.drive.signIn();
+        UI.screen('loading', 'Saving world');
+        await UI.screen.painted();
+        const files = await collect();
+        if (!files.length) { UI.screen.close(); return UI.toast('There is nothing to upload yet'); }
+        const groups = [0, 1].map(slot => ({ name: `Legacy Forge .${slot} files`, files: files.filter(f => f.name.startsWith(`send with your .${slot} files/`)).map(f => ({ name: f.name.split('/')[1], bytes: f.bytes })) })).filter(g => g.files.length);
+        const say = (n, total) => UI.screen('loading', 'Uploading to Google Drive', { text: `${n} / ${total}` });
+        say(0, files.length);
+        drive.links = await PSE.drive.send(token, groups, say);
+        UI.screen.close();
+        UI.render();
+      } catch (e) { UI.screen('error', 'The upload did not work', { text: e.message, actions: [['OK']] }); }
+      lock(false);
+    } }, 'Upload to Google Drive');
+    buttons.push(go, up);
+    const links = drive.links && h('div', { className: 'drive' }, drive.links.map(l => h('div', { className: 'row' },
+      UI.field(`${l.name} (${l.count})`, h('input', { readOnly: true, value: l.link, onfocus: e => e.target.select() })),
+      h('button', { type: 'button', onclick: () => navigator.clipboard.writeText(l.link).then(() => UI.toast('Link copied'), () => UI.toast('Copy it by hand')) }, 'Copy'))));
     let rename = null;
     if (was != null) {
       const box = h('input', { value: S.worldName ?? was, maxLength: 100 });
@@ -405,7 +438,7 @@
     const part = (slot, what) => {
       steps.push(h('li', {}, `In your bot thread, run /encrypt with both options False and send it your original .${slot} and .${slot}.bin files.`));
       // The bot turns away files the save did not have when they are attached in Discord, but not from a Drive link.
-      if (slot === 1 && w?.addsFiles()) steps.push(h('li', {}, `When it asks for replacement files, put everything from the folder "send with your .1 files" in a Google Drive folder and send it the folder's link. Attaching them in Discord will not work. Keep the names as they are.`));
+      if (slot === 1 && w?.addsFiles()) steps.push(h('li', {}, `When it asks for replacement files, put everything from the folder "send with your .1 files" in a Google Drive folder and send it the folder's link. Attaching them in Discord will not work. Use Upload to Google Drive above, or make the folder yourself.`));
       else steps.push(h('li', {}, `When it asks for replacement files, send everything from the folder "send with your .${slot} files" (${what}). Keep the names as they are.`));
     };
     if (zero || !one) part(0, [ch.length || !renamed ? 'GAMEDATA' : null, renamed ? 'param.sfo' : null].filter(Boolean).join(' and '));
@@ -416,7 +449,8 @@
       ch.length ? changeList(ch) : h('p', { className: 'dim' }, blocks ? 'You changed blocks. They are in the download below.' : renamed ? 'You renamed your world. That is in the download below.' : 'Edit something and it shows up here.'),
       rename,
       h('p', {}),
-      h('div', { className: 'row' }, go),
+      h('div', { className: 'row' }, go, up),
+      links,
       h('h2', {}, 'Then put it on your PS4'),
       h('ol', { className: 'steps' },
         h('li', {}, 'Unzip My-edited-save.zip on your PC.'),
