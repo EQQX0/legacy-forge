@@ -1,4 +1,8 @@
-# Generate All Chunks (Superflat)
+# Chunks for Superflat worlds
+
+## In the website
+
+The World page only shows the chunk picture. There is no "Generate All Chunks" button any more. Placing or moving a building onto land the save has no chunks for makes just the chunks it needs, in the same undo step. The Buildings map shows the whole world as dark ground, and a click there is allowed. Nothing is made outside `XZSize`, or when the ground is unknown.
 
 ## How it works
 

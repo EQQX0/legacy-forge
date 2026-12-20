@@ -1,12 +1,9 @@
-// The World page's "Generate All Chunks": a picture of which chunks exist, and a window that shows them being made.
+// The World page's picture of which chunks exist, and how far new chunks may be made.
 (() => {
   const PSE = globalThis.PSE, UI = PSE.ui, { h } = UI, S = UI.state;
   const COLORS = { there: '#888888', made: '#22C55E', missing: '#333333' };
-  // About what one new flat chunk adds to the save's files.
-  const BYTES = 270;
-  const num = v => v.toLocaleString('en-US');
 
-  // One square per chunk of a world "width" chunks across. paint() colors a chunk in.
+  // One square per chunk of a world "width" chunks across.
   function chunkMap(world, width) {
     const k = Math.max(2, Math.floor(640 / width)), lo = -Math.floor(width / 2);
     const cv = h('canvas', { className: 'gen-map', width: width * k, height: width * k, role: 'img', 'aria-label': 'Which chunks the world has, seen from above' });
@@ -27,54 +24,18 @@
   const legend = () => h('ul', { className: 'gen-key' }, [['there', 'Existing'], ['made', 'Generated'], ['missing', 'Missing']].map(([key, name]) =>
     h('li', {}, h('i', { style: `background:${COLORS[key]}` }), name)));
 
-  async function run(world, list, width) {
-    let stop = false;
-    const map = chunkMap(world, width), bar = h('progress', { max: list.length, value: 0, 'aria-label': 'Chunks generated' });
-    const said = h('p', { role: 'status' });
-    const tell = (n, state) => { bar.value = n; said.textContent = `${state}: ${num(n)} / ${num(list.length)} (${Math.floor(n / list.length * 100)}%)`; };
-    const cancel = h('button', { type: 'button', onclick: () => { stop = true; cancel.disabled = true; } }, 'Cancel');
-    const d = h('dialog', {}, h('div', { className: 'dlg' }, h('h2', {}, 'Generating chunks'), map.el, legend(), bar, said, h('div', { className: 'foot' }, cancel)));
-    d.oncancel = e => { e.preventDefault(); stop = true; };
-    document.body.append(d);
-    d.showModal();
-    tell(0, 'Generating chunks');
-    let done = 0;
-    try {
-      done = await world.generate(list, {
-        cancelled: () => stop,
-        onBatch: async (made, total) => {
-          for (const k of made) map.paint(k.x, k.z, COLORS.made);
-          map.centre();
-          tell(total, 'Generating chunks');
-          await new Promise(r => setTimeout(r));
-        },
-      });
-      UI.toast(stop ? `Stopped. ${num(done)} chunks were generated and kept.` : `Generated ${num(done)} chunks`);
-    } catch (e) { UI.toast('That did not work: ' + e.message); }
-    d.close(); d.remove();
-    S.blocks.pictures = {};
-    UI.render();
-  }
+  // How many chunks across the world is, when new chunks may be made in it: a Superflat world whose ground is known. Otherwise 0.
+  UI.reach = () => {
+    const world = S.blocks?.world;
+    if (!world?.count(0) || !S.session) return 0;
+    const L = PSE.world.readLevel(S.session.archive.get('level.dat'));
+    return L.generatorName === 'flat' && L.XZSize && world.superflat() ? L.XZSize : 0;
+  };
 
-  // L is the save's level.dat. Gives nothing when the zip has no blocks to look at.
+  // The World page: which chunks the save has, which this site made, and which are still missing.
   UI.chunkCard = L => {
     const world = S.blocks?.world;
-    if (!world?.count(0)) return null;
-    const sizes = L.XZSize ? PSE.world.sizes.filter(s => s.chunks <= L.XZSize) : [];
-    const area = sizes.length ? UI.select(sizes.map(s => ({ id: s.chunks, name: `${s.name} (${s.chunks * 16} × ${s.chunks * 16})` })), UI.genArea && UI.genArea <= L.XZSize ? UI.genArea : L.XZSize) : null;
-    if (area) area.onchange = () => { UI.genArea = Number(area.value); UI.render(); };
-    const width = area ? Number(area.value) : 0;
-    const start = async () => {
-      if (L.generatorName !== 'flat') return UI.toast('Only Superflat worlds can be generated, and this one is not.');
-      if (!width) return UI.toast('This save does not say how big its world is.');
-      if (!world.superflat()) return UI.toast('I cannot tell from this save what its ground is made of, so I will not guess.');
-      const list = world.missing(width);
-      if (!list.length) return UI.toast('There are no missing chunks in that area');
-      const mb = Math.max(1, Math.round(list.length * BYTES / 1e6));
-      if (await UI.confirm(`Generate ${num(list.length)} chunks?`, `This adds about ${mb} MB to your save. Keep a copy of your old save.`, 'Generate')) await run(world, list, L.XZSize);
-    };
-    const map = L.XZSize ? chunkMap(world, L.XZSize) : null;
-    return h('div', { className: 'card gen-card' }, h('h2', {}, 'Chunks'), area ? UI.field('Area', area) : null,
-      h('button', { type: 'button', className: 'primary', onclick: start }, 'Generate All Chunks'), map?.el, map ? legend() : null);
+    if (!world?.count(0) || !L.XZSize) return null;
+    return h('div', { className: 'card gen-card' }, h('h2', {}, 'Chunks'), chunkMap(world, L.XZSize).el, legend());
   };
 })();

@@ -118,3 +118,80 @@ test('the export knows when it holds block files the save did not have', async (
   w.undo();
   assert.equal(w.addsFiles(), false);
 });
+
+// Chunks made for a building, instead of all at once.
+const house = (n = 3) => ({ w: n, h: 2, l: n, blocks: new Uint16Array(n * n * 2).fill(5), data: new Uint8Array(n * n * 2), tiles: [] });
+const spot = async (width = 72) => {
+  const src = files(), w = await T.open(src), have = new Set([...w.places(0)].map(c => c[0] + ',' + c[1]));
+  const [x, z] = w.missing(width).find(([x, z]) => have.has((x + 1) + ',' + z) || have.has((x - 1) + ',' + z));
+  return { src, w, x, z, y: w.groundTop() + 1, have };
+};
+test('a building on land the save does not have makes the chunk it needs, and nothing else', async () => {
+  const { w, x, z, y } = await spot(), had = w.count(0), s = house();
+  assert.equal(w.planPaste(0, [x * 16 + 4, y, z * 16 + 4], s).outside, 18, 'without reach it is outside');
+  const plan = w.planPaste(0, [x * 16 + 4, y, z * 16 + 4], s, { reach: 72 });
+  assert.deepEqual([plan.outside, plan.newChunks, plan.placed], [0, 1, 18]);
+  assert.equal(w.count(0), had, 'planning makes nothing');
+  assert.equal(w.paste(0, [x * 16 + 4, y, z * 16 + 4], s), false);
+  assert.equal(w.paste(0, [x * 16 + 4, y, z * 16 + 4], s, { reach: 72 }), true);
+  assert.equal(w.count(0), had + 1);
+  assert.equal(w.isGenerated(0, x, z), true);
+  assert.equal(w.get(0, x * 16 + 5, y, z * 16 + 5).id, 5);
+  assert.equal(w.get(0, x * 16 + 5, y - 1, z * 16 + 5).id, 2);
+});
+test('a building across an old chunk and a missing one only makes the missing one', async () => {
+  const { w, x, z, y, have } = await spot(), side = have.has((x + 1) + ',' + z) ? 1 : -1, edge = side > 0 ? x * 16 + 14 : x * 16 - 1;
+  const had = w.count(0), plan = w.planPaste(0, [edge, y, z * 16 + 4], house(3), { reach: 72 });
+  assert.equal(plan.newChunks, 1);
+  assert.equal(w.paste(0, [edge, y, z * 16 + 4], house(3), { reach: 72 }), true);
+  assert.equal(w.count(0), had + 1);
+  for (let dx = 0; dx < 3; dx++) assert.equal(w.get(0, edge + dx, y, z * 16 + 5).id, 5);
+});
+test('one undo takes the building and its chunks away, and the save is as it was', async () => {
+  const { w, x, z, y } = await spot(), had = w.count(0);
+  w.paste(0, [x * 16 + 14, y, z * 16 + 4], house(6), { reach: 72 });
+  assert.ok(w.count(0) > had);
+  w.undo();
+  assert.equal(w.count(0), had);
+  assert.equal(w.addsFiles(), false);
+  assert.deepEqual(await w.export(), []);
+});
+test('the made chunks are in the export, packed, and the others are untouched', async () => {
+  const { src, w, x, z, y } = await spot();
+  w.paste(0, [x * 16 + 4, y, z * 16 + 4], house(), { reach: 72 });
+  const out = await w.export(), again = await T.open(after(src, out)), was = headers(src), now = headers(after(src, out));
+  for (const [key, bytes] of was) assert.ok(now.get(key)?.equals(bytes), 'an existing chunk changed: ' + key);
+  assert.equal(again.get(0, x * 16 + 5, y, z * 16 + 5).id, 5);
+  assert.equal(again.get(0, x * 16 + 5, y - 1, z * 16 + 5).id, 2);
+  assert.equal(again.selfCheck().bad, 0);
+});
+test('nothing is made outside the size of the world, or in a world with unknown ground', async () => {
+  const { w, y } = await spot();
+  assert.equal(w.planPaste(0, [-40 * 16, y, 0], house(), { reach: 72 }).outside, 18);
+  assert.equal(w.paste(0, [-40 * 16, y, 0], house(), { reach: 72 }), false);
+  assert.equal(w.canMake(-1, 0, 0, 72), false);
+  const none = await T.open([]);
+  assert.equal(none.canMake(0, 0, 0, 72), false);
+});
+test('a made chunk and its building come back after a refresh, and undo still works', async () => {
+  const { w, x, z, y } = await spot(), had = w.count(0);
+  w.paste(0, [x * 16 + 4, y, z * 16 + 4], house(), { reach: 72 });
+  const next = await T.open(files());
+  next.restore(structuredClone(w.dump()));
+  assert.equal(next.count(0), had + 1);
+  assert.equal(next.get(0, x * 16 + 5, y, z * 16 + 5).id, 5);
+  next.undo();
+  assert.equal(next.count(0), had);
+});
+test('a building moved onto missing land takes its chunks along in the same undo', async () => {
+  const { w, x, z, y } = await spot(), had = w.count(0), a = [0, y, 0], b = [2, y + 1, 2];
+  w.fill(0, a, b, 5, 0);
+  const s = w.copy(0, a, b), steps = w.edits();
+  assert.equal(w.move(0, a, b, 0, [x * 16 + 4, y, z * 16 + 4], s, { reach: 72 }), true);
+  assert.equal(w.count(0), had + 1);
+  assert.equal(w.get(0, x * 16 + 5, y, z * 16 + 5).id, 5);
+  assert.equal(w.get(0, 1, y, 1).id, 0);
+  w.undo();
+  assert.equal(w.count(0), had);
+  assert.equal(w.get(0, 1, y, 1).id, 5);
+});

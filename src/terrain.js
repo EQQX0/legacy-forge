@@ -245,6 +245,25 @@
       for (const k of gone) chunks.delete(`0:${k.x}:${k.z}`);
       for (const r of new Set([...gone].map(k => k.region))) r.chunks = r.chunks.filter(k => !gone.has(k));
     };
+    // Places a region file already uses, even when its chunk could not be read. Nothing is made there.
+    const unreadable = () => new Set(regions.flatMap(r => (dimOf(r.name) === 0 ? r.chunks.filter(k => !k.raw).map(k => r.name.toLowerCase() + ':' + k.e) : [])));
+    // Says whether a chunk could be made at a block of the overworld: the ground is known, and the place is inside
+    // a world "width" chunks across. Remembers its answers for the one job it was made for.
+    const maker = (world, width) => {
+      const memo = new Map();
+      let taken = null;
+      return (dim, x, z) => {
+        if (dim !== 0 || !width) return false;
+        const cx = x >> 4, cz = z >> 4, key = cx + ',' + cz, lo = -Math.floor(width / 2);
+        let ok = memo.get(key);
+        if (ok === undefined) {
+          ok = cx >= lo && cx < lo + width && cz >= lo && cz < lo + width && !chunks.has(`0:${cx}:${cz}`) && !!world.superflat();
+          if (ok) ok = !(taken ||= unreadable()).has(`${regionName(cx, cz)}:${slotOf(cx, cz)}`.toLowerCase());
+          memo.set(key, ok);
+        }
+        return ok;
+      };
+    };
     const gridOf = (x, y, z) => [(y >> 4) * 64 + ((x & 15) >> 2) * 16 + ((z & 15) >> 2) * 4 + ((y & 15) >> 2), (x & 3) * 16 + (z & 3) * 4 + (y & 3)];
     return {
       count: dim => [...chunks.values()].filter(k => k.dim === dim).length,
@@ -289,8 +308,13 @@
       // The overworld chunks not in the save, inside a box "width" chunks across around 0, 0, nearest the middle first.
       missing(width) {
         // A place a region file already uses is left alone, even when its chunk could not be read.
-        const taken = new Set(regions.flatMap(r => (dimOf(r.name) === 0 ? r.chunks.filter(k => !k.raw).map(k => r.name.toLowerCase() + ':' + k.e) : [])));
+        const taken = unreadable();
         return rings(width).filter(([x, z]) => !chunks.has(`0:${x}:${z}`) && !taken.has(`${regionName(x, z)}:${slotOf(x, z)}`.toLowerCase()));
+      },
+      // One chunk of flat ground, at chunk x, z, with nothing stored for it yet: it is packed when the save is exported.
+      make(x, z) {
+        const ground = this.superflat();
+        return add(x, z, ground.base, null, ground.ground, ground.time);
       },
       // Makes those chunks, a batch at a time so the page stays awake. All of them are one undo step.
       async generate(list, { batch = 128, onBatch = () => {}, cancelled = () => false } = {}) {
@@ -313,6 +337,9 @@
         }
         return step.length;
       },
+      // Whether a chunk could be made at that block, and the height of the top layer of the ground there.
+      canMake(dim, x, z, width) { return maker(this, width)(dim, x, z); },
+      groundTop() { return this.superflat()?.layers.at(-1).to ?? -1; },
       // Whether the download will hold block files the opened save did not have.
       addsFiles: () => regions.some(r => r.fresh && r.chunks.length > 0),
       isGenerated: (dim, x, z) => !!chunks.get(`${dim}:${x}:${z}`)?.base,
@@ -478,27 +505,38 @@
         return [...out.values()];
       },
       // What pasting would do, without doing it.
-      planPaste(dim, origin, s, { air = false } = {}) {
+      planPaste(dim, origin, s, { air = false, reach = 0 } = {}) {
         let placed = 0, outside = 0;
-        const replaced = {};
+        const replaced = {}, can = maker(this, reach), fresh = new Set();
         const now = this.copy(dim, origin, [origin[0] + s.w - 1, origin[1] + s.h - 1, origin[2] + s.l - 1]);
         for (let y = 0; y < s.h; y++) for (let z = 0; z < s.l; z++) for (let x = 0; x < s.w; x++) {
           const o = (y * s.l + z) * s.w + x, id = known(s.blocks[o]) ? s.blocks[o] : 0;
           if (!id && !air) continue;
-          if (origin[1] + y < 0 || origin[1] + y > 255 || !at(dim, origin[0] + x, origin[2] + z)) { outside++; continue; }
+          const px = origin[0] + x, pz = origin[2] + z;
+          if (origin[1] + y < 0 || origin[1] + y > 255 || !(at(dim, px, pz) || can(dim, px, pz))) { outside++; continue; }
+          if (!at(dim, px, pz)) fresh.add((px >> 4) + ',' + (pz >> 4));
           if (id) placed++;
           const was = now.blocks[o];
           if (was && (was !== id || now.data[o] !== s.data[o])) replaced[was] = (replaced[was] || 0) + 1;
         }
-        return { placed, outside, replaced };
+        return { placed, outside, replaced, newChunks: fresh.size };
       },
-      paste(dim, origin, s, { air = false } = {}) {
-        if (this.planPaste(dim, origin, s, { air }).outside) return false;
+      // With "reach", the chunks the building needs that the save does not have are made first, from the ground of the world.
+      paste(dim, origin, s, { air = false, reach = 0 } = {}) {
+        if (this.planPaste(dim, origin, s, { air, reach }).outside) return false;
+        const made = [];
+        try {
+          return this.place(dim, origin, s, air, made);
+        } catch (e) { drop(new Set(made)); throw e; }
+      },
+      place(dim, origin, s, air, made) {
         const per = new Map(), written = new Set();
         for (let y = 0; y < s.h; y++) for (let z = 0; z < s.l; z++) for (let x = 0; x < s.w; x++) {
           const o = (y * s.l + z) * s.w + x, id = known(s.blocks[o]) ? s.blocks[o] : 0;
           if (!id && !air) continue;
-          const p = [origin[0] + x, origin[1] + y, origin[2] + z], k = at(dim, p[0], p[2]);
+          const p = [origin[0] + x, origin[1] + y, origin[2] + z];
+          let k = at(dim, p[0], p[2]);
+          if (!k) made.push(k = this.make(p[0] >> 4, p[2] >> 4));
           let changed = per.get(k);
           if (!changed) per.set(k, changed = new Map());
           const [key, i] = gridOf(...p);
@@ -508,7 +546,7 @@
           if (g.liquid) g.liquid[i] = 0;
           written.add(p.join());
         }
-        if (!per.size) return false;
+        if (!per.size) { drop(new Set(made)); return false; }
         const incoming = new Map();
         for (const t of s.tiles) {
           const p = [origin[0] + t.v.x.v, origin[1] + t.v.y.v, origin[2] + t.v.z.v];
@@ -530,7 +568,8 @@
             return touched;
           })];
         });
-        history.push(next.map(([k]) => [k, k.raw]));
+        // A chunk made for this building is taken away again by the same undo.
+        history.push(next.map(([k]) => [k, made.includes(k) ? null : k.raw]));
         for (const [k, raw] of next) { k.raw = raw; k.surface = null; }
         return true;
       },

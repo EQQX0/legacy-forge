@@ -104,6 +104,9 @@
     const dims = src ? DIMS.filter(d => src.count(d.id)) : [];
     if (dims.length && !dims.some(d => d.id === T.dim)) T.dim = dims[0].id;
     const pic = src ? terrain(src, T.dim) : null, v = (T.view ||= { x: 0, z: 0, s: 3 });
+    // Where a building may go that the save has no chunks for yet: they are made when it is placed.
+    const reach = importing && !borrowing && M.dim === 0 ? UI.reach() : 0;
+    const topAt = (x, z) => { const t = pic ? pic.top(x, z) : -1; return t >= 0 || !reach || !world.canMake(0, x, z, reach) ? t : world.groundTop(); };
 
     const stage = h('canvas', { className: 'b-map', width: 640, height: 460, role: 'application', 'aria-label': 'World seen from above' });
     // The canvas has as many pixels as it takes up on screen, so a wide window shows more of the world, sharply.
@@ -155,6 +158,11 @@
       g.imageSmoothingEnabled = false;
       g.fillStyle = '#2b2b2b'; g.fillRect(0, 0, stage.width, stage.height);
       const sx = x => stage.width / 2 + (x - v.x) * v.s, sz = z => stage.height / 2 + (z - v.z) * v.s;
+      if (reach) {
+        const lo = -Math.floor(reach / 2) * 16;
+        g.fillStyle = '#333333'; g.fillRect(sx(lo), sz(lo), reach * 16 * v.s, reach * 16 * v.s);
+        g.strokeStyle = '#888888'; g.lineWidth = 2; g.strokeRect(sx(lo), sz(lo), reach * 16 * v.s, reach * 16 * v.s);
+      }
       if (pic) g.drawImage(pic.cv, sx(pic.x), sz(pic.z), pic.cv.width * v.s, pic.cv.height * v.s);
       const box = importing
         ? (M.s && M.at && [M.at[0], M.at[2], M.s.w, M.s.l])
@@ -217,7 +225,7 @@
         T.y = hi >= lo ? [editing ? Math.max(0, lo - 1) : Math.min(lo + 1, hi), hi] : [0, 0];
         refresh();
       } else if (importing && !d.moved && d.button === 0 && M.s) {
-        const [x, z] = blockAt(e), t = pic ? pic.top(x, z) : -1;
+        const [x, z] = blockAt(e), t = topAt(x, z);
         if (t < 0) return UI.toast('That spot is outside your saved world');
         M.at = [x, t + 1, z]; refresh();
       }
@@ -228,7 +236,7 @@
       const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
       if (d) { e.preventDefault(); v.x += d[0] * 40 / v.s; v.z += d[1] * 40 / v.s; return draw(); }
       if (e.key === 'Enter' && importing && M.s) {
-        const x = Math.floor(v.x), z = Math.floor(v.z), t = pic ? pic.top(x, z) : -1;
+        const x = Math.floor(v.x), z = Math.floor(v.z), t = topAt(x, z);
         if (t < 0) return UI.toast('That spot is outside your saved world');
         M.at = [x, t + 1, z]; refresh();
       }
@@ -269,13 +277,14 @@
       if (!M.at) return [...out, h('p', { className: 'note' }, M.from ? 'Now click the map where it should move to.' : 'Now click the map where it should go.')];
       out.push(h('h3', {}, 'North-west bottom corner'), h('div', { className: 'wm-xyz' }, xyz(M.at, (k, n) => { M.at[k] = n; })),
         h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: M.air, onchange: e => { M.air = e.target.checked; refresh(); } }), 'Clear what is inside its empty space'));
-      const p = world.planPaste(M.dim, M.at, M.s, { air: M.air });
+      const p = world.planPaste(M.dim, M.at, M.s, { air: M.air, reach: UI.reach() });
       const gone = Object.entries(p.replaced).sort((a, b) => b[1] - a[1]), lost = gone.reduce((t, r) => t + r[1], 0);
       const bad = counts(M.s).filter(([id]) => !onPs4(id)).reduce((t, r) => t + r[1], 0);
       out.push(h('h3', {}, 'What will happen'),
         h('ul', { className: 'b-plan' },
           h('li', {}, h('b', {}, num(p.placed)), ' blocks placed'),
           h('li', {}, h('b', {}, num(lost)), ' blocks already there get replaced'),
+          p.newChunks ? h('li', {}, h('b', {}, num(p.newChunks)), p.newChunks === 1 ? ' new chunk is made for it' : ' new chunks are made for it') : null,
           M.s.tiles.length ? h('li', {}, h('b', {}, num(M.s.tiles.length)), ' chests, signs or similar come with it') : null,
           bad ? h('li', {}, h('b', {}, num(bad)), ' blocks are not on PS4 and are left out') : null),
         gone.length ? h('details', {}, h('summary', {}, 'What gets replaced'), h('ul', { className: 'b-plan' }, gone.map(([id, n]) => h('li', {}, h('b', {}, num(n)), ' ' + B.name(+id))))) : null,
@@ -286,7 +295,8 @@
             // The building held here was copied from the world, so it is only good while that stays as it was.
             if (from && from.stamp !== world.stamp()) { M.from = M.s = M.at = null; refresh(); return UI.toast('The world has changed. Pick the building again.'); }
             try {
-              if (from ? !world.move(from.dim, from.a, from.b, M.dim, M.at, M.s, { air: M.air }) : !world.paste(M.dim, M.at, M.s, { air: M.air })) return UI.toast('Nothing to place there');
+              const options = { air: M.air, reach: UI.reach() };
+              if (from ? !world.move(from.dim, from.a, from.b, M.dim, M.at, M.s, options) : !world.paste(M.dim, M.at, M.s, options)) return UI.toast('Nothing to place there');
             } catch (e) { return UI.toast(e.message); }
             if (from) { M.from = M.s = M.at = null; return after(`Building moved: ${num(p.placed)} blocks`); }
             M.placed = [M.dim, idOf(M.s), M.at, M.air].join('|') + '|' + world.stamp();
