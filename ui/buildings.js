@@ -2,7 +2,7 @@
 (() => {
   const PSE = globalThis.PSE, UI = PSE.ui, { h } = UI, S = UI.state, B = PSE.blockInfo, F = PSE.schematic;
   const DIMS = [{ id: 0, name: 'Overworld' }, { id: -1, name: 'Nether' }, { id: 1, name: 'The End' }];
-  const M = { mode: 'import', dim: 0, view: null, s: null, from: null, file: '', at: null, air: false, box: null, y: null, name: 'my-building' };
+  const M = { open3d: {}, mode: 'import', dim: 0, view: null, s: null, from: null, file: '', at: null, air: false, box: null, y: null, name: 'my-building' };
   // A second save, opened only to take buildings out of it.
   let owner = null, ground = new WeakMap(), other = null;
   const MAX = 3e6;
@@ -118,16 +118,21 @@
       if (!importing || !s || !at || M.from) return compare.replaceChildren();
       const key = [M.dim, idOf(s), at, M.air].join('|');
       if (M.placed === key + '|' + world.stamp()) return compare.replaceChildren(h('p', { className: 'note' }, 'This building is in your world now. The Export page shows your whole world before and after.'));
+      if (!M.open3d.compare) return compare.replaceChildren(closed('compare', 'Your world before and after', showCompare));
       compare.replaceChildren(h('div', { className: 'card' }, h('h2', {}, 'Your world before and after'),
         UI.beforeAfter('import', world, { dim: M.dim, jump: 'Go to the building', paste: { origin: [...at], s, air: M.air },
           center: [at[0] + s.w / 2, at[1] + s.h / 3, at[2] + s.l / 2], dist: Math.max(50, Math.max(s.w, s.h, s.l) * 2), key: key + '|' + world.stamp() })));
     };
+    // Drawing in 3D is heavy, so nothing is drawn until it is asked for. Once asked, it stays open.
+    const closed = (key, title, open) => h('div', { className: 'card' }, h('h2', {}, title),
+      h('button', { type: 'button', onclick: () => { M.open3d[key] = true; open(); } }, 'Show in 3D'));
     let model = null;
     // With "was", the same box as the save was opened, the view can be switched between before and after.
     const show3d = (s, was) => {
       if (s === model) return;
       model = s;
       if (!s) { view3d.set(s); return below.replaceChildren(); }
+      if (!M.open3d.model) return below.replaceChildren(closed('model', '3D view', () => { model = null; show3d(s, was); }), blockList(s));
       let cam = null;
       if (was) {
         const key = [M.dim, T.box, T.y].join();

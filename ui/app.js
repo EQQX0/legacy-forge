@@ -16,7 +16,6 @@
     S.sfo = found.sfo; S.thumb = found.thumb; S.worldName = saved?.worldName ?? null;
     S.loot = saved?.loot || []; S.file = null; Object.assign(S.map, { dim: 0, sel: null, view: null, box: null });
     UI.render();
-    setTimeout(UI.warm3d, 300);
     return world;
   }
   async function load(list) {
