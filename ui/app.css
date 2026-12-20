@@ -224,11 +224,6 @@ footer .by{display:block;width:fit-content;margin:0 auto 10px;padding:0 24px 10p
 .b-plan{margin:0 0 12px;padding-left:18px;display:grid;gap:6px}
 .b-below{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;margin-top:16px;align-items:start}
 .b-below h2{margin-top:0}
-.b3[hidden]{display:none}
-.b3-canvas{display:block;width:100%;aspect-ratio:720/460;background:#1f2a38;border:2px solid #000;cursor:grab;touch-action:none}
-.b3-canvas:active{cursor:grabbing}
-.b3-layer{display:grid;gap:4px;margin-top:10px;font-weight:700}
-.b3-layer input{width:100%;min-height:32px}
 .b-scroll{max-height:420px;overflow:auto}
 .b-list table{width:100%;border-collapse:collapse}
 .b-list th,.b-list td{text-align:left;padding:6px 4px}

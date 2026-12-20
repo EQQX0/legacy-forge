@@ -475,6 +475,7 @@
       let view = null;
       const list = () => side.replaceChildren(...blockPanel(d, box, () => view.wake?.()));
       view = UI.world3d(S.blocks.world, d.id, d.id === 0 ? [L.SpawnX, L.SpawnY, L.SpawnZ] : [0, 64, 0], {
+        extra: h('button', { type: 'button', onclick: () => UI.mapTool(M.back || 'move') }, 'Top view'),
         edit: { box, pick: (hit, button) => { choose(d, box, hit.at, hit.at.map((n, i) => n + hit.face[i]), button); list(); },
           gates: () => S.blocks.world.gateways(d.id).map(g => g.pos), move: moveGate },
       });
@@ -482,7 +483,7 @@
       return h('div', {},
         h('h1', {}, 'Map'), h('div', { className: 'row' }, UI.field('World', dim)), tools,
         h('p', { className: 'dim' }, 'Point at a block to outline it. Left click beside it for the start, right click for the end.'),
-        h('div', { className: 'wm' }, h('div', {}, view, h('div', { className: 'row wm-zoom' }, h('button', { type: 'button', onclick: () => UI.mapTool(M.back || 'move') }, 'Top view'))), side));
+        h('div', { className: 'wm' }, h('div', {}, view), side));
     }
     return h('div', {},
       h('h1', {}, 'Map'),

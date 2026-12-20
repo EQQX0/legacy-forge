@@ -103,7 +103,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       h('div', { className: 'row w3-bar' }, fullBtn,
         h('button', { type: 'button', onclick: () => { cam.fly = false; Object.assign(cam, { x: start[0], y: start[1], z: start[2], ...home }); paint(); } }, opts.whole || (opts.slot ? 'Reset view' : 'Back to spawn')),
         opts.slot && !opts.whole ? null : h('button', { type: 'button', onclick: () => { cam.fly = false; Object.assign(cam, WHOLE); paint(); } }, 'See the whole map'),
-        status));
+        opts.extra || null, status));
     const gl = cv.getContext('webgl2', { antialias: true, preserveDrawingBuffer: true });
     if (!gl) { el.replaceChildren(h('p', { className: 'note' }, 'Your browser has 3D turned off, so this view cannot open. Try Chrome or Edge.')); return el; }
     const program = (vs, fs) => {
