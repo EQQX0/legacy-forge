@@ -162,9 +162,49 @@
   const numbers = new WeakMap();
   let numbered = 0;
   const number = o => numbers.get(o) || (numbers.set(o, ++numbered), numbered);
+  // Bytes 4 to 27 of a chunk say where it is, when it was last saved and how long players have been there.
+  const VARIES = 28;
+  // One number for everything else, to find chunks that are the same as each other.
+  function likeness(c) {
+    let h = 2166136261;
+    for (let i = 0; i < c.length; i++) { if (i === 4) i = VARIES; h = Math.imul(h ^ c[i], 16777619); }
+    return c.length + ':' + (h >>> 0);
+  }
+  // The same bytes, saying they are the chunk at x, z.
+  function placed(c, x, z) {
+    const v = new DataView(c.buffer, c.byteOffset);
+    if (v.getInt32(4) === x && v.getInt32(8) === z) return c;
+    const out = c.slice(), d = new DataView(out.buffer);
+    d.setInt32(4, x); d.setInt32(8, z);
+    return out;
+  }
+  // A region file holds 16 by 16 chunks. Its name says which, and its table has 32 places a row, half of them used.
+  const hex = v => (v & 255).toString(16).padStart(2, '0');
+  const regionName = (x, z) => `GAMEDATA_0000${hex(x >> 4)}${hex(z >> 4)}`;
+  const slotOf = (x, z) => (x & 15) + (z & 15) * 32;
+  // What a chunk takes in a region file before the zeros are packed away.
+  async function sectorsFor(raw) {
+    const z = await pipe(raw, new CompressionStream('deflate')), out = new Uint8Array(z.length + 8), d = new DataView(out.buffer);
+    d.setUint32(0, (z.length | 0x40000000) >>> 0, true); d.setUint32(4, raw.length, true);
+    out.set(z, 8);
+    return out;
+  }
+  // The overworld chunks of a box "width" chunks across, centred on 0, 0: the middle one first, then ring by ring.
+  function rings(width) {
+    const lo = -Math.floor(width / 2), hi = lo + width - 1, out = [];
+    const add = (x, z) => { if (x >= lo && x <= hi && z >= lo && z <= hi) out.push([x, z]); };
+    add(0, 0);
+    for (let r = 1; r <= -lo || r <= hi; r++) {
+      for (let x = -r; x <= r; x++) add(x, -r);
+      for (let z = -r + 1; z <= r; z++) add(r, z);
+      for (let x = r - 1; x >= -r; x--) add(x, r);
+      for (let z = r - 1; z > -r; z--) add(-r, z);
+    }
+    return out;
+  }
   async function open(files) {
     const regions = [], chunks = new Map(), history = [];
-    let undos = 0;
+    let undos = 0, runs = 0, flat;
     for (const f of files) {
       const dim = dimOf(f.name);
       if (dim === undefined) continue;
@@ -175,7 +215,7 @@
         const entry = d.getUint32(e * 4, true), p = (entry >>> 8) * 4096;
         if (!p || p + 8 > bytes.length) continue;
         const head = d.getUint32(p, true), stored = bytes.subarray(p, Math.min(bytes.length, p + (entry & 255) * 4096));
-        const k = { e, stored, raw: null, original: null };
+        const k = { e, stored, raw: null, original: null, region };
         region.chunks.push(k);
         jobs.push(pipe(bytes.subarray(p + 8, p + 8 + (head & 0xffffff)), new DecompressionStream('deflate')).then(raw => {
           if (raw.length < HEAD || raw[1] < 12) return;
@@ -187,9 +227,95 @@
       await Promise.all(jobs);
     }
     const at = (dim, x, z) => chunks.get(`${dim}:${x >> 4}:${z >> 4}`);
+    const regionFor = name => {
+      let r = regions.find(r => r.name === name);
+      if (!r) regions.push(r = { name, bytes: new Uint8Array(8192), chunks: [] });
+      return r;
+    };
+    // A chunk this site makes. It has no "original": it was not in the save that was opened.
+    const add = (x, z, base, stored, ground, time) => {
+      const region = regionFor(regionName(x, z));
+      const k = { e: slotOf(x, z), stored, raw: base, original: null, base, dim: 0, x, z, time, region,
+        surface: { x, z, ids: ground.ids, tops: ground.tops } };
+      region.chunks.push(k);
+      chunks.set(`0:${x}:${z}`, k);
+      return k;
+    };
+    const drop = gone => {
+      for (const k of gone) chunks.delete(`0:${k.x}:${k.z}`);
+      for (const r of new Set([...gone].map(k => k.region))) r.chunks = r.chunks.filter(k => !gone.has(k));
+    };
     const gridOf = (x, y, z) => [(y >> 4) * 64 + ((x & 15) >> 2) * 16 + ((z & 15) >> 2) * 4 + ((y & 15) >> 2), (x & 3) * 16 + (z & 3) * 4 + (y & 3)];
     return {
       count: dim => [...chunks.values()].filter(k => k.dim === dim).length,
+      // The ground of a Superflat world, learnt from the chunks in the save that nobody has touched: the layers,
+      // and one of those chunks to copy. Null when the save does not show clearly what its ground is made of.
+      superflat() {
+        if (flat !== undefined) return flat;
+        const groups = new Map(), mine = [...chunks.values()].filter(k => k.dim === 0 && !k.base);
+        for (const k of mine) {
+          const key = likeness(k.original);
+          const g = groups.get(key) || groups.set(key, { n: 0, k }).get(key);
+          g.n++;
+        }
+        // The layers of a chunk in which every level is one block all the way across.
+        const layersOf = k => {
+          const c = this.copy(0, [k.x * 16, 0, k.z * 16], [k.x * 16 + 15, 255, k.z * 16 + 15], 'original'), out = [];
+          if (c.tiles.length) return null;
+          for (let y = 0; y < 256; y++) {
+            const id = c.blocks[y * 256], data = c.data[y * 256];
+            for (let i = 1; i < 256; i++) if (c.blocks[y * 256 + i] !== id || c.data[y * 256 + i] !== data) return null;
+            const last = out[out.length - 1];
+            if (!id) continue;
+            if (last && last.id === id && last.data === data && last.to === y - 1) last.to = y;
+            else out.push({ id, data, from: y, to: y });
+          }
+          return out.length ? out : null;
+        };
+        const found = [];
+        for (const g of [...groups.values()].sort((a, b) => b.n - a.n).slice(0, 12)) {
+          const layers = layersOf(g.k);
+          if (layers) found.push({ ...g, layers, key: JSON.stringify(layers) });
+        }
+        const best = found[0];
+        // A handful of chunks, or two kinds of ground about as common as each other, is a guess. No guessing.
+        const sure = best && best.n >= Math.max(9, mine.length / 10) && !found.some(f => f.key !== best.key && f.n > best.n / 4);
+        if (!sure) return (flat = null);
+        const base = best.k.original.slice();
+        base.fill(0, 20, VARIES); // nobody has spent any time in a new chunk
+        const d = new DataView(best.k.region.bytes.buffer);
+        return (flat = { layers: best.layers, seen: best.n, base, ground: surface(base, 0, 0), time: d.getUint32(4096 + best.k.e * 4, true) });
+      },
+      // The overworld chunks not in the save, inside a box "width" chunks across around 0, 0, nearest the middle first.
+      missing(width) {
+        // A place a region file already uses is left alone, even when its chunk could not be read.
+        const taken = new Set(regions.flatMap(r => (dimOf(r.name) === 0 ? r.chunks.filter(k => !k.raw).map(k => r.name.toLowerCase() + ':' + k.e) : [])));
+        return rings(width).filter(([x, z]) => !chunks.has(`0:${x}:${z}`) && !taken.has(`${regionName(x, z)}:${slotOf(x, z)}`.toLowerCase()));
+      },
+      // Makes those chunks, a batch at a time so the page stays awake. All of them are one undo step.
+      async generate(list, { batch = 128, onBatch = () => {}, cancelled = () => false } = {}) {
+        const ground = this.superflat();
+        if (!ground) throw new Error('This world\'s ground cannot be told from its save');
+        const step = [];
+        history.push(step);
+        try {
+          for (let i = 0; i < list.length && !cancelled(); i += batch) {
+            const some = list.slice(i, i + batch).filter(([x, z]) => !chunks.has(`0:${x}:${z}`));
+            const stored = await Promise.all(some.map(([x, z]) => sectorsFor(placed(ground.base, x, z))));
+            if (history[history.length - 1] !== step) break; // undone while it was being made
+            const made = some.map(([x, z], j) => add(x, z, ground.base, stored[j], ground.ground, ground.time));
+            for (const k of made) step.push([k, null]);
+            await onBatch(made, step.length);
+          }
+        } finally {
+          if (!step.length && history[history.length - 1] === step) history.pop();
+          runs++;
+        }
+        return step.length;
+      },
+      isGenerated: (dim, x, z) => !!chunks.get(`${dim}:${x}:${z}`)?.base,
+      // Every chunk, as [x, z, made by this site].
+      *places(dim) { for (const k of chunks.values()) if (k.dim === dim) yield [k.x, k.z, !!k.base]; },
       *surfaces(dim) { for (const k of chunks.values()) if (k.dim === dim) yield (k.surface ||= surface(k.raw, k.x, k.z)); },
       get(dim, x, y, z) {
         const k = at(dim, x, z), [key, i] = gridOf(x, y, z), base = k ? section(k.raw, key >> 6) : -1;
@@ -247,6 +373,7 @@
           const k = chunks.get(`${dim}:${cx}:${cz}`);
           if (!k) continue;
           const c = k[field];
+          if (!c) continue;
           // The part of the box inside this chunk, counted from the chunk's corner. Each grid it touches is read once.
           const x0 = Math.max(0, lo[0] - cx * 16), x1 = Math.min(15, hi[0] - cx * 16), z0 = Math.max(0, lo[2] - cz * 16), z1 = Math.min(15, hi[2] - cz * 16);
           for (let s = bottom >> 4; s <= top >> 4; s++) {
@@ -279,8 +406,9 @@
       },
       // What a chunk looks like depends on its own bytes and on those of the chunks around it.
       signature(dim, x, z, field = 'raw') {
-        let s = '';
-        for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const k = at(dim, (x + i) * 16, (z + j) * 16); s += (k ? number(k[field]) : 0) + ','; }
+        // Generated chunks share their bytes, so the place is part of the name too.
+        let s = `${x},${z};`;
+        for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const k = at(dim, (x + i) * 16, (z + j) * 16); s += (k?.[field] ? number(k[field]) : 0) + ','; }
         return s;
       },
       // Part of the world for the 3D view, as it is, as it was opened, or with a building laid over it. Nothing is written.
@@ -300,6 +428,7 @@
           stamp: () => '',
           *surfaces() {
             for (const k of mine) {
+              if (original && !k.original) continue;
               // A whole world is thousands of chunks, so their surfaces are kept and only copied when a building changes them.
               const kept = original ? (k.originalSurface ||= surface(k.original, k.x, k.z)) : (k.surface ||= surface(k.raw, k.x, k.z));
               const out = paste ? { ...kept, tops: kept.tops.slice() } : kept;
@@ -511,25 +640,35 @@
         const last = history.pop();
         if (!last) return false;
         undos++;
-        for (const [k, raw] of last) { k.raw = raw; k.surface = null; }
+        const gone = new Set();
+        for (const [k, raw] of last) { if (raw) { k.raw = raw; k.surface = null; } else gone.add(k); }
+        if (gone.size) drop(gone);
         return true;
       },
       edits: () => history.length,
       // The changed chunks and the undo steps, to carry on after a refresh. A chunk as it was opened is stored as null.
       dump() {
-        const id = k => `${k.dim}:${k.x}:${k.z}`, keep = (k, raw) => (raw === k.original ? null : raw);
+        // In a step, 0 stands for "was not there" and null for "as it was opened".
+        const id = k => `${k.dim}:${k.x}:${k.z}`, keep = (k, raw) => (!raw ? 0 : raw === k.original ? null : raw);
+        const made = [...chunks.values()].filter(k => k.base);
         return {
-          now: [...chunks.values()].filter(k => k.raw !== k.original).map(k => [id(k), k.raw]),
+          added: made.map(k => [k.x, k.z]),
+          base: made[0]?.base,
+          now: [...chunks.values()].filter(k => k.raw !== (k.base || k.original)).map(k => [id(k), k.raw]),
           history: history.map(step => step.map(([k, raw]) => [id(k), keep(k, raw)])),
         };
       },
       restore(saved) {
         const get = key => { const k = chunks.get(key); if (!k) throw new Error('This work belongs to another world'); return k; };
+        if (saved.added?.length) {
+          const ground = surface(saved.base, 0, 0), time = Math.floor(Date.now() / 1000);
+          for (const [x, z] of saved.added) if (!chunks.has(`0:${x}:${z}`)) add(x, z, saved.base, null, ground, time);
+        }
         for (const [key, raw] of saved.now) { const k = get(key); k.raw = raw; k.surface = null; }
-        history.splice(0, history.length, ...saved.history.map(step => step.map(([key, raw]) => [get(key), raw || get(key).original])));
+        history.splice(0, history.length, ...saved.history.map(step => step.map(([key, raw]) => [get(key), raw === 0 ? null : raw || get(key).original])));
       },
       // Changes whenever the blocks might have, for anything that caches a picture of them.
-      stamp: () => history.length + '.' + undos,
+      stamp: () => history.length + '.' + undos + '.' + runs,
       selfCheck() {
         let bad = 0;
         for (const k of chunks.values()) {
@@ -552,13 +691,9 @@
           const table = r.bytes.slice(0, 8192), d = new DataView(table.buffer);
           for (const k of r.chunks) {
             let stored = k.stored;
-            if (k.raw !== k.original) {
-              const z = await pipe(k.raw, new CompressionStream('deflate'));
-              stored = new Uint8Array(Math.ceil((z.length + 8) / 4096) * 4096);
-              const h = new DataView(stored.buffer);
-              h.setUint32(0, (z.length | 0x40000000) >>> 0, true); h.setUint32(4, k.raw.length, true);
-              stored.set(z, 8);
-            }
+            // A generated chunk that has not been edited since was compressed when it was made.
+            if (k.raw !== k.original && !(k.stored && k.raw === k.base)) stored = await sectorsFor(placed(k.raw, k.x, k.z));
+            if (k.base) d.setUint32(4096 + k.e * 4, k.time, true);
             const n = Math.ceil(stored.length / 4096);
             if (n > 255) throw new Error('One chunk got too big to save. Undo the last fill.');
             d.setUint32(k.e * 4, ((sector << 8) | n) >>> 0, true);

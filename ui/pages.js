@@ -469,7 +469,8 @@
         card('Weather and time', UI.field('Weather', weather), UI.field('Time', time)),
         card('Spawn point', h('div', { className: 'row' }, spawn)),
         card('Seed', UI.field('Seed', seed)),
-        size && card('World size', UI.field('Size', size))));
+        size && card('World size', UI.field('Size', size)),
+        UI.chunkCard(L)));
   }
 
   UI.pages = { players: ['Players', players], loot: ['Join loot', loot], maps: ['Maps', maps], world: ['World', world], export: [null, exportPage] };

@@ -336,3 +336,11 @@ dialog#screen[open]{display:grid;place-items:center}
 .b-group .b-ticks{max-height:180px}
 .b-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;padding-top:12px;border-top:2px solid rgba(0,0,0,.25)}
 .b-actions button{justify-content:center}
+
+/* Generated chunks */
+.gen-map{display:block;width:100%;max-width:360px;aspect-ratio:1;margin:0 auto;image-rendering:pixelated;border:1px solid #888}
+.gen-card{display:grid;gap:10px;align-content:start}
+.gen-key{display:flex;flex-wrap:wrap;gap:12px;list-style:none;margin:0;padding:0}
+.gen-key li{display:flex;align-items:center;gap:6px}
+.gen-key i{width:14px;height:14px;border:1px solid #888}
+.dlg progress{width:100%;height:16px;accent-color:#22C55E}
