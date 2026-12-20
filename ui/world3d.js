@@ -32,7 +32,7 @@ const vec3 OUT[7] = vec3[7](vec3(0,1,0), vec3(1,0,0), vec3(-1,0,0), vec3(0,0,1),
 void main(){
   vec4 w = vec4(pos / 16., 1.);
   // Writing lies on the face of its sign, lifted a hair so the board does not show through it.
-  if (tile >= 32768u) w.xyz += OUT[int(uvlf.w)] * .012;
+  if (tile >= 32768u && tile < 65535u) w.xyz += OUT[int(uvlf.w)] * .012;
   gl_Position = cam * w;
   vuv = vec3(uvlf.xy / 16., float(tile));
   vao = uvlf.z / 255.; vface = int(uvlf.w); vtint = tint.rgb / 255.; vglass = tint.a;
@@ -47,7 +47,8 @@ const float SIDE[7] = float[7](1., .8, .8, .7, .7, .55, .95);
 void main(){
   // Clear glass is read at full size: shrunk down, its thin frame averages out to nothing.
   vec2 dx = dFdx(vuv.xy), dy = dFdy(vuv.xy);
-  vec4 t = vuv.z > 32767.5 ? textureGrad(signs, vec3(vuv.xy, vuv.z - 32768.), dx, dy)
+  // Flat distant blocks (tile 65535) carry their whole colour in the vertex.
+  vec4 t = vuv.z > 65534.5 ? vec4(1.) : vuv.z > 32767.5 ? textureGrad(signs, vec3(vuv.xy, vuv.z - 32768.), dx, dy)
     : vglass > .5 && vglass < 1.5 ? textureLod(tex, vuv, 0.) : textureGrad(tex, vuv, dx, dy);
   float solid = 1.;
   if (vglass > 1.5) solid = vglass / 255.;
@@ -69,6 +70,11 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
   const SUN = (v => v.map(x => x / Math.hypot(...v)))([.5, .866, .45]);
   const SKY = [.53, .72, .92], SUN_COLOR = [.52, .5, .44], SKY_LIGHT = [.62, .65, .7];
   const views = new Map();
+  const { config } = PSE.stream, ledger = new PSE.stream.Ledger(config.budget), overviewLedger = new PSE.stream.Ledger(config.overview * 100);
+  // For the benchmark and the tests: what the views hold right now.
+  UI.stats3d = () => ({ ledger: ledger.stats(), overview: overviewLedger.stats(), views: Object.fromEntries([...views].map(([k, v]) => [k, v.stats?.()])), workers: workers.stats });
+  // The copies the CPU keeps of built chunks are only a way back for chunks the card let go of.
+  PSE.mesh.cacheLimit = 160e6;
   // What signs say, numbered once for all views, because built chunks refer to the numbers.
   const written = new Map(), MAX_SIGNS = 512;
   // One set of workers for all views. A page opened from a file cannot start them, and then the chunks are built here.
@@ -121,37 +127,53 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       gl.linkProgram(p);
       return p;
     };
-    const main = program(VS, FS), U = n => gl.getUniformLocation(main, n);
-    // Asked for once: each asking makes a new object.
-    const AT = Object.fromEntries(['tex', 'signs', 'cam', 'sun', 'sunColor', 'skyLight', 'sky', 'fogFrom', 'fogTo'].map(n => [n, U(n)]));
+    let main, U, AT, atlas, signTex, line, L, lines, atlasPixels = null, ready = false, lost = false, inked = 0;
     // Written over every frame.
     const view = new Array(16), eye = [0, 0, 0];
-    gl.enable(gl.DEPTH_TEST);
-    const atlas = gl.createTexture();
-    let ready = false;
+    const pad = h('canvas', { width: 128, height: 64 }), pen = pad.getContext('2d', { willReadFrequently: true });
+    function uploadAtlas() {
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, atlas);
+      gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 5, gl.RGBA8, 16, 16, PSE.blockTextures.count);
+      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, 16, 16, PSE.blockTextures.count, gl.RGBA, gl.UNSIGNED_BYTE, atlasPixels);
+      gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_LINEAR);
+      ready = true;
+    }
+    // Everything that lives on the graphics context, so a new context can be filled the same way.
+    function setup() {
+      main = program(VS, FS); U = n => gl.getUniformLocation(main, n);
+      // Asked for once: each asking makes a new object.
+      AT = Object.fromEntries(['tex', 'signs', 'cam', 'sun', 'sunColor', 'skyLight', 'sky', 'fogFrom', 'fogTo'].map(n => [n, U(n)]));
+      gl.enable(gl.DEPTH_TEST);
+      atlas = gl.createTexture();
+      ready = false;
+      if (atlasPixels) uploadAtlas();
+      // One small picture for each different thing the signs say.
+      signTex = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, signTex);
+      gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 128, 64, MAX_SIGNS);
+      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.activeTexture(gl.TEXTURE0);
+      inked = 0;
+      line = program(LINE_VS, LINE_FS); L = n => gl.getUniformLocation(line, n); lines = gl.createVertexArray();
+      gl.bindVertexArray(lines);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(CUBE), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+      gl.bindVertexArray(null);
+    }
+    setup();
     const img = new Image();
     img.onload = () => {
       if (dead) return;
       const c = h('canvas', { width: 16, height: img.height }), g = c.getContext('2d', { willReadFrequently: true });
       g.drawImage(img, 0, 0);
-      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, atlas);
-      gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 5, gl.RGBA8, 16, 16, PSE.blockTextures.count);
-      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, 16, 16, PSE.blockTextures.count, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(g.getImageData(0, 0, 16, img.height).data.buffer));
-      gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
-      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_LINEAR);
-      ready = true; paint();
+      atlasPixels = new Uint8Array(g.getImageData(0, 0, 16, img.height).data.buffer);
+      if (!lost) { uploadAtlas(); paint(); }
     };
     img.src = 'data:image/png;base64,' + PSE.blockTextures.png;
-    // One small picture for each different thing the signs say.
-    let inked = 0;
-    const signTex = gl.createTexture(), pad = h('canvas', { width: 128, height: 64 }), pen = pad.getContext('2d', { willReadFrequently: true });
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, signTex);
-    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 128, 64, MAX_SIGNS);
-    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.activeTexture(gl.TEXTURE0);
     function ink(lines, layer) {
       writeSign(pen, lines);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, signTex);
@@ -170,12 +192,6 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     const catchUp = () => { if (inked < written.size) { for (const w of [...written.values()].slice(inked)) ink(w.lines, w.layer); inked = written.size; } };
     // Signs written before the site's font arrived are written again in it.
     document.fonts?.load(FONT).then(() => { if (dead) return; inked = 0; paint(); }, () => {});
-    const meshes = [];
-    const line = program(LINE_VS, LINE_FS), L = n => gl.getUniformLocation(line, n), lines = gl.createVertexArray();
-    gl.bindVertexArray(lines);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(CUBE), gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
-    gl.bindVertexArray(null);
     let hover = null;
     function outline(view) {
       const edit = live.edit;
@@ -204,21 +220,22 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     }
     let queued = false, dead = false, chunks = null;
     // Only what can show up is drawn: not what is behind or beside the camera, not faces turned away, not what the fog hides.
-    function drawMeshes(planes, far, glass) {
-      for (let i = 0; i < meshes.length; i++) {
-        const m = meshes[i];
+    function drawMeshes(list, planes, far, glass) {
+      for (let i = 0; i < list.length; i++) {
+        const m = list[i];
         if (!m.seen || (glass && !m.glass)) continue;
         const n = PSE.mesh.ranges(m.parts, planes, view, eye, far, glass);
         if (!n) continue;
         gl.bindVertexArray(m.vao);
         const drawn = PSE.mesh.drawn;
         for (let r = 0; r < n; r++) gl.drawArrays(gl.TRIANGLES, drawn[r * 2], drawn[r * 2 + 1]);
+        stats.draws += n;
       }
       gl.bindVertexArray(null);
     }
     function draw() {
       queued = false;
-      if (dead || !ready) return;
+      if (dead || !ready || lost) return;
       catchUp();
       const w = cv.clientWidth, ht = cv.clientHeight;
       if (!w) return;
@@ -242,52 +259,143 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       gl.uniform3fv(AT.sunColor, SUN_COLOR);
       gl.uniform3fv(AT.skyLight, SKY_LIGHT);
       gl.uniform3fv(AT.sky, SKY);
-      gl.uniform1f(AT.fogFrom, cam.dist + 260); gl.uniform1f(AT.fogTo, cam.dist + 1300);
+      const reach = cam.dist > 300 ? Math.min(5000, 1300 + (cam.dist - 300) * 3) : 1300;
+      gl.uniform1f(AT.fogFrom, cam.dist + 260); gl.uniform1f(AT.fogTo, cam.dist + reach);
       // What the camera can see is worked out once, for both passes.
       const planes = PSE.mesh.planes(view);
-      for (let i = 0; i < meshes.length; i++) meshes[i].seen = PSE.mesh.seen(planes, meshes[i].box);
+      lastPlanes = planes;
+      const list = res.list, lakes = ovl.list;
+      for (let i = 0; i < list.length; i++) list[i].seen = PSE.mesh.seen(planes, list[i].box);
+      for (let i = 0; i < lakes.length; i++) lakes[i].seen = PSE.mesh.seen(planes, lakes[i].box);
       // Faces that point away from the camera are never seen, so they are not shaded.
       gl.enable(gl.CULL_FACE);
-      drawMeshes(planes, cam.dist + 1300, false);
+      // The overview is pushed back a little, so wherever detail exists it wins.
+      gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(2, 8);
+      drawMeshes(lakes, planes, cam.dist + reach, false);
+      gl.disable(gl.POLYGON_OFFSET_FILL);
+      drawMeshes(list, planes, cam.dist + reach, false);
       // Glass goes last and blends with what is behind it, without hiding anything itself.
       gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.depthMask(false);
-      drawMeshes(planes, cam.dist + 1300, true);
+      drawMeshes(glassOrder(), planes, cam.dist + reach, true);
       gl.disable(gl.BLEND); gl.depthMask(true);
       outline(view);
+      stats.frames++;
+      moved();
     }
     const paint = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
-    // The mesh on screen for each chunk, so a newer one can take its place.
-    const built = new Map(), from = opts.whole ? { x: start[0], z: start[2] } : { x: cam.x, z: cam.z };
-    // Glass blends in the order chunks are drawn, so they are kept nearest first whichever answer lands first.
-    // A chunk built again after a change goes behind those from before that change.
-    let change = 0;
-    const after = (a, b) => a.change - b.change || a.far - b.far || a.index - b.index;
-    function remove(c) {
-      const at = c.x + ',' + c.z, m = built.get(at);
-      if (!m) return;
-      gl.deleteVertexArray(m.vao); gl.deleteBuffer(m.buf); meshes.splice(meshes.indexOf(m), 1); built.delete(at);
+    // What is on the card: for each chunk its mesh at level 0 and 1, and the overview tiles. They are put on the card before the ones they
+    // replace are let go, so the picture never has a hole.
+    let lastPlanes = null, lastScan = { x: 1e9, z: 1e9, at: 0 }, scanTimer = 0, tileTimer = 0, overviewState = null;
+    const stats = { frames: 0, draws: 0, scans: 0, wanted: 0, tileBuilds: 0, lostContext: 0 };
+    const dist = m => Math.hypot(m.x * 16 + 8 - eye[0], (m.high || 0) / 2 - eye[1], m.z * 16 + 8 - eye[2]);
+    const res = PSE.stream.residency(gl, ledger, {
+      name: slot,
+      // Hidden views give theirs up first, then the farthest.
+      rank: m => dist(m) + (hiddenNow() ? 1e9 : 0),
+      lost: (key, level) => chunks?.evicted(key, level),
+    });
+    const ovl = PSE.stream.residency(gl, overviewLedger, { name: slot + ':overview', rank: () => null });
+    const hiddenNow = () => !cv.isConnected || el.hidden;
+    // Glass blends in the order it is drawn: nearest first, as chosen when the view started. A chunk built again after a change goes behind.
+    let change = 0, glassed = [], glassAt = { x: 1e9, z: 1e9, n: -1 };
+    const from = opts.whole ? { x: start[0], z: start[2] } : { x: cam.x, z: cam.z };
+    function glassOrder() {
+      if (glassAt.n === res.list.length && Math.hypot(cam.x - glassAt.x, cam.z - glassAt.z) < 24) return glassed;
+      glassAt = { x: cam.x, z: cam.z, n: res.list.length };
+      for (const m of res.list) m.far = Math.hypot(m.x * 16 - from.x, m.z * 16 - from.z);
+      glassed = res.list.filter(m => m.glass).sort((a, b) => a.change - b.change || a.far - b.far || a.index - b.index);
+      return glassed;
+    }
+    function remove(c, level) {
+      const key = c.x + ',' + c.z;
+      if (level == null) { res.drop(key, 0); res.drop(key, 1); } else res.drop(key, level);
+      glassAt.n = -1;
       paint();
     }
-    function show(c, { split, box }, index) {
-      const again = built.has(c.x + ',' + c.z);
-      remove(c);
-      const vao = gl.createVertexArray(), buf = gl.createBuffer();
-      gl.bindVertexArray(vao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, split.bytes, gl.STATIC_DRAW);
-      for (let i = 0; i < 4; i++) gl.enableVertexAttribArray(i);
-      gl.vertexAttribPointer(0, 3, gl.SHORT, false, 16, 0);
-      gl.vertexAttribIPointer(1, 1, gl.UNSIGNED_SHORT, 16, 6);
-      gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, false, 16, 8);
-      gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, false, 16, 12);
-      gl.bindVertexArray(null);
-      const m = { vao, buf, parts: split.parts, box, x: c.x, z: c.z, glass: split.parts.some(p => p.glass), seen: false, index, change: again ? change : 0, far: Math.hypot(c.x * 16 - from.x, c.z * 16 - from.z) };
-      let i = meshes.length;
-      while (i && after(meshes[i - 1], m) > 0) i--;
-      meshes.splice(i, 0, m); built.set(c.x + ',' + c.z, m);
+    function show(c, { split, box }, index, level = 0) {
+      const key = c.x + ',' + c.z, again = !!res.get(key, level);
+      let high = 0;
+      for (const t of c.tops) if (t > high) high = t;
+      res.put(key, level, split, box, { x: c.x, z: c.z, high, index, change: again ? change : 0, far: Math.hypot(c.x * 16 - from.x, c.z * 16 - from.z) });
+      // Going from detail to flat colour: the flat mesh is in place, so the detailed one can go. Going the other way is done by the view.
+      if (level === 1 && res.get(key, 0) && PSE.stream.levelFor(dist(res.get(key, 1)), 0, config) >= 1) { res.drop(key, 0); chunks.evicted(key, 0); }
+      if (level === 0 && res.get(key, 1)) { res.drop(key, 1); chunks.evicted(key, 1); }
+      glassAt.n = -1;
       paint();
     }
-    function progress(done, total, fresh) {
-      const text = done < total && fresh ? `Building your map in 3D: ${Math.floor(done / total * 100)}%` : '';
+    // Is this chunk still wanted at that level? An answer for a chunk the camera has left is not drawn.
+    function keep(e, level) {
+      if (!lastPlanes && !eye[0] && !eye[2]) return true;
+      return PSE.stream.levelFor(Math.hypot(e.x * 16 + 8 - eye[0], e.high / 2 - eye[1], e.z * 16 + 8 - eye[2]), res.level(e.key), config) <= level;
+    }
+    const inView = e => !lastPlanes || PSE.mesh.seen(lastPlanes, [e.x * 16, 0, e.z * 16, e.x * 16 + 16, e.high + 2, e.z * 16 + 16]);
+    // What the camera wants built, and what it can let go of. Runs when the camera moved, and while work is waiting.
+    function scan() {
+      scanTimer = 0;
+      if (dead || lost || !chunks) return;
+      if (hiddenNow()) return trimHidden();
+      stats.scans++;
+      lastScan = { x: eye[0], z: eye[2], at: performance.now() };
+      const list = PSE.stream.plan(chunks.entries(), eye, e => res.level(e.key), inView, config, e => !!res.get(e.key, 1));
+      stats.wanted = list.length;
+      chunks.want(list);
+      progress();
+      // Detail the camera has gone far from goes, once the overview or flat mesh below it is in place.
+      for (const [key, slots] of [...res.byKey]) {
+        const m = slots[0] || slots[1], level = PSE.stream.levelFor(dist(m), res.level(key), config);
+        if (level === 2 && overviewReady(m)) { res.drop(key, 0); res.drop(key, 1); chunks.evicted(key, 0); chunks.evicted(key, 1); } else if (level === 1 && slots[0] && slots[1]) { res.drop(key, 0); chunks.evicted(key, 0); }
+      }
+      ledger.trim(config);
+      progress();
+      paint();
+      // More is wanted than one round holds: look again soon, drawing or not.
+      if (list.length >= config.queue && !scanTimer) scanTimer = setTimeout(scan, 120);
+    }
+    // A hidden view keeps its overview and gives the rest back. Coming back shows it again from the cache.
+    function trimHidden() {
+      for (const [key] of [...res.byKey]) { res.drop(key, 0); res.drop(key, 1); chunks.evicted(key, 0); chunks.evicted(key, 1); }
+      chunks.want([]);
+    }
+    const overviewReady = m => { const t = overviewState?.tileOf(m); return !t || t.have === true; };
+    // The overview is built a tile at a time between frames, nearest to the camera first.
+    function growOverview() {
+      tileTimer = 0;
+      if (dead || lost || !overviewState) return;
+      // Not on the page yet, or hidden: look again shortly.
+      if (hiddenNow()) { tileTimer = setTimeout(growOverview, 250); return; }
+      // Chunks near the camera come first: while they are being built the overview takes a small share of each moment.
+      const busy = chunks && (chunks.stats().queued || chunks.stats().inFlight);
+      const todo = overviewState.pending(eye[0], eye[2]), end = performance.now() + (busy ? 4 : 10);
+      let n = 0;
+      while (todo.length && (n === 0 || performance.now() < end)) {
+        const t = todo.shift(), key = 'T' + t.key, built = overviewState.build(t);
+        stats.tileBuilds++; n++;
+        ovl.drop(key, 0);
+        if (built) ovl.put(key, 0, built.split, built.box, { x: t.tx * config.tile, z: t.tz * config.tile, high: 0, step: overviewState.step });
+        // Judge by the tiles built at this size so far: if the whole would not fit the share, go coarser now, before more is built.
+        const mine = ovl.list.filter(m => m.step === overviewState.step);
+        if (mine.length >= 3 && mine.reduce((n, m) => n + m.bytes, 0) / mine.length * overviewState.tiles.size > config.overview && overviewState.coarser()) { todo.length = 0; break; }
+      }
+      paint();
+      if (todo.length || overviewState.pending(0, 0).length) { tileTimer = setTimeout(growOverview, busy ? 24 : 16); return; }
+      // Done at this size and over the overview's share of the card: go coarser and build the tiles again.
+      if (ovl.bytes() > config.overview * 1.2 && overviewState.coarser()) tileTimer = setTimeout(growOverview, 16);
+    }
+    function startOverview() {
+      if (!chunks) return;
+      const count = [...chunks.entries()].length;
+      overviewState = PSE.stream.overview(world, dim, { color: PSE.blockColor, tile: config.tile, step: count > 8192 ? 8 : count > 2048 ? 4 : 1, signature: c => world.signature?.(dim, c.x, c.z) });
+      growOverview();
+    }
+    // Called every frame, and keeps scanning going while the camera moves.
+    function moved() {
+      if (scanTimer || !chunks) return;
+      const now = performance.now(), far = Math.hypot(eye[0] - lastScan.x, eye[2] - lastScan.z);
+      if (far > 4 || now - lastScan.at > 600) scanTimer = setTimeout(scan, far > 4 ? 0 : 250);
+    }
+    // Shown while chunks near the camera are still being built.
+    function progress() {
+      const q = chunks?.stats(), text = q && (q.queued || q.inFlight) ? 'Loading nearby blocks' : '';
       if (status.textContent !== text) status.textContent = text;
     }
     function refresh(next, nextWorld, nextCam) {
@@ -295,6 +403,9 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       if (nextCam) cam = live.cam = nextCam;
       live.key = next; hover = null; change++;
       chunks.refresh(world);
+      // Tiles whose chunks changed are built again; the old ones stay up until then.
+      if (overviewState) { overviewState.read(); clearTimeout(tileTimer); growOverview(); }
+      lastScan.at = 0; scanTimer || (scanTimer = setTimeout(scan, 0));
     }
     let drag = null, speed = 120, flying = 0;
     const keys = new Set(), FLY_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'ShiftRight'];
@@ -389,14 +500,35 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       if (cam.fly) { faster(e.deltaY < 0); return; }
       cam.dist = Math.max(12, Math.min(2500, cam.dist * (e.deltaY < 0 ? 1 / 1.15 : 1.15))); paint(); }, { passive: false });
     new ResizeObserver(paint).observe(cv);
-    el.wake = paint;
-    live = { owner, dim, key, cam, el, edit: opts.edit || null, refresh, wake() { paint(); }, drop() { dead = true; chunks?.drop(); gl.getExtension('WEBGL_lose_context')?.loseContext(); } };
+    el.wake = () => { paint(); lastScan.at = 0; scanTimer || (scanTimer = setTimeout(scan, 0)); };
+    live = { owner, dim, key, cam, el, edit: opts.edit || null, refresh, wake() { el.wake(); }, drop() {
+        dead = true; chunks?.drop(); clearTimeout(scanTimer); clearTimeout(tileTimer); clearInterval(sweeper);
+        res.dispose(); ovl.dispose();
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+      }, stats: () => ({ ...stats, resident: res.count(), residentBytes: res.bytes(), overviewTiles: ovl.count(), overviewBytes: ovl.bytes(), levels: [res.list.filter(m => m.level === 0).length, res.list.filter(m => m.level === 1).length], chunks: chunks?.stats(), lost }) };
     views.set(slot, live);
     // Nearest first to what the view is about, so that part is there at once and the rest fills in.
     chunks = PSE.meshJobs.view(workers, {
-      world, dim, sign, show, remove, progress,
-      focus: () => (opts.whole ? { x: start[0], z: start[2] } : cam),
+      world, dim, sign, show, remove, progress, keep, auto: false,
+      focus: () => ({ x: eye[0], z: eye[2] }),
       visible: () => cv.isConnected && !el.hidden,
+    });
+    // Hidden views let go of their detail after a while; coming back asks for it again.
+    const sweeper = setInterval(() => { if (hiddenNow() && res.count()) trimHidden(); }, 2000);
+    startOverview();
+    el.addEventListener('w3-visible', () => { lastScan.at = 0; scan(); });
+    // The browser can take the graphics context away. Nothing on the card is valid then, and everything is made again when it is given back.
+    cv.addEventListener('webglcontextlost', e => {
+      e.preventDefault(); lost = true; stats.lostContext++;
+      res.lose(); ovl.lose(); chunks.lostScreen();
+    });
+    cv.addEventListener('webglcontextrestored', () => {
+      setup(); res.restore(gl); ovl.restore(gl);
+      lost = false;
+      // The overview tiles are built again on the new context; level 0 and 1 come back from the cache for what the camera wants.
+      for (const t of overviewState.tiles.values()) t.have = null;
+      lastScan.at = 0;
+      growOverview(); scan(); paint();
     });
     return el;
   };

@@ -69,10 +69,16 @@ async function files(PSE, kind, side = SIDE) {
     const dir = path.join(__dirname, '..', 'test', 'fixtures', 'regions');
     return fs.readdirSync(dir).map(name => ({ name, bytes: new Uint8Array(fs.readFileSync(path.join(dir, name))) }));
   }
-  const chunks = [];
-  for (let cx = 0; cx < side; cx++) for (let cz = 0; cz < side; cz++) chunks.push(chunk(PSE, cx, cz));
-  const world = await PSE.terrain.open([{ name: 'GAMEDATA_00000000', bytes: region(PSE, chunks) }]);
-  if (kind === 'empty') return [{ name: 'GAMEDATA_00000000', bytes: region(PSE, chunks) }];
+  // A region file holds 32 by 32 chunks, so a bigger world is several files.
+  const regions = new Map();
+  for (let cx = 0; cx < side; cx++) for (let cz = 0; cz < side; cz++) {
+    const k = `${cx >> 5},${cz >> 5}`;
+    if (!regions.has(k)) regions.set(k, []);
+    regions.get(k).push(chunk(PSE, cx, cz));
+  }
+  const empty = [...regions].map(([k, list]) => { const [rx, rz] = k.split(',').map(n => n.toString(16).padStart(2, '0')); return { name: `GAMEDATA_0000${rx}${rz}`, bytes: region(PSE, list) }; });
+  const world = await PSE.terrain.open(empty);
+  if (kind === 'empty') return empty;
   const s = blocks(kind), N = PSE.nbt;
   s.tiles = s.tiles.map(t => N.C({ id: N.Str(t.id), x: N.I(t.x), y: N.I(t.y), z: N.I(t.z), ...(t.text ? { Text1: N.Str(t.text) } : {}), ...(t.skull != null ? { SkullType: N.B(t.skull), Rot: N.B(t.skull * 2) } : {}) }));
   for (let x = 0; x < side; x += SIDE) for (let z = 0; z < side; z += SIDE) if (!world.paste(0, [x * 16, 0, z * 16], s)) throw new Error('could not build ' + kind);
