@@ -175,7 +175,7 @@
         a => ruled ? a.set(R.FILE, bytes) : a.add(R.FILE, bytes, 'level.dat'));
     };
     return h('div', {},
-      h('h1', {}, 'Give items'),
+      h('h1', {}, 'Spawn loot'),
       h('datalist', { id: 'items' }, PSE.catalog.items.map(v => h('option', { value: v }))),
       h('div', { className: 'card' }, grid),
       h('h2', {}, 'For players who already joined'),
@@ -479,7 +479,7 @@
         UI.chunkCard(L)));
   }
 
-  UI.pages = { players: ['Players', players], loot: ['Give items', loot], maps: ['Map pictures', maps], world: ['World', world], export: [null, exportPage] };
+  UI.pages = { players: ['Players', players], loot: ['Spawn loot', loot], maps: ['Map pictures', maps], world: ['World', world], export: [null, exportPage] };
   UI.download = download;
   UI.kit2 = { edit, label, playerFiles };
 })();

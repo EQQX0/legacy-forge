@@ -4,7 +4,7 @@
   // icon, name, page, and the map tool to open it with
   const CHOICES = [
     ['mob/player', 'Edit a player', 'players'],
-    ['golden_apple', 'Give items', 'loot'],
+    ['golden_apple', 'Spawn loot', 'loot'],
     ['chest', 'Add a building', 'map', 'import'],
     ['filled_map', 'Put a picture on a map', 'maps'],
     ['clock', 'Change time and weather', 'world'],
