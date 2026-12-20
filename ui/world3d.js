@@ -74,7 +74,8 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
   // One set of workers for all views. A page opened from a file cannot start them, and then the chunks are built here.
   const workers = PSE.meshJobs.pool({
     spawn: typeof Worker === 'function' && (() => new Worker('src/meshworker.js')),
-    size: Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)),
+    // A third and fourth hardly load a world sooner, and each costs memory.
+    size: Math.max(1, Math.min(2, (navigator.hardwareConcurrency || 2) - 1)),
     hidden: () => document.hidden,
   });
   document.addEventListener('visibilitychange', () => workers.rearm());
