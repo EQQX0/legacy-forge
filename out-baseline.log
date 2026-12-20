@@ -1,0 +1,5 @@
+64 chunks stage2 1 useful 233 ms, full 999 ms, gpuLive 9.5 MB / overview 9.5 MB, p95 in 5.7 ms 
+256 chunks stage2 1 useful 470 ms, full 1187 ms, gpuLive 37.8 MB / overview 37.8 MB, p95 in 5.7 ms 
+1,024 chunks stage2 1 useful 642 ms, full 2012 ms, gpuLive 151.0 MB / overview 151.0 MB, p95 in 5.7 ms 16,384 chunks stage2 1 gave up waiting for seen.useful > 0 
+your save stage2 1 useful 2693 ms, full 5197 ms, gpuLive 54.5 MB / overview 54.5 MB, p95 in 5.6 ms 
+puLive 54.5 MB / overview 54.5 MB, p95 in 5.7 ms 

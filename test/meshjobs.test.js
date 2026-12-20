@@ -1,7 +1,7 @@
 // The queue between the world and the workers: nothing stale on screen, nothing built twice, and a way back when workers fail.
 const test = require('node:test'), assert = require('node:assert');
 for (const f of ['nbt', 'zip', 'terrain', 'mesh']) require(`../src/${f}.js`);
-require('../data/blocktex.js'); require('../ui/blocks.js'); require('../src/meshjobs.js');
+require('../data/blocktex.js'); require('../ui/blocks.js'); require('../src/lod.js'); require('../src/meshjobs.js');
 const gen = require('../bench/gen');
 const J = PSE.meshJobs;
 

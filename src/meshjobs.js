@@ -4,18 +4,23 @@
   const PSE = (globalThis.PSE ||= {});
   const KEPT = /(skull|banner|bed|sign)$/i;
   // Everything a build needs, read from the world in one go. Signs are numbered here, because only this side knows the numbers.
-  function snapshot(world, dim, c, sign) {
+  function snapshot(world, dim, c, sign, level = 0) {
     let top = 0;
     for (const t of c.tops) if (t > top) top = t;
     const x0 = c.x * 16, z0 = c.z * 16;
     const s = world.copy(dim, [x0 - 1, 0, z0 - 1], [x0 + 16, top + 1, z0 + 16]);
     // What chests hold is not drawn, so it is not sent along.
-    s.tiles = (s.tiles || []).filter(t => KEPT.test(t.v.id?.v || ''));
-    const signs = PSE.mesh.signsIn(s).map(lines => [lines.join('\n'), sign(lines)]);
+    // Flat blocks from far away have no signs or heads.
+    s.tiles = level ? [] : (s.tiles || []).filter(t => KEPT.test(t.v.id?.v || ''));
+    const signs = level ? [] : PSE.mesh.signsIn(s).map(lines => [lines.join('\n'), sign(lines)]);
     return { s, origin: [x0 - 1, 0, z0 - 1], signs, box: [x0, 0, z0, x0 + 16, top + 1, z0 + 16] };
   }
   // The build itself, the same code in a worker and in the fallback.
-  function run({ s, origin, signs }) {
+  function run({ s, origin, signs, level = 0 }) {
+    if (level === 1) {
+      const m = PSE.lod.blocks(s, { origin, color: PSE.blockColor });
+      return { split: m.count ? PSE.mesh.split(m.bytes) : null, count: m.count };
+    }
     const layers = new Map(signs);
     const m = PSE.mesh.build(s, { origin, tex: PSE.blockTextures, color: PSE.blockColor, ground: true, sign: lines => layers.get(lines.join('\n')) ?? -1 });
     return { split: m.count ? PSE.mesh.split(m.bytes) : null, count: m.count };
@@ -123,24 +128,30 @@
     };
   }
 
-  // The chunks of one view: what has to be built, in what order, and whether an answer is still wanted.
-  // show(chunk, { box, split }, index) and remove(chunk) change the screen; index is the chunk's place among world.surfaces(). focus() is the point to build outward from.
-  function view(pool, { world, dim, sign, focus, visible = () => true, show, remove, progress }) {
+  // The chunks of one view: what has to be built, at which level, in what order, and whether an answer is still wanted.
+  // show(chunk, { box, split }, index, level) and remove(chunk, level) change the screen; index is the chunk's place among world.surfaces().
+  // With auto (the default) every chunk is built at level 0, nearest first to focus(). Without it the view builds what want() lists, best first,
+  // and only keeps an answer that keep(entry) still wants. evicted(chunk, level) says the screen let a mesh go.
+  function view(pool, { world, dim, sign, focus, visible = () => true, keep = () => true, show, remove, progress, auto = true }) {
     const chunks = new Map();
     let queue = [], urgent = [], alive = true, gathering = true, unsorted = true, sorted = null, done = 0, fresh = false, gatherTimer = 0, timer = 0;
     const signed = c => world.signature?.(dim, c.x, c.z);
-    function push(e) {
-      if (e.queued) return;
-      e.queued = true;
-      (e.done ? urgent : queue).push(e);
+    const keyOf = (sig, level) => (sig == null ? null : level ? sig + '#' + level : sig);
+    // Built, and either on the screen or with nothing to show, at this level or a better one, for blocks as they are.
+    const ok = (e, level, sig) => { for (let l = 0; l <= level; l++) if (e.have[l] === sig && (e.res[l] || e.nothing[l])) return true; return false; };
+    function push(e, level) {
+      // A mesh on screen being rebuilt goes ahead of the rest.
+      if (e.res[level]) { if (e.urgent[level]) return; e.urgent[level] = true; urgent.push({ e, level }); } else if (auto) queue.push({ e, level });
       unsorted = true;
     }
     function note(c) {
       const key = c.x + ',' + c.z, e = chunks.get(key);
-      if (e) { e.c = c; e.seen = signed(c); return; }
-      const made = { c, seen: signed(c), rev: 0, have: undefined, done: false, flight: null, queued: false, local: false, index: chunks.size };
+      let high = 0;
+      for (const t of c.tops) if (t > high) high = t;
+      if (e) { e.c = c; e.seen = signed(c); e.high = high; return; }
+      const made = { c, key, x: c.x, z: c.z, high, seen: signed(c), rev: 0, have: [undefined, undefined], res: [false, false], nothing: [false, false], urgent: [false, false], flight: null, local: false, counted: false, index: chunks.size };
       chunks.set(key, made);
-      push(made);
+      push(made, 0);
     }
     // How high each column reaches, read again. Only chunks that changed are worked out anew.
     function reread() {
@@ -150,33 +161,45 @@
     }
     // Both lists run farthest first, so the next one to build comes off the end.
     function order() {
+      if (!auto) return;
       const f = focus();
       if (!unsorted && sorted && Math.hypot(f.x - sorted.x, f.z - sorted.z) <= 32) return;
       sorted = { x: f.x, z: f.z };
-      const far = e => Math.hypot(e.c.x * 16 - sorted.x, e.c.z * 16 - sorted.z);
-      const last = (a, b) => far(b) - far(a) || b.index - a.index;
+      const far = i => Math.hypot(i.e.x * 16 - sorted.x, i.e.z * 16 - sorted.z);
+      const last = (a, b) => far(b) - far(a) || b.e.index - a.e.index;
       queue.sort(last);
       urgent.sort(last);
       unsorted = false;
     }
-    function accept(e, sig, value) {
-      e.have = sig;
-      if (!e.done) { e.done = true; done++; }
-      if (value.split) show(e.c, value, e.index); else remove(e.c);
+    function accept(e, level, sig, value) {
+      e.have[level] = sig;
+      if (!e.counted) { e.counted = true; done++; }
+      if (value.split) {
+        e.nothing[level] = false;
+        // A better mesh is never swapped for a poorer one, and a better one makes the poorer one unneeded.
+        if (!(level === 1 && e.res[0])) {
+          show(e.c, value, e.index, level);
+          e.res[level] = true;
+          if (level === 0 && e.res[1]) { remove(e.c, 1); e.res[1] = false; }
+        }
+      } else {
+        e.nothing[level] = true;
+        if (e.res[level]) { remove(e.c, level); e.res[level] = false; }
+      }
       progress?.(done, chunks.size, fresh);
     }
-    function failed(e, sig, error) {
+    function failed(e, level, sig, error) {
       console.error('Could not draw the chunk at ' + e.c.x + ', ' + e.c.z, error);
-      accept(e, sig, { split: null });
+      accept(e, level, sig, { split: null });
     }
-    function build(e, sig) {
+    function build(e, level, sig) {
       let value;
       try {
-        const job = snapshot(world, dim, e.c, sign);
-        value = { box: job.box, split: run(job).split };
-      } catch (error) { return failed(e, sig, error); }
+        const job = snapshot(world, dim, e.c, sign, level);
+        value = { box: job.box, split: run({ ...job, level }).split };
+      } catch (error) { return failed(e, level, sig, error); }
       fresh = true;
-      accept(e, sig, PSE.mesh.cached(sig, () => value));
+      accept(e, level, sig, PSE.mesh.cached(keyOf(sig, level), () => value));
     }
     // Works through the lists until there is a job for a worker. Chunks built before, and inline ones, are done on the way.
     function take(end, inline = false, onlyUrgent = false) {
@@ -188,32 +211,33 @@
         const list = urgent.length ? urgent : onlyUrgent ? [] : queue;
         if (!list.length) break;
         if (performance.now() >= end) { job = LATER; break; }
-        const e = list.pop();
-        e.queued = false;
+        const item = list.pop(), { e, level } = item;
+        if (list === urgent) e.urgent[level] = false;
         // Its answer is on the way and will be checked when it comes.
         if (e.flight) continue;
         let sig = signed(e.c);
         // Blocks changed since the heights were read, so a copy could cut off what is new.
         if (sig !== e.seen) { reread(); sig = signed(e.c); }
-        const hit = PSE.mesh.peek(sig);
-        if (hit) { accept(e, sig, hit); continue; }
-        if (inline || e.local) { e.local = false; build(e, sig); continue; }
+        if (ok(e, level, sig)) continue;
+        const key = keyOf(sig, level), hit = PSE.mesh.peek(key);
+        if (hit) { accept(e, level, sig, hit); continue; }
+        if (inline || e.local) { e.local = false; build(e, level, sig); continue; }
         // Another view is building the very same thing: take it from the cache when it lands.
-        if (sig != null && pool.building.has(sig)) { waiting.push(e); continue; }
+        if (key != null && pool.building.has(key)) { waiting.push(item); continue; }
         let copy;
-        try { copy = snapshot(world, dim, e.c, sign); } catch (error) { failed(e, sig, error); continue; }
+        try { copy = snapshot(world, dim, e.c, sign, level); } catch (error) { failed(e, level, sig, error); continue; }
         const id = pool.id(), { s, origin, signs, box } = copy;
-        e.flight = { sig, rev: e.rev };
-        if (sig != null) pool.building.add(sig);
-        job = { id, client, e, sig, rev: e.rev, box, message: { id, s, origin, signs }, transfer: [s.blocks.buffer, s.data.buffer] };
+        e.flight = { sig, rev: e.rev, level };
+        if (key != null) pool.building.add(key);
+        job = { id, client, e, sig, key, level, rev: e.rev, box, message: { id, s, origin, signs, level }, transfer: [s.blocks.buffer, s.data.buffer] };
       }
-      for (const e of waiting.reverse()) { e.queued = true; (e.done ? urgent : queue).push(e); }
+      for (const item of waiting.reverse()) { if (item.e.res[item.level]) urgent.push(item); else queue.push(item); }
       return job;
     }
-    const left = () => (gathering ? 0 : queue.length + urgent.length);
+    const left = () => (gathering && auto ? 0 : queue.length + urgent.length);
     // Without workers: short bursts with the page in between.
     function local() {
-      if (timer || !alive || gathering) return;
+      if (timer || !alive || (gathering && auto)) return;
       const open = visible();
       take(performance.now() + (open ? 40 : 30), true);
       if (left()) timer = setTimeout(() => { timer = 0; local(); }, open ? 10 : 8);
@@ -226,19 +250,21 @@
       local,
       done(job, reply) {
         const e = job.e;
-        pool.building.delete(job.sig);
+        if (job.key != null) pool.building.delete(job.key);
         e.flight = null;
         if (!alive) return;
-        if (reply.error) { console.warn('A worker could not build a chunk: ' + reply.error); e.local = true; return push(e); }
+        if (reply.error) { console.warn('A worker could not build a chunk: ' + reply.error); e.local = true; return push(e, job.level); }
         // Only an answer about the blocks as they are now is shown.
-        if (e.rev !== job.rev || signed(e.c) !== job.sig) return push(e);
+        if (e.rev !== job.rev || signed(e.c) !== job.sig) return push(e, job.level);
         fresh = true;
-        accept(e, job.sig, PSE.mesh.cached(job.sig, () => ({ box: job.box, split: reply.split })));
+        const value = PSE.mesh.cached(job.key, () => ({ box: job.box, split: reply.split }));
+        // A chunk the camera has left since asking keeps its answer in the cache, but is not drawn.
+        if (keep(e, job.level)) accept(e, job.level, job.sig, value);
       },
       lost(job) {
-        pool.building.delete(job.sig);
+        if (job.key != null) pool.building.delete(job.key);
         job.e.flight = null;
-        if (alive) push(job.e);
+        if (alive) push(job.e, job.level);
       },
     };
     pool.add(client);
@@ -260,11 +286,26 @@
         reread();
         for (const e of chunks.values()) {
           const sig = signed(e.c);
-          if (e.flight) { if (e.flight.sig !== sig) e.rev++; } else if (e.done && (sig == null || e.have !== sig)) { e.rev++; push(e); }
+          if (e.flight && e.flight.sig !== sig) e.rev++;
+          for (const level of [0, 1]) if (!e.flight && e.res[level] && (sig == null || e.have[level] !== sig)) { e.rev++; push(e, level); }
         }
         if (pool.off) take(Infinity, true, true);
         kick();
       },
+      // What the camera wants built, best first: a list of { e, level }. It replaces what was waiting, so chunks it left behind are not built.
+      want(list) {
+        queue = [];
+        for (let i = list.length - 1; i >= 0; i--) queue.push({ e: list[i].e, level: list[i].level });
+        unsorted = false;
+        kick();
+      },
+      // The screen let a mesh go to make room.
+      evicted(key, level) { const e = chunks.get(key); if (e) e.res[level] = false; },
+      // A new graphics context: nothing was on screen, so everything is built again, from the cache where it is.
+      lostScreen() { for (const e of chunks.values()) { e.res[0] = e.res[1] = false; e.nothing[0] = e.nothing[1] = false; } },
+      entries: () => chunks.values(),
+      get: key => chunks.get(key),
+      stats: () => ({ chunks: chunks.size, queued: queue.length + urgent.length, inFlight: [...chunks.values()].filter(e => e.flight).length, done }),
       progress: () => ({ done, total: chunks.size, waiting: left(), fresh }),
       drop() {
         alive = false;

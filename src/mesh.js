@@ -165,6 +165,9 @@
   const ODD = new Uint8Array(65536), OPAQUE = new Uint8Array(65536);
   for (let id = 1; id < 65536; id++) { ODD[id] = odd(id) ? 1 : 0; OPAQUE[id] = !ODD[id] && !SEE.has(id) ? 1 : 0; }
   const opaque = id => OPAQUE[id] === 1;
+  // What a block is worth in a picture from far away: 0 nothing worth drawing, 1 a solid block, 2 glass or ice, which is seen through.
+  const GLASSY = new Set([20, 79, 95]), MASS = new Uint8Array(65536);
+  for (let id = 1; id < 65536; id++) MASS[id] = GLASSY.has(id) ? 2 : OPAQUE[id] || id === 18 || id === 161 || id === 52 || SLABS.has(id) || STAIRS.has(id) ? 1 : 0;
   // The ones parts() knows how to build.
   const BUILT = new Set([55, ...REPEATER, ...COMPARATOR, ...PISTON]);
   const WALL_FACE = { 2: 4, 3: 3, 4: 2, 5: 1 };
@@ -568,5 +571,5 @@
     for (const [k, old] of store) { if (held <= PSE.mesh.cacheLimit) break; store.delete(k); held -= size(old); }
     return v;
   }
-  PSE.mesh = { build, visible, planes, seen, ranges, drawn: new Int32Array(512), fly, split, draws, ray, pick, signsIn, peek, forget, cached, cacheLimit: 4e8 };
+  PSE.mesh = { mass: MASS, faces: { FACES, QUAD, SPREAD }, build, visible, planes, seen, ranges, drawn: new Int32Array(512), fly, split, draws, ray, pick, signsIn, peek, forget, cached, cacheLimit: 4e8 };
 })();
