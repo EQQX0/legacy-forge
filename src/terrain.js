@@ -120,6 +120,16 @@
     }
     return null;
   }
+  // Finding that compound is slow, and every chunk next to one being drawn asks again. Nothing changes a chunk's bytes in place:
+  // an edit makes new ones and undo brings the old ones back. So the chests and signs are remembered for each set of bytes,
+  // and forgotten with it. What this returns is shared: copy it before changing it.
+  const remembered = new WeakMap();
+  function tilesIn(c) {
+    let list = remembered.get(c);
+    if (list === undefined) remembered.set(c, list = extras(c)?.tag.v.TileEntities.v || null);
+    return list;
+  }
+  // Changes are made on a fresh read, never on what tilesIn remembers.
   function withExtras(c, fn) {
     const e = extras(c);
     if (!e || !fn(e.tag.v.TileEntities)) return c;
@@ -257,7 +267,7 @@
               }
             }
           }
-          for (const t of extras(c)?.tag.v.TileEntities.v || []) {
+          for (const t of tilesIn(c) || []) {
             const p = [t.v.x.v, t.v.y.v, t.v.z.v];
             if (!p.every((v, i) => v >= lo[i] && v <= hi[i])) continue;
             const copied = structuredClone(t);
@@ -395,7 +405,7 @@
       },
       teleport(dim, pos, target) {
         const k = at(dim, pos[0], pos[2]);
-        if (!k || !extras(k.raw) || !this.fill(dim, pos, pos, 209, 0)) return false;
+        if (!k || !tilesIn(k.raw) || !this.fill(dim, pos, pos, 209, 0)) return false;
         const N = PSE.nbt, int = N.I;
         k.raw = withExtras(k.raw, list => {
           list.it = 10;
@@ -406,7 +416,7 @@
         return true;
       },
       destination(dim, x, y, z) {
-        const k = at(dim, x, z), t = k && extras(k.raw)?.tag.v.TileEntities.v.find(t => t.v.id?.v === 'minecraft:end_gateway' && t.v.x.v === x && t.v.y.v === y && t.v.z.v === z);
+        const k = at(dim, x, z), t = k && tilesIn(k.raw)?.find(t => t.v.id?.v === 'minecraft:end_gateway' && t.v.x.v === x && t.v.y.v === y && t.v.z.v === z);
         const e = t?.v.ExitPortal?.v;
         return e ? [e.X.v, e.Y.v, e.Z.v] : null;
       },
@@ -416,7 +426,7 @@
           if (k.dim !== dim) continue;
           if (k.gatesOf !== k.raw) {
             k.gatesOf = k.raw;
-            k.gates = (extras(k.raw)?.tag.v.TileEntities.v || []).filter(t => t.v.id?.v === 'minecraft:end_gateway' && t.v.ExitPortal)
+            k.gates = (tilesIn(k.raw) || []).filter(t => t.v.id?.v === 'minecraft:end_gateway' && t.v.ExitPortal)
               .map(t => ({ pos: [t.v.x.v, t.v.y.v, t.v.z.v], to: ['X', 'Y', 'Z'].map(n => t.v.ExitPortal.v[n].v) }));
           }
           out.push(...k.gates);
@@ -438,7 +448,7 @@
           if (k.dim !== dim) continue;
           if (k.tilesOf !== k.raw) {
             k.tilesOf = k.raw;
-            k.tiles = (extras(k.raw)?.tag.v.TileEntities.v || []).filter(t => t.v.Items).map(t => ({ id: t.v.id?.v || '', x: t.v.x.v, y: t.v.y.v, z: t.v.z.v, items: t.v.Items.v }));
+            k.tiles = (tilesIn(k.raw) || []).filter(t => t.v.Items).map(t => ({ id: t.v.id?.v || '', x: t.v.x.v, y: t.v.y.v, z: t.v.z.v, items: t.v.Items.v }));
           }
           out.push(...k.tiles);
         }
@@ -471,7 +481,7 @@
       },
       addChest(dim, pos, items = []) {
         const k = at(dim, pos[0], pos[2]);
-        if (!k || pos[1] < 0 || pos[1] > 255 || !extras(k.raw)) return false;
+        if (!k || pos[1] < 0 || pos[1] > 255 || !tilesIn(k.raw)) return false;
         if (this.containers(dim).some(c => c.x === pos[0] && c.y === pos[1] && c.z === pos[2])) return false;
         if (!this.fill(dim, pos, pos, 54, 2)) return false;
         const N = PSE.nbt;
