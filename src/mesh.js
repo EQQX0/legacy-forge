@@ -435,15 +435,23 @@
     }
     return { bytes: u8.slice(0, n * 16), count: n };
   }
-  // Is any part of box [x0, y0, z0, x1, y1, z1] inside what the camera matrix (column-major) can see?
-  function visible(m, box) {
-    for (let axis = 0; axis < 3; axis++) for (const side of [1, -1]) {
-      const p = i => m[i * 4 + 3] + side * m[i * 4 + axis];
-      const a = p(0), b = p(1), c = p(2);
-      if (a * box[a > 0 ? 3 : 0] + b * box[b > 0 ? 4 : 1] + c * box[c > 0 ? 5 : 2] + p(3) < 0) return false;
+  // The six sides of what the camera matrix (column-major) can see, each as a, b, c, d: inside where ax + by + cz + d >= 0.
+  // They are worked out once a frame and written over the same numbers every time.
+  const frustum = new Float64Array(24);
+  function planes(m, out = frustum) {
+    let i = 0;
+    for (let axis = 0; axis < 3; axis++) for (let side = 1; side >= -1; side -= 2) for (let k = 0; k < 4; k++) out[i++] = m[k * 4 + 3] + side * m[k * 4 + axis];
+    return out;
+  }
+  // Is any part of box [x0, y0, z0, x1, y1, z1] inside all six?
+  function seen(p, box) {
+    for (let i = 0; i < 24; i += 4) {
+      const a = p[i], b = p[i + 1], c = p[i + 2];
+      if (a * box[a > 0 ? 3 : 0] + b * box[b > 0 ? 4 : 1] + c * box[c > 0 ? 5 : 2] + p[i + 3] < 0) return false;
     }
     return true;
   }
+  const visible = (m, box) => seen(planes(m, new Float64Array(24)), box);
   // Moves a flying camera for dt seconds, by the keys that are held: WASD along the ground, Space up, Shift down.
   function fly(cam, keys, dt, speed) {
     const on = k => (keys.has(k) ? 1 : 0), s = Math.sin(cam.yaw), c = Math.cos(cam.yaw);
@@ -480,23 +488,32 @@
     }
     return { bytes: out, parts };
   }
-  const FACING = [[1, 1], [0, 1], [0, -1], [2, 1], [2, -1], [1, -1]];
-  // The [first, count] ranges of a split mesh that can show up, seen from eye. far is the depth at which fog hides everything.
-  function draws(parts, m, eye, far, pass = false) {
-    const out = [];
-    for (const { dir, glass = false, box, first, count } of parts) {
-      if (glass !== pass) continue;
+  const FACING_AXIS = [1, 0, 0, 2, 2, 1], FACING_SIGN = [1, 1, -1, 1, -1, -1];
+  // The ranges of a split mesh that can show up, seen from eye: written as first, count, first, count into mesh.drawn,
+  // which is used again for every mesh. Gives how many there are. far is the depth at which fog hides everything.
+  function ranges(parts, p, m, eye, far, pass = false) {
+    if (parts.length * 2 > PSE.mesh.drawn.length) PSE.mesh.drawn = new Int32Array(parts.length * 4);
+    const out = PSE.mesh.drawn;
+    let n = 0;
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i], dir = part.dir, box = part.box;
+      if (!!part.glass !== pass) continue;
       if (dir < 6) {
-        const [axis, sign] = FACING[dir];
-        if (sign > 0 ? eye[axis] <= box[axis] : eye[axis] >= box[axis + 3]) continue;
+        const axis = FACING_AXIS[dir];
+        if (FACING_SIGN[dir] > 0 ? eye[axis] <= box[axis] : eye[axis] >= box[axis + 3]) continue;
       }
-      if (!visible(m, box)) continue;
+      if (!seen(p, box)) continue;
       const a = m[3], b = m[7], c = m[11];
       if (a * box[a > 0 ? 0 : 3] + b * box[b > 0 ? 1 : 4] + c * box[c > 0 ? 2 : 5] + m[15] > far) continue;
-      const last = out[out.length - 1];
-      if (last && last[0] + last[1] === first) last[1] += count; else out.push([first, count]);
+      if (n && out[n * 2 - 2] + out[n * 2 - 1] === part.first) out[n * 2 - 1] += part.count;
+      else { out[n * 2] = part.first; out[n * 2 + 1] = part.count; n++; }
     }
-    return out;
+    return n;
+  }
+  // The same as a list of [first, count].
+  function draws(parts, m, eye, far, pass = false) {
+    const n = ranges(parts, planes(m), m, eye, far, pass);
+    return Array.from({ length: n }, (_, i) => [PSE.mesh.drawn[i * 2], PSE.mesh.drawn[i * 2 + 1]]);
   }
   // Where a click on the 3D view looks. nx and ny run from -1 to 1 across the screen, aspect is width over height.
   function ray(cam, nx, ny, aspect) {
@@ -531,5 +548,5 @@
     for (const [k, old] of store) { if (held <= PSE.mesh.cacheLimit) break; store.delete(k); held -= size(old); }
     return v;
   }
-  PSE.mesh = { build, visible, fly, split, draws, ray, pick, cached, cacheLimit: 4e8 };
+  PSE.mesh = { build, visible, planes, seen, ranges, drawn: new Int32Array(512), fly, split, draws, ray, pick, cached, cacheLimit: 4e8 };
 })();

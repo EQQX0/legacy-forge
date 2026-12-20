@@ -118,6 +118,10 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       return p;
     };
     const main = program(VS, FS), U = n => gl.getUniformLocation(main, n);
+    // Asked for once: each asking makes a new object.
+    const AT = Object.fromEntries(['tex', 'signs', 'cam', 'sun', 'sunColor', 'skyLight', 'sky', 'fogFrom', 'fogTo'].map(n => [n, U(n)]));
+    // Written over every frame.
+    const view = new Array(16), eye = [0, 0, 0];
     gl.enable(gl.DEPTH_TEST);
     const atlas = gl.createTexture();
     let ready = false;
@@ -199,13 +203,15 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     const first = opts.whole ? { x: start[0], z: start[2] } : cam;
     const todo = [...world.surfaces(dim)].sort((a, b) => Math.hypot(a.x * 16 - first.x, a.z * 16 - first.z) - Math.hypot(b.x * 16 - first.x, b.z * 16 - first.z));
     // Only what can show up is drawn: not what is behind or beside the camera, not faces turned away, not what the fog hides.
-    function drawMeshes(view, eye, far, glass) {
-      for (const m of meshes) {
-        if (!PSE.mesh.visible(view, m.box)) continue;
-        const ranges = PSE.mesh.draws(m.parts, view, eye, far, glass);
-        if (!ranges.length) continue;
+    function drawMeshes(planes, far, glass) {
+      for (let i = 0; i < meshes.length; i++) {
+        const m = meshes[i];
+        if (!m.seen || (glass && !m.glass)) continue;
+        const n = PSE.mesh.ranges(m.parts, planes, view, eye, far, glass);
+        if (!n) continue;
         gl.bindVertexArray(m.vao);
-        for (const [first, count] of ranges) gl.drawArrays(gl.TRIANGLES, first, count);
+        const drawn = PSE.mesh.drawn;
+        for (let r = 0; r < n; r++) gl.drawArrays(gl.TRIANGLES, drawn[r * 2], drawn[r * 2 + 1]);
       }
       gl.bindVertexArray(null);
     }
@@ -219,31 +225,32 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       gl.viewport(0, 0, w, ht);
       gl.clearColor(...SKY, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
-      const z = [-sy * cp, sp, cy * cp], x = [cy, 0, sy], y = [sy * sp, cp, -cy * sp];
-      const eye = [cam.x + z[0] * cam.dist, cam.y + z[1] * cam.dist, cam.z + z[2] * cam.dist];
-      const dot = a => a[0] * eye[0] + a[1] * eye[1] + a[2] * eye[2];
+      // The camera's own directions: right is (cy, 0, sy), up is (ux, cp, uz) and back is (zx, sp, zz).
+      const zx = -sy * cp, zz = cy * cp, ux = sy * sp, uz = -cy * sp;
+      eye[0] = cam.x + zx * cam.dist; eye[1] = cam.y + sp * cam.dist; eye[2] = cam.z + zz * cam.dist;
       const near = cam.fly ? .1 : 1, far = 6000, f = 1 / Math.tan(.5), A = (far + near) / (near - far), D = 2 * far * near / (near - far), fx = f * ht / w;
-      const tx = -dot(x), ty = -dot(y), tz = -dot(z);
+      const tx = -(cy * eye[0] + sy * eye[2]), ty = -(ux * eye[0] + cp * eye[1] + uz * eye[2]), tz = -(zx * eye[0] + sp * eye[1] + zz * eye[2]);
       gl.useProgram(main);
-      gl.uniform1i(U('tex'), 0); gl.uniform1i(U('signs'), 1);
-      const view = [
-        fx * x[0], f * y[0], A * z[0], -z[0],
-        fx * x[1], f * y[1], A * z[1], -z[1],
-        fx * x[2], f * y[2], A * z[2], -z[2],
-        fx * tx, f * ty, A * tz + D, -tz,
-      ];
-      gl.uniformMatrix4fv(U('cam'), false, view);
-      gl.uniform3fv(U('sun'), SUN);
-      gl.uniform3fv(U('sunColor'), SUN_COLOR);
-      gl.uniform3fv(U('skyLight'), SKY_LIGHT);
-      gl.uniform3fv(U('sky'), SKY);
-      gl.uniform1f(U('fogFrom'), cam.dist + 260); gl.uniform1f(U('fogTo'), cam.dist + 1300);
+      gl.uniform1i(AT.tex, 0); gl.uniform1i(AT.signs, 1);
+      view[0] = fx * cy; view[1] = f * ux; view[2] = A * zx; view[3] = -zx;
+      view[4] = fx * 0; view[5] = f * cp; view[6] = A * sp; view[7] = -sp;
+      view[8] = fx * sy; view[9] = f * uz; view[10] = A * zz; view[11] = -zz;
+      view[12] = fx * tx; view[13] = f * ty; view[14] = A * tz + D; view[15] = -tz;
+      gl.uniformMatrix4fv(AT.cam, false, view);
+      gl.uniform3fv(AT.sun, SUN);
+      gl.uniform3fv(AT.sunColor, SUN_COLOR);
+      gl.uniform3fv(AT.skyLight, SKY_LIGHT);
+      gl.uniform3fv(AT.sky, SKY);
+      gl.uniform1f(AT.fogFrom, cam.dist + 260); gl.uniform1f(AT.fogTo, cam.dist + 1300);
+      // What the camera can see is worked out once, for both passes.
+      const planes = PSE.mesh.planes(view);
+      for (let i = 0; i < meshes.length; i++) meshes[i].seen = PSE.mesh.seen(planes, meshes[i].box);
       // Faces that point away from the camera are never seen, so they are not shaded.
       gl.enable(gl.CULL_FACE);
-      drawMeshes(view, eye, cam.dist + 1300, false);
+      drawMeshes(planes, cam.dist + 1300, false);
       // Glass goes last and blends with what is behind it, without hiding anything itself.
       gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.depthMask(false);
-      drawMeshes(view, eye, cam.dist + 1300, true);
+      drawMeshes(planes, cam.dist + 1300, true);
       gl.disable(gl.BLEND); gl.depthMask(true);
       outline(view);
     }
@@ -282,7 +289,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
         gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, false, 16, 8);
         gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, false, 16, 12);
         gl.bindVertexArray(null);
-        meshes.push({ vao, buf, parts: split.parts, box, x: c.x, z: c.z });
+        meshes.push({ vao, buf, parts: split.parts, box, x: c.x, z: c.z, glass: split.parts.some(p => p.glass), seen: false });
     }
     function refresh(next, nextWorld, nextCam) {
       world = nextWorld;

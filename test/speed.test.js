@@ -67,3 +67,17 @@ test('solid blocks behind glass and leaves are still drawn', () => {
   for (const see of [20, 95, 18]) assert.ok(faces(1, see) > faces(see, see), 'block ' + see);
 });
 
+test('the frustum worked out once gives the same answer for every part', () => {
+  const M = PSE.mesh, parts = [];
+  for (let i = 0; i < 300; i++) {
+    const at = [(i * 37) % 200 - 100, (i * 11) % 60 - 10, (i * 53) % 200 - 100];
+    parts.push({ dir: i % 7, glass: i % 9 === 0, box: [...at, at[0] + 4, at[1] + 4, at[2] + 4], first: i * 6, count: i % 3 ? 6 : 3 });
+  }
+  const f = 1 / Math.tan(.5), view = [f, 0, 0, 0, 0, f, 0, 0, 0, 0, -6001 / 5999, -1, 0, 0, -12000 / 5999, 0], planes = M.planes(view);
+  for (const p of parts) assert.equal(M.seen(planes, p.box), M.visible(view, p.box));
+  for (const glass of [false, true]) {
+    const n = M.ranges(parts, planes, view, [0, 0, 0], 400, glass);
+    assert.deepEqual(Array.from({ length: n }, (_, i) => [M.drawn[i * 2], M.drawn[i * 2 + 1]]), M.draws(parts, view, [0, 0, 0], 400, glass));
+    assert.ok(n > 0);
+  }
+});
