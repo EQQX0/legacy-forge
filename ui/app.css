@@ -33,6 +33,7 @@ p{margin:0 0 14px;max-width:68ch}
 .badge{font-weight:700;color:#6b3b00}
 body:not(.home) main{width:calc(100% - 32px)}
 body.home main{background:none;border:0;box-shadow:none;color:#fff}
+.boot{text-align:center;margin:0}
 .hero{display:grid;justify-items:center;text-align:center;gap:22px;padding:min(9vh,90px) 16px 40px;outline:3px dashed transparent}
 .hero.over{outline-color:var(--green-hi);background:#0006}
 .hero h1{margin:0;color:#fff;display:grid;justify-items:center}
