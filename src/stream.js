@@ -171,8 +171,8 @@
     const heightAt = (x, z) => { const c = chunks.get((x >> 4) + ',' + (z >> 4)); return c ? c.tops[(z & 15) * 16 + (x & 15)] : -1; };
     const idAt = (x, z) => { const c = chunks.get((x >> 4) + ',' + (z >> 4)); return c ? c.ids[(z & 15) * 16 + (x & 15)] : 0; };
     read();
-    return {
-      tiles, chunks, step,
+    const o = {
+      tiles, chunks, step, size: tile * 16,
       read,
       // The tile that covers a chunk.
       tileOf: c => tiles.get(tileKey(Math.floor(c.x / tile), Math.floor(c.z / tile))),
@@ -184,14 +184,17 @@
         return out.sort((a, b) => mid(a) - mid(b));
       },
       build(t) {
-        const size = tile * 16, m = PSE.lod.ground({ x0: t.tx * size, z0: t.tz * size, size, step, heightAt, idAt, color });
+        const size = tile * 16, m = PSE.lod.ground({ x0: t.tx * size, z0: t.tz * size, size, step: o.step, heightAt, idAt, color });
         t.have = true;
         if (!m.count) return null;
         let top = 0;
         for (const k of t.chunks) { const c = chunks.get(k); for (const v of c.tops) if (v > top) top = v; }
         return { box: [t.tx * size, 0, t.tz * size, (t.tx + 1) * size, top + 2, (t.tz + 1) * size], split: PSE.mesh.split(m.bytes) };
       },
+      // Every cell takes in twice as many blocks across, so the tiles are about a quarter the size. Tiles are built again as they come up.
+      coarser() { if (o.step >= 16) return false; o.step *= 2; for (const t of tiles.values()) t.have = null; return true; },
     };
+    return o;
   }
   PSE.stream = { config, levelFor, plan, Ledger, residency, overview };
 })();

@@ -348,6 +348,8 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       ledger.trim(config);
       progress();
       paint();
+      // More is wanted than one round holds: look again soon, drawing or not.
+      if (list.length >= config.queue && !scanTimer) scanTimer = setTimeout(scan, 120);
     }
     // A hidden view keeps its overview and gives the rest back. Coming back shows it again from the cache.
     function trimHidden() {
@@ -370,7 +372,9 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
         if (built) ovl.put(key, 0, built.split, built.box, { x: t.tx * config.tile, z: t.tz * config.tile, high: 0 });
       }
       paint();
-      if (todo.length) tileTimer = setTimeout(growOverview, 16);
+      if (todo.length) { tileTimer = setTimeout(growOverview, 16); return; }
+      // Done at this size and over the overview's share of the card: go coarser and build the tiles again.
+      if (ovl.bytes() > config.overview && overviewState.coarser()) tileTimer = setTimeout(growOverview, 16);
     }
     function startOverview() {
       if (!chunks) return;

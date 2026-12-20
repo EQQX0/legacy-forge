@@ -15,10 +15,22 @@ const { serve, launch, sleep } = require('./chrome'), gen = require('./gen'), lo
     await sleep(500);
     console.log(await page.run(`[...document.querySelectorAll('button')].map(b => b.textContent).join('|')`));
     await page.run(`[...document.querySelectorAll('button')].find(b => b.textContent === '3D view')?.click()`);
-    for (let i = 0; i < 3; i++) { await sleep(1500); console.log(JSON.stringify(await page.run(`PSE.ui.stats3d ? PSE.ui.stats3d() : 'no stats'`))); }
-    console.log('pixels', JSON.stringify(await page.run(`(() => { const cv = document.querySelector('canvas.w3-canvas'); const g = cv.getContext('webgl2'), px = new Uint8Array(4); const out = []; for (let i = 1; i < 10; i++) { let row = ''; for (let j = 1; j < 10; j++) { g.readPixels(Math.floor(cv.width * i / 10), Math.floor(cv.height * j / 10), 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); row += (Math.abs(px[0] - 135) + Math.abs(px[1] - 184) + Math.abs(px[2] - 235) > 24) ? '#' : '.'; } out.push(row); } return [cv.width, cv.height, out]; })()`)));
-    const shot = await page.call('Page.captureScreenshot', { format: 'png' });
-    fs.writeFileSync(path.join(__dirname, '..', 'out', process.env.SHOT || (process.env.REF ? 's2' : 's3') + '.png'), Buffer.from(shot.data, 'base64'));
+    const stat = async label => { const x = await page.run(`(() => { const s = PSE.ui.stats3d(), v = Object.values(s.views)[0] || {}; return { resident: v.resident, levels: v.levels, mb: +((v.residentBytes || 0) / 1e6).toFixed(1), tiles: v.overviewTiles, tileMb: +((v.overviewBytes || 0) / 1e6).toFixed(1), frames: v.frames, lost: v.lost, lostCount: v.lostContext, queued: v.chunks && v.chunks.queued, ledgerMb: +(s.ledger.total / 1e6).toFixed(1) }; })()`); console.log(label, JSON.stringify(x)); };
+    const shot = async name => { const r = await page.call('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(__dirname, '..', 'out', name + '.png'), Buffer.from(r.data, 'base64')); };
+    await sleep(3000); await stat('loaded'); await shot('1-near');
+    if (process.env.SCEN) {
+      // Zoomed out: the whole map from the overview.
+      await page.run(`[...document.querySelectorAll('button')].find(b => b.textContent === 'See the whole map')?.click()`);
+      await sleep(4000); await stat('whole map'); await shot('2-whole');
+      // Context loss and restore.
+      await page.run(`window.__ext = document.querySelector('canvas.w3-canvas').getContext('webgl2').getExtension('WEBGL_lose_context'); __ext.loseContext()`);
+      await sleep(800); await stat('after loss'); 
+      await page.run(`__ext.restoreContext()`);
+      await sleep(4000); await stat('after restore'); await shot('3-restored');
+      await page.run(`[...document.querySelectorAll('button')].find(b => b.textContent === 'Back to spawn')?.click()`);
+      await sleep(3000); await stat('back to spawn'); await shot('4-back');
+    }
+    if (false) console.log('pixels', JSON.stringify(await page.run(`(() => { const cv = document.querySelector('canvas.w3-canvas'); const g = cv.getContext('webgl2'), px = new Uint8Array(4); const out = []; for (let i = 1; i < 10; i++) { let row = ''; for (let j = 1; j < 10; j++) { g.readPixels(Math.floor(cv.width * i / 10), Math.floor(cv.height * j / 10), 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); row += (Math.abs(px[0] - 135) + Math.abs(px[1] - 184) + Math.abs(px[2] - 235) > 24) ? '#' : '.'; } out.push(row); } return [cv.width, cv.height, out]; })()`)));
     console.log('errors', JSON.stringify(page.errors), JSON.stringify((page.logs || []).slice(-8)));
   } finally { await chrome.close(); server.close?.(); }
 })().catch(e => { console.error(e); process.exit(1); });
