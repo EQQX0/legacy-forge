@@ -10,7 +10,10 @@ const png = opts => new Uint8Array(Buffer.concat([Buffer.from([137, 80, 78, 71, 
   chunk('tEXt', Buffer.from(`4J_SEED\0-42\x004J_HOSTOPTIONS\0${opts}\x004J_TEXTUREPACK\x000`)), chunk('IEND', Buffer.alloc(0))]));
 
 test('the game mode and difficulty the load menu shows are read from the picture', () => {
-  assert.deepEqual(T.read(png('bf95c6ac')), { Difficulty: 0, GameType: 2 });
+  assert.deepEqual(T.read(png('bf95c6ac')), { Difficulty: 0, GameType: 2, WorldSize: 1 });
+});
+test('the world size in the picture can be changed on its own', () => {
+  assert.deepEqual(T.write(png('bf95c6ac'), { WorldSize: 4 }), png('bfc5c6ac'));
 });
 test('changing them touches only those bits and keeps a valid picture', () => {
   assert.deepEqual(T.write(png('bf95c6ac'), { Difficulty: 3, GameType: 1 }), png('bf95c69f'));

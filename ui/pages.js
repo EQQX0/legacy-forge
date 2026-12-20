@@ -372,7 +372,7 @@
         const files = [], add = (slot, name, bytes) => files.push({ name: `send with your .${slot} files/${name}`, bytes });
         if (ch.length) add(0, 'GAMEDATA', await s.export());
         const L = W.readLevel(s.archive.get('level.dat'));
-        const menu = Object.fromEntries(['Difficulty', 'GameType'].filter(k => L['LF' + k] != null).map(k => [k, L['LF' + k]]));
+        const menu = Object.fromEntries(['Difficulty', 'GameType', 'WorldSize'].filter(k => L['LF' + k] != null).map(k => [k, L['LF' + k]]));
         const picture = S.thumb && Object.keys(menu).length ? PSE.thumb.write(S.thumb, menu) : null;
         if (picture) add(0, 'THUMB', picture);
         if (blocks) for (const f of await w.export()) add(1, f.name, f.bytes);
@@ -453,13 +453,23 @@
     // The seed is shown and never written: changing it would break the join between old and new ground.
     const seed = h('input', { value: L.RandomSeed ?? '', readOnly: true });
     const card = (title, ...body) => h('div', { className: 'card' }, h('h2', {}, title), ...body);
+    // Older saves carry no size, and there is nothing to offer them.
+    const bigger = W.sizes.filter(s => s.chunks >= L.XZSize), wide = s => `${s.name} (${s.chunks * 16} × ${s.chunks * 16})`;
+    const size = L.XZSize && UI.select(bigger.map(s => ({ id: s.chunks, name: wide(s) })), L.XZSize);
+    if (size) auto(async () => {
+      const to = W.sizes.find(s => s.chunks === Number(size.value));
+      if (!to || to.chunks <= L.XZSize) return;
+      if (!await UI.confirm(`Make this world ${to.name}?`, 'The game cannot make it smaller again, and Nether portals may lead somewhere else. This has not been tried on a PS4, so keep a copy of your old save.', 'Make it bigger')) return UI.render();
+      edit(`World: Size ${to.name}`, a => a.set('level.dat', W.grow(a.get('level.dat'), to.id)));
+    }, size);
     return h('div', {},
       h('h1', {}, 'World'),
       h('div', { className: 'world-cards' },
         card('Game', pick('GameType', 'Game mode', ['Survival', 'Creative', 'Adventure']), pick('Difficulty', 'Difficulty', ['Peaceful', 'Easy', 'Normal', 'Hard'])),
         card('Weather and time', UI.field('Weather', weather), UI.field('Time', time)),
         card('Spawn point', h('div', { className: 'row' }, spawn)),
-        card('Seed', UI.field('Seed', seed))));
+        card('Seed', UI.field('Seed', seed)),
+        size && card('World size', UI.field('Size', size))));
   }
 
   UI.pages = { players: ['Players', players], loot: ['Join loot', loot], maps: ['Maps', maps], world: ['World', world], export: [null, exportPage] };

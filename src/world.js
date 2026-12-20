@@ -56,8 +56,11 @@
     a.set(TABLE, t);
     return id;
   }
+  // The console's four world sizes. id is the number the load menu's picture uses, chunks is the width, nether how many overworld chunks make one in the Nether.
+  const sizes = [[1, 'Classic', 54, 3], [2, 'Small', 64, 3], [3, 'Medium', 192, 6], [4, 'Large', 320, 8]].map(([id, name, chunks, nether]) => ({ id, name, chunks, nether }));
   PSE.world = {
     newMap,
+    sizes,
     // DayTime counts every tick since day one, so only the part inside the current day changes.
     atTimeOfDay: (dayTime, tick) => String(BigInt(dayTime || 0) / 24000n * 24000n + BigInt(tick)),
     readLevel(bytes) {
@@ -71,6 +74,12 @@
       const make = { 1: N.B, 2: N.S, 3: N.I, 4: N.L, 5: N.F, 6: N.D, 8: N.Str };
       for (const [k, x] of Object.entries(patch)) v[k] = make[v[k] ? v[k].t : 3](x);
     }),
+    // Only ever bigger: a smaller world would cut off what is already built.
+    grow(bytes, id) {
+      const size = sizes.find(s => s.id === id), now = PSE.world.readLevel(bytes).XZSize;
+      if (!size || !(size.chunks > now)) throw new Error('A world can only be made bigger');
+      return PSE.world.setLevel(bytes, { XZSize: size.chunks, HellScale: size.nether, LFWorldSize: id });
+    },
     mapColors: bytes => colorTag(N.read(bytes).tag.v).v,
     setMapPixels: (bytes, rgba) => PSE.players.patch(bytes, v => {
       const c = colorTag(v).v, d = (v.data || { v }).v;
