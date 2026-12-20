@@ -49,3 +49,21 @@ test('changing what copy() handed out does not change the world', async () => {
   assert.equal(w.copy(0, [4, 45, 4], [4, 45, 4]).tiles[0].v.id.v, 'minecraft:chest');
 });
 
+// A block in the middle of a 3x3x3 lump of another, inside a ring of air.
+function faces(inner, outer) {
+  const n = 7, blocks = new Uint16Array(n ** 3), data = new Uint8Array(n ** 3);
+  for (let x = 2; x <= 4; x++) for (let y = 2; y <= 4; y++) for (let z = 2; z <= 4; z++) blocks[(y * n + z) * n + x] = x === 3 && y === 3 && z === 3 ? inner : outer;
+  return PSE.mesh.build({ w: n, h: n, l: n, blocks, data }, { origin: [0, 0, 0], tex: { map: {} }, color: () => [1, 2, 3], join: false }).count / 6;
+}
+test('a buried whole block adds nothing', () => {
+  assert.equal(faces(1, 1), 54);
+  assert.equal(faces(56, 1), 54);
+  assert.equal(faces(20, 1), 60); // the six around it now show their side of the glass
+});
+test('a buried partial block is still drawn', () => {
+  for (const id of [44, 53, 85, 102, 37, 50, 64, 171]) assert.ok(faces(id, 1) > 54, 'block ' + id);
+});
+test('solid blocks behind glass and leaves are still drawn', () => {
+  for (const see of [20, 95, 18]) assert.ok(faces(1, see) > faces(see, see), 'block ' + see);
+});
+
