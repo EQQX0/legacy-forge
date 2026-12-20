@@ -32,29 +32,31 @@
   const HEAD = 0x4e;
   const section = (c, s) => (c[0x3e + s] ? HEAD + ((c[0x1e + s * 2] << 8) | c[0x1f + s * 2]) : -1);
   // One grid is 4x4x4 blocks, index x*16 + z*4 + y. Odd formats and 15 carry a second layer: the liquid a block sits in.
+  const u16 = (c, i) => c[i] | (c[i + 1] << 8);
+  // A layer stored as a short list of blocks and, for each of the 64 places, which one of them is there.
+  function readLayer(c, at, bits, start, out) {
+    for (let i = 0; i < 64; i++) {
+      let k = 0;
+      for (let b = 0; b < bits; b++) k |= ((c[start + b * 8 + (i >> 3)] >> (7 - (i & 7))) & 1) << b;
+      out[i] = u16(c, at + k * 2);
+    }
+  }
+  // The blocks of one grid, written into "out", so that reading many grids makes no arrays.
+  function readBlocks(c, base, g, out) {
+    const b0 = c[base + g * 2], b1 = c[base + g * 2 + 1], f = b1 >> 4;
+    const at = base + 128 + ((((b1 & 15) << 8) | b0) * 4);
+    if (f === 0) out.fill(b0 | (b1 << 8));
+    else if (f >= 14) for (let i = 0; i < 64; i++) out[i] = u16(c, at + i * 2);
+    else if (BITS[f]) readLayer(c, at, BITS[f], at + (2 << BITS[f]), out);
+    else throw new Error('Unknown block format ' + f);
+  }
   function readGrid(c, base, g) {
     const b0 = c[base + g * 2], b1 = c[base + g * 2 + 1], f = b1 >> 4;
     const at = base + 128 + ((((b1 & 15) << 8) | b0) * 4), blocks = new Uint16Array(64);
     let liquid = null;
-    const u16 = i => c[i] | (c[i + 1] << 8);
-    if (f === 0) blocks.fill(b0 | (b1 << 8));
-    else if (f >= 14) {
-      for (let i = 0; i < 64; i++) blocks[i] = u16(at + i * 2);
-      if (f === 15) { liquid = new Uint16Array(64); for (let i = 0; i < 64; i++) liquid[i] = u16(at + 128 + i * 2); }
-    } else if (BITS[f]) {
-      const bits = BITS[f], planes = at + (2 << bits);
-      const layer = start => {
-        const out = new Uint16Array(64);
-        for (let i = 0; i < 64; i++) {
-          let k = 0;
-          for (let b = 0; b < bits; b++) k |= ((c[start + b * 8 + (i >> 3)] >> (7 - (i & 7))) & 1) << b;
-          out[i] = u16(at + k * 2);
-        }
-        return out;
-      };
-      blocks.set(layer(planes));
-      if (f & 1) liquid = layer(planes + bits * 8);
-    } else throw new Error('Unknown block format ' + f);
+    readBlocks(c, base, g, blocks);
+    if (f === 15) { liquid = new Uint16Array(64); for (let i = 0; i < 64; i++) liquid[i] = u16(c, at + 128 + i * 2); }
+    else if (BITS[f] && f & 1) { liquid = new Uint16Array(64); readLayer(c, at, BITS[f], at + (2 << BITS[f]) + BITS[f] * 8, liquid); }
     return { blocks, liquid };
   }
   function gridBytes(c, base, g) {
@@ -230,26 +232,37 @@
       copy(dim, a, b, field = 'raw') {
         const lo = a.map((v, i) => Math.min(v, b[i])), hi = a.map((v, i) => Math.max(v, b[i]));
         const [w, h, l] = hi.map((v, i) => v - lo[i] + 1), blocks = new Uint16Array(w * h * l), data = new Uint8Array(w * h * l), tiles = [];
-        let kk = null, key = -1, grid = null;
-        for (let x = 0; x < w; x++) for (let z = 0; z < l; z++) {
-          const k = at(dim, lo[0] + x, lo[2] + z);
+        const bottom = Math.max(0, lo[1]), top = Math.min(255, hi[1]), cells = new Uint16Array(64);
+        for (let cx = lo[0] >> 4; cx <= hi[0] >> 4; cx++) for (let cz = lo[2] >> 4; cz <= hi[2] >> 4; cz++) {
+          const k = chunks.get(`${dim}:${cx}:${cz}`);
           if (!k) continue;
-          for (let y = 0; y < h; y++) {
-            if (lo[1] + y < 0 || lo[1] + y > 255) continue;
-            const [g, i] = gridOf(lo[0] + x, lo[1] + y, lo[2] + z);
-            if (k !== kk || g !== key) { kk = k; key = g; const base = section(k[field], g >> 6); grid = base < 0 ? null : readGrid(k[field], base, g & 63).blocks; }
-            const v = grid ? grid[i] : 0, o = (y * l + z) * w + x;
-            if (v && v !== 0xffff) { blocks[o] = (v >> 4) & 0x7ff; data[o] = v & 15; }
+          const c = k[field];
+          // The part of the box inside this chunk, counted from the chunk's corner. Each grid it touches is read once.
+          const x0 = Math.max(0, lo[0] - cx * 16), x1 = Math.min(15, hi[0] - cx * 16), z0 = Math.max(0, lo[2] - cz * 16), z1 = Math.min(15, hi[2] - cz * 16);
+          for (let s = bottom >> 4; s <= top >> 4; s++) {
+            const base = section(c, s);
+            if (base < 0) continue;
+            const y0 = Math.max(0, bottom - s * 16), y1 = Math.min(15, top - s * 16);
+            for (let gx = x0 >> 2; gx <= x1 >> 2; gx++) for (let gz = z0 >> 2; gz <= z1 >> 2; gz++) for (let gy = y0 >> 2; gy <= y1 >> 2; gy++) {
+              const g = gx * 16 + gz * 4 + gy;
+              if (!c[base + g * 2] && !c[base + g * 2 + 1]) continue; // nothing but air
+              readBlocks(c, base, g, cells);
+              for (let x = Math.max(x0, gx * 4); x <= Math.min(x1, gx * 4 + 3); x++) for (let z = Math.max(z0, gz * 4); z <= Math.min(z1, gz * 4 + 3); z++) {
+                for (let y = Math.max(y0, gy * 4); y <= Math.min(y1, gy * 4 + 3); y++) {
+                  const v = cells[(x & 3) * 16 + (z & 3) * 4 + (y & 3)];
+                  if (!v || v === 0xffff) continue;
+                  const o = ((s * 16 + y - lo[1]) * l + (cz * 16 + z - lo[2])) * w + (cx * 16 + x - lo[0]);
+                  blocks[o] = (v >> 4) & 0x7ff; data[o] = v & 15;
+                }
+              }
+            }
           }
-        }
-        for (const k of chunks.values()) {
-          if (k.dim !== dim || k.x < lo[0] >> 4 || k.x > hi[0] >> 4 || k.z < lo[2] >> 4 || k.z > hi[2] >> 4) continue;
-          for (const t of extras(k[field])?.tag.v.TileEntities.v || []) {
+          for (const t of extras(c)?.tag.v.TileEntities.v || []) {
             const p = [t.v.x.v, t.v.y.v, t.v.z.v];
             if (!p.every((v, i) => v >= lo[i] && v <= hi[i])) continue;
-            const c = structuredClone(t);
-            ['x', 'y', 'z'].forEach((n, i) => { c.v[n] = PSE.nbt.I(p[i] - lo[i]); });
-            tiles.push(c);
+            const copied = structuredClone(t);
+            ['x', 'y', 'z'].forEach((n, i) => { copied.v[n] = PSE.nbt.I(p[i] - lo[i]); });
+            tiles.push(copied);
           }
         }
         return { w, h, l, blocks, data, tiles };
