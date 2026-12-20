@@ -28,10 +28,8 @@ test('a shulker lists what is inside and counts the rest', () => {
 test('a map says its number', () => {
   assert.ok(tip({ id: 'minecraft:filled_map', damage: 7 }).includes('info: Map #7'));
 });
-test('the item tooltip has its own class, so its styles do not land on the ? help buttons', () => {
+test('the item tooltip has its own fixed-position style', () => {
   const read = p => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', p), 'utf8');
   const item = /const tip = h\('div', \{ className: '([^']+)'/.exec(read('ui/kit.js'))[1];
-  const help = /className: '([^']+)' \}, b, h\('span', \{ role: 'tooltip'/.exec(read('ui/pages.js'))[1];
-  assert.notEqual(item, help);
   assert.match(read('ui/app.css'), new RegExp(`^\\.${item}\\{position:fixed`, 'm'));
 });

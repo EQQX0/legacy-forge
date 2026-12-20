@@ -53,7 +53,7 @@
   function playerList(all, current) {
     const last = P.latest(all, f => A().time(f)), copies = P.older(all, f => A().time(f)), older = copies.length;
     const count = `${older} older ${older === 1 ? 'copy' : 'copies'}`;
-    const clearCopies = older ? h('button', { type: 'button', className: 'danger', onclick: async () => {
+    const clearCopies = older && S.showOld ? h('button', { type: 'button', className: 'danger', onclick: async () => {
       if (!await UI.confirm(`Delete ${count}?`, 'The newest copy of each player stays. Someone who joins again from the account or console of a deleted copy starts as new. You can undo it.', 'Delete')) return;
       edit(`Deleted ${count}`, a => copies.forEach(f => a.remove(f)));
     } }, `Delete ${count}`) : null;
@@ -157,7 +157,7 @@
       const bare = !S.loot.length;
       if (mode.value === 'add' && bare) return UI.toast('Put at least one item in the loot first');
       if (mode.value === 'replace' && !await UI.confirm('Empty everyone\'s inventory?', `All ${people} players will have ${bare ? 'nothing' : 'only this loot'}. You can undo it.`, bare ? 'Empty them' : 'Give to everyone')) return;
-      edit(bare ? `Emptied the inventory of ${people} players` : `Join loot given to ${people} players`, a => files.forEach(f => {
+      edit(bare ? `Emptied the inventory of ${people} players` : `Items given to ${people} players`, a => files.forEach(f => {
         const b = a.get(f), mine = new Set(S.loot.map(i => i.slot));
         const keep = mode.value === 'add' ? P.read(b).items.filter(i => !mine.has(i.slot)) : [];
         a.set(f, P.setItems(b, 'Inventory', [...keep, ...structuredClone(S.loot)]));
@@ -175,7 +175,7 @@
         a => ruled ? a.set(R.FILE, bytes) : a.add(R.FILE, bytes, 'level.dat'));
     };
     return h('div', {},
-      h('h1', {}, 'Join loot'),
+      h('h1', {}, 'Give items'),
       h('datalist', { id: 'items' }, PSE.catalog.items.map(v => h('option', { value: v }))),
       h('div', { className: 'card' }, grid),
       h('h2', {}, 'For players who already joined'),
@@ -183,35 +183,6 @@
       h('h2', {}, 'For new players'),
       h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', onclick: giveNew }, 'Give to new players'),
         ruled ? h('button', { type: 'button', onclick: () => edit('New players start with nothing again', a => a.remove(R.FILE)) }, 'Stop') : null));
-  }
-
-  let tipId = 0;
-  const tip = text => {
-    const id = 'tip' + ++tipId;
-    const b = h('button', { type: 'button', 'aria-label': 'Help', 'aria-expanded': 'false', 'aria-describedby': id }, '?');
-    const w = h('span', { className: 'tip' }, b, h('span', { role: 'tooltip', id }, text));
-    const set = on => { w.classList.toggle('open', on); b.setAttribute('aria-expanded', String(on)); };
-    b.onclick = () => set(!w.classList.contains('open'));
-    w.onkeydown = e => { if (e.key === 'Escape') set(false); };
-    w.addEventListener('focusout', () => set(false));
-    return w;
-  };
-  function mapGuide() {
-    const step = (what, help) => h('li', {}, what, tip(help));
-    return h('details', { className: 'guide', open: true },
-      h('summary', {}, 'How to put your picture on a map (about 5 minutes)'),
-      h('h3', {}, 'On this site'),
-      h('ol', {},
-        step('Find your map in the list below, or press "New map".', 'No maps at all? In Minecraft, craft a map, use it once, save the world, and decrypt the save again. The site needs one map from the game to copy. After that, New map makes more.'),
-        step('Press "Put a picture on it".', 'Any PNG or JPG, any shape. Choose the whole picture or fill the map, zoom, and drag it into place. Big shapes and strong colors look best.'),
-        step('Line it up and press "Put it on the map".', 'The preview is close to what the PS4 shows. Wrong picture? Press Undo at the top.'),
-        step('Press Export, then "Download my edited save (.zip)".', 'Unzip it. The Export page shows which folder to send to the bot.')),
-      h('h3', {}, 'On Discord and your PS4'),
-      h('ol', { start: 5 },
-        h('li', {}, 'Open the ', h('a', { href: 'https://discord.com/invite/htos', target: '_blank', rel: 'noopener noreferrer' }, 'HTOS Discord'), ' and run /encrypt.', tip('Set both options to False. Send your original .0 and .0.bin first. When the bot asks for replacement files, send your new GAMEDATA.')),
-        step('Put the bot\'s files on your USB.', 'Unzip it. The .0 and .0.bin go in PS4 / SAVEDATA / your ID / your game ID, next to your original .1 and .1.bin. You need all 4.'),
-        step('On the PS4, copy the save from USB.', 'Settings > Application Saved Data Management > Saved Data on USB Storage Device > Copy to System Storage. This replaces the world, so keep a copy of your original 4 files.'),
-        step('Load the world and hold the map.', 'Map not in your inventory? Before you export, press "Give to players" on that map and tick your name.')));
   }
 
   // Lines a picture up on a map before it is painted: the canvas shows the map's own colours while you move it.
@@ -337,7 +308,6 @@
     const open = files.filter(n => !W.mapLocked(A().get(n)));
     return h('div', {},
       h('h1', {}, 'Map pictures'),
-      mapGuide(),
       h('div', { className: 'row maps-lock' }, h('button', { type: 'button', className: 'primary', onclick: newMap }, 'New map'), h('button', { type: 'button', className: 'primary', disabled: !open.length, onclick: () => edit(`Locked ${open.length} maps`, a => open.forEach(n => a.set(n, W.setMapLock(a.get(n), true)))) }, open.length ? `Lock all ${open.length} unlocked maps` : 'All maps are locked')),
       h('div', { className: 'maps' }, cards));
   }
@@ -509,7 +479,7 @@
         UI.chunkCard(L)));
   }
 
-  UI.pages = { players: ['Players', players], loot: ['Join loot', loot], maps: ['Maps', maps], world: ['World', world], export: [null, exportPage] };
+  UI.pages = { players: ['Players', players], loot: ['Give items', loot], maps: ['Map pictures', maps], world: ['World', world], export: [null, exportPage] };
   UI.download = download;
   UI.kit2 = { edit, label, playerFiles };
 })();

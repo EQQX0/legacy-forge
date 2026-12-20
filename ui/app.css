@@ -111,11 +111,6 @@ ol.steps{padding-left:20px;display:grid;gap:8px;max-width:70ch}
 .guide ol{margin:0;padding-left:24px;display:grid;gap:6px}
 .guide a{color:var(--link);font-weight:700}
 .guide li{position:relative}
-.tip{display:inline-block;vertical-align:middle;margin-left:6px}
-.tip button{min-height:44px;width:44px;padding:0}
-.tip [role=tooltip]{display:none;position:absolute;z-index:4;top:calc(100% + 2px);left:0;right:0;max-width:420px;background:#100010f2;color:#fff;border:2px solid #100010;box-shadow:inset 0 0 0 2px #4b16a8;padding:10px 12px;font-size:14px;line-height:1.4}
-.tip.open [role=tooltip]{display:block}
-@media(hover:hover){.tip:hover [role=tooltip]{display:block}}
 footer{color:#cfcfcf;font-size:13px;text-align:center;padding:4px 16px 28px}
 footer a{color:inherit}
 footer .by{display:block;width:fit-content;margin:0 auto 10px;padding:0 24px 10px;border-bottom:1px solid #666}
@@ -349,3 +344,13 @@ dialog#screen[open]{display:grid;place-items:center}
 .drive{display:grid;gap:8px;margin-top:12px}
 .drive .f{flex:1 1 280px}
 .drive input{width:100%}
+
+/* Beginner start page and the three steps on the front page */
+.start{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media(max-width:1000px){.start{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.start-card{display:flex;align-items:center;gap:16px;min-height:88px;padding:14px 18px;background:var(--gui-in);color:var(--ink);text-decoration:none;font-size:20px;box-shadow:inset 3px 3px 0 #8a8a8a,inset -3px -3px 0 #e2e2e2}
+.start-card:hover{background:#c6c6c6}
+.start-card img,.start-card .noicon{width:44px;height:44px;flex:none;image-rendering:pixelated}
+.how{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;list-style:none;margin:0;padding:0;counter-reset:how}
+.how li{counter-increment:how;background:#0007;padding:8px 14px;font-size:17px}
+.how li::before{content:counter(how) ". "}

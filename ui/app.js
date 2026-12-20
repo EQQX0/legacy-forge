@@ -114,6 +114,7 @@
       h('h1', {}, title),
       h('p', {}, 'Edit your PS4 Minecraft world: items, players, mobs, villagers and map pictures.'),
       h('p', { className: 'by' }, 'Built by ', h('b', {}, 'EQQX2')),
+      h('ol', { className: 'how' }, ['Decrypt with the HTOS bot', 'Edit it here', 'Export to your PS4'].map(t => h('li', {}, t))),
       h('div', { className: 'hotbar', 'aria-hidden': 'true' }, shown.map(id => h('span', {}, UI.icon(id)))),
       h('button', { type: 'button', className: 'primary', onclick: () => input.click() }, 'Open my save'),
       h('label', { className: 'check' },
@@ -127,7 +128,7 @@
     box.ondrop = e => { e.preventDefault(); box.classList.remove('over'); load(e.dataTransfer.files); };
     return box;
   }
-  const tabs = { players: 'mob/player', map: 'compass', loot: 'golden_apple', maps: 'filled_map', world: 'clock' };
+  const tabs = { start: 'grass', players: 'mob/player', map: 'compass', loot: 'golden_apple', maps: 'filled_map', world: 'clock' };
   // Game textures have different amounts of empty space around the art, so crop to the art and scale it to one size.
   const fitted = {};
   function tabIcon(id) {
@@ -159,7 +160,7 @@
   brand.append(UI.icon('grass'), brandText);
   UI.pixel(brandText, 2, '#ffffff');
   UI.render = () => {
-    const open = !!S.session, key = location.hash.slice(1) in UI.pages ? location.hash.slice(1) : 'players';
+    const open = !!S.session, key = location.hash.slice(1) in UI.pages ? location.hash.slice(1) : 'start';
     nav.hidden = actions.hidden = !open;
     document.body.classList.toggle('home', !open);
     if (!open) return view.replaceChildren(openPage());
