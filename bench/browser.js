@@ -1,6 +1,7 @@
 // What a person sees while a world loads into the 3D view, in a real Chrome: load time, long stalls, frame times, CPU and memory.
 // The camera is moved the whole time it loads. The memory figure reads Chrome's renderer processes through PowerShell, so it is Windows only.
 // node bench/browser.js path/to/Decrypted-Saves.zip [runs] [out.json]
+// To narrow it: WORKERS=2 tells the page it has one core more than that, ONLY=save keeps one world, TARGETS=stage2 one version.
 const fs = require('fs'), os = require('os'), path = require('path');
 const { spawn } = require('child_process');
 const { serve, launch, sleep } = require('./chrome');
@@ -26,8 +27,8 @@ const WATCH = `
   window.seen = { t0: 0, first: 0, last: 0, uploads: 0, bytes: 0, long: [], frames: [], workerMs: 0, workers: 0, heap: 0, keys: 0 };
   const data = WebGL2RenderingContext.prototype.bufferData;
   WebGL2RenderingContext.prototype.bufferData = function (...a) {
-    // The wire cube is not a chunk.
-    if (a[1].byteLength > 1000 && seen.t0) { seen.uploads++; seen.bytes += a[1].byteLength; seen.last = performance.now(); seen.first ||= seen.last; }
+    // The wire cube is not a chunk. A chunk can be smaller than it, so it is told apart by its kind.
+    if (!(a[1] instanceof Float32Array) && seen.t0) { seen.uploads++; seen.bytes += a[1].byteLength; seen.last = performance.now(); seen.first ||= seen.last; }
     return data.apply(this, a);
   };
   const W = window.Worker;
@@ -46,6 +47,7 @@ const WATCH = `
     if (b) { there = true; b.click(); }
   }, 50);
   localStorage.clear();
+  ${process.env.WORKERS ? `Object.defineProperty(Navigator.prototype, 'hardwareConcurrency', { get: () => ${+process.env.WORKERS + 1} });` : ''}
 `;
 
 // Private memory of the renderer processes, which holds the page and its workers, a few times a second.
@@ -109,10 +111,10 @@ async function once(url, world) {
   if (!save) return console.log('Give the path of a Decrypted-Saves zip');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lf-worlds-'));
   const servers = [await serve(STAGE1), await serve()];
-  const targets = [['deployed', DEPLOYED], ['stage1', servers[0].url], ['stage2', servers[1].url]];
+  const targets = [['deployed', DEPLOYED], ['stage1', servers[0].url], ['stage2', servers[1].url]].filter(([name]) => !process.env.TARGETS || process.env.TARGETS.split(',').includes(name));
   const out = {};
   try {
-    for (const world of await worlds(dir)) {
+    for (const world of (await worlds(dir)).filter(w => !process.env.ONLY || w.name.includes(process.env.ONLY))) {
       out[world.name] = {};
       // Turn about, so whatever else the PC is doing falls on all three alike.
       for (let r = 0; r < +runs; r++) for (const [name, url] of targets) {

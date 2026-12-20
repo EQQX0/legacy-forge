@@ -109,10 +109,15 @@
       get off() { return off; },
       get size() { return workers.length; },
       get inFlight() { return workers.reduce((n, w) => n + w.jobs.size, 0); },
-      add: client => clients.add(client),
+      // Workers start while the first view is still reading the world, so they are ready when it is.
+      add(client) {
+        clients.add(client);
+        while (!off && workers.length < size) start();
+      },
+      // A view being replaced by another keeps the workers. With none left, they end.
       remove(client) {
         clients.delete(client);
-        if (!clients.size) { clearTimeout(again); stopAll(); }
+        queueMicrotask(() => { if (!clients.size) { clearTimeout(again); stopAll(); } });
       },
       rearm: () => workers.forEach(arm),
     };

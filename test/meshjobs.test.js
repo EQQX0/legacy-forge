@@ -157,12 +157,25 @@ test('switching worlds while jobs run shows nothing of the old one and ends the 
   await settle();
   const workers = [...f.made], late = workers[0].jobs[0];
   a.v.drop();
+  await null;
   assert.ok(workers.every(w => w.dead));
   workers[0].onmessage({ data: { id: late.id, ...J.run(late) } });
   assert.equal(a.log.length, 0);
   assert.equal(f.pool.building.size, 0);
   const next = await open(), b = screen(f.pool, next);
   await settle();
+  f.finish();
+  current(b);
+});
+test('a view replaced by another keeps the same workers', async () => {
+  const f = fakes(), world = await open(), a = screen(f.pool, world);
+  await settle();
+  // The viewer makes the new view in the same breath as it drops the old one.
+  const next = await open();
+  a.v.drop();
+  const b = screen(f.pool, next);
+  await settle();
+  assert.equal(f.made.length, 2);
   f.finish();
   current(b);
 });
