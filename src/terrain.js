@@ -403,6 +403,21 @@
         for (const [k, raw] of next) { k.raw = raw; k.surface = null; }
         return true;
       },
+      // Takes what is in one box away and puts the building s, copied from it, somewhere else. One undo step.
+      move(fromDim, a, b, dim, origin, s, options) {
+        if (this.planPaste(dim, origin, s, options).outside) return false;
+        const depth = history.length;
+        const back = () => { while (history.length > depth) this.undo(); };
+        this.fill(fromDim, a, b, 0, 0);
+        try {
+          if (!this.paste(dim, origin, s, options)) { back(); return false; }
+        } catch (e) { back(); throw e; }
+        if (history.length - depth === 2) {
+          const [first, second] = history.splice(-2);
+          history.push([...first, ...second.filter(([k]) => !first.some(([j]) => j === k))]);
+        }
+        return true;
+      },
       teleport(dim, pos, target) {
         const k = at(dim, pos[0], pos[2]);
         if (!k || !tilesIn(k.raw) || !this.fill(dim, pos, pos, 209, 0)) return false;

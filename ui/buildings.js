@@ -2,7 +2,7 @@
 (() => {
   const PSE = globalThis.PSE, UI = PSE.ui, { h } = UI, S = UI.state, B = PSE.blockInfo, F = PSE.schematic;
   const DIMS = [{ id: 0, name: 'Overworld' }, { id: -1, name: 'Nether' }, { id: 1, name: 'The End' }];
-  const M = { mode: 'import', dim: 0, view: null, s: null, file: '', at: null, air: false, box: null, y: null, name: 'my-building' };
+  const M = { mode: 'import', dim: 0, view: null, s: null, from: null, file: '', at: null, air: false, box: null, y: null, name: 'my-building' };
   // A second save, opened only to take buildings out of it.
   let owner = null, ground = new WeakMap(), other = null;
   const MAX = 3e6;
@@ -96,8 +96,8 @@
     const tabs = () => tools;
     const world = S.blocks?.world;
     if (!world) return h('div', {}, title, h('p', { className: 'note' }, 'Your zip has no .1 files, so there are no blocks to copy or place. Decrypt your .0 and .1 files together with the bot and open that zip.'));
-    if (owner !== world) { owner = world; other = null; Object.assign(M, { view: null, at: null, box: null, y: null }); }
-    if (M.mode === 'picture') return h('div', {}, title, tabs(), picturePanel((s, file) => { Object.assign(M, { s, file, at: null, mode: 'import' }); UI.mapTool('import'); }));
+    if (owner !== world) { owner = world; other = null; Object.assign(M, { view: null, at: null, box: null, y: null, from: null }); }
+    if (M.mode === 'picture') return h('div', {}, title, tabs(), picturePanel((s, file) => { Object.assign(M, { s, file, at: null, from: null, mode: 'import' }); UI.mapTool('import'); }));
     const importing = M.mode === 'import', borrowing = M.mode === 'other', editing = M.mode === 'edit';
     // T holds the map being looked at: this save, or the other one.
     const T = borrowing && other ? other : M, src = borrowing ? other?.world : world;
@@ -114,7 +114,8 @@
     const panel = h('div', { className: 'card wm-panel b-panel' }), below = h('div', { className: 'b-below' }), view3d = UI.view3d(), compare = h('div', {});
     const showCompare = () => {
       const s = M.s, at = M.at;
-      if (!importing || !s || !at) return compare.replaceChildren();
+      // The before and after view lays a building over the world as it is, which would still show a moved one in its old place.
+      if (!importing || !s || !at || M.from) return compare.replaceChildren();
       const key = [M.dim, idOf(s), at, M.air].join('|');
       if (M.placed === key + '|' + world.stamp()) return compare.replaceChildren(h('p', { className: 'note' }, 'This building is in your world now. The Export page shows your whole world before and after.'));
       compare.replaceChildren(h('div', { className: 'card' }, h('h2', {}, 'Your world before and after'),
@@ -244,7 +245,7 @@
         try {
           const s = await F.read(new Uint8Array(await f.arrayBuffer()));
           if (s.blocks.length > MAX) throw new Error(`That build is ${num(s.blocks.length)} blocks. The most this page takes is ${num(MAX)}.`);
-          M.s = s; M.file = f.name; refresh();
+          M.s = s; M.file = f.name; M.from = null; refresh();
         } catch (e) { UI.toast(e.message); }
       };
       const out = [h('h2', {}, 'Import a building'),
@@ -253,14 +254,14 @@
       out.push(h('p', { className: 'b-file' }, M.file),
         h('div', { className: 'row' }, h('button', { type: 'button', onclick: () => { M.s = F.rotate(M.s); refresh(); } }, 'Turn right'),
           h('button', { type: 'button', onclick: () => { M.s = F.rotate(F.rotate(F.rotate(M.s))); refresh(); } }, 'Turn left'),
-          h('button', { type: 'button', className: 'danger', onclick: () => { M.s = null; M.at = null; refresh(); } }, 'Delete')));
+          h('button', { type: 'button', className: 'danger', onclick: () => { M.s = null; M.at = null; M.from = null; refresh(); } }, M.from ? 'Cancel' : 'Delete')));
       const c = M.s.converted;
       if (c) out.push(h('div', { className: 'note', role: 'status' },
         h('p', {}, 'Converted for the PS4.'),
         c.from ? h('p', {}, `It was too big, so it was scaled down from ${c.from.join(' x ')} to ${[M.s.w, M.s.h, M.s.l].join(' x ')}.`) : null,
         c.unknown.length ? h('p', {}, `These blocks are not on the PS4, so they became stone: ${c.unknown.slice(0, 8).join(', ')}${c.unknown.length > 8 ? `, and ${c.unknown.length - 8} more` : ''}.`) : null));
       out.push(h('p', {}, 'More builds: ', site()));
-      if (!M.at) return [...out, h('p', { className: 'note' }, 'Now click the map where it should go.')];
+      if (!M.at) return [...out, h('p', { className: 'note' }, M.from ? 'Now click the map where it should move to.' : 'Now click the map where it should go.')];
       out.push(h('h3', {}, 'North-west bottom corner'), h('div', { className: 'wm-xyz' }, xyz(M.at, (k, n) => { M.at[k] = n; })),
         h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: M.air, onchange: e => { M.air = e.target.checked; refresh(); } }), 'Clear what is inside its empty space'));
       const p = world.planPaste(M.dim, M.at, M.s, { air: M.air });
@@ -276,12 +277,16 @@
         p.outside ? h('p', { className: 'note' }, `${num(p.outside)} blocks would be outside your saved world. Move it, or change Y so it fits between 0 and 255.`) : null,
         h('div', { className: 'row' },
           h('button', { type: 'button', className: 'primary', disabled: !!p.outside, onclick: () => {
+            const from = M.from;
+            // The building held here was copied from the world, so it is only good while that stays as it was.
+            if (from && from.stamp !== world.stamp()) { M.from = M.s = M.at = null; refresh(); return UI.toast('The world has changed. Pick the building again.'); }
             try {
-              if (!world.paste(M.dim, M.at, M.s, { air: M.air })) return UI.toast('Nothing to place there');
+              if (from ? !world.move(from.dim, from.a, from.b, M.dim, M.at, M.s, { air: M.air }) : !world.paste(M.dim, M.at, M.s, { air: M.air })) return UI.toast('Nothing to place there');
             } catch (e) { return UI.toast(e.message); }
+            if (from) { M.from = M.s = M.at = null; return after(`Building moved: ${num(p.placed)} blocks`); }
             M.placed = [M.dim, idOf(M.s), M.at, M.air].join('|') + '|' + world.stamp();
             after(`Building placed: ${num(p.placed)} blocks`);
-          } }, 'Place building'),
+          } }, M.from ? 'Move building' : 'Place building'),
           h('button', { type: 'button', disabled: !world.edits(), onclick: () => { world.undo(); after('Undid the last block change'); } }, 'Undo')));
       return out;
     }
@@ -324,7 +329,7 @@
           h('li', {}, borrowing ? 'Next you pick where it goes in your world' : 'Your world is not changed')));
       if (borrowing) {
         out.push(h('button', { type: 'button', className: 'primary', disabled: !total, onclick: () => {
-          Object.assign(M, { s: cut, file: `Building from ${other.name}`, at: null });
+          Object.assign(M, { s: cut, file: `Building from ${other.name}`, at: null, from: null });
           UI.mapTool('import');
         } }, 'Add it to my world'));
         return out;
@@ -336,6 +341,16 @@
           UI.download(await F.write(cut), (M.name.trim().replace(/[\\/:*?"<>|]+/g, '-') || 'building') + '.schematic');
           UI.toast('Building downloaded');
         } }, 'Export building'));
+      // Move takes it out when it is put down. Cut takes it out now and holds on to it.
+      const hold = (file, from) => { Object.assign(M, { s: cut, file, at: null, from, mode: 'import' }); UI.mapTool('import'); };
+      out.push(h('div', { className: 'row' },
+        h('button', { type: 'button', disabled: !total, onclick: () => hold('Building to move', { dim: T.dim, a, b, stamp: world.stamp() }) }, 'Move'),
+        h('button', { type: 'button', className: 'danger', disabled: !total, onclick: () => {
+          world.fill(T.dim, a, b, 0, 0);
+          S.blocks.pictures = {};
+          UI.toast(`Cut ${num(total)} blocks`);
+          hold('Cut building', null);
+        } }, 'Cut')));
       return out;
     }
     // Fill, replace or clear everything in the box.
