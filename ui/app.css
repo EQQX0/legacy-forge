@@ -85,9 +85,10 @@ textarea{resize:vertical}
 .check{display:flex;gap:10px;align-items:center;min-height:44px}
 dialog{background:var(--gui);color:var(--ink);border:3px solid var(--edge);border-radius:0;padding:0;width:min(560px,calc(100vw - 24px));max-height:92vh;box-shadow:inset 3px 3px 0 var(--hi),inset -3px -3px 0 var(--lo)}
 dialog::backdrop{background:#000b}
-.dlg{padding:20px;display:grid;gap:16px}
+.dlg{padding:20px;display:flex;flex-direction:column;gap:16px}
 .dlg h2{margin:0}
-.dlg .foot{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+/* The buttons stay at the bottom of the window while what is above them scrolls. */
+.dlg .foot{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;position:sticky;bottom:0;z-index:2;margin:0 -20px -20px;padding:12px 20px;background:var(--gui);border-top:2px solid var(--lo);box-shadow:inset 3px 0 0 var(--hi),inset -3px -3px 0 var(--lo)}
 .swatches{display:flex;gap:4px;flex-wrap:wrap}
 .swatches button{min-height:30px;width:30px;padding:0}
 .lines{display:grid;gap:8px}
