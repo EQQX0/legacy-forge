@@ -84,6 +84,7 @@
     if (!line || !/^[{"]/.test(line)) return line || '';
     try { const j = JSON.parse(line); return typeof j === 'string' ? j : (j.text || '') + (j.extra || []).map(e => e.text || e).join(''); } catch { return line; }
   }
+  const signLines = t => [1, 2, 3, 4].map(k => words(t?.['Text' + k]?.v));
   const REPEATER = set('93 94'), COMPARATOR = set('149 150'), PISTON = set('29 33 34');
   const POWERED = set('55 69 75 76 77 131 143 149 150 151 152 178 218 306 307 308 309 310');
   // Which face of a block a saved direction points out of: down, up, north, south, west, east.
@@ -338,7 +339,7 @@
         turn = wall ? TURN_TO[WALL_FACE[d & 7]] : ((t?.Rot?.v || 0) + 8) & 15;
       }
       if (POST.has(b) || SIGN_WALL.has(b)) {
-        const wall = SIGN_WALL.has(b), t = saved.sign.get(`${x},${y},${z}`), lines = [1, 2, 3, 4].map(k => words(t?.['Text' + k]?.v));
+        const wall = SIGN_WALL.has(b), t = saved.sign.get(`${x},${y},${z}`), lines = signLines(t);
         shaped = wall ? SIGN_ON_WALL : SIGN_STANDING;
         turn = wall ? TURN_TO[WALL_FACE[d & 7] ?? 4] : d;
         const picture = lines.some(l => l.trim()) ? sign(lines) : -1;
@@ -434,6 +435,18 @@
       });
     }
     return { bytes: u8.slice(0, n * 16), count: n };
+  }
+  // What the signs in a box say, in the order build() asks sign() about them, so they can be numbered before it runs.
+  function signsIn(s) {
+    const found = new Map();
+    for (const t of s.tiles || []) {
+      if (!/sign$/i.test(t.v.id?.v || '')) continue;
+      const x = t.v.x.v, y = t.v.y.v, z = t.v.z.v;
+      if (x < 1 || x >= s.w - 1 || y < 0 || y >= s.h || z < 1 || z >= s.l - 1) continue;
+      const i = (y * s.l + z) * s.w + x;
+      if (POST.has(s.blocks[i]) || SIGN_WALL.has(s.blocks[i])) found.set(i, signLines(t.v));
+    }
+    return [...found.keys()].sort((a, b) => a - b).map(i => found.get(i)).filter(lines => lines.some(l => l.trim()));
   }
   // The six sides of what the camera matrix (column-major) can see, each as a, b, c, d: inside where ax + by + cz + d >= 0.
   // They are worked out once a frame and written over the same numbers every time.
@@ -538,6 +551,13 @@
   // Built chunks, kept for every 3D view. The key says what is in the chunk and around it, so a change builds only that part again.
   const store = new Map(), size = v => (v.split?.bytes.byteLength || 0) + 200;
   let held = 0;
+  // A chunk already built for this key, or nothing.
+  function peek(key) {
+    const v = key == null ? undefined : store.get(key);
+    if (v) { store.delete(key); store.set(key, v); }
+    return v;
+  }
+  function forget() { store.clear(); held = 0; }
   function cached(key, make) {
     if (key == null) return make();
     let v = store.get(key);
@@ -548,5 +568,5 @@
     for (const [k, old] of store) { if (held <= PSE.mesh.cacheLimit) break; store.delete(k); held -= size(old); }
     return v;
   }
-  PSE.mesh = { build, visible, planes, seen, ranges, drawn: new Int32Array(512), fly, split, draws, ray, pick, cached, cacheLimit: 4e8 };
+  PSE.mesh = { build, visible, planes, seen, ranges, drawn: new Int32Array(512), fly, split, draws, ray, pick, signsIn, peek, forget, cached, cacheLimit: 4e8 };
 })();

@@ -136,5 +136,8 @@
     const some = options.filter(o => o.name.toLowerCase().includes(q));
     return some.length === 1 ? some[0] : null;
   }
+  // The same as three numbers, for blocks the 3D view has no texture for. Plain grey-brown when the block has no color.
+  const rgb = {};
+  PSE.blockColor = (id, data) => (rgb[id * 16 + data] ||= (colorOf(id, data) || '#9a8f7f').replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3').match(/[0-9a-f]{2}/gi).map(x => parseInt(x, 16)));
   PSE.blockInfo = { colors, list, families, kind, mask: id => mask[id], colorOf, find, name: id => names[id] || (id ? `Block ${id}` : 'Air') };
 })();
