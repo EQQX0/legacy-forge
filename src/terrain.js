@@ -240,7 +240,7 @@
       },
       // A box of the world as a building: ids, data and the chests and signs inside it, all relative to the low corner.
       copy(dim, a, b, field = 'raw') {
-        const lo = a.map((v, i) => Math.min(v, b[i])), hi = a.map((v, i) => Math.max(v, b[i]));
+        const lo = a.map((v, i) => Math.floor(Math.min(v, b[i]))), hi = a.map((v, i) => Math.floor(Math.max(v, b[i])));
         const [w, h, l] = hi.map((v, i) => v - lo[i] + 1), blocks = new Uint16Array(w * h * l), data = new Uint8Array(w * h * l), tiles = [];
         const bottom = Math.max(0, lo[1]), top = Math.min(255, hi[1]), cells = new Uint16Array(64);
         for (let cx = lo[0] >> 4; cx <= hi[0] >> 4; cx++) for (let cz = lo[2] >> 4; cz <= hi[2] >> 4; cz++) {

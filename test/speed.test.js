@@ -81,3 +81,10 @@ test('the frustum worked out once gives the same answer for every part', () => {
     assert.ok(n > 0);
   }
 });
+test('a corner given as a fraction copies the blocks it lies in, rather than dropping them', async () => {
+  const w = await open();
+  w.fill(0, [2, 40, 2], [4, 42, 4], 57, 0);
+  const whole = w.copy(0, [2, 40, 2], [4, 42, 4]), part = w.copy(0, [2.5, 40.5, 2.5], [4.5, 42.5, 4.5]);
+  assert.deepEqual([part.w, part.h, part.l], [3, 3, 3]);
+  assert.deepEqual(part.blocks, whole.blocks);
+});

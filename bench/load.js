@@ -1,7 +1,7 @@
 // Loads one version of the engine into its own namespace: the working tree, or any git ref.
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const root = path.join(__dirname, '..');
-const FILES = ['src/nbt.js', 'src/terrain.js', 'src/mesh.js', 'data/blocktex.js'];
+const FILES = ['src/nbt.js', 'src/zip.js', 'src/terrain.js', 'src/mesh.js', 'data/blocktex.js'];
 module.exports = function load(ref) {
   const sandbox = {};
   for (const f of FILES) {
