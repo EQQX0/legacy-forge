@@ -4,7 +4,7 @@ const { serve, launch, sleep } = require('./chrome'), fs = require('fs'), path =
 const save = process.env.SAVE, label = process.env.LABEL || 'work', out = path.join(__dirname, '..', 'out', 'review', label);
 fs.mkdirSync(out, { recursive: true });
 (async () => {
-  const server = await serve(process.env.REF), chrome = await launch();
+  const server = process.env.URL ? { url: process.env.URL, close() {} } : await serve(process.env.REF), chrome = await launch();
   try {
     const page = await chrome.open(server.url, `localStorage.clear();`);
     await page.until(`document.querySelector('input[type=file]')`);

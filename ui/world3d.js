@@ -185,8 +185,12 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       const w = x1 - x0 + 1, h = z1 - z0 + 1;
       maskBox = { x0, z0, w, h, n };
       maskGrid = new Uint8Array(w * h);
+      // One byte a row cell: a width that is not a multiple of 4 is too short for the default row alignment, and the upload would fail.
+      const keepAlign = gl.getParameter(gl.UNPACK_ALIGNMENT);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, maskTex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, w, h, 0, gl.RED, gl.UNSIGNED_BYTE, maskGrid);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, keepAlign);
       gl.activeTexture(gl.TEXTURE0);
       maskSeen = -1;
     }
@@ -197,8 +201,10 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       maskGrid.fill(0);
       for (const m of res.list) { const i = (m.z - z0) * w + (m.x - x0); if (i >= 0 && i < maskGrid.length && m.x >= x0 && m.x < x0 + w) maskGrid[i] = 255; }
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, maskTex);
+      const keepAlign = gl.getParameter(gl.UNPACK_ALIGNMENT);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RED, gl.UNSIGNED_BYTE, maskGrid);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, keepAlign);
       gl.activeTexture(gl.TEXTURE0);
     }
     setup();

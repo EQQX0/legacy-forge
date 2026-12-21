@@ -8,9 +8,9 @@ const check = (name, ok, detail = '') => { results.push([name, ok, detail]); con
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lf-verify-')), zipPath = path.join(dir, 'w.zip');
   const main = (await P.zip.openSave(new Uint8Array(fs.readFileSync(path.join(__dirname, '..', 'test', 'fixtures', 'decrypted.zip'))))).main.bytes;
   fs.writeFileSync(zipPath, P.zip.make([{ name: 'send with .0/GAMEDATA', bytes: main }, ...files.map(f => ({ name: 'send with .1/' + f.name, bytes: f.bytes }))]));
-  const server = await serve(process.env.REF), chrome = await launch();
+  const server = process.env.URL ? { url: process.env.URL, close() {} } : await serve(process.env.REF), chrome = await launch();
   try {
-    const page = await chrome.open(server.url, `localStorage.clear();`);
+    const page = await chrome.open(server.url, `localStorage.clear(); window.__glErrors = []; (() => { const p = WebGL2RenderingContext.prototype; for (const n of ['texImage2D', 'texSubImage2D', 'texImage3D', 'texSubImage3D', 'bufferData', 'bufferSubData']) { const f = p[n]; p[n] = function (...a) { const r = f.apply(this, a), e = this.getError(); if (e) window.__glErrors.push(n + ' ' + e); return r; }; } })();`);
     await page.until(`document.querySelector('input[type=file]')`);
     await page.pick(zipPath);
     await sleep(1500);
@@ -107,6 +107,8 @@ const check = (name, ok, detail = '') => { results.push([name, ok, detail]); con
     await sleep(500);
     const end = await page.run(`(() => { const s = PSE.ui.stats3d(); return { views: Object.keys(s.views).length, total: s.ledger.total, pieces: s.ledger.pieces, overview: s.overview.total }; })()`);
     check('closing: every view dropped and no buffer left on the books', end.views === 0 && end.total === 0 && end.pieces === 0 && end.overview === 0, JSON.stringify(end));
+    const glErr = await page.run('window.__glErrors');
+    check('no WebGL errors on any upload', glErr.length === 0, JSON.stringify(glErr.slice(0, 4)));
     check('no page errors', page.errors.length === 0, JSON.stringify(page.errors.slice(0, 3)));
   } finally { await chrome.close(); server.close?.(); }
   const bad = results.filter(r => !r[1]);
