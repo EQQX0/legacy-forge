@@ -285,6 +285,7 @@ dialog{overscroll-behavior:contain}
 .line.attr .num input{flex:1;min-width:0}
 .line.attr select{min-width:0}
 .line.attr select{grid-column:1/-1}
+.line.attr details{grid-column:1/-1}
 .item-tip .t-attr{color:#7ea6ff}
 .line.attr button{min-width:44px;min-height:44px;padding:0}
 .advanced summary{gap:8px;list-style:none}

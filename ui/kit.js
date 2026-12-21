@@ -253,8 +253,11 @@
       label();
       const row = h('div', { className: 'line attr' }, what, h('span', { className: 'num' }, n, unit));
       row.append(x(row));
-      // No slot means the game applies it wherever the item is: either hand or any armor slot.
-      row.read = () => ({ ...a, attr: what.value, op, slot: '',
+      // Automatic (no slot) lets the game apply it wherever the item is held or worn. Advanced pins it to one place.
+      const slot = UI.select([{ id: '', name: 'Automatic' }, ...V.slots.filter(s => s.id)], a.slot || '');
+      slot.setAttribute('aria-label', 'Works');
+      row.append(h('details', { className: 'advanced', open: !!a.slot }, h('summary', {}, 'Advanced'), UI.field('Works', slot)));
+      row.read = () => ({ ...a, attr: what.value, op, slot: slot.value,
         amount: what.value === a.attr && +n.value === V.fromAmount(a.attr, a.op, a.amount) ? a.amount : V.toAmount(what.value, op, +n.value) });
       attrs.append(row);
     };
