@@ -149,12 +149,15 @@ test('the giant zombie is in the mob list', () => {
   require('../data/catalog.js');
   assert.ok(PSE.catalog.mobs.includes('minecraft:giant'));
 });
-test('a hologram is an invisible armor stand with no hitbox and no gravity, its name always showing', () => {
+test('a hologram is an area effect cloud with no size and no particle, its name always showing', () => {
   const E = PSE.entities, c = { chunks: [] };
   const v = E.add(c, { id: 'minecraft:armor_stand', pos: [1, 70, 2], name: 'Shop', hologram: true }).v;
+  assert.equal(v.id.v, 'minecraft:area_effect_cloud');
   assert.equal(v.CustomName.v, 'Shop');
-  for (const k of ['CustomNameVisible', 'Invisible', 'Marker', 'NoGravity', 'Invulnerable']) assert.equal(v[k]?.v, 1, k);
-  assert.equal(v.ActiveEffects, undefined, 'hidden by its tag, so no potion particles');
+  for (const k of ['CustomNameVisible', 'NoGravity', 'Invulnerable']) assert.equal(v[k].v, 1, k);
+  assert.deepEqual([v.Radius.v, v.RadiusPerTick.v, v.Particle.v], [0, 0, ''], 'no size, no growth, no particle');
+  assert.ok(v.Duration.v >= 2000000000 && v.Age.v === 0 && v.WaitTime.v === 0, 'lives for years');
+  assert.equal(v.ActiveEffects, undefined);
 });
 test('always show name can be turned off and on for a named mob', () => {
   const E = PSE.entities, c = { chunks: [] }, ref = E.add(c, { id: 'minecraft:pig', pos: [1, 70, 2], name: 'Bob' });

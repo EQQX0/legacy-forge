@@ -61,7 +61,7 @@
     if (A().has(d.file)) E.list(E.read(A().get(d.file))).forEach((m, i) => {
       if (m.pos.length !== 3 || M.hide.has(kindOf(m.id))) return;
       const short = m.id.replace('minecraft:', '');
-      out.push({ key: `e${i}:${m.id}`, index: i, id: m.id, opts: E.options(m.ref), gear: E.gear(m.ref), villager: UI.villagers.isVillager(m.id) ? E.villager(m.ref) : null, title: UI.short(m.id) + (m.name ? ` "${UI.plain(m.name)}"` : ''), pos: m.pos, icon: short === 'giant' ? 'mob/zombie' : short === 'ender_crystal' ? 'end_crystal' : PSE.textures.icons['mob/' + short] ? 'mob/' + short : short });
+      out.push({ key: `e${i}:${m.id}`, index: i, id: m.id, opts: E.options(m.ref), gear: E.gear(m.ref), villager: UI.villagers.isVillager(m.id) ? E.villager(m.ref) : null, title: (short === 'area_effect_cloud' ? 'Hologram' : UI.short(m.id)) + (m.name ? ` "${UI.plain(m.name)}"` : ''), pos: m.pos, icon: short === 'giant' ? 'mob/zombie' : short === 'ender_crystal' ? 'end_crystal' : short === 'area_effect_cloud' ? 'name_tag' : PSE.textures.icons['mob/' + short] ? 'mob/' + short : short });
     });
     return out;
   }
@@ -282,7 +282,7 @@
       world.append(sp);
     }
     const panel = h('div', { className: 'card wm-panel' }), below = h('div', {});
-    const num = (value, name) => h('input', { type: 'number', step: 'any', ...(name === 'Y' ? { min: 0, max: 320 } : { min: -2560, max: 2560 }), value: round(value), 'aria-label': name });
+    const num = (value, name) => h('input', { type: 'number', step: 'any', ...(name === 'Y' || name === 'Height' ? { min: 0, max: 320 } : { min: -2560, max: 2560 }), value: round(value), 'aria-label': name });
     const show = () => {
       for (const b of world.querySelectorAll('.wm-mark')) b.classList.toggle('on', b.dataset.key === M.sel);
       const t = all.find(t => t.key === M.sel);
@@ -325,22 +325,22 @@
         const names = 'Black,Dark blue,Dark green,Dark aqua,Dark red,Purple,Gold,Gray,Dark gray,Blue,Green,Aqua,Red,Pink,Yellow,White'.split(',');
         const color = UI.select(PSE.catalog.colorCodes.map((c, i) => ({ id: c.code, name: names[i] })), '§f');
         const ground = hasBlocks && topAt(Math.floor(spot[0]), Math.floor(spot[1]));
+        const height = num(ground ? ground.y + 1 : L.SpawnY, 'Height');
         const addTag = () => {
           const text = words.value.trim();
           if (!text) return UI.toast('Type the text for the hologram first');
-          const pos = [mid[0], ground ? ground.y + 1 : L.SpawnY, mid[1]];
+          const pos = [mid[0], +height.value, mid[1]];
           edit(`Added hologram "${text}" at ${pos.join(' ')}`, a => {
             const c = E.read(a.get(d.file));
-            const ref = E.add(c, { id: 'minecraft:armor_stand', pos, name: color.value + text, hologram: true });
-            M.sel = `e${E.list(c).findIndex(o => o.ref === ref)}:minecraft:armor_stand`;
+            const ref = E.add(c, { id: 'minecraft:area_effect_cloud', pos, name: color.value + text, hologram: true });
+            M.sel = `e${E.list(c).findIndex(o => o.ref === ref)}:minecraft:area_effect_cloud`;
             a.set(d.file, E.write(c));
           });
         };
-        // Holograms are hidden for now: the PS4 game does not show names above a hidden body. The code stays for when that changes.
-        const HOLOGRAMS = false;
+        const HOLOGRAMS = true;
         panel.replaceChildren(
           ...(HOLOGRAMS ? [h('h2', {}, 'Hologram'),
-            UI.field('Text', words), UI.field('Color', color),
+            UI.field('Text', words), UI.field('Color', color), UI.field('Height', height),
             h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', disabled: !A().has(d.file), onclick: addTag }, 'Add hologram'))] : []),
           h('h2', {}, 'Add a mob here'),
           L.Difficulty === 0 ? h('p', { className: 'note' }, 'This world is on Peaceful, so hostile mobs disappear as soon as it loads. Choose Easy or higher in the game before you load it.') : '',

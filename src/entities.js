@@ -55,15 +55,16 @@
   function add(c, s) {
     s = { ...s, pos: PSE.limits.pos(s.pos), health: s.health && PSE.limits.health(s.health) };
     const v = {
-      id: N.Str(s.id), Pos: N.List(6, s.pos.map(N.D)), Motion: N.List(6, [0, 0, 0].map(N.D)),
+      id: N.Str(s.hologram ? 'minecraft:area_effect_cloud' : s.id), Pos: N.List(6, s.pos.map(N.D)), Motion: N.List(6, [0, 0, 0].map(N.D)),
       Rotation: N.List(5, [0, 0].map(N.F)), PersistenceRequired: N.B(1),
     };
     if (s.name) { v.CustomName = N.Str(s.name); v.CustomNameVisible = N.B(1); }
-    // A hologram is an armor stand nobody can see, hit or push, floating where it was put, with its name always showing.
-    // It is hidden by its own tag, not by the Invisibility potion, so it gives off no particles.
+    // A hologram is an area effect cloud with no size and no particle. It carries the name, which the PS4 game shows all the time.
+    // The cloud lives 2 billion ticks, about 3 years of play, and nothing can hit it. Armor stands, mobs and potions do not show their name unless aimed at.
     if (s.hologram) {
-      v.Invisible = v.Marker = v.NoGravity = v.Invulnerable = v.CustomNameVisible = N.B(1);
-      v.ShowArms = N.B(0); v.Small = N.B(0); v.NoBasePlate = N.B(1);
+      v.CustomNameVisible = v.NoGravity = v.Invulnerable = N.B(1);
+      v.Particle = N.Str(''); v.Radius = N.F(0); v.RadiusOnUse = N.F(0); v.RadiusPerTick = N.F(0);
+      v.Duration = N.I(2000000000); v.Age = N.I(0); v.WaitTime = N.I(0); v.ReapplicationDelay = N.I(20);
     }
     if (s.health) {
       v.Health = N.F(s.health);
