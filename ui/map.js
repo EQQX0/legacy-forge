@@ -128,6 +128,11 @@
   }
   // A teleport block can carry a comment: a hologram one block above it, found again by its spot.
   const tagSpot = p => [p[0] + .5, p[1] + 1, p[2] + .5];
+  // The comment now above the teleport block at p, without its color code.
+  const gateTagText = (d, p) => {
+    const at = tagSpot(p), e = A().has(d.file) && E.list(E.read(A().get(d.file))).find(e => e.id === 'minecraft:area_effect_cloud' && e.pos.every((n, i) => Math.abs(n - at[i]) < .01));
+    return e ? UI.plain(e.name) : '';
+  };
   function gateTag(d, p, text, to) {
     if (!A().has(d.file)) return;
     const at = tagSpot(p), end = to && tagSpot(to);
@@ -152,9 +157,11 @@
       return i;
     });
     const at = fields('from'), to = fields('to');
-    const comment = h('input', { placeholder: 'Shown above the block', maxLength: 60, value: box.comment || '' });
-    comment.oninput = () => { box.comment = comment.value; };
     const on = !!box.from && box.from.every(v => v != null) && w.get(d.id, ...box.from).id === 209;
+    const comment = h('input', { placeholder: 'Shown above the block', maxLength: 60, value: on ? gateTagText(d, box.from) : box.comment || '' });
+    comment.oninput = () => { if (!on) box.comment = comment.value; };
+    // A block that is already placed saves its comment as soon as you leave the box. Empty removes it.
+    if (on) comment.onchange = () => gateTag(d, box.from, comment.value.trim());
     const read = list => (list.some(i => i.value === '') ? null : list.map(i => Math.round(+i.value)));
     const done = msg => { b.pictures = {}; UI.toast(msg); UI.render(); };
     const place = () => {
@@ -184,7 +191,7 @@
       h('div', { className: 'wm-xyz' }, UI.field('X', at[0]), UI.field('Y', at[1]), UI.field('Z', at[2])),
       h('h3', {}, 'Sends players to'),
       h('div', { className: 'wm-xyz' }, UI.field('X', to[0]), UI.field('Y', to[1]), UI.field('Z', to[2])),
-      on ? null : UI.field('Comment (optional)', comment),
+      UI.field('Comment (optional)', comment),
       h('div', { className: 'row wm-tp-actions' },
         on ? null : h('button', { type: 'button', className: 'primary', onclick: place }, 'Place teleport block'),
         h('button', { type: 'button', className: 'danger', onclick: remove }, 'Remove teleport block'),
