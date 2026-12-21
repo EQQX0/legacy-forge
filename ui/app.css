@@ -58,6 +58,8 @@ body.home main{background:none;border:0;box-shadow:none;color:#fff}
 .privs .group{padding:8px 10px;background:var(--gui);min-width:0}
 .card{background:var(--gui-in);padding:16px;box-shadow:inset 3px 3px 0 #8a8a8a,inset -3px -3px 0 #e2e2e2}
 .card>h1:first-child{margin-top:0}
+.convert{display:grid;gap:14px}
+.convert p{margin:0}
 .p-head{justify-content:space-between;align-items:center}
 .p-head h1{margin:0;overflow-wrap:anywhere}
 .p-cols{display:grid;grid-template-columns:minmax(0,1fr);gap:0 32px;align-items:start}

@@ -42,7 +42,7 @@
   // world: from PSE.javaworld.open. opts: { size: chunks across the overworld, hellScale, onProgress(done, total, text), cancelled() }.
   // Returns { files, chunks, unknown: Map name -> blocks, spawn, shift }.
   async function convert(world, opts = {}) {
-    const { size = 54, hellScale = 3, onProgress = () => {}, cancelled = () => false } = opts;
+    const { size = 54, hellScale = 3, onProgress = () => {}, cancelled = () => false, keepRaw = false } = opts;
     const N = PSE.nbt, L = PSE.legacychunk, C = PSE.javachunk;
     // Move the world so its spawn chunk is the middle of this one.
     const shift = [-(world.spawn[0] >> 4), -(world.spawn[2] >> 4)];
@@ -80,14 +80,14 @@
         // Block entities carry world positions; the world has moved.
         for (const t of c.tiles) { t.v.x = N.I(t.v.x.v + bx * 16); t.v.z = N.I(t.v.z.v + bz * 16); }
         const raw = L.encode({ x: cx, z: cz, blocks: c.blocks, liquid: c.liquid, sky: lit.sky, light: lit.light, heights: L.heights(c.blocks), biomes: c.biomes, tiles: c.tiles, time: BigInt(world.time || 0) });
-        out[dim].push({ x: cx, z: cz, time, bytes: await stored(raw) });
+        out[dim].push({ x: cx, z: cz, time, bytes: await stored(raw), ...(keepRaw ? { raw } : {}) });
         count++;
       }
     }
     for (const dim of [0, -1, 1]) files.push(...regionFiles(dim, out[dim]));
     onProgress(total, total, `${count} chunks`);
     const spawn = [world.spawn[0] + shift[0] * 16, Math.max(1, Math.min(255, world.spawn[1])), world.spawn[2] + shift[1] * 16];
-    return { files, chunks: count, unknown, spawn, shift };
+    return { files, chunks: count, unknown, spawn, shift, raws: keepRaw ? out : null };
   }
   PSE.javaconvert = { convert, regionFiles, stored };
 })();

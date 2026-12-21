@@ -88,7 +88,7 @@
     }
   }
   const dimOf = name => (/DIM-1/.test(name) ? -1 : /DIM1/.test(name) ? 1 : 0);
-  const regionName = /(?:^|\/)r\.(-?\d+)\.(-?\d+)\.mcr$/;
+  const regionName = /r\.(-?\d+)\.(-?\d+)\.mcr$/;
 
   // One chunk's bytes as the PS4 keeps them. Versions 12 and 13 are the same layout; 13 adds a two byte grid count.
   // Version 7 is plain NBT, read like an old Java chunk. Versions 8 to 11 (before the Aquatic update) are not read.
@@ -108,7 +108,7 @@
 
   // save: from open(). opts: { size, hellScale, onProgress, cancelled }. Returns the same as PSE.javaconvert.convert.
   async function convert(save, opts = {}) {
-    const { size = 54, hellScale = 3, onProgress = () => {}, cancelled = () => false } = opts, J = PSE.javaconvert;
+    const { size = 54, hellScale = 3, onProgress = () => {}, cancelled = () => false, keepRaw = false } = opts, J = PSE.javaconvert;
     const limit = dim => { const n = dim === 0 ? size : dim === -1 ? Math.floor(size / hellScale) : 18; return { lo: -Math.floor(n / 2), n }; };
     const names = [...save.files.keys()].filter(n => regionName.test(n));
     if (!names.length) throw new Error('That save has no world in it.');
@@ -125,7 +125,7 @@
         if (!raw) continue;
         const v = new DataView(raw.buffer, raw.byteOffset), x = v.getInt32(4), z = v.getInt32(8);
         if (x < lo || x >= lo + n || z < lo || z >= lo + n) continue;
-        out[dim].push({ x, z, time, bytes: await J.stored(raw) });
+        out[dim].push({ x, z, time, bytes: await J.stored(raw), ...(keepRaw ? { raw } : {}) });
         count++;
       }
     }
@@ -134,7 +134,7 @@
     onProgress(names.length, names.length, `${count} chunks`);
     const files = [];
     for (const dim of [0, -1, 1]) files.push(...J.regionFiles(dim, out[dim]));
-    return { files, chunks: count, unknown: new Map(), spawn: null, shift: [0, 0], level };
+    return { files, chunks: count, unknown: new Map(), spawn: null, shift: [0, 0], level, raws: keepRaw ? out : null };
   }
   PSE.consolesave = { open, convert, unrle, toPS4, chunksOf, header, files };
 })();

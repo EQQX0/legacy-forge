@@ -694,6 +694,8 @@
       },
       edits: () => history.length + (opts.replace ? 1 : 0),
       names: () => regions.map(r => r.name),
+      // Every chunk as the PS4 keeps it, for writing the world out in another form.
+      rawChunks: () => [...chunks.values()].filter(k => k.raw).map(k => ({ dim: k.dim, x: k.x, z: k.z, raw: placed(k.raw, k.x, k.z), time: k.time || 0 })),
       // The changed chunks and the undo steps, to carry on after a refresh. A chunk as it was opened is stored as null.
       dump() {
         // A converted world is too big to keep after a refresh, so a refresh goes back to the save that was opened.

@@ -1,9 +1,11 @@
-// Converts a world from another version into the save that is open.
+// Converts a world between versions and consoles: from a Java world, a console save or the open save, to the open save or a file for another console.
 (() => {
   const PSE = globalThis.PSE, UI = PSE.ui, { h } = UI, W = PSE.world;
   const S = UI.state;
-  // What was picked and read: { world, source } while the page is open.
-  const picked = { world: null, note: '', kind: 'java', console: null };
+  const FROM = [{ id: 'java', name: 'Java Edition (any version)' }, { id: 'console', name: 'Console save: PS3, Wii U, Switch, PS4' }, { id: 'ps4', name: 'PS4 Legacy (this save)' }];
+  const TO = [{ id: 'ps4', name: 'PS4 Legacy (this save)' }, ...Object.entries(PSE.consolewrite.TARGETS).map(([id, t]) => ({ id, name: t.name + ' (file)' }))];
+  // What was picked and read while the page is open.
+  const picked = { world: null, note: '', from: 'java', to: 'ps4', console: null, unknown: null };
   let busy = false;
 
   async function read(source) {
@@ -21,33 +23,47 @@
     } catch (e) { picked.console = null; picked.note = ''; UI.toast(e.message); }
     UI.render();
   }
+  const group = list => ({ 0: list.filter(c => c.dim === 0), '-1': list.filter(c => c.dim === -1), 1: list.filter(c => c.dim === 1) });
   async function run() {
-    const L = W.readLevel(S.session.archive.get('level.dat')), w = picked.world, cs = picked.console, java = picked.kind === 'java';
-    if (!await UI.confirm('Replace this world?', 'Every block in this save is replaced by the Java world. Players and settings stay. Keep a copy of your save first.', 'Convert')) return;
+    const arch = S.session.archive, L = W.readLevel(arch.get('level.dat')), { from, to } = picked, toSave = to === 'ps4';
+    if (toSave && !await UI.confirm('Replace this world?', 'Every block in this save is replaced. Players and settings stay. Keep a copy of your save first.', 'Convert')) return;
     let stop = false;
     const show = text => UI.screen('loading', 'Converting', { text, actions: [['Cancel', () => { stop = true; }]] });
+    const opts = { size: L.XZSize || 54, hellScale: L.HellScale || 3, cancelled: () => stop, keepRaw: !toSave, onProgress: (n, total, t) => show(`${n} / ${total} files${t ? ', ' + t : ''}`) };
     busy = true;
     try {
       show('Reading the world');
       await UI.screen.painted();
-      const r = await (java ? PSE.javaconvert.convert(w, {
-        size: L.XZSize || 54, hellScale: L.HellScale || 3, cancelled: () => stop,
-        onProgress: (n, total, t) => show(`${n} / ${total} files, ${t}`),
-      }) : PSE.consolesave.convert(cs, {
-        size: L.XZSize || 54, hellScale: L.HellScale || 3, cancelled: () => stop,
-        onProgress: (n, total, t) => show(`${n} / ${total} files, ${t}`),
-      }));
-      if (!r.chunks) { UI.screen.close(); return UI.toast('That world had no chunks inside this save’s size'); }
-      show('Building the map');
-      await UI.screen.painted();
-      const world = await PSE.terrain.open(r.files.map(f => ({ name: f.name, bytes: f.bytes })), { replace: true, blank: S.blocks?.world.names() });
-      UI.drop3d();
-      S.blocks = { world, pictures: {} };
-      Object.assign(S.map, { dim: 0, sel: null, view: null, box: null });
-      S.session.edit(java ? 'Converted a Java world' : 'Converted a console world', a => { if (r.spawn) a.set('level.dat', W.setLevel(a.get('level.dat'), { SpawnX: r.spawn[0], SpawnY: r.spawn[1], SpawnZ: r.spawn[2] })); else a.set('level.dat', a.get('level.dat')); });
-      const odd = [...r.unknown].sort((a, b) => b[1] - a[1]);
-      UI.screen('success', 'World converted', { text: `${r.chunks} chunks.${odd.length ? ` ${odd.length} kinds of block have no match and became air.` : ''}`, actions: [['OK']] });
-      picked.unknown = odd;
+      let r = null, chunks, files;
+      if (from === 'java') r = await PSE.javaconvert.convert(picked.world, opts);
+      else if (from === 'console') r = await PSE.consolesave.convert(picked.console, opts);
+      if (r && !r.chunks) { UI.screen.close(); busy = false; return UI.toast('That world had no chunks inside this save’s size'); }
+      if (toSave) {
+        show('Building the map');
+        await UI.screen.painted();
+        const world = await PSE.terrain.open(r.files.map(f => ({ name: f.name, bytes: f.bytes })), { replace: true, blank: S.blocks?.world.names() });
+        UI.drop3d();
+        S.blocks = { world, pictures: {} };
+        Object.assign(S.map, { dim: 0, sel: null, view: null, box: null });
+        S.session.edit('Converted a world', a => a.set('level.dat', r.spawn ? W.setLevel(a.get('level.dat'), { SpawnX: r.spawn[0], SpawnY: r.spawn[1], SpawnZ: r.spawn[2] }) : a.get('level.dat')));
+        const odd = [...r.unknown].sort((a, b) => b[1] - a[1]);
+        picked.unknown = odd;
+        UI.screen('success', 'World converted', { text: `${r.chunks} chunks.${odd.length ? ` ${odd.length} kinds of block have no match and became air.` : ''}`, actions: [['OK']] });
+      } else {
+        if (from === 'ps4') {
+          if (!S.blocks) throw new Error('This save has no map to convert.');
+          chunks = group(S.blocks.world.rawChunks());
+          files = new Map(arch.names().map(n => [n, arch.get(n)]));
+        } else {
+          chunks = r.raws;
+          files = from === 'console' ? picked.console.files : new Map(arch.names().map(n => [n, arch.get(n)]));
+        }
+        show('Writing the save');
+        await UI.screen.painted();
+        const out = await PSE.consolewrite.build(to, { chunks, files, onProgress: (n, total) => show(`${n} / ${total} region files`) });
+        UI.download(out.bytes, out.name);
+        UI.screen('success', `${out.platform} save ready`, { text: out.name, actions: [['OK']] });
+      }
     } catch (e) {
       if (e.cancelled) UI.screen.close(); else UI.screen('error', 'The conversion did not work', { text: e.message, actions: [['OK']] });
     }
@@ -57,22 +73,22 @@
   function page() {
     const folder = h('input', { type: 'file', hidden: true, webkitdirectory: true, onchange: () => read(PSE.javaworld.fromFiles(folder.files)) });
     const zip = h('input', { type: 'file', hidden: true, accept: '.zip,application/zip', onchange: async () => { try { await read(await PSE.javaworld.fromZip(zip.files[0])); } catch (e) { UI.toast(e.message); } } });
-    const from = UI.select([{ id: 'java', name: 'Java Edition (any version)' }, { id: 'console', name: 'Console save: PS3, Wii U, Switch, PS4' }], picked.kind);
-    from.onchange = () => { picked.kind = from.value; picked.note = ''; UI.render(); };
     const file = h('input', { type: 'file', hidden: true, onchange: () => readConsole(file.files[0]) });
-    const java = picked.kind === 'java', ready = java ? picked.world : picked.console;
-    const to = UI.select([{ id: 'ps4', name: 'PS4 Legacy (this save)' }], 'ps4');
+    const from = UI.select(FROM, picked.from), to = UI.select(TO, picked.to);
+    from.onchange = () => { picked.from = from.value; picked.note = ''; UI.render(); };
+    to.onchange = () => { picked.to = to.value; UI.render(); };
+    const ready = picked.from === 'java' ? picked.world : picked.from === 'console' ? picked.console : S.blocks, same = picked.from === 'ps4' && picked.to === 'ps4';
     const odd = picked.unknown?.length && h('details', {}, h('summary', {}, `Blocks with no match (${picked.unknown.length})`),
       h('ul', {}, picked.unknown.slice(0, 60).map(([n, c]) => h('li', {}, `${n} (${c})`))));
     return h('div', {}, h('h1', {}, 'Convert a world'),
-      h('div', { className: 'card' },
+      h('div', { className: 'card convert' },
         h('div', { className: 'row' }, UI.field('From', from), UI.field('To', to)),
-        java ? h('div', { className: 'row' },
+        picked.from === 'java' ? h('div', { className: 'row' },
           h('button', { type: 'button', disabled: busy, onclick: () => folder.click() }, 'Choose world folder'),
           h('button', { type: 'button', disabled: busy, onclick: () => zip.click() }, 'Choose world .zip'))
-          : h('div', { className: 'row' }, h('button', { type: 'button', disabled: busy, onclick: () => file.click() }, 'Choose save file')),
-        ready && h('p', {}, picked.note),
-        h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', disabled: busy || !ready, onclick: run }, 'Convert')),
+          : picked.from === 'console' ? h('div', { className: 'row' }, h('button', { type: 'button', disabled: busy, onclick: () => file.click() }, 'Choose save file')) : '',
+        picked.from !== 'ps4' && ready && h('p', {}, picked.note),
+        h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', disabled: busy || !ready || same, onclick: run }, 'Convert')),
         odd || '', folder, zip, file));
   }
   const { export: exporting, ...rest } = UI.pages;
