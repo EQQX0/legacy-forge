@@ -371,6 +371,8 @@
       };
       if (it) {
         b.draggable = true;
+        // Right-click deletes the item. Undo brings it back.
+        b.oncontextmenu = e => { e.preventDefault(); hideTip(); onChange(items.filter(i => i !== it), 'Removed ' + UI.short(it.id)); };
         b.ondragstart = e => { hideTip(); drag = { items, slot }; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(slot)); };
         b.ondragend = () => { drag = null; };
         b.onpointerenter = b.onfocus = () => showTip(b, it);
