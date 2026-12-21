@@ -192,11 +192,11 @@
       h('h1', {}, 'Spawn loot'),
       h('datalist', { id: 'items' }, PSE.catalog.items.map(v => h('option', { value: v }))),
       h('div', { className: 'card' }, grid),
-      h('h2', {}, 'For players who already joined'),
-      h('div', { className: 'row' }, UI.field('How', mode), h('button', { type: 'button', className: 'primary', onclick: giveAll }, `Give to all ${people}`)),
       h('h2', {}, 'For new players'),
       h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', onclick: giveNew }, 'Give to new players'),
-        ruled ? h('button', { type: 'button', onclick: () => edit('New players start with nothing again', a => a.remove(R.FILE)) }, 'Stop') : null));
+        ruled ? h('button', { type: 'button', onclick: () => edit('New players start with nothing again', a => a.remove(R.FILE)) }, 'Stop') : null),
+      h('h2', {}, 'For players who already joined'),
+      h('div', { className: 'row' }, UI.field('How', mode), h('button', { type: 'button', onclick: giveAll }, `Give to all ${people}`)));
   }
 
   // Lines a picture up on a map before it is painted: the canvas shows the map's own colours while you move it.
