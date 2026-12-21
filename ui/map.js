@@ -126,6 +126,23 @@
       ...(kindOf(t.id) === 'decor' && t.id !== 'minecraft:armor_stand' ? [] : [h('h3', {}, 'Armor and held items'),
         gearSlots(() => t.gear, (k, item) => change(d, t, `Changed what ${t.title} wears or holds`, (c, ref) => E.setGear(ref, { ...E.gear(ref), [k]: item })))])];
   }
+  // A teleport block can carry a comment: a hologram one block above it, found again by its spot.
+  const tagSpot = p => [p[0] + .5, p[1] + 1, p[2] + .5];
+  function gateTag(d, p, text, to) {
+    if (!A().has(d.file)) return;
+    const at = tagSpot(p), end = to && tagSpot(to);
+    const found = c => E.list(c).find(e => e.id === 'minecraft:area_effect_cloud' && e.pos.every((n, i) => Math.abs(n - at[i]) < .01));
+    if (!text && !E.list(E.read(A().get(d.file))).some(e => e.id === 'minecraft:area_effect_cloud' && e.pos.every((n, i) => Math.abs(n - at[i]) < .01))) return;
+    edit(end ? `Moved the comment above the teleport block to ${to.join(' ')}` : text ? `Comment above the teleport block at ${p.join(' ')}` : `Removed the comment above the teleport block at ${p.join(' ')}`, a => {
+      const c = E.read(a.get(d.file)), old = found(c);
+      if (end) { if (old) E.move(c, old.ref, end); }
+      else {
+        if (old) E.remove(c, old.ref);
+        if (text) E.add(c, { id: 'minecraft:area_effect_cloud', pos: at, name: '§f' + text, hologram: true });
+      }
+      a.set(d.file, E.write(c));
+    });
+  }
   function blockPanel(d, box, redraw) {
     const b = S.blocks, w = b.world, B = PSE.blockInfo;
     // What is typed or clicked lives in box, so a click on the map does not wipe the other point.
@@ -135,6 +152,8 @@
       return i;
     });
     const at = fields('from'), to = fields('to');
+    const comment = h('input', { placeholder: 'Shown above the block', maxLength: 60, value: box.comment || '' });
+    comment.oninput = () => { box.comment = comment.value; };
     const on = !!box.from && box.from.every(v => v != null) && w.get(d.id, ...box.from).id === 209;
     const read = list => (list.some(i => i.value === '') ? null : list.map(i => Math.round(+i.value)));
     const done = msg => { b.pictures = {}; UI.toast(msg); UI.render(); };
@@ -147,12 +166,14 @@
       try {
         if (!w.teleport(d.id, p, q)) return UI.toast('That spot is outside your saved world');
       } catch (e) { return UI.toast(e.message); }
+      gateTag(d, p, comment.value.trim());
       done(`Teleport block placed. It sends you to ${q.join(' ')}`);
     };
     const remove = () => {
       const p = read(at);
       if (!p || w.get(d.id, ...p).id !== 209) return UI.toast('There is no teleport block at those coordinates');
       try { w.fill(d.id, p, p, 0, 0); } catch (e) { return UI.toast(e.message); }
+      gateTag(d, p, '');
       done('Teleport block removed');
     };
     const dest = on ? w.destination(d.id, ...box.from) : null;
@@ -163,6 +184,7 @@
       h('div', { className: 'wm-xyz' }, UI.field('X', at[0]), UI.field('Y', at[1]), UI.field('Z', at[2])),
       h('h3', {}, 'Sends players to'),
       h('div', { className: 'wm-xyz' }, UI.field('X', to[0]), UI.field('Y', to[1]), UI.field('Z', to[2])),
+      on ? null : UI.field('Comment (optional)', comment),
       h('div', { className: 'row wm-tp-actions' },
         on ? null : h('button', { type: 'button', className: 'primary', onclick: place }, 'Place teleport block'),
         h('button', { type: 'button', className: 'danger', onclick: remove }, 'Remove teleport block'),
@@ -393,6 +415,7 @@
       try {
         if (!S.blocks.world.moveTeleport(d.id, from, to)) return UI.toast('It cannot go there. Pick an empty spot inside your world.');
       } catch (e) { return UI.toast(e.message); }
+      gateTag(d, from, null, to);
       if (box.from?.every((n, i) => n === from[i])) box.from = to;
       S.blocks.pictures = {};
       UI.toast(`Teleport block moved to ${to.join(' ')}`);
