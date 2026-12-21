@@ -1,5 +1,8 @@
 // The game's own rules file, which the tutorial world uses to hand every new player a steak.
-// Layout: version 1, not compressed, then a table of names, no attached files, and the tree of rules.
+// Layout, read from the tutorial world: a 19 byte header (version 1, 8 zero bytes, compression 3, packed size, unpacked size), then zlib
+// with the game's run-length escape. Unpacked: the size of a string table and the table, then the rules file proper (version 2,
+// compression 0, 8 flag bytes, a table of names, no attached files, the tree of rules).
+// Older versions of this editor wrote the rules file proper on its own, which the game does not read. It is still recognised.
 (() => {
   const PSE = (globalThis.PSE ||= {});
   // Rules name items by number.
@@ -38,6 +41,38 @@
   ['leather', 'chainmail', 'iron', 'diamond', 'golden'].forEach((tier, t) => ['helmet', 'chestplate', 'leggings', 'boots'].forEach((k, i) => ids.set(tier + '_' + k, 298 + t * 4 + i)));
   'white orange magenta light_blue yellow lime pink gray silver cyan purple blue brown green red black'.split(' ').forEach((c, i) => ids.set(c + '_shulker_box', 219 + i));
 
+  // The string table the tutorial world carries (the text of one tutorial line). The game reads a table before the rules, so a real one goes first.
+  const TABLE = Uint8Array.from(atob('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'), c => c.charCodeAt(0));
+  const adler = b => { let x = 1, y = 0; for (const v of b) { x = (x + v) % 65521; y = (y + x) % 65521; } return ((y << 16) | x) >>> 0; };
+  // The game's run-length escape: 255 then n under 3 is n + 1 copies of 255, otherwise 255, n, v is n + 1 copies of v. Only the escape for 255 is needed here.
+  const escape = b => { const o = []; for (const v of b) v === 255 ? o.push(255, 0) : o.push(v); return o; };
+  const unescape = b => { const o = []; for (let i = 0; i < b.length;) { const v = b[i++]; if (v !== 255) { o.push(v); continue; } const n = b[i++]; if (n < 3) for (let k = 0; k <= n; k++) o.push(255); else { const c = b[i++]; for (let k = 0; k <= n; k++) o.push(c); } } return Uint8Array.from(o); };
+  // zlib with stored blocks: no compression, which the game reads like any other.
+  const store = b => {
+    const o = [0x78, 0x01];
+    for (let at = 0; ; at += 65535) {
+      const n = Math.min(65535, b.length - at), last = at + n >= b.length ? 1 : 0;
+      o.push(last, n & 255, n >> 8, ~n & 255, (~n >> 8) & 255);
+      for (let i = 0; i < n; i++) o.push(b[at + i]);
+      if (last) break;
+    }
+    const a = adler(b); o.push(a >>> 24, a >> 16 & 255, a >> 8 & 255, a & 255);
+    return o;
+  };
+  // The reverse, for streams made by store(). Anything compressed, such as a world's own file, gives null.
+  const unstore = z => {
+    if (z[0] !== 0x78 || z[1] !== 0x01) return null;
+    const o = []; let i = 2;
+    for (;;) {
+      if (i + 5 > z.length || (z[i] & 6)) return null;
+      const last = z[i] & 1, n = z[i + 1] | z[i + 2] << 8;
+      if ((z[i + 3] | z[i + 4] << 8) !== (~n & 65535) || i + 5 + n > z.length) return null;
+      for (let k = 0; k < n; k++) o.push(z[i + 5 + k]);
+      i += 5 + n;
+      if (last) break;
+    }
+    return Uint8Array.from(o);
+  };
   const rule = (name, params, rules = []) => ({ name, params, rules });
   function write(items, spawn) {
     const skipped = [], give = [];
@@ -58,15 +93,29 @@
       for (const [k, v] of Object.entries(r.params)) { int(names.indexOf(k)); str(String(v)); }
       put(r.rules);
     } };
-    short(1); out.push(0); int(0); int(0);
+    short(2); out.push(0); int(0); int(0);
     int(names.length); names.forEach(str);
     int(0);
     put(tree);
-    return { bytes: new Uint8Array(out), skipped };
+    // The string table goes first, then the rules, packed and wrapped in the header.
+    const content = [TABLE.length >>> 24, TABLE.length >> 16 & 255, TABLE.length >> 8 & 255, TABLE.length & 255, ...TABLE, ...out];
+    const z = store(Uint8Array.from(escape(content))), head = [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 3];
+    const be = n => [n >>> 24, n >> 16 & 255, n >> 8 & 255, n & 255];
+    return { bytes: Uint8Array.from([...head, ...be(z.length), ...be(content.length), ...z]), skipped };
   }
   // Reads only the plain kind written here, and throws on anything else.
   function read(b) {
-    if (b[0] !== 0 || b[1] !== 1 || b[2] !== 0) throw new Error('Not a plain rules file');
+    // The wrapped file: pull the rules out from behind the header and the string table.
+    if (b[0] === 0 && b[1] === 1 && b[10] === 3) {
+      const n = (b[11] << 24 | b[12] << 16 | b[13] << 8 | b[14]) >>> 0, z = unstore(b.subarray(19, 19 + n));
+      if (!z) throw new Error('Not a plain rules file');
+      const c = unescape(z), t = (c[0] << 24 | c[1] << 16 | c[2] << 8 | c[3]) >>> 0;
+      return readInner(c.subarray(4 + t));
+    }
+    return readInner(b);
+  }
+  function readInner(b) {
+    if (b[0] !== 0 || (b[1] !== 1 && b[1] !== 2) || b[2] !== 0) throw new Error('Not a plain rules file');
     let p = 11;
     const need = n => { if (p + n > b.length) throw new Error('The rules file is cut short'); p += n; return p - n; };
     const short = () => { const at = need(2); return b[at] << 8 | b[at + 1]; }, int = () => short() * 65536 + short();
