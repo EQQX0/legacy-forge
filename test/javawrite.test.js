@@ -35,3 +35,17 @@ test('older Java targets turn blocks they lack into stone and drop the data vers
   assert.ok(!text.includes('DataVersion'));
   assert.ok((await W.build({ chunks: {}, version: '1.12' })).some(f => require('zlib').gunzipSync(Buffer.from(f.bytes)).toString('latin1').includes('DataVersion')));
 });
+
+test('1.7 turns granite, diorite, andesite and wet sponge back into stone and sponge', () => {
+  const W = PSE.javawrite;
+  const hold = { x: 0, z: 0, blocks: new Uint16Array(65536), sky: new Uint8Array(65536), light: new Uint8Array(65536), heights: new Uint8Array(256), biomes: new Uint8Array(256) };
+  hold.blocks[0] = (1 << 4) | 3; hold.blocks[1] = (1 << 4) | 6; hold.blocks[2] = (19 << 4) | 1; hold.blocks[3] = (35 << 4) | 5;
+  const orig = PSE.legacychunk.decode; PSE.legacychunk.decode = () => hold;
+  try {
+    const nib = (t, i) => (t.Data.v[i >> 1] >> (i & 1 ? 4 : 0)) & 15;
+    const t7 = W.chunkTag(new Uint8Array(0), '1.7').tag.v.Level.v.Sections.v[0].v;
+    assert.deepEqual([0, 1, 2, 3].map(i => nib(t7, i)), [0, 0, 0, 5]);
+    const t8 = W.chunkTag(new Uint8Array(0), '1.8').tag.v.Level.v.Sections.v[0].v;
+    assert.deepEqual([0, 1, 2, 3].map(i => nib(t8, i)), [3, 6, 1, 5]);
+  } finally { PSE.legacychunk.decode = orig; }
+});

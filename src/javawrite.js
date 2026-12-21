@@ -8,8 +8,11 @@
   // One chunk in PS4 form as the NBT a 1.12 world stores.
   // The block numbers each version has: 1.12 all of them, 1.8 up to 197, 1.7 up to 164 and 170 to 175.
   const HAS = { '1.12': id => id <= 255, '1.8': id => id <= 197, '1.7': id => id <= 164 || (id >= 170 && id <= 175) };
+  // Variants of a block that a version lacks while it has the block: granite, diorite and andesite
+  // (stone data 1 to 6) and wet sponge are not in 1.7, so they go back to plain stone and sponge.
+  const VARIANT = { '1.7': (id, d) => (id === 1 && d >= 1 && d <= 6) || (id === 19 && d === 1) ? 0 : d };
   function chunkTag(raw, version = '1.12') {
-    const has = HAS[version];
+    const has = HAS[version], variant = VARIANT[version];
     const N = PSE.nbt, c = PSE.legacychunk.decode(raw), sections = [];
     for (let Y = 0; Y < 16; Y++) {
       const blocks = new Uint8Array(4096), data = new Uint8Array(2048), sky = new Uint8Array(2048), light = new Uint8Array(2048);
@@ -19,7 +22,7 @@
         if (!id) continue;
         // Blocks this version of Java has no number for become stone.
         blocks[i] = has(id) ? id : 1; any = true;
-        if (has(id)) data[i >> 1] |= (w & 15) << (i & 1 ? 4 : 0);
+        if (has(id)) data[i >> 1] |= (variant ? variant(id, w & 15) : w & 15) << (i & 1 ? 4 : 0);
       }
       if (!any) continue;
       for (let i = 0; i < 4096; i++) {
@@ -79,5 +82,5 @@
     out.push({ name: 'World/level.dat', bytes: await squash(N.write('', level), 'gzip') });
     return out;
   }
-  PSE.javawrite = { build, chunkTag, HAS };
+  PSE.javawrite = { build, chunkTag, HAS, VARIANT };
 })();
