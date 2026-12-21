@@ -46,6 +46,6 @@ test('a loadout kept in the browser comes back with what was in it', () => {
   assert.equal(mine.name, 'Mine (yours)');
   assert.equal(mine.items[0].inside.length, 27);
   assert.equal(mine.items[0].raw, undefined);
-  assert.ok(K.list().some(l => l.id === 'r:OP chest'));
+  assert.deepEqual(K.list().filter(l => l.id.startsWith('r:')).map(l => l.items.length), [3, 1, 1, 1], 'all three chests, then each alone');
   delete globalThis.localStorage;
 });

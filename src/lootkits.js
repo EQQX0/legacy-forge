@@ -79,7 +79,13 @@
       item('command_block_minecart', 5, 1),
     ];
   }
-  const ready = { 'OP chest': opChest };
+  // One name for all three chests, and one for each.
+  const ready = {
+    'OP chests (all three)': opChest,
+    'OP chest: gear and potions': () => [opChest()[0]],
+    'OP chest 2: arrows and potions': () => [{ ...opChest()[1], slot: 0 }],
+    'OP chest 3: items with powers': () => [{ ...opChest()[2], slot: 0 }],
+  };
   const read = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); return v && typeof v === 'object' ? v : {}; } catch { return {}; } };
   const write = v => { try { localStorage.setItem(KEY, JSON.stringify(v)); return true; } catch { return false; } };
   // What the editor shows of an item, without the tag it was read from. That tag can hold numbers JSON cannot write.

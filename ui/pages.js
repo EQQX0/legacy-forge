@@ -111,6 +111,31 @@
     const items = key => next => edit(`${name}: ${next.label}`, a => a.set(n, P.setItems(a.get(n), key, next.items)));
     const inv = UI.inventory(p.items, (list, label) => items('Inventory')({ items: list, label }));
     const end = UI.inventory(p.ender, (list, label) => items('EnderItems')({ items: list, label }), { ender: true });
+    // A loadout goes into the free slots. Its own slot is kept when that one is free.
+    const kits = PSE.lootkits.list(), pickKit = UI.select([{ id: '', name: 'Choose a loadout...' }, ...kits], '');
+    const keepName = h('input', { placeholder: 'My loadout' });
+    const giveKit = () => {
+      const kit = kits.find(k => k.id === pickKit.value);
+      if (!kit) return UI.toast('Choose a loadout first');
+      const used = new Set(p.items.map(i => i.slot)), order = [...Array(27).keys()].map(i => i + 9).concat([...Array(9).keys()]);
+      const fits = s => (s >= 0 && s <= 35) || (s >= 100 && s <= 103) || s === -106;
+      const placed = [], skipped = [];
+      for (const it of kit.items) {
+        const s = fits(it.slot) && !used.has(it.slot) ? it.slot : order.find(x => !used.has(x));
+        if (s === undefined) { skipped.push(it); continue; }
+        used.add(s); placed.push({ ...structuredClone(it), slot: s });
+      }
+      if (!placed.length) return UI.toast(`${name} has no free slot`);
+      edit(`${name}: got ${kit.name}`, a => a.set(n, P.setItems(a.get(n), 'Inventory', [...p.items, ...placed])));
+      if (skipped.length) UI.toast(`${skipped.length} did not fit in ${name}'s inventory`);
+    };
+    keepName.onchange = () => {
+      const k = keepName.value.trim();
+      if (!k) return;
+      if (!p.items.length) return UI.toast(`${name} has nothing to keep`);
+      UI.toast(PSE.lootkits.save(k, p.items) ? `Saved "${k}"` : 'Your browser would not save it');
+      UI.render();
+    };
     const clearAll = async () => {
       if (!await UI.confirm('Clear all players?', `This removes all ${last.size} players from the save, you included. Each joins as a new player: empty inventory and ender chest, at spawn. You can undo it.`, 'Clear everyone')) return;
       edit(`Cleared all ${last.size} players`, a => files.forEach(f => a.remove(f)));
@@ -128,6 +153,8 @@
           // What they carry on the left, everything about them on the right; one column when narrow.
           h('div', { className: 'p-cols' }, h('div', {},
           h('h2', {}, 'Inventory'), inv,
+          h('h2', {}, 'Give a loadout'),
+          h('div', { className: 'row' }, UI.field('Loadout', pickKit), h('button', { type: 'button', className: 'primary', onclick: giveKit }, 'Give'), UI.field('Keep this inventory as a loadout', keepName)),
           h('h2', {}, 'Ender chest'), end), h('div', {},
           h('h2', {}, 'Teleport'),
           h('div', { className: 'row' }, UI.field('X', x), UI.field('Y', y), UI.field('Z', z)),
@@ -150,27 +177,14 @@
   function loot() {
     const files = playerFiles(), people = new Set(files.map(who)).size;
     const grid = UI.inventory(S.loot, list => { S.loot = list; UI.render(); });
-    const kits = PSE.lootkits.list(), pick = UI.select([{ id: '', name: 'Choose a loadout...' }, ...kits], '');
-    pick.onchange = () => { const k = kits.find(x => x.id === pick.value); if (k) { S.loot = structuredClone(k.items); UI.render(); } };
-    const kitName = h('input', { placeholder: 'My loadout' });
-    kitName.onchange = () => {
-      const n = kitName.value.trim();
-      if (!n) return;
-      if (!S.loot.length) return UI.toast('Put at least one item in the loot first');
-      UI.toast(PSE.lootkits.save(n, S.loot) ? `Saved "${n}"` : 'Your browser would not save it');
-      UI.render();
-    };
-    // Players who already joined, one by one or all of them.
-    const names = [...new Set(files.map(who))], target = UI.select([{ id: '', name: `All ${people} players` }, ...names.map(n => ({ id: n, name: n }))], '');
     const mode = UI.select([{ id: 'replace', name: 'Empty their inventory' }, { id: 'add', name: 'Keep their items, replace these slots only' }], S.lootMode);
     mode.onchange = () => { S.lootMode = mode.value; };
     const giveAll = async () => {
-      const who1 = target.value, chosen = who1 ? files.filter(f => who(f) === who1) : files, count = new Set(chosen.map(who)).size;
       // With no loot, emptying is the whole job.
       const bare = !S.loot.length;
       if (mode.value === 'add' && bare) return UI.toast('Put at least one item in the loot first');
-      if (mode.value === 'replace' && !await UI.confirm('Empty everyone\'s inventory?', `${who1 ? who1 : `All ${count} players`} will have ${bare ? 'nothing' : 'only this loot'}. You can undo it.`, bare ? 'Empty them' : 'Give')) return;
-      edit(bare ? `Emptied the inventory of ${count} players` : `Items given to ${count} players`, a => chosen.forEach(f => {
+      if (mode.value === 'replace' && !await UI.confirm('Empty everyone\'s inventory?', `All ${people} players will have ${bare ? 'nothing' : 'only this loot'}. You can undo it.`, bare ? 'Empty them' : 'Give to everyone')) return;
+      edit(bare ? `Emptied the inventory of ${people} players` : `Items given to ${people} players`, a => files.forEach(f => {
         const b = a.get(f), mine = new Set(S.loot.map(i => i.slot));
         const keep = mode.value === 'add' ? P.read(b).items.filter(i => !mine.has(i.slot)) : [];
         a.set(f, P.setItems(b, 'Inventory', [...keep, ...structuredClone(S.loot)]));
@@ -190,10 +204,9 @@
     return h('div', {},
       h('h1', {}, 'Spawn loot'),
       h('datalist', { id: 'items' }, PSE.catalog.items.map(v => h('option', { value: v }))),
-      h('div', { className: 'row' }, UI.field('Loadout', pick), UI.field('Keep this loot as your own loadout', kitName)),
       h('div', { className: 'card' }, grid),
       h('h2', {}, 'For players who already joined'),
-      h('div', { className: 'row' }, UI.field('Who', target), UI.field('How', mode), h('button', { type: 'button', className: 'primary', onclick: giveAll }, 'Give')),
+      h('div', { className: 'row' }, UI.field('How', mode), h('button', { type: 'button', className: 'primary', onclick: giveAll }, `Give to all ${people}`)),
       h('h2', {}, 'For new players'),
       h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', onclick: giveNew }, 'Give to new players'),
         ruled ? h('button', { type: 'button', onclick: () => edit('New players start with nothing again', a => a.remove(R.FILE)) }, 'Stop') : null));
