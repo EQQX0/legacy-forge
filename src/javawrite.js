@@ -1,0 +1,80 @@
+// Writes a world as a Java Edition 1.12 world (Anvil): level.dat and region/*.mca, ready to zip.
+// Minecraft upgrades it when it opens, so it loads in newer versions too. Block entities and mobs are left out.
+(() => {
+  const PSE = (globalThis.PSE ||= {});
+  const squash = async (bytes, kind) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream(kind))).arrayBuffer());
+  const folder = dim => (dim === -1 ? 'DIM-1/' : dim === 1 ? 'DIM1/' : '');
+
+  // One chunk in PS4 form as the NBT a 1.12 world stores.
+  function chunkTag(raw) {
+    const N = PSE.nbt, c = PSE.legacychunk.decode(raw), sections = [];
+    for (let Y = 0; Y < 16; Y++) {
+      const blocks = new Uint8Array(4096), data = new Uint8Array(2048), sky = new Uint8Array(2048), light = new Uint8Array(2048);
+      let any = false;
+      for (let i = 0; i < 4096; i++) {
+        const w = c.blocks[Y * 4096 + i], id = w >> 4;
+        if (!id) continue;
+        // Blocks this version of Java has no number for are left as air.
+        if (id > 255) continue;
+        blocks[i] = id; any = true;
+        data[i >> 1] |= (w & 15) << (i & 1 ? 4 : 0);
+      }
+      if (!any) continue;
+      for (let i = 0; i < 4096; i++) {
+        sky[i >> 1] |= (c.sky[Y * 4096 + i] & 15) << (i & 1 ? 4 : 0);
+        light[i >> 1] |= (c.light[Y * 4096 + i] & 15) << (i & 1 ? 4 : 0);
+      }
+      sections.push(N.C({ Y: N.B(Y), Blocks: { t: 7, v: blocks }, Data: { t: 7, v: data }, SkyLight: { t: 7, v: sky }, BlockLight: { t: 7, v: light } }));
+    }
+    const heights = Int32Array.from(c.heights);
+    return { x: c.x, z: c.z, tag: N.C({ Level: N.C({
+      xPos: N.I(c.x), zPos: N.I(c.z), LastUpdate: N.L(0), InhabitedTime: N.L(0), LightPopulated: N.B(1), TerrainPopulated: N.B(1), V: N.B(1),
+      Biomes: { t: 7, v: Uint8Array.from(c.biomes) }, HeightMap: { t: 11, v: heights },
+      Sections: N.List(10, sections), Entities: N.List(0, []), TileEntities: N.List(0, []),
+    }) }) };
+  }
+  // A region file: a table of where each chunk is, when it changed, then the zlib chunks.
+  async function region(chunks) {
+    const head = new Uint8Array(8192), d = new DataView(head.buffer), parts = [];
+    let sector = 2;
+    for (const { x, z, tag } of chunks) {
+      const z1 = await squash(PSE.nbt.write('', tag), 'deflate'), n = Math.ceil((z1.length + 5) / 4096);
+      if (n > 255) continue;
+      const b = new Uint8Array(n * 4096), v = new DataView(b.buffer);
+      v.setUint32(0, z1.length + 1); b[4] = 2; b.set(z1, 5);
+      const slot = (x & 31) + (z & 31) * 32;
+      d.setUint32(slot * 4, (sector << 8) | n); d.setUint32(4096 + slot * 4, Math.floor(Date.now() / 1000));
+      parts.push([sector, b]); sector += n;
+    }
+    const out = new Uint8Array(sector * 4096);
+    out.set(head);
+    for (const [s, b] of parts) out.set(b, s * 4096);
+    return out;
+  }
+  // chunks: { 0: [{ x, z, raw }], '-1': [...], 1: [...] }. Returns the zip's files: { name, bytes }.
+  async function build({ chunks, spawn = [0, 64, 0], name = 'World', onProgress = () => {} }) {
+    const N = PSE.nbt, out = [], groups = new Map();
+    for (const dim of [0, -1, 1]) for (const c of chunks[dim] || []) {
+      const key = `${dim}:${c.x >> 5}:${c.z >> 5}`;
+      if (!groups.has(key)) groups.set(key, { dim, rx: c.x >> 5, rz: c.z >> 5, list: [] });
+      groups.get(key).list.push(c);
+    }
+    let n = 0;
+    for (const g of groups.values()) {
+      onProgress(n++, groups.size);
+      await new Promise(r => setTimeout(r));
+      out.push({ name: `World/${folder(g.dim)}region/r.${g.rx}.${g.rz}.mca`, bytes: await region(g.list.map(c => chunkTag(c.raw))) });
+    }
+    const now = Date.now();
+    const level = N.C({ Data: N.C({
+      version: N.I(19133), initialized: N.B(1), LevelName: N.Str(name), generatorName: N.Str('default'), generatorVersion: N.I(1), generatorOptions: N.Str(''),
+      RandomSeed: N.L(0), MapFeatures: N.B(1), LastPlayed: N.L(now), SizeOnDisk: N.L(0), allowCommands: N.B(1), hardcore: N.B(0), GameType: N.I(1), Difficulty: N.B(2),
+      Time: N.L(0), DayTime: N.L(1000), SpawnX: N.I(spawn[0]), SpawnY: N.I(spawn[1]), SpawnZ: N.I(spawn[2]),
+      raining: N.B(0), rainTime: N.I(100000), thundering: N.B(0), thunderTime: N.I(100000), DataVersion: N.I(1343),
+      Version: N.C({ Id: N.I(1343), Name: N.Str('1.12.2'), Snapshot: N.B(0) }),
+    }) });
+    out.push({ name: 'World/level.dat', bytes: await squash(N.write('', level), 'gzip') });
+    return out;
+  }
+  PSE.javawrite = { build, chunkTag };
+})();

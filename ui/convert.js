@@ -2,8 +2,8 @@
 (() => {
   const PSE = globalThis.PSE, UI = PSE.ui, { h } = UI, W = PSE.world;
   const S = UI.state;
-  const FROM = [{ id: 'java', name: 'Java Edition (any version)' }, { id: 'console', name: 'Console save: PS3, Wii U, Switch, PS4' }, { id: 'ps4', name: 'PS4 Legacy (this save)' }];
-  const TO = [{ id: 'ps4', name: 'PS4 Legacy (this save)' }, ...Object.entries(PSE.consolewrite.TARGETS).map(([id, t]) => ({ id, name: t.name + ' (file)' }))];
+  const FROM = [{ id: 'java', name: 'Java Edition (any version)' }, { id: 'console', name: 'Console save: PS3, Wii U, Switch, PS4' }, { id: 'ps4', name: 'PS4 (this save)' }];
+  const TO = [{ id: 'ps4', name: 'PS4 (this save)' }, { id: 'java', name: 'Java Edition 1.12 and newer (zip)' }, { id: 'bedrock', name: 'Bedrock (.mcworld)' }, ...Object.entries(PSE.consolewrite.TARGETS).map(([id, t]) => ({ id, name: t.name + ' (file)' }))];
   // What was picked and read while the page is open.
   const picked = { world: null, note: '', from: 'java', to: 'ps4', console: null, unknown: null };
   let busy = false;
@@ -60,9 +60,20 @@
         }
         show('Writing the save');
         await UI.screen.painted();
-        const out = await PSE.consolewrite.build(to, { chunks, files, onProgress: (n, total) => show(`${n} / ${total} region files`) });
-        UI.download(out.bytes, out.name);
-        UI.screen('success', `${out.platform} save ready`, { text: out.name, actions: [['OK']] });
+        const progress = (n, total) => show(`${n} / ${total} region files`);
+        if (to === 'bedrock') {
+          const spawn = [L.SpawnX | 0, L.SpawnY | 0, L.SpawnZ | 0], list = await PSE.bedrockwrite.build({ chunks, spawn, name: L.LevelName || 'World', onProgress: (n, total) => show(`${n} / ${total} chunks`) });
+          UI.download(PSE.zip.make(list), 'My-bedrock-world.mcworld');
+          UI.screen('success', 'Bedrock world ready', { text: 'My-bedrock-world.mcworld', actions: [['OK']] });
+        } else if (to === 'java') {
+          const spawn = [L.SpawnX | 0, L.SpawnY | 0, L.SpawnZ | 0], list = await PSE.javawrite.build({ chunks, spawn, name: L.LevelName || 'World', onProgress: progress });
+          UI.download(PSE.zip.make(list), 'My-java-world.zip');
+          UI.screen('success', 'Java world ready', { text: 'My-java-world.zip', actions: [['OK']] });
+        } else {
+          const out = await PSE.consolewrite.build(to, { chunks, files, onProgress: progress });
+          UI.download(out.bytes, out.name);
+          UI.screen('success', `${out.platform} save ready`, { text: out.name, actions: [['OK']] });
+        }
       }
     } catch (e) {
       if (e.cancelled) UI.screen.close(); else UI.screen('error', 'The conversion did not work', { text: e.message, actions: [['OK']] });
@@ -77,7 +88,7 @@
     const from = UI.select(FROM, picked.from), to = UI.select(TO, picked.to);
     from.onchange = () => { picked.from = from.value; picked.note = ''; UI.render(); };
     to.onchange = () => { picked.to = to.value; UI.render(); };
-    const ready = picked.from === 'java' ? picked.world : picked.from === 'console' ? picked.console : S.blocks, same = picked.from === 'ps4' && picked.to === 'ps4';
+    const ready = picked.from === 'java' ? picked.world : picked.from === 'console' ? picked.console : S.blocks, same = picked.from === picked.to && picked.from !== 'console';
     const odd = picked.unknown?.length && h('details', {}, h('summary', {}, `Blocks with no match (${picked.unknown.length})`),
       h('ul', {}, picked.unknown.slice(0, 60).map(([n, c]) => h('li', {}, `${n} (${c})`))));
     return h('div', {}, h('h1', {}, 'Convert a world'),

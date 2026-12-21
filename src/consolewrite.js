@@ -1,4 +1,4 @@
-// Writes a world as a save file for another console: Wii U, Switch, Windows or PS3.
+// Writes a world as a save file for another console: Wii U, Switch or PS3.
 // Layouts follow zugebot's LegacyEditor (GPL-3.0, https://github.com/zugebot/LegacyEditor) and the Legacy-Docs.
 (() => {
   const PSE = (globalThis.PSE ||= {});
@@ -7,7 +7,6 @@
   const TARGETS = {
     wiiu: { name: 'Wii U', file: 'GAMEDATA', be: true, ps3: false, wrap: 'zlib' },
     switch: { name: 'Switch', file: 'GAMEDATA', be: false, ps3: false, wrap: 'zlib' },
-    windows: { name: 'Windows', file: 'saveData.ms', be: false, ps3: false, wrap: 'zlib' },
     ps3: { name: 'PS3', file: 'GAMEDATA', be: true, ps3: true, wrap: null },
   };
   const hasRegion = n => /r\.-?\d+\.-?\d+\.mcr$/.test(n);
@@ -56,7 +55,7 @@
   };
 
   // chunks: { 0: [{ x, z, raw }], '-1': [...], 1: [...] } with raw in the PS4 form. files: Map name -> bytes, the rest of the save.
-  // Returns { name, bytes } for the platform: 'wiiu', 'switch', 'windows' or 'ps3'.
+  // Returns { name, bytes } for the platform: 'wiiu', 'switch' or 'ps3'.
   async function build(platform, { chunks, files = new Map(), onProgress = () => {} }) {
     const t = TARGETS[platform];
     if (!t) throw new Error('Unknown console ' + platform);

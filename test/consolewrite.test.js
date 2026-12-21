@@ -14,7 +14,7 @@ function realChunks(n) {
   }
   return out;
 }
-for (const platform of ['wiiu', 'switch', 'windows', 'ps3']) {
+for (const platform of ['wiiu', 'switch', 'ps3']) {
   test(`a world written for ${platform} reads back with the same chunks and files`, async () => {
     const chunks = realChunks(5), level = new Uint8Array([1, 2, 3, 4]);
     const out = await CW.build(platform, { chunks: { 0: chunks, '-1': [{ ...chunks[0], x: 1, z: 1, raw: chunks[0].raw }] }, files: new Map([['level.dat', level], ['P_abc.dat', new Uint8Array([9])]]) });
