@@ -34,13 +34,10 @@
   // What an item can do while it is held or worn. op 1 is a percentage of the player's own value; scale turns the typed number into the stored one.
   const attributes = [
     { id: 'generic.movementSpeed', name: 'Speed', op: 1, scale: .01, unit: '%', start: 100 },
-    { id: 'generic.maxHealth', name: 'Extra hearts', op: 0, scale: 2, unit: '', start: 10 },
-    { id: 'generic.attackDamage', name: 'Damage', op: 0, scale: 1, unit: '', start: 20 },
-    { id: 'generic.attackSpeed', name: 'Hit speed', op: 1, scale: .01, unit: '%', start: 100 },
-    { id: 'generic.knockbackResistance', name: 'No knockback', op: 0, scale: .01, unit: '%', start: 100 },
-    { id: 'generic.armor', name: 'Armor points', op: 0, scale: 1, unit: '', start: 20 },
-    { id: 'generic.armorToughness', name: 'Armor toughness', op: 0, scale: 1, unit: '', start: 8 },
-    { id: 'generic.luck', name: 'Luck', op: 0, scale: 1, unit: '', start: 5 },
+    { id: 'generic.maxHealth', name: 'Max health (hearts)', op: 0, scale: 2, unit: '', start: 10 },
+    { id: 'generic.attackDamage', name: 'Attack damage', op: 0, scale: 1, unit: '', start: 20 },
+    { id: 'generic.knockbackResistance', name: 'Knockback resistance', op: 0, scale: .01, unit: '%', start: 100 },
+    { id: 'generic.armor', name: 'Armor', op: 0, scale: 1, unit: '', start: 20 },
   ];
   const slots = [{ id: 'mainhand', name: 'In main hand' }, { id: 'offhand', name: 'In off hand' }, { id: 'head', name: 'On head' },
     { id: 'chest', name: 'On chest' }, { id: 'legs', name: 'On legs' }, { id: 'feet', name: 'On feet' }, { id: '', name: 'Anywhere' }];

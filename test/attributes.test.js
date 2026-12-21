@@ -46,7 +46,7 @@ test('what is typed is turned into what the game stores, and back', () => {
 });
 test('the tooltip says what the item does', () => {
   const lines = V.tooltip({ id: 'minecraft:stick', attrs: [speed, { attr: 'generic.maxHealth', amount: 20, op: 0, slot: 'head' }] }).filter(l => l.kind === 'attr').map(l => l.text);
-  assert.deepEqual(lines, ['+100% Speed (in main hand)', '+10 Extra hearts (on head)']);
+  assert.deepEqual(lines, ['+100% Speed (in main hand)', '+10 Max health (hearts) (on head)']);
 });
 test('only potions and tipped arrows take potion effects', () => {
   for (const id of ['minecraft:potion', 'splash_potion', 'minecraft:lingering_potion', 'minecraft:tipped_arrow', '373']) assert.ok(V.isPotion(id), id);

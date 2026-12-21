@@ -51,17 +51,15 @@
     const thing = (id, slot, name, attrs, extra = {}) => item(id, slot, 1, { name, attrs, ...extra });
     return [
       thing('totem_of_undying', 0, 'Totem of Power', [at('maxHealth', 40), at('movementSpeed', .5, 1), at('attackDamage', 10)]),
-      thing('totem_of_undying', 1, 'Totem of the Tank', [at('maxHealth', 100), at('armor', 30), at('armorToughness', 20), at('knockbackResistance', 1)]),
+      thing('totem_of_undying', 1, 'Totem of the Tank', [at('maxHealth', 100), at('armor', 30), at('knockbackResistance', 1)]),
       thing('nether_star', 2, 'Heart', [at('maxHealth', 200)]),
       thing('emerald', 3, 'Speed gem', [at('movementSpeed', 3, 1)]),
       thing('diamond', 4, 'Strength gem', [at('attackDamage', 100)]),
-      thing('blaze_rod', 5, 'Hit speed wand', [at('attackSpeed', 5, 1)]),
-      thing('rabbit_foot', 6, 'Luck charm', [at('luck', 100)]),
-      thing('shield', 7, 'Wall', [at('knockbackResistance', 1), at('armor', 20), at('armorToughness', 20)], { unbreakable: true }),
+      thing('shield', 7, 'Wall', [at('knockbackResistance', 1), at('armor', 20)], { unbreakable: true }),
       thing('stick', 8, 'Dash stick', [at('movementSpeed', 4, 1, 'mainhand')]),
-      thing('diamond_sword', 9, 'Glass cannon', [at('attackDamage', 200, 0, 'mainhand'), at('attackSpeed', 3, 1, 'mainhand')], { unbreakable: true, ench: ench([16, MAX]) }),
+      thing('diamond_sword', 9, 'Glass cannon', [at('attackDamage', 200, 0, 'mainhand')], { unbreakable: true, ench: ench([16, MAX]) }),
       thing('diamond_helmet', 10, 'Crown of health', [at('maxHealth', 100, 0, 'head'), at('armor', 10, 0, 'head')], { unbreakable: true }),
-      thing('diamond_chestplate', 11, 'Immovable chestplate', [at('knockbackResistance', 1, 0, 'chest'), at('armorToughness', 20, 0, 'chest')], { unbreakable: true }),
+      thing('diamond_chestplate', 11, 'Immovable chestplate', [at('knockbackResistance', 1, 0, 'chest'), at('armor', 20, 0, 'chest')], { unbreakable: true }),
       thing('diamond_leggings', 12, 'Leggings of might', [at('attackDamage', 50, 0, 'legs'), at('maxHealth', 40, 0, 'legs')], { unbreakable: true }),
       thing('diamond_boots', 13, 'Speed boots', [at('movementSpeed', 2, 1, 'feet')], { unbreakable: true, ench: ench([2, MAX]) }),
     ];

@@ -5,7 +5,7 @@ const K = PSE.lootkits;
 test('the OP chest is one chest holding the whole kit, and every item survives being written and read', () => {
   const [chest, chest2, chest3] = K.opChest();
   const three = PSE.players.itemFromTag(PSE.players.itemToTag(chest3)).inside;
-  assert.equal(three.length, 14);
+  assert.equal(three.length, 12);
   assert.ok(three.every(i => i.attrs.length > 0), 'every item has attributes');
   const totem = three[0];
   assert.deepEqual(totem.attrs.map(a => [a.attr, a.amount, a.op]), [['generic.maxHealth', 40, 0], ['generic.movementSpeed', .5, 1], ['generic.attackDamage', 10, 0]]);
