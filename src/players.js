@@ -32,12 +32,14 @@
       potion: (tag.CustomPotionEffects?.v || []).map(fxFromTag),
       attrs: (tag.AttributeModifiers?.v || []).map(a => ({ attr: attrName(a.v), amount: num(a.v.Amount), op: num(a.v.Operation), slot: a.v.Slot?.v || '', raw: a })),
       inside: (tag.BlockEntityTag?.v.Items?.v || []).map(itemFromTag),
+      // A mob spawner block item remembers which mob it makes.
+      spawns: tag.BlockEntityTag?.v.SpawnData?.v.id?.v || '',
       raw: c,
     };
   }
   function itemToTag(it, withSlot = true) {
     const old = it.raw ? itemFromTag(it.raw) : null;
-    const full = { slot: 0, count: 1, damage: 0, name: '', lore: [], ench: [], unbreakable: false, potion: [], attrs: [], inside: [], ...it };
+    const full = { slot: 0, count: 1, damage: 0, name: '', lore: [], ench: [], unbreakable: false, potion: [], attrs: [], inside: [], spawns: '', ...it };
     const c = it.raw ? structuredClone(it.raw) : N.C({});
     const changed = k => !old || !same(old[k], full[k]);
     if (withSlot && changed('slot')) c.v.Slot = N.B(full.slot);
@@ -54,9 +56,10 @@
     if (changed('potion')) put(tag, 'CustomPotionEffects', full.potion.length, () => N.List(10, full.potion.map(fxToTag)));
     // Attributes written by name do nothing in the game, so they are rewritten even when untouched.
     if (changed('attrs') || tag.v.AttributeModifiers?.v.some(a => !a.v.ID)) put(tag, 'AttributeModifiers', full.attrs.length, () => N.List(10, full.attrs.map(attrToTag)));
-    if (changed('inside')) {
+    if (changed('inside') || changed('spawns')) {
       const be = tag.v.BlockEntityTag || N.C({});
-      put(be, 'Items', full.inside.length, () => N.List(10, full.inside.map(i => itemToTag(i))));
+      if (changed('inside')) put(be, 'Items', full.inside.length, () => N.List(10, full.inside.map(i => itemToTag(i))));
+      if (changed('spawns')) put(be, 'SpawnData', full.spawns, () => N.C({ id: N.Str(full.spawns) }));
       put(tag, 'BlockEntityTag', Object.keys(be.v).length, () => be);
     }
     if (Object.keys(tag.v).length) c.v.tag = tag; else if (!it.raw || !it.raw.v.tag) delete c.v.tag;

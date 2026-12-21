@@ -336,10 +336,12 @@
             a.set(d.file, E.write(c));
           });
         };
+        // Holograms are hidden for now: the PS4 game does not show names above a hidden body. The code stays for when that changes.
+        const HOLOGRAMS = false;
         panel.replaceChildren(
-          h('h2', {}, 'Hologram'),
-          UI.field('Text', words), UI.field('Color', color),
-          h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', disabled: !A().has(d.file), onclick: addTag }, 'Add hologram')),
+          ...(HOLOGRAMS ? [h('h2', {}, 'Hologram'),
+            UI.field('Text', words), UI.field('Color', color),
+            h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', disabled: !A().has(d.file), onclick: addTag }, 'Add hologram'))] : []),
           h('h2', {}, 'Add a mob here'),
           L.Difficulty === 0 ? h('p', { className: 'note' }, 'This world is on Peaceful, so hostile mobs disappear as soon as it loads. Choose Easy or higher in the game before you load it.') : '',
           UI.field('Mob', type), babyField, UI.field('Name', name),

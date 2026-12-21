@@ -190,3 +190,33 @@ test('the Small option reads and writes for an armor stand', () => {
   E.setOptions(ref, { Small: false });
   assert.equal(E.options(ref).Small, false);
 });
+
+// Every checkbox in the mob options: it reads off, turns on, writes the tag, and turns off again.
+for (const [flag, id] of [['Invulnerable', 'minecraft:pig'], ['NoAI', 'minecraft:pig'], ['Silent', 'minecraft:villager'], ['NoGravity', 'minecraft:chicken'],
+  ['CustomNameVisible', 'minecraft:cow'], ['Invisible', 'minecraft:pig'], ['Invisible', 'minecraft:armor_stand'], ['Small', 'minecraft:armor_stand']])
+  test(`the ${flag} checkbox reads and writes on ${id.slice(10)}`, () => {
+    const E = PSE.entities, ref = E.add({ chunks: [] }, { id, pos: [1, 70, 2] });
+    assert.equal(E.options(ref)[flag], false);
+    E.setOptions(ref, { [flag]: true });
+    assert.equal(ref.v[flag].v, 1);
+    assert.equal(E.options(ref)[flag], true);
+    const back = E.read(E.write({ chunks: [{ x: 0, z: 0, name: '', tag: PSE.nbt.C({ Entities: PSE.nbt.List(10, [ref]) }) }], tail: new Uint8Array(0) }));
+    assert.equal(E.options(back.chunks[0].tag.v.Entities.v[0])[flag], true, 'survives a save');
+    E.setOptions(ref, { [flag]: false });
+    assert.equal(E.options(ref)[flag], false);
+  });
+for (const id of ['minecraft:pig', 'minecraft:zombie', 'minecraft:villager', 'minecraft:horse', 'minecraft:wolf']) {
+  test(`the Baby checkbox reads and writes on ${id.slice(10)}`, () => {
+    const E = PSE.entities, ref = E.add({ chunks: [] }, { id, pos: [1, 70, 2] });
+    assert.ok(E.canBaby(id));
+    assert.equal(E.options(ref).baby, false);
+    E.setOptions(ref, { baby: true });
+    assert.equal(E.options(ref).baby, true);
+    E.setOptions(ref, { baby: false });
+    assert.equal(E.options(ref).baby, false);
+  });
+}
+test('every checkbox the entity code knows has a box on the map page', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'ui', 'map.js'), 'utf8');
+  for (const k of ['Invulnerable', 'NoAI', 'Silent', 'NoGravity', 'CustomNameVisible', 'Invisible', 'Small', 'baby']) assert.ok(src.includes(`['${k}', '`), k);
+});
