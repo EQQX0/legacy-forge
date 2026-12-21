@@ -1,4 +1,4 @@
-// Writes a world as a Java Edition world (Anvil): level.dat and region/*.mca, ready to zip. Versions 1.12 (loads in newer ones too), 1.10, 1.9, 1.8 and 1.7.
+// Writes a world as a Java Edition world (Anvil): level.dat and region/*.mca, ready to zip. Versions 1.12 (loads in newer ones too), 1.11, 1.10, 1.9, 1.8 and 1.7.
 // Blocks the chosen version does not have become stone. Block entities and mobs are left out.
 (() => {
   const PSE = (globalThis.PSE ||= {});
@@ -6,13 +6,13 @@
   const folder = dim => (dim === -1 ? 'DIM-1/' : dim === 1 ? 'DIM1/' : '');
 
   // One chunk in PS4 form as the NBT a 1.12 world stores.
-  // The block numbers each version has: 1.12 all of them, 1.10 up to 217 and 255, 1.9 up to 212 and 255, 1.8 up to 197, 1.7 up to 164 and 170 to 175.
-  const HAS = { '1.12': id => id <= 255, '1.10': id => id <= 217 || id === 255, '1.9': id => id <= 212 || id === 255, '1.8': id => id <= 197, '1.7': id => id <= 164 || (id >= 170 && id <= 175) };
+  // The block numbers each version has: 1.12 all of them, 1.11 up to 234 and 255, 1.10 up to 217 and 255, 1.9 up to 212 and 255, 1.8 up to 197, 1.7 up to 164 and 170 to 175.
+  const HAS = { '1.12': id => id <= 255, '1.11': id => id <= 234 || id === 255, '1.10': id => id <= 217 || id === 255, '1.9': id => id <= 212 || id === 255, '1.8': id => id <= 197, '1.7': id => id <= 164 || (id >= 170 && id <= 175) };
   // Variants of a block that a version lacks while it has the block: granite, diorite and andesite
   // (stone data 1 to 6) and wet sponge are not in 1.7, so they go back to plain stone and sponge.
   const VARIANT = { '1.7': (id, d) => (id === 1 && d >= 1 && d <= 6) || (id === 19 && d === 1) ? 0 : d };
   // The data version and name each version that writes one stamps on the world.
-  const STAMP = { '1.12': [1343, '1.12.2'], '1.10': [510, '1.10.2'], '1.9': [169, '1.9'] };
+  const STAMP = { '1.12': [1343, '1.12.2'], '1.11': [922, '1.11.2'], '1.10': [510, '1.10.2'], '1.9': [169, '1.9'] };
   function chunkTag(raw, version = '1.12') {
     const has = HAS[version], variant = VARIANT[version];
     const N = PSE.nbt, c = PSE.legacychunk.decode(raw), sections = [];

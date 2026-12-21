@@ -20,6 +20,7 @@ test('a PS4 chunk written as Java 1.12 reads back as the same blocks, through th
 test('older Java targets turn blocks they lack into stone and drop the data version', async () => {
   const W = PSE.javawrite;
   assert.ok(W.HAS['1.12'](255) && W.HAS['1.8'](197) && !W.HAS['1.8'](198));
+  assert.ok(W.HAS['1.11'](234) && !W.HAS['1.11'](235) && W.HAS['1.11'](255));
   assert.ok(W.HAS['1.10'](217) && !W.HAS['1.10'](218) && W.HAS['1.10'](255) && W.HAS['1.9'](212) && !W.HAS['1.9'](213) && W.HAS['1.9'](255));
   assert.ok(W.HAS['1.7'](175) && W.HAS['1.7'](164) && !W.HAS['1.7'](165) && !W.HAS['1.7'](176));
   const hold = { x: 0, z: 0, blocks: new Uint16Array(65536), sky: new Uint8Array(65536), light: new Uint8Array(65536), heights: new Uint8Array(256), biomes: new Uint8Array(256) };
@@ -34,7 +35,7 @@ test('older Java targets turn blocks they lack into stone and drop the data vers
   assert.ok(lv);
   const text = require('zlib').gunzipSync(Buffer.from(lv.bytes)).toString('latin1');
   assert.ok(!text.includes('DataVersion'));
-  for (const [v, n] of [['1.9', 169], ['1.10', 510]]) {
+  for (const [v, n] of [['1.9', 169], ['1.10', 510], ['1.11', 922]]) {
     const f = (await W.build({ chunks: {}, version: v })).find(x => x.name === 'World/level.dat');
     assert.ok(require('zlib').gunzipSync(Buffer.from(f.bytes)).includes(Buffer.from([0, 0, n >> 8, n & 255])));
   }
