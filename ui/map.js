@@ -109,7 +109,7 @@
   function entityOptions(d, t) {
     const o = t.opts, name = h('input', { value: o.name, placeholder: 'No name' }), hp = h('input', { type: 'number', min: 1, max: 1024, value: o.health ?? '', placeholder: 'Normal' });
     const boxes = {};
-    const flags = [['Invulnerable', 'Cannot be hurt'], ['NoAI', 'Frozen (no AI)'], ['Silent', 'Silent'], ['NoGravity', 'No gravity'], ['CustomNameVisible', 'Always show name'], ['Invisible', 'Invisible'], ['baby', 'Baby']].filter(([k]) => k !== 'baby' || E.canBaby(t.id))
+    const flags = [['Invulnerable', 'Cannot be hurt'], ['NoAI', 'Frozen (no AI)'], ['Silent', 'Silent'], ['NoGravity', 'No gravity'], ['CustomNameVisible', 'Always show name'], ['Invisible', 'Invisible'], ['Small', 'Small'], ['baby', 'Baby']].filter(([k]) => (k !== 'baby' || E.canBaby(t.id)) && (k !== 'Small' || t.id === 'minecraft:armor_stand'))
       .map(([k, text]) => h('label', { className: 'check' }, boxes[k] = h('input', { type: 'checkbox', checked: o[k] }), text));
     const save = () => {
       const ch = {};

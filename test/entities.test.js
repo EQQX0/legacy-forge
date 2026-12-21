@@ -182,3 +182,11 @@ test('the Invisible option reads and writes', () => {
   PSE.entities.setOptions(ref, { Invisible: false });
   assert.equal(PSE.entities.options(ref).Invisible, false);
 });
+test('the Small option reads and writes for an armor stand', () => {
+  const E = PSE.entities, ref = E.add({ chunks: [] }, { id: 'minecraft:armor_stand', pos: [1, 70, 2] });
+  assert.equal(E.options(ref).Small, false);
+  E.setOptions(ref, { Small: true });
+  assert.equal(ref.v.Small.v, 1); assert.equal(E.options(ref).Small, true);
+  E.setOptions(ref, { Small: false });
+  assert.equal(E.options(ref).Small, false);
+});

@@ -99,7 +99,7 @@
     ref.v.Pos = N.List(6, pos.map(N.D));
     listFor(c, pos).push(ref);
   }
-  const FLAGS = ['Invulnerable', 'NoAI', 'Silent', 'NoGravity', 'CustomNameVisible', 'Invisible'];
+  const FLAGS = ['Invulnerable', 'NoAI', 'Silent', 'NoGravity', 'CustomNameVisible', 'Invisible', 'Small'];
   function options(ref) {
     const v = ref.v, o = { name: v.CustomName?.v || '', health: v.Health ? Number(v.Health.v) : null };
     for (const k of FLAGS) o[k] = !!v[k]?.v;
