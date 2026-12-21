@@ -3,7 +3,7 @@
   const PSE = globalThis.PSE, UI = PSE.ui, { h } = UI, W = PSE.world;
   const S = UI.state;
   const FROM = [{ id: 'java', name: 'Java Edition (any version)' }, { id: 'bedrock', name: 'Bedrock (.mcworld)' }, { id: 'console', name: 'Console save: PS3, Wii U, Switch, PS4' }, { id: 'ps4', name: 'PS4 (this save)' }];
-  const TO = [{ id: 'ps4', name: 'PS4 (this save)' }, { id: 'java', name: 'Java Edition 1.12 and newer (zip)' }, { id: 'java8', name: 'Java Edition 1.8 (zip)' }, { id: 'java7', name: 'Java Edition 1.7 (zip)' }, { id: 'bedrock', name: 'Bedrock (.mcworld)' }, ...Object.entries(PSE.consolewrite.TARGETS).map(([id, t]) => ({ id, name: t.name + ' (file)' }))];
+  const TO = [{ id: 'ps4', name: 'PS4 (this save)' }, { id: 'java', name: 'Java Edition 1.12 and newer (zip)' }, { id: 'java10', name: 'Java Edition 1.10 (zip)' }, { id: 'java9', name: 'Java Edition 1.9 (zip)' }, { id: 'java8', name: 'Java Edition 1.8 (zip)' }, { id: 'java7', name: 'Java Edition 1.7 (zip)' }, { id: 'bedrock', name: 'Bedrock (.mcworld)' }, ...Object.entries(PSE.consolewrite.TARGETS).map(([id, t]) => ({ id, name: t.name + ' (file)' }))];
   // What was picked and read while the page is open.
   const picked = { world: null, note: '', from: 'java', to: 'ps4', console: null, unknown: null };
   let busy = false;
@@ -65,8 +65,8 @@
           const spawn = [L.SpawnX | 0, L.SpawnY | 0, L.SpawnZ | 0], list = await PSE.bedrockwrite.build({ chunks, spawn, name: L.LevelName || 'World', onProgress: (n, total) => show(`${n} / ${total} chunks`) });
           UI.download(PSE.zip.make(list), 'My-bedrock-world.mcworld');
           UI.screen('success', 'Bedrock world ready', { text: 'My-bedrock-world.mcworld', actions: [['OK']] });
-        } else if (to === 'java' || to === 'java8' || to === 'java7') {
-          const version = { java: '1.12', java8: '1.8', java7: '1.7' }[to], file = version === '1.12' ? 'My-java-world.zip' : `My-java-${version}-world.zip`;
+        } else if (to === 'java' || to === 'java10' || to === 'java9' || to === 'java8' || to === 'java7') {
+          const version = { java: '1.12', java10: '1.10', java9: '1.9', java8: '1.8', java7: '1.7' }[to], file = version === '1.12' ? 'My-java-world.zip' : `My-java-${version}-world.zip`;
           const spawn = [L.SpawnX | 0, L.SpawnY | 0, L.SpawnZ | 0], list = await PSE.javawrite.build({ chunks, spawn, name: L.LevelName || 'World', version, onProgress: progress });
           UI.download(PSE.zip.make(list), file);
           UI.screen('success', 'Java world ready', { text: file, actions: [['OK']] });
