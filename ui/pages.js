@@ -141,7 +141,7 @@
           // What they carry on the left, everything about them on the right; one column when narrow.
           h('div', { className: 'p-cols' }, h('div', {},
           h('h2', {}, 'Inventory'), inv,
-          h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', onclick: giveKit }, 'Give op chests')),
+          h('div', { className: 'row give' }, h('button', { type: 'button', className: 'primary', onclick: giveKit }, 'Give op chests')),
           h('h2', {}, 'Ender chest'), end), h('div', {},
           h('h2', {}, 'Teleport'),
           h('div', { className: 'row' }, UI.field('X', x), UI.field('Y', y), UI.field('Z', z)),
