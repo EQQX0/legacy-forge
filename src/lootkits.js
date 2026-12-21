@@ -13,7 +13,7 @@
   function opChest() {
     const gear = (id, slot, enchants, name = '') => item(id, slot, 1, { name, unbreakable: true, ench: ench(...enchants) });
     const inside = [
-      potion(0, 'Speed 2', { id: 1, amp: 1, ticks: HALF_HOUR }),
+      item('splash_potion', 0, 64, { name: 'Speed 2', potion: [{ id: 1, amp: 1, ticks: HALF_HOUR }] }),
       potion(1, 'Strength', { id: 5, amp: 254, ticks: HALF_HOUR }),
       // One bottle with everything: Strength, Resistance, Regeneration, Haste, Jump Boost, Fire Resistance, Water Breathing, Night Vision, Absorption, Saturation. An hour.
       item('potion', 2, 1, { name: 'Everything potion', potion: [[5, 254], [11, 254], [10, 4], [3, 4], [8, 2], [12, 0], [13, 0], [16, 0], [22, 254], [23, 0]].map(([id, amp]) => ({ id, amp, ticks: 2 * HALF_HOUR })) }),
@@ -24,7 +24,7 @@
       gear('stick', 7, [[19, MAX]], 'Knockback stick'),
       gear('bow', 8, [[48, MAX]], 'Bow Power 1000'),
       gear('bow', 9, [[48, MAX], [49, MAX], [50, 1], [51, 1], [34, MAX]], 'Ultimate bow'),
-      item('arrow', 10, 64),
+      item('tipped_arrow', 10, 64, { name: 'Glowing arrows', potion: [{ id: 24, amp: 0, ticks: HALF_HOUR }] }),
       gear('diamond_helmet', 11, [[0, MAX], [5, MAX], [6, 1], [7, MAX], [34, MAX]]),
       gear('diamond_chestplate', 12, [[0, MAX], [7, MAX], [34, MAX]]),
       gear('diamond_leggings', 13, [[0, MAX], [7, MAX], [34, MAX]]),
@@ -71,7 +71,7 @@
   function pranks() {
     const fx = (list, ticks) => list.map(([id, amp]) => ({ id, amp, ticks }));
     return [
-      item('arrow', 0, 64, { name: 'Glowing arrows', potion: fx([[24, 0]], 6000) }),
+      item('tipped_arrow', 0, 64, { name: 'Glowing arrows', potion: fx([[24, 0]], 6000) }),
       item('splash_potion', 1, 1, { name: 'Nausea and Blindness (throw)', potion: fx([[9, 0], [15, 0]], 6000) }),
       item('potion', 2, 1, { name: 'Nausea and Blindness (drink)', potion: fx([[9, 0], [15, 0]], 6000) }),
       item('splash_potion', 3, 1, { name: 'Levitation (throw)', potion: fx([[25, 2]], 600) }),

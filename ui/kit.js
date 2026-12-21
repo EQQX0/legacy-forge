@@ -343,6 +343,8 @@
   };
   addEventListener('scroll', hideTip, true);
   addEventListener('hashchange', hideTip);
+  // The slot being dragged. Items move or swap inside the grid they came from.
+  let drag = null;
   UI.inventory = (items, onChange, { ender = false, slots = 0 } = {}) => {
     const cell = (slot, hint) => {
       const it = items.find(i => i.slot === slot);
@@ -356,7 +358,21 @@
           const rest = items.filter(i => i !== it);
           onChange(r.remove ? rest : [...rest, r], r.remove ? 'Removed ' + UI.short(it.id) : (it ? 'Edited ' : 'Added ') + UI.short(r.id));
         } });
+      // Drop on an empty slot to move the item there, or on a full one to swap the two.
+      b.ondragover = e => { if (drag?.items === items && drag.slot !== slot) { e.preventDefault(); b.classList.add('over'); } };
+      b.ondragleave = () => b.classList.remove('over');
+      b.ondrop = e => {
+        b.classList.remove('over');
+        if (drag?.items !== items || drag.slot === slot) return;
+        e.preventDefault();
+        const from = items.find(i => i.slot === drag.slot), name = x => UI.short(x.id);
+        if (!from) return;
+        onChange(items.map(i => (i === from ? { ...i, slot } : i === it ? { ...i, slot: drag.slot } : i)), it ? `Swapped ${name(from)} and ${name(it)}` : `Moved ${name(from)}`);
+      };
       if (it) {
+        b.draggable = true;
+        b.ondragstart = e => { hideTip(); drag = { items, slot }; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(slot)); };
+        b.ondragend = () => { drag = null; };
         b.onpointerenter = b.onfocus = () => showTip(b, it);
         b.onpointerleave = b.onblur = hideTip;
         b.append(UI.icon(it.id, it.damage)); if (it.count > 1) b.append(h('span', { className: 'n' }, String(it.count)));

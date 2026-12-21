@@ -12,7 +12,7 @@ test('the OP chest is one chest holding the whole kit, and every item survives b
   for (const i of three) for (const a of i.attrs) { const [lo, hi] = PSE.limits.amounts[a.attr]; assert.ok(a.amount >= lo && a.amount <= hi, `${i.name} ${a.attr} is in range`); }
   assert.equal(chest.id, 'minecraft:chest');
   const two = PSE.players.itemFromTag(PSE.players.itemToTag(chest2)).inside;
-  assert.deepEqual(two.map(i => i.id.slice(10)), ['arrow', 'splash_potion', 'potion', 'splash_potion', 'potion', 'command_block_minecart']);
+  assert.deepEqual(two.map(i => i.id.slice(10)), ['tipped_arrow', 'splash_potion', 'potion', 'splash_potion', 'potion', 'command_block_minecart']);
   assert.deepEqual(two[0].potion.map(f => f.id), [24], 'glowing arrows');
   assert.deepEqual(two[1].potion.map(f => f.id), [9, 15], 'nausea and blindness');
   assert.deepEqual(two[3].potion.map(f => f.id), [25], 'levitation');
@@ -26,7 +26,9 @@ test('the OP chest is one chest holding the whole kit, and every item survives b
   assert.deepEqual(by('bow')[0].ench, [{ id: 48, lvl: 255 }]);
   assert.ok(by('bow')[1].ench.some(e => e.id === 51), 'infinity on the ultimate bow');
   for (const a of ['helmet', 'chestplate', 'leggings', 'boots']) assert.deepEqual(by('diamond_' + a)[0].ench[0], { id: 0, lvl: 255 }, a);
-  const [speed, strength, all] = by('potion');
+  const [speed] = by('splash_potion'), [strength, all] = by('potion');
+  assert.equal(speed.count, 64, 'Speed 2 splash potions come in a stack');
+  assert.deepEqual([by('tipped_arrow')[0].count, by('tipped_arrow')[0].potion[0].id], [64, 24], 'glowing arrows');
   assert.equal(all.potion.length, 10, 'one bottle with ten effects');
   assert.ok(all.potion.every(f => f.amp <= 254 && f.ticks > 0));
   assert.equal(by('golden_apple')[0].damage, 1, 'enchanted golden apples');
