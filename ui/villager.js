@@ -9,7 +9,7 @@
     'PvP shop': [T(em(10), I('diamond_sword', 1, [[16, 5], [34, 3]])), T(em(8), I('diamond_helmet', 1, [[0, 4]])), T(em(12), I('diamond_chestplate', 1, [[0, 4]])), T(em(10), I('diamond_leggings', 1, [[0, 4]])), T(em(8), I('diamond_boots', 1, [[0, 4]])), T(em(8), I('bow', 1, [[48, 5], [51, 1]]))],
     'Food shop': [T(em(1), I('cooked_beef', 32)), T(em(1), I('bread', 32)), T(em(5), I('golden_apple', 8)), T(em(1), I('cake'))],
     'Builder shop': [T(em(1), I('stone', 64)), T(em(1), I('planks', 64)), T(em(2), I('glass', 64)), T(em(3), I('quartz_block', 64)), T(em(2), I('glowstone', 64))],
-    'Modded OP': [T(I('dirt'), I('diamond_sword', 1, [[16, 1000]])), T(I('dirt'), I('diamond_pickaxe', 1, [[32, 100], [35, 100]])), T(I('dirt'), I('bow', 1, [[48, 1000], [51, 1]])), T(I('dirt'), I('diamond_chestplate', 1, [[0, 100], [34, 100]]))],
+    'Modded OP': [T(I('dirt'), I('diamond_sword', 1, [[16, 255]])), T(I('dirt'), I('diamond_pickaxe', 1, [[32, 100], [35, 100]])), T(I('dirt'), I('bow', 1, [[48, 255], [51, 1]])), T(I('dirt'), I('diamond_chestplate', 1, [[0, 100], [34, 100]]))],
   };
   const jobs = ['Farmer', 'Librarian', 'Priest', 'Blacksmith', 'Butcher', 'Nitwit'].map((name, id) => ({ id, name }));
   const KEY = 'legacy-forge-villager-loadouts';

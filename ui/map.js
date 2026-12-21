@@ -109,7 +109,7 @@
   function entityOptions(d, t) {
     const o = t.opts, name = h('input', { value: o.name, placeholder: 'No name' }), hp = h('input', { type: 'number', min: 1, max: 1024, value: o.health ?? '', placeholder: 'Normal' });
     const boxes = {};
-    const flags = [['Invulnerable', 'Cannot be hurt'], ['NoAI', 'Frozen (no AI)'], ['Silent', 'Silent'], ['NoGravity', 'No gravity'], ['Glowing', 'Glowing'], ['baby', 'Baby']].filter(([k]) => k !== 'baby' || E.canBaby(t.id))
+    const flags = [['Invulnerable', 'Cannot be hurt'], ['NoAI', 'Frozen (no AI)'], ['Silent', 'Silent'], ['NoGravity', 'No gravity'], ['CustomNameVisible', 'Always show name'], ['baby', 'Baby']].filter(([k]) => k !== 'baby' || E.canBaby(t.id))
       .map(([k, text]) => h('label', { className: 'check' }, boxes[k] = h('input', { type: 'checkbox', checked: o[k] }), text));
     const save = () => {
       const ch = {};
@@ -327,19 +327,19 @@
         const ground = hasBlocks && topAt(Math.floor(spot[0]), Math.floor(spot[1]));
         const addTag = () => {
           const text = words.value.trim();
-          if (!text) return UI.toast('Type the text for the name tag first');
+          if (!text) return UI.toast('Type the text for the hologram first');
           const pos = [mid[0], ground ? ground.y + 1 : L.SpawnY, mid[1]];
-          edit(`Added name tag "${text}" at ${pos.join(' ')}`, a => {
+          edit(`Added hologram "${text}" at ${pos.join(' ')}`, a => {
             const c = E.read(a.get(d.file));
-            const ref = E.add(c, { id: 'minecraft:ender_crystal', pos, name: color.value + text, tag: true });
-            M.sel = `e${E.list(c).findIndex(o => o.ref === ref)}:minecraft:ender_crystal`;
+            const ref = E.add(c, { id: 'minecraft:armor_stand', pos, name: color.value + text, hologram: true });
+            M.sel = `e${E.list(c).findIndex(o => o.ref === ref)}:minecraft:armor_stand`;
             a.set(d.file, E.write(c));
           });
         };
         panel.replaceChildren(
-          h('h2', {}, 'Floating name tag'),
+          h('h2', {}, 'Hologram'),
           UI.field('Text', words), UI.field('Color', color),
-          h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', disabled: !A().has(d.file), onclick: addTag }, 'Add name tag')),
+          h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', disabled: !A().has(d.file), onclick: addTag }, 'Add hologram')),
           h('h2', {}, 'Add a mob here'),
           L.Difficulty === 0 ? h('p', { className: 'note' }, 'This world is on Peaceful, so hostile mobs disappear as soon as it loads. Choose Easy or higher in the game before you load it.') : '',
           UI.field('Mob', type), babyField, UI.field('Name', name),

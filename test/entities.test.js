@@ -37,12 +37,12 @@ test('moving into a chunk with no record creates one', async () => {
 test('a villager gets its trades with unlimited uses', async () => {
   const c = await load();
   PSE.entities.add(c, { id: 'minecraft:villager', pos: [1, 20, 1], name: 'Shop',
-    trades: [{ buy: { id: 'minecraft:dirt', count: 1 }, sell: { id: 'minecraft:diamond_sword', count: 1, ench: [{ id: 16, lvl: 1000 }] } }] });
+    trades: [{ buy: { id: 'minecraft:dirt', count: 1 }, sell: { id: 'minecraft:diamond_sword', count: 1, ench: [{ id: 16, lvl: 255 }] } }] });
   const v = PSE.entities.list(c).find(e => e.name === 'Shop').raw.v;
   const r = v.Offers.v.Recipes.v[0].v;
   assert.equal(r.maxUses.v, 2147483647);
   assert.equal(r.buy.v.id.v, 'minecraft:dirt');
-  assert.equal(r.sell.v.tag.v.ench.v[0].v.lvl.v, 1000);
+  assert.equal(r.sell.v.tag.v.ench.v[0].v.lvl.v, 255);
   assert.ok(!('Slot' in r.sell.v));
 });
 test('gear goes into ArmorItems as feet, legs, chest, head', async () => {
@@ -149,10 +149,19 @@ test('the giant zombie is in the mob list', () => {
   require('../data/catalog.js');
   assert.ok(PSE.catalog.mobs.includes('minecraft:giant'));
 });
-test('a name tag is a named end crystal with no base, that cannot be broken', () => {
-  const N = PSE.nbt, E = PSE.entities, c = { chunks: [] };
-  const v = E.add(c, { id: 'minecraft:ender_crystal', pos: [1, 70, 2], name: 'Shop', tag: true }).v;
+test('a hologram is an invisible armor stand with no hitbox and no gravity, its name always showing', () => {
+  const E = PSE.entities, c = { chunks: [] };
+  const v = E.add(c, { id: 'minecraft:armor_stand', pos: [1, 70, 2], name: 'Shop', hologram: true }).v;
   assert.equal(v.CustomName.v, 'Shop');
-  for (const k of ['CustomNameVisible', 'Invulnerable', 'NoGravity']) assert.equal(v[k]?.v, 1, k);
-  assert.equal(v.ShowBottom?.v, 0);
+  for (const k of ['CustomNameVisible', 'Invisible', 'Marker', 'NoGravity', 'Invulnerable']) assert.equal(v[k]?.v, 1, k);
+  assert.equal(v.ActiveEffects, undefined, 'hidden by its tag, so no potion particles');
+});
+test('always show name can be turned off and on for a named mob', () => {
+  const E = PSE.entities, c = { chunks: [] }, ref = E.add(c, { id: 'minecraft:pig', pos: [1, 70, 2], name: 'Bob' });
+  assert.equal(E.options(ref).CustomNameVisible, true);
+  E.setOptions(ref, { CustomNameVisible: false });
+  assert.equal(E.options(ref).CustomNameVisible, false);
+  assert.equal(ref.v.CustomName.v, 'Bob');
+  E.setOptions(ref, { CustomNameVisible: true });
+  assert.equal(E.options(ref).CustomNameVisible, true);
 });

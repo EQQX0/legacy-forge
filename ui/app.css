@@ -264,7 +264,7 @@ footer .by{display:block;width:fit-content;margin:0 auto 10px;padding:0 24px 10p
 .variants button[aria-pressed=true]{background:#3c8527;color:#fff;outline:3px solid #1d4712}
 .variants img{width:40px;height:40px;image-rendering:pixelated}
 .dura{display:flex;gap:10px;align-items:center}
-.dura input{flex:1}
+.dura input[type=range]{flex:1;padding:0;background:none;border:0;accent-color:var(--green)}
 .advanced summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
 .slot .wear{position:absolute;left:14%;right:14%;bottom:9%;height:8%;min-height:3px;background:#000;pointer-events:none}
 .slot .wear i{display:block;height:65%}

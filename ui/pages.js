@@ -98,7 +98,7 @@
     const addFx = e => {
       const forever = e.ticks >= 2147483647;
       const row = h('div', { className: 'line' }, Object.assign(UI.select(PSE.catalog.effects, e.id), { ariaLabel: 'Effect' }),
-        number(e.amp + 1, { min: 1, max: 128, 'aria-label': 'Level', title: 'Level' }),
+        number(e.amp + 1, { min: 1, max: 255, 'aria-label': 'Level', title: 'Level' }),
         number(forever ? '' : Math.round(e.ticks / 20), { min: 1, max: 100000000, placeholder: 'forever', 'aria-label': 'Seconds, empty for forever', title: 'Seconds, empty for forever' }));
       row.append(h('button', { type: 'button', 'aria-label': 'Remove', onclick: () => { row.remove(); saveFx(); } }, '✕'));
       fx.append(row);

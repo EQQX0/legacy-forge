@@ -15,7 +15,7 @@
     fit, amounts: AMOUNT,
     amount: (attr, x) => fit(x, ...(AMOUNT[attr] || [-2048, 2048])),
     // Frost walker freezes a circle that grows with the level.
-    level: (id, x) => Math.round(fit(x, 1, id === 9 ? 16 : 1000)),
+    level: (id, x) => Math.round(fit(x, 1, id === 9 ? 16 : 255)),
     health: x => fit(x, 1, 1024),
     pos: p => [fit(p[0], -2560, 2560), fit(p[1], 0, 320), fit(p[2], -2560, 2560)],
   };
@@ -72,9 +72,9 @@
     if (a.slot) c.v.Slot = N.Str(a.slot); else delete c.v.Slot;
     return c;
   }
-  function fxFromTag(c) { return { id: num(c.v.Id), amp: num(c.v.Amplifier), ticks: num(c.v.Duration) }; }
+  function fxFromTag(c) { return { id: num(c.v.Id), amp: num(c.v.Amplifier) & 255, ticks: num(c.v.Duration) }; }
   function fxToTag(e) {
-    return N.C({ Id: N.B(e.id), Amplifier: N.B(fit(e.amp, 0, 127)), Duration: N.I(fit(e.ticks, 20, 2147483647)), Ambient: N.B(0), ShowParticles: N.B(1) });
+    return N.C({ Id: N.B(e.id), Amplifier: N.B(((fit(e.amp, 0, 254) + 128) & 255) - 128), Duration: N.I(fit(e.ticks, 20, 2147483647)), Ambient: N.B(0), ShowParticles: N.B(1) });
   }
   function patch(bytes, fn) {
     const r = N.read(bytes);

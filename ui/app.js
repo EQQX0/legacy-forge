@@ -124,6 +124,8 @@
         'Download a backup when I open it'),
       h('p', {}, 'Pick or drop the Decrypted-Saves .zip the bot sent you. No need to unzip it. It stays on your device.'),
       getFileGuide(),
+      // Google asks for these two pages wherever a site signs in to Drive.
+      h('div', { className: 'row legal' }, [['privacy.html', 'Privacy policy'], ['terms.html', 'Terms of use']].map(([href, text]) => h('a', { className: 'btn', href, target: '_blank', rel: 'noopener' }, text))),
       input);
     box.ondragover = e => { e.preventDefault(); box.classList.add('over'); };
     box.ondragleave = () => box.classList.remove('over');

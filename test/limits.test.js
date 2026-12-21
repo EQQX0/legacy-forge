@@ -11,11 +11,11 @@ test('amount stays between 1 and 127', () => {
   assert.equal(item({ count: 9999 }).count, 127);
   assert.equal(item({ count: -5 }).count, 1);
 });
-test('enchantment levels stop at 1000', () => {
-  assert.equal(item({ ench: [{ id: 16, lvl: 30000 }] }).ench[0].lvl, 1000);
+test('enchantment levels stop at 255', () => {
+  assert.equal(item({ ench: [{ id: 16, lvl: 30000 }] }).ench[0].lvl, 255);
 });
 test('frost walker stops at 16, because it freezes a circle that grows with the level', () => {
-  assert.equal(item({ ench: [{ id: 9, lvl: 1000 }] }).ench[0].lvl, 16);
+  assert.equal(item({ ench: [{ id: 9, lvl: 255 }] }).ench[0].lvl, 16);
 });
 test('every attribute has a highest and a lowest value', () => {
   assert.equal(attr('movementSpeed', 99999, 1), 10);
@@ -31,7 +31,7 @@ test('every attribute has a highest and a lowest value', () => {
 });
 test('an effect level fits in the byte it is stored in', () => {
   const b = P.setEffects(player(), [{ id: 1, amp: 500, ticks: -40 }]);
-  assert.deepEqual(P.read(b).effects, [{ id: 1, amp: 127, ticks: 20 }]);
+  assert.deepEqual(P.read(b).effects, [{ id: 1, amp: 254, ticks: 20 }]);
 });
 test('hearts stop at 512 and never reach zero', () => {
   assert.equal(P.read(P.setStats(player(), { health: 1e9, maxHealth: 1e9 })).maxHealth, 1024);

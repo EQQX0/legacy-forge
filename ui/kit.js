@@ -203,11 +203,11 @@
       if (!v) return kind.replaceChildren();
       if (v.max) {
         const said = h('span', { className: 'dim' });
-        const bar = h('input', { type: 'range', min: 0, max: v.max, step: 1, value: Math.max(0, v.max - damage.value) });
+        const bar = h('input', { type: 'range', min: 1, max: v.max, step: 1, value: Math.max(1, v.max - damage.value) });
         bar.setAttribute('aria-label', 'Durability');
         const show = () => { said.textContent = `${bar.value} of ${v.max} uses left` + (+bar.value === v.max ? ' (brand new)' : ''); };
         bar.oninput = () => { damage.value = v.max - bar.value; show(); };
-        damage.oninput = () => { bar.value = Math.max(0, v.max - damage.value); show(); };
+        damage.oninput = () => { bar.value = Math.max(1, v.max - damage.value); show(); };
         show();
         return kind.replaceChildren('Durability', h('span', { className: 'dura' }, bar,
           h('button', { type: 'button', onclick: () => { bar.value = v.max; bar.oninput(); } }, 'Brand new')), said, unbRow);
@@ -261,7 +261,7 @@
     const ench = h('div', { className: 'lines' }), pot = h('div', { className: 'lines' });
     const x = row => h('button', { type: 'button', 'aria-label': 'Remove', onclick: () => row.remove() }, '✕');
     const addEnch = e => {
-      const row = h('div', { className: 'line two' }, UI.select(C.enchants, e.id), UI.slide(h('input', { type: 'number', value: e.lvl, min: 1, max: 1000 }), 1000, 'Level'));
+      const row = h('div', { className: 'line two' }, UI.select(C.enchants, e.id), UI.slide(h('input', { type: 'number', value: e.lvl, min: 1, max: 255 }), 255, 'Level'));
       const what = row.firstChild, lvl = row.querySelector('input[type=number]'), cap = () => {
         lvl.max = row.querySelector('input[type=range]').max = PSE.limits.level(+what.value, 1e9);
         if (+lvl.value > +lvl.max) { lvl.value = lvl.max; lvl.dispatchEvent(new Event('input')); }
@@ -272,7 +272,7 @@
     };
     const addPot = e => {
       const row = h('div', { className: 'line' }, UI.select(C.effects, e.id),
-        h('input', { type: 'number', value: e.amp + 1, min: 1, max: 128, 'aria-label': 'Level', title: 'Level' }),
+        h('input', { type: 'number', value: e.amp + 1, min: 1, max: 255, 'aria-label': 'Level', title: 'Level' }),
         h('input', { type: 'number', value: Math.round(e.ticks / 20), min: 1, max: 100000000, 'aria-label': 'Seconds', title: 'Seconds' }));
       row.append(x(row)); pot.append(row);
     };
@@ -297,6 +297,7 @@
       potSection,
       h('div', { className: 'foot' },
         item ? h('button', { type: 'button', className: 'danger', onclick: () => close({ remove: true }) }, 'Remove item') : null,
+        h('button', { type: 'button', onclick: () => close(null) }, 'Cancel'),
         h('button', { type: 'button', className: 'primary', onclick: () => finish() }, 'Done')));
     const made = v => ({ ...it, slot, id: v, count: +count.value || 1, damage: +damage.value || 0, name: name.value,
         unbreakable: unb.checked && (!!PSE.variants.of(v)?.max || v === item?.id),

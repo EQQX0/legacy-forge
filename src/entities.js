@@ -59,8 +59,12 @@
       Rotation: N.List(5, [0, 0].map(N.F)), PersistenceRequired: N.B(1),
     };
     if (s.name) { v.CustomName = N.Str(s.name); v.CustomNameVisible = N.B(1); }
-    // A name tag is a crystal that cannot be broken, without the bedrock under it.
-    if (s.tag) { v.Invulnerable = v.NoGravity = N.B(1); v.ShowBottom = N.B(0); }
+    // A hologram is an armor stand nobody can see, hit or push, floating where it was put, with its name always showing.
+    // It is hidden by its own tag, not by the Invisibility potion, so it gives off no particles.
+    if (s.hologram) {
+      v.Invisible = v.Marker = v.NoGravity = v.Invulnerable = v.CustomNameVisible = N.B(1);
+      v.ShowArms = N.B(0); v.Small = N.B(0); v.NoBasePlate = N.B(1);
+    }
     if (s.health) {
       v.Health = N.F(s.health);
       PSE.players.setMaxHealth(v, s.health);
@@ -95,7 +99,7 @@
     ref.v.Pos = N.List(6, pos.map(N.D));
     listFor(c, pos).push(ref);
   }
-  const FLAGS = ['Invulnerable', 'NoAI', 'Silent', 'NoGravity', 'Glowing'];
+  const FLAGS = ['Invulnerable', 'NoAI', 'Silent', 'NoGravity', 'CustomNameVisible'];
   function options(ref) {
     const v = ref.v, o = { name: v.CustomName?.v || '', health: v.Health ? Number(v.Health.v) : null };
     for (const k of FLAGS) o[k] = !!v[k]?.v;
