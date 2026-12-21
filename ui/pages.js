@@ -111,30 +111,18 @@
     const items = key => next => edit(`${name}: ${next.label}`, a => a.set(n, P.setItems(a.get(n), key, next.items)));
     const inv = UI.inventory(p.items, (list, label) => items('Inventory')({ items: list, label }));
     const end = UI.inventory(p.ender, (list, label) => items('EnderItems')({ items: list, label }), { ender: true });
-    // A loadout goes into the free slots. Its own slot is kept when that one is free.
-    const kits = PSE.lootkits.list(), pickKit = UI.select([{ id: '', name: 'Choose a loadout...' }, ...kits], '');
-    const keepName = h('input', { placeholder: 'My loadout' });
+    // The three OP chests go into the free slots. Each keeps its own slot when that one is free.
     const giveKit = () => {
-      const kit = kits.find(k => k.id === pickKit.value);
-      if (!kit) return UI.toast('Choose a loadout first');
       const used = new Set(p.items.map(i => i.slot)), order = [...Array(27).keys()].map(i => i + 9).concat([...Array(9).keys()]);
-      const fits = s => (s >= 0 && s <= 35) || (s >= 100 && s <= 103) || s === -106;
       const placed = [], skipped = [];
-      for (const it of kit.items) {
-        const s = fits(it.slot) && !used.has(it.slot) ? it.slot : order.find(x => !used.has(x));
+      for (const it of PSE.lootkits.opChest()) {
+        const s = !used.has(it.slot) ? it.slot : order.find(x => !used.has(x));
         if (s === undefined) { skipped.push(it); continue; }
-        used.add(s); placed.push({ ...structuredClone(it), slot: s });
+        used.add(s); placed.push({ ...it, slot: s });
       }
       if (!placed.length) return UI.toast(`${name} has no free slot`);
-      edit(`${name}: got ${kit.name}`, a => a.set(n, P.setItems(a.get(n), 'Inventory', [...p.items, ...placed])));
+      edit(`${name}: got the OP chests`, a => a.set(n, P.setItems(a.get(n), 'Inventory', [...p.items, ...placed])));
       if (skipped.length) UI.toast(`${skipped.length} did not fit in ${name}'s inventory`);
-    };
-    keepName.onchange = () => {
-      const k = keepName.value.trim();
-      if (!k) return;
-      if (!p.items.length) return UI.toast(`${name} has nothing to keep`);
-      UI.toast(PSE.lootkits.save(k, p.items) ? `Saved "${k}"` : 'Your browser would not save it');
-      UI.render();
     };
     const clearAll = async () => {
       if (!await UI.confirm('Clear all players?', `This removes all ${last.size} players from the save, you included. Each joins as a new player: empty inventory and ender chest, at spawn. You can undo it.`, 'Clear everyone')) return;
@@ -153,8 +141,7 @@
           // What they carry on the left, everything about them on the right; one column when narrow.
           h('div', { className: 'p-cols' }, h('div', {},
           h('h2', {}, 'Inventory'), inv,
-          h('h2', {}, 'Give a loadout'),
-          h('div', { className: 'row' }, UI.field('Loadout', pickKit), h('button', { type: 'button', className: 'primary', onclick: giveKit }, 'Give'), UI.field('Keep this inventory as a loadout', keepName)),
+          h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', onclick: giveKit }, 'Give op chests')),
           h('h2', {}, 'Ender chest'), end), h('div', {},
           h('h2', {}, 'Teleport'),
           h('div', { className: 'row' }, UI.field('X', x), UI.field('Y', y), UI.field('Z', z)),
