@@ -173,3 +173,12 @@ test('every mob in the catalog has a head icon for the map', () => {
   const missing = PSE.catalog.mobs.map(id => id.replace('minecraft:', '')).filter(s => !PSE.textures.icons[alias[s] || 'mob/' + s] && !PSE.textures.icons[s]);
   assert.deepEqual(missing, []);
 });
+
+test('the Invisible option reads and writes', () => {
+  const ref = { v: { id: { v: 'minecraft:zombie' } } };
+  assert.equal(PSE.entities.options(ref).Invisible, false);
+  PSE.entities.setOptions(ref, { Invisible: true });
+  assert.equal(ref.v.Invisible.v, 1); assert.equal(PSE.entities.options(ref).Invisible, true);
+  PSE.entities.setOptions(ref, { Invisible: false });
+  assert.equal(PSE.entities.options(ref).Invisible, false);
+});
