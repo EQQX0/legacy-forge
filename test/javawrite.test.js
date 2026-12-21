@@ -16,3 +16,22 @@ test('a PS4 chunk written as Java 1.12 reads back as the same blocks, through th
   for (let i = 0; i < 65536; i++) { total++; if (Math.min(orig.blocks[i] >> 4, orig.blocks[i] >> 4 > 255 ? 1 : 999) === (back.blocks[i] >> 4)) same++; }
   assert.ok(same / total > 0.99, `${same}/${total}`);
 });
+
+test('older Java targets turn blocks they lack into stone and drop the data version', async () => {
+  const W = PSE.javawrite;
+  assert.ok(W.HAS['1.12'](255) && W.HAS['1.8'](197) && !W.HAS['1.8'](198));
+  assert.ok(W.HAS['1.7'](175) && W.HAS['1.7'](164) && !W.HAS['1.7'](165) && !W.HAS['1.7'](176));
+  const hold = { x: 0, z: 0, blocks: new Uint16Array(65536), sky: new Uint8Array(65536), light: new Uint8Array(65536), heights: new Uint8Array(256), biomes: new Uint8Array(256) };
+  hold.blocks[0] = (169 << 4) | 3; hold.blocks[1] = (35 << 4) | 5;
+  const orig = PSE.legacychunk.decode; PSE.legacychunk.decode = () => hold;
+  try {
+    const t7 = W.chunkTag(new Uint8Array(0), '1.7').tag.v.Level.v.Sections.v[0].v, t12 = W.chunkTag(new Uint8Array(0), '1.12').tag.v.Level.v.Sections.v[0].v;
+    assert.deepEqual([t7.Blocks.v[0], t7.Blocks.v[1], t7.Data.v[0]], [1, 35, 5 << 4]);
+    assert.equal(t12.Blocks.v[0], 169);
+  } finally { PSE.legacychunk.decode = orig; }
+  const files = await W.build({ chunks: {}, version: '1.7' }), lv = files.find(f => f.name === 'World/level.dat');
+  assert.ok(lv);
+  const text = require('zlib').gunzipSync(Buffer.from(lv.bytes)).toString('latin1');
+  assert.ok(!text.includes('DataVersion'));
+  assert.ok((await W.build({ chunks: {}, version: '1.12' })).some(f => require('zlib').gunzipSync(Buffer.from(f.bytes)).toString('latin1').includes('DataVersion')));
+});

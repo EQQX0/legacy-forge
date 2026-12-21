@@ -1,12 +1,15 @@
-// Writes a world as a Java Edition 1.12 world (Anvil): level.dat and region/*.mca, ready to zip.
-// Minecraft upgrades it when it opens, so it loads in newer versions too. Block entities and mobs are left out.
+// Writes a world as a Java Edition world (Anvil): level.dat and region/*.mca, ready to zip. Versions 1.12 (loads in newer ones too), 1.8 and 1.7.
+// Blocks the chosen version does not have become stone. Block entities and mobs are left out.
 (() => {
   const PSE = (globalThis.PSE ||= {});
   const squash = async (bytes, kind) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream(kind))).arrayBuffer());
   const folder = dim => (dim === -1 ? 'DIM-1/' : dim === 1 ? 'DIM1/' : '');
 
   // One chunk in PS4 form as the NBT a 1.12 world stores.
-  function chunkTag(raw) {
+  // The block numbers each version has: 1.12 all of them, 1.8 up to 197, 1.7 up to 164 and 170 to 175.
+  const HAS = { '1.12': id => id <= 255, '1.8': id => id <= 197, '1.7': id => id <= 164 || (id >= 170 && id <= 175) };
+  function chunkTag(raw, version = '1.12') {
+    const has = HAS[version];
     const N = PSE.nbt, c = PSE.legacychunk.decode(raw), sections = [];
     for (let Y = 0; Y < 16; Y++) {
       const blocks = new Uint8Array(4096), data = new Uint8Array(2048), sky = new Uint8Array(2048), light = new Uint8Array(2048);
@@ -15,8 +18,8 @@
         const w = c.blocks[Y * 4096 + i], id = w >> 4;
         if (!id) continue;
         // Blocks this version of Java has no number for become stone.
-        blocks[i] = id > 255 ? 1 : id; any = true;
-        if (id <= 255) data[i >> 1] |= (w & 15) << (i & 1 ? 4 : 0);
+        blocks[i] = has(id) ? id : 1; any = true;
+        if (has(id)) data[i >> 1] |= (w & 15) << (i & 1 ? 4 : 0);
       }
       if (!any) continue;
       for (let i = 0; i < 4096; i++) {
@@ -51,7 +54,7 @@
     return out;
   }
   // chunks: { 0: [{ x, z, raw }], '-1': [...], 1: [...] }. Returns the zip's files: { name, bytes }.
-  async function build({ chunks, spawn = [0, 64, 0], name = 'World', onProgress = () => {} }) {
+  async function build({ chunks, spawn = [0, 64, 0], name = 'World', version = '1.12', onProgress = () => {} }) {
     const N = PSE.nbt, out = [], groups = new Map();
     for (const dim of [0, -1, 1]) for (const c of chunks[dim] || []) {
       const key = `${dim}:${c.x >> 5}:${c.z >> 5}`;
@@ -62,18 +65,19 @@
     for (const g of groups.values()) {
       onProgress(n++, groups.size);
       await new Promise(r => setTimeout(r));
-      out.push({ name: `World/${folder(g.dim)}region/r.${g.rx}.${g.rz}.mca`, bytes: await region(g.list.map(c => chunkTag(c.raw))) });
+      out.push({ name: `World/${folder(g.dim)}region/r.${g.rx}.${g.rz}.mca`, bytes: await region(g.list.map(c => chunkTag(c.raw, version))) });
     }
     const now = Date.now();
     const level = N.C({ Data: N.C({
       version: N.I(19133), initialized: N.B(1), LevelName: N.Str(name), generatorName: N.Str('default'), generatorVersion: N.I(1), generatorOptions: N.Str(''),
       RandomSeed: N.L(0), MapFeatures: N.B(1), LastPlayed: N.L(now), SizeOnDisk: N.L(0), allowCommands: N.B(1), hardcore: N.B(0), GameType: N.I(1), Difficulty: N.B(2),
       Time: N.L(0), DayTime: N.L(1000), SpawnX: N.I(spawn[0]), SpawnY: N.I(spawn[1]), SpawnZ: N.I(spawn[2]),
-      raining: N.B(0), rainTime: N.I(100000), thundering: N.B(0), thunderTime: N.I(100000), DataVersion: N.I(1343),
-      Version: N.C({ Id: N.I(1343), Name: N.Str('1.12.2'), Snapshot: N.B(0) }),
+      raining: N.B(0), rainTime: N.I(100000), thundering: N.B(0), thunderTime: N.I(100000),
+      // Versions before 1.9 do not write a data version.
+      ...(version === '1.12' ? { DataVersion: N.I(1343), Version: N.C({ Id: N.I(1343), Name: N.Str('1.12.2'), Snapshot: N.B(0) }) } : {}),
     }) });
     out.push({ name: 'World/level.dat', bytes: await squash(N.write('', level), 'gzip') });
     return out;
   }
-  PSE.javawrite = { build, chunkTag };
+  PSE.javawrite = { build, chunkTag, HAS };
 })();
