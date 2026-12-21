@@ -163,7 +163,18 @@
 
   function loot() {
     const files = playerFiles(), people = new Set(files.map(who)).size;
-    const grid = UI.inventory(S.loot, list => { S.loot = list; UI.render(); });
+    const R = PSE.gamerules;
+    // The loot is what new players start with: the game's rules file follows it. A world with rules of its own is left alone.
+    const syncNew = list => {
+      const has = A().has(R.FILE), mine = has && R.ours(A().get(R.FILE));
+      if (has && !mine) return list.length ? UI.toast('This world has its own game rules, so new players get nothing extra') : null;
+      if (!list.length) return mine ? edit('New players start with nothing again', a => a.remove(R.FILE)) : null;
+      const L = PSE.world.readLevel(A().get('level.dat')), { bytes, skipped } = R.write(list, [L.SpawnX, L.SpawnY, L.SpawnZ]);
+      if (skipped.length === list.length) return UI.toast('None of these items can be given to new players');
+      if (skipped.length) UI.toast(`New players cannot get ${skipped.map(UI.short).join(', ')}`);
+      edit('New players start with the loot', a => mine ? a.set(R.FILE, bytes) : a.add(R.FILE, bytes, 'level.dat'));
+    };
+    const grid = UI.inventory(S.loot, list => { S.loot = list; syncNew(list); UI.render(); });
     const mode = UI.select([{ id: 'replace', name: 'Empty their inventory' }, { id: 'add', name: 'Keep their items, replace these slots only' }], S.lootMode);
     mode.onchange = () => { S.lootMode = mode.value; };
     const giveAll = async () => {
@@ -177,24 +188,11 @@
         a.set(f, P.setItems(b, 'Inventory', [...keep, ...structuredClone(S.loot)]));
       }));
     };
-    const R = PSE.gamerules, ruled = A().has(R.FILE) && R.ours(A().get(R.FILE));
-    const giveNew = () => {
-      if (!S.loot.length) return UI.toast('Put at least one item in the loot first');
-      // A tutorial or mash-up world has rules of its own, which must not be lost.
-      if (A().has(R.FILE) && !ruled) return UI.toast('This world has its own game rules, so they were left alone');
-      const L = PSE.world.readLevel(A().get('level.dat'));
-      const { bytes, skipped } = R.write(S.loot, [L.SpawnX, L.SpawnY, L.SpawnZ]);
-      if (skipped.length === S.loot.length) return UI.toast('None of these items can be given to new players');
-      edit(`New players start with the loot${skipped.length ? `, without ${skipped.map(UI.short).join(', ')}` : ''}`,
-        a => ruled ? a.set(R.FILE, bytes) : a.add(R.FILE, bytes, 'level.dat'));
-    };
     return h('div', {},
       h('h1', {}, 'Spawn loot'),
       h('datalist', { id: 'items' }, PSE.catalog.items.map(v => h('option', { value: v }))),
-      h('div', { className: 'card' }, grid),
       h('h2', {}, 'For new players'),
-      h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', onclick: giveNew }, 'Give to new players'),
-        ruled ? h('button', { type: 'button', onclick: () => edit('New players start with nothing again', a => a.remove(R.FILE)) }, 'Stop') : null),
+      h('div', { className: 'card' }, grid),
       h('h2', {}, 'For players who already joined'),
       h('div', { className: 'row' }, UI.field('How', mode), h('button', { type: 'button', onclick: giveAll }, `Give to all ${people}`)));
   }
