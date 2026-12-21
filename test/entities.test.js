@@ -165,3 +165,11 @@ test('always show name can be turned off and on for a named mob', () => {
   E.setOptions(ref, { CustomNameVisible: true });
   assert.equal(E.options(ref).CustomNameVisible, true);
 });
+
+test('every mob in the catalog has a head icon for the map', () => {
+  globalThis.PSE ||= {};
+  require('../data/textures.js'); require('../data/catalog.js');
+  const alias = { giant: 'mob/zombie', ender_crystal: 'end_crystal' };
+  const missing = PSE.catalog.mobs.map(id => id.replace('minecraft:', '')).filter(s => !PSE.textures.icons[alias[s] || 'mob/' + s] && !PSE.textures.icons[s]);
+  assert.deepEqual(missing, []);
+});

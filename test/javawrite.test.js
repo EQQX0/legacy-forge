@@ -13,6 +13,6 @@ test('a PS4 chunk written as Java 1.12 reads back as the same blocks, through th
   assert.equal(got.x, x); assert.equal(got.z, z);
   const back = PSE.javachunk.decode(got.tag), orig = PSE.legacychunk.decode(raw);
   let same = 0, total = 0;
-  for (let i = 0; i < 65536; i++) { if (orig.blocks[i] >> 4 > 255) continue; total++; if ((orig.blocks[i] >> 4) === (back.blocks[i] >> 4)) same++; }
+  for (let i = 0; i < 65536; i++) { total++; if (Math.min(orig.blocks[i] >> 4, orig.blocks[i] >> 4 > 255 ? 1 : 999) === (back.blocks[i] >> 4)) same++; }
   assert.ok(same / total > 0.99, `${same}/${total}`);
 });

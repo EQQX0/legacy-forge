@@ -3,7 +3,7 @@
 // Experimental: the layout comes from the Bedrock level format on minecraft.wiki and from LevelDB itself. It has not been opened in the game.
 (() => {
   const PSE = (globalThis.PSE ||= {});
-  // Registry names for the numbers 0 to 255 that Bedrock used before block states. Where a number has no name, the block becomes air.
+  // Registry names for the numbers 0 to 255 that Bedrock used before block states. Where a number has no name, the block becomes stone.
   const NAMES = ('air stone grass dirt cobblestone planks sapling bedrock flowing_water water flowing_lava lava sand gravel gold_ore iron_ore coal_ore log leaves sponge glass lapis_ore lapis_block dispenser sandstone noteblock bed golden_rail detector_rail sticky_piston web tallgrass deadbush piston pistonArmCollision wool - yellow_flower red_flower brown_mushroom red_mushroom gold_block iron_block double_stone_slab stone_slab brick_block tnt bookshelf mossy_cobblestone obsidian torch fire mob_spawner oak_stairs chest redstone_wire diamond_ore diamond_block crafting_table wheat farmland furnace lit_furnace standing_sign wooden_door ladder rail stone_stairs wall_sign lever stone_pressure_plate iron_door wooden_pressure_plate redstone_ore lit_redstone_ore unlit_redstone_torch redstone_torch stone_button snow_layer ice snow cactus clay reeds jukebox fence pumpkin netherrack soul_sand glowstone portal lit_pumpkin cake unpowered_repeater powered_repeater stained_glass trapdoor monster_egg stonebrick brown_mushroom_block red_mushroom_block iron_bars glass_pane melon_block pumpkin_stem melon_stem vine fence_gate brick_stairs stone_brick_stairs mycelium waterlily nether_brick nether_brick_fence nether_brick_stairs nether_wart enchanting_table brewing_stand cauldron end_portal end_portal_frame end_stone dragon_egg redstone_lamp lit_redstone_lamp double_wooden_slab wooden_slab cocoa sandstone_stairs emerald_ore ender_chest tripwire_hook tripWire emerald_block spruce_stairs birch_stairs jungle_stairs command_block beacon cobblestone_wall flower_pot carrots potatoes wooden_button skull anvil trapped_chest light_weighted_pressure_plate heavy_weighted_pressure_plate unpowered_comparator powered_comparator daylight_detector redstone_block quartz_ore hopper quartz_block quartz_stairs activator_rail dropper stained_hardened_clay stained_glass_pane leaves2 log2 acacia_stairs dark_oak_stairs slime barrier iron_trapdoor prismarine seaLantern hay_block carpet hardened_clay coal_block packed_ice double_plant standing_banner wall_banner daylight_detector_inverted red_sandstone red_sandstone_stairs double_stone_slab2 stone_slab2 spruce_fence_gate birch_fence_gate jungle_fence_gate dark_oak_fence_gate acacia_fence_gate').split(' ').map(n => (n === '-' ? '' : n));
   const NAMED = id => NAMES[id] || '';
   // Numbers past 187 that Bedrock names differently or keeps as a variant of another block: [name, data].
@@ -35,7 +35,7 @@
     const palette = [], index = new Map(), ids = new Uint16Array(4096);
     let solid = false;
     for (let x = 0; x < 16; x++) for (let z = 0; z < 16; z++) for (let y = 0; y < 16; y++) {
-      const w = blocks[(Y * 16 + y) * 256 + z * 16 + x], id = w >> 4, d = w & 15, hit = id ? nameOf(id, d) : null, key = hit ? hit[0] + ':' + hit[1] : 'air:0';
+      const w = blocks[(Y * 16 + y) * 256 + z * 16 + x], id = w >> 4, d = w & 15, hit = id ? nameOf(id, d) || ['stone', 0] : null, key = hit ? hit[0] + ':' + hit[1] : 'air:0';
       if (hit) solid = true;
       let k = index.get(key);
       if (k === undefined) { k = palette.length; index.set(key, k); palette.push(hit || ['air', 0]); }
@@ -148,5 +148,5 @@
       { name: 'db/CURRENT', bytes: text('MANIFEST-000001\n') }, { name: 'db/MANIFEST-000001', bytes: manifest(last) }, { name: 'db/000002.log', bytes: log.bytes() },
     ];
   }
-  PSE.bedrockwrite = { build, chunkRecords, nameOf, crc32c };
+  PSE.bedrockwrite = { build, chunkRecords, nameOf, crc32c, NAMES, EXTRA };
 })();

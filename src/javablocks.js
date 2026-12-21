@@ -285,7 +285,9 @@
 
   // Blocks as the old numbers (1.12 and before). This edition numbers them the same way, so only what it does not have changes.
   function old(id, data) {
-    if (id === 36 || id === 253 || id === 254 || id > 255) return [0, 0];
+    if (id === 36 || id === 253 || id === 254) return [0, 0];
+    // A number this edition has no block for is stone.
+    if (id > 255) return [1, 0];
     return [id, data & 15];
   }
 

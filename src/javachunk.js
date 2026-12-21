@@ -140,7 +140,7 @@
     const bioSections = new Map();
     const blockWord = (name, props, pal) => {
       const r = B.lookup(name, props);
-      if (!r) { unknown.add(name.replace(/^minecraft:/, '')); return [0, false]; }
+      if (!r) { unknown.add(name.replace(/^minecraft:/, '')); return [1 << 4, false]; }
       return [((r[2] ? r[0] | 0x800 : r[0]) << 4) | (r[1] & 15), r[2]];
     };
     const place = (Y, fill, flags) => {
@@ -155,11 +155,11 @@
         const Y = s.Y;
         const pal = s.block_states?.palette || s.Palette;
         if (pal) {
-          const words = pal.map(e => blockWord(e.Name, e.Properties || {}, pal)), data = s.block_states ? s.block_states.data : s.BlockStates;
+          const words = pal.map(e => (e.Legacy ? [(e.Legacy[0] << 4) | (e.Legacy[1] & 15), false] : blockWord(e.Name, e.Properties || {}, pal))), data = s.block_states ? s.block_states.data : s.BlockStates, indices = s.block_states?.indices;
           const [first] = words[0] || [0];
-          if (!data || pal.length === 1) { if (first) place(Y, () => first, words[0][1] ? () => true : null); }
+          if ((!data && !indices) || pal.length === 1) { if (first) place(Y, () => first, words[0][1] ? () => true : null); }
           else {
-            const get = reader(data, bitsFor(pal.length, 4), 4096);
+            const get = indices ? i => indices[i] : reader(data, bitsFor(pal.length, 4), 4096);
             place(Y, i => words[get(i)][0], words.some(w => w[1]) ? i => words[get(i)][1] : null);
           }
           if (s.biomes?.palette) bioSections.set(Y, s.biomes);

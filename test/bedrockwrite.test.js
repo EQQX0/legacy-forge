@@ -51,7 +51,7 @@ test('a PS4 chunk becomes Bedrock records that read back as the same blocks', as
     }
     for (let x = 0; x < 16; x++) for (let z = 0; z < 16; z++) for (let y = 0; y < 16; y++) {
       const idx = (x * 16 + z) * 16 + y, w = Math.floor(idx / per), sh = (idx % per) * bits, got = pal[(v.readUInt32LE(3 + w * 4) >>> sh) & ((1 << bits) - 1)];
-      const o = orig.blocks[(Y * 16 + y) * 256 + z * 16 + x], want = BW.nameOf(o >> 4, o & 15) || ['air', 0];
+      const o = orig.blocks[(Y * 16 + y) * 256 + z * 16 + x], want = o >> 4 ? BW.nameOf(o >> 4, o & 15) || ['stone', 0] : ['air', 0];
       checked++; if (got[0] === want[0] && got[1] === want[1]) same++;
     }
   }

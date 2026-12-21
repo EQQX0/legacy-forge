@@ -70,3 +70,9 @@ test('signs, chests and beds become the block entities the PS4 keeps', () => {
   assert.equal(chest.v.Items.v[1].v.tag.v.ench.v[0].v.id.v, 16);
   assert.equal(C.tileFor('red_bed', {}, [0, 0, 0]).v.color.v, 14);
 });
+test('a block this edition has no match for becomes stone, and is reported', () => {
+  const list = [['air'], ['sculk_vein'], ['cave_air']];
+  const c = C.decode(roundtrip('', { Level: N.C({ xPos: N.I(0), zPos: N.I(0), Sections: N.List(10, [section(0, list, [[1, 1, 1, 1], [2, 2, 2, 2]], false)]) }) }));
+  assert.equal(at(c.blocks, 1, 1, 1), word(1)); assert.equal(at(c.blocks, 2, 2, 2), 0);
+  assert.ok(c.unknown.has('sculk_vein'));
+});

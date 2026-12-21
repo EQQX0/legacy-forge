@@ -14,10 +14,9 @@
       for (let i = 0; i < 4096; i++) {
         const w = c.blocks[Y * 4096 + i], id = w >> 4;
         if (!id) continue;
-        // Blocks this version of Java has no number for are left as air.
-        if (id > 255) continue;
-        blocks[i] = id; any = true;
-        data[i >> 1] |= (w & 15) << (i & 1 ? 4 : 0);
+        // Blocks this version of Java has no number for become stone.
+        blocks[i] = id > 255 ? 1 : id; any = true;
+        if (id <= 255) data[i >> 1] |= (w & 15) << (i & 1 ? 4 : 0);
       }
       if (!any) continue;
       for (let i = 0; i < 4096; i++) {
