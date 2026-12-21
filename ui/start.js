@@ -8,6 +8,7 @@
     ['chest', 'Add a building', 'map', 'import'],
     ['filled_map', 'Put a picture on a map', 'maps'],
     ['clock', 'Change time and weather', 'world'],
+    ['ender_pearl', 'Convert a world', 'convert'],
     ['emerald', 'Save to my PS4', 'export'],
   ];
   function start() {

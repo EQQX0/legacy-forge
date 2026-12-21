@@ -157,5 +157,5 @@
       return map[v];
     }, unknown);
   }
-  PSE.schem = { convert, is: tag => !!(tag.Schematic || tag.Palette || tag.BlockData || tag.Regions) };
+  PSE.schem = { convert, block, parse, is: tag => !!(tag.Schematic || tag.Palette || tag.BlockData || tag.Regions) };
 })();

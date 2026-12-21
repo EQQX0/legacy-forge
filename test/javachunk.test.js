@@ -1,0 +1,72 @@
+const test = require('node:test'), assert = require('node:assert'), zlib = require('zlib');
+for (const f of ['nbt', 'schem', 'javablocks', 'legacychunk', 'javaworld', 'javachunk']) require(`../src/${f}.js`);
+const N = PSE.nbt, W = PSE.javaworld, C = PSE.javachunk, L = PSE.legacychunk;
+const at = (b, x, y, z) => b[y * 256 + z * 16 + x];
+const word = (id, data = 0) => (id << 4) | data;
+// A chunk in NBT bytes, read back the way a region file would give it.
+const roundtrip = (name, v) => W.nbt(new Uint8Array(N.write(name, N.C(v))));
+const longs = (values, bits, spanning) => {
+  const per = Math.floor(64 / bits), n = spanning ? Math.ceil(values.length * bits / 64) : Math.ceil(values.length / per), out = Array(n).fill(0n);
+  values.forEach((v, i) => {
+    if (spanning) { const p = i * bits, a = Math.floor(p / 64), o = BigInt(p % 64); out[a] |= BigInt(v) << o; if (Number(o) + bits > 64) out[a + 1] |= BigInt(v) >> (64n - o); }
+    else out[Math.floor(i / per)] |= BigInt(v) << BigInt((i % per) * bits);
+  });
+  return { t: 12, v: out.map(x => BigInt.asIntN(64, x)) };
+};
+const pal = list => N.List(10, list.map(([n, p]) => N.C({ Name: N.Str('minecraft:' + n), ...(p ? { Properties: N.C(Object.fromEntries(Object.entries(p).map(([k, x]) => [k, N.Str(x)]))) } : {}) })));
+function section(Y, list, cells, spanning) {
+  const idx = Array(4096).fill(0);
+  for (const [x, y, z, k] of cells) idx[y * 256 + z * 16 + x] = k;
+  const bits = Math.max(4, Math.ceil(Math.log2(list.length)));
+  return N.C({ Y: N.B(Y), Palette: pal(list), BlockStates: longs(idx, bits, spanning) });
+}
+test('1.13 style sections, packed across longs, become the old numbers', () => {
+  const list = [['air'], ['stone'], ['oak_stairs', { facing: 'east', half: 'top' }], ['water', { level: '0' }], ['white_wool']];
+  const tag = roundtrip('', { Level: N.C({ xPos: N.I(3), zPos: N.I(-2), Sections: N.List(10, [section(0, list, [[1, 1, 1, 1], [2, 5, 3, 2], [3, 15, 9, 4]], true), section(4, list, [[0, 0, 0, 3]], true)]) }) });
+  const c = C.decode(tag);
+  assert.equal(c.x, 3); assert.equal(c.z, -2);
+  assert.equal(at(c.blocks, 1, 1, 1), word(1)); assert.equal(at(c.blocks, 2, 5, 3), word(53, 4));
+  assert.equal(at(c.blocks, 3, 15, 9), word(35, 0)); assert.equal(at(c.blocks, 0, 64, 0), word(9));
+  assert.equal(at(c.blocks, 4, 4, 4), 0);
+});
+test('1.16 style sections, a long holding whole values only', () => {
+  const list = [['air'], ['stone'], ['glass'], ['dirt'], ['sand'], ['gravel'], ['gold_ore'], ['iron_ore'], ['coal_ore'], ['sponge'], ['lapis_ore'], ['bricks'], ['tnt'], ['bookshelf'], ['obsidian'], ['cobblestone'], ['netherrack'], ['clay']];
+  const cells = list.map((_, k) => [k % 16, 2, k >> 4, k]);
+  const c = C.decode(roundtrip('', { Level: N.C({ xPos: N.I(0), zPos: N.I(0), Sections: N.List(10, [section(0, list, cells, false)]) }) }));
+  list.forEach((_, k) => { if (k) assert.equal(at(c.blocks, k % 16, 2, k >> 4), word(PSE.javablocks.lookup(list[k][0])[0]), list[k][0]); });
+});
+test('1.18 style chunks: no Level, lower case, biomes, a world that goes below 0', () => {
+  const sec = (Y, list, cells) => N.C({ Y: N.B(Y), block_states: N.C({ palette: pal(list), data: longs(Array.from({ length: 4096 }, (_, i) => (cells.find(c => c[0] === i) || [0, 0])[1]), 4, false) }),
+    biomes: N.C({ palette: N.List(8, ['minecraft:desert', 'minecraft:ocean'].map(N.Str)), data: longs(Array.from({ length: 64 }, (_, i) => (i % 4 < 2 ? 0 : 1)), 1, false) }) });
+  const tag = roundtrip('', { xPos: N.I(1), zPos: N.I(1), yPos: N.I(-4), sections: N.List(10, [sec(-4, [['bedrock'], ['stone']], [[5, 1]]), sec(4, [['air'], ['granite']], [[0, 1]])]) });
+  const c = C.decode(tag, { minY: -64 });
+  assert.equal(at(c.blocks, 0, 64, 0), word(1, 1));
+  assert.equal(at(c.blocks, 7, 0, 7), word(7), 'bedrock floor at 0');
+  assert.equal(c.biomes[0], 2); assert.equal(c.biomes[3], 2); assert.equal(c.biomes[8], 0);
+});
+test('1.12 style and McRegion chunks keep their old ids', () => {
+  const blocks = new Uint8Array(4096); blocks[0] = 98; blocks[17] = 35;
+  const data = new Uint8Array(2048); data[8] = 0x30; // block 17 is odd: high half
+  const c = C.decode(roundtrip('', { Level: N.C({ xPos: N.I(0), zPos: N.I(0), Sections: N.List(10, [N.C({ Y: N.B(2), Blocks: { t: 7, v: blocks }, Data: { t: 7, v: data } })]) }) }));
+  assert.equal(at(c.blocks, 0, 32, 0), word(98)); assert.equal(at(c.blocks, 1, 32, 1), word(35, 3));
+  const mc = new Uint8Array(32768); mc[(2 * 16 + 3) * 128 + 10] = 4;
+  const d = C.decode(roundtrip('', { Level: N.C({ xPos: N.I(5), zPos: N.I(6), Blocks: { t: 7, v: mc }, Data: { t: 7, v: new Uint8Array(16384) } }) }));
+  assert.equal(at(d.blocks, 2, 10, 3), word(4));
+});
+test('a converted chunk becomes a PS4 chunk that reads back the same', () => {
+  const list = [['air'], ['stone'], ['oak_slab', { type: 'bottom', waterlogged: 'true' }]];
+  const c = C.decode(roundtrip('', { Level: N.C({ xPos: N.I(2), zPos: N.I(2), Sections: N.List(10, [section(3, list, [[1, 2, 3, 1], [4, 4, 4, 2]], false)]) }) }));
+  const lit = L.light(c.blocks, c.liquid), raw = L.encode({ x: 2, z: 2, blocks: c.blocks, liquid: c.liquid, sky: lit.sky, light: lit.light, heights: L.heights(c.blocks), biomes: c.biomes, tiles: [] });
+  const back = L.decode(raw);
+  assert.deepStrictEqual([...back.blocks], [...c.blocks]); assert.deepStrictEqual([...back.liquid], [...c.liquid]);
+  assert.ok(c.liquid[(3 * 16 + 4) * 256 + 4 * 16 + 4] > 0, 'the slab in water has water around it');
+});
+test('signs, chests and beds become the block entities the PS4 keeps', () => {
+  const t = C.tile({ id: 'minecraft:sign', x: 1, y: 2, z: 3, Text1: '{"text":"Hello"}', Text2: '"There"', Text3: '', Text4: '' }, [1, 2, 3]);
+  assert.equal(t.v.Text1.v, 'Hello'); assert.equal(t.v.Text2.v, 'There');
+  const chest = C.tile({ id: 'minecraft:chest', x: 1, y: 2, z: 3, Items: [{ Slot: 0, id: 'minecraft:oak_planks', Count: 5 }, { Slot: 1, id: 'minecraft:diamond_sword', Count: 1, tag: { Enchantments: [{ id: 'minecraft:sharpness', lvl: 3 }] } }] }, [1, 2, 3]);
+  assert.equal(chest.v.Items.v.length, 2);
+  assert.equal(chest.v.Items.v[0].v.id.v, 5); assert.equal(chest.v.Items.v[0].v.Damage.v, 0);
+  assert.equal(chest.v.Items.v[1].v.tag.v.ench.v[0].v.id.v, 16);
+  assert.equal(C.tileFor('red_bed', {}, [0, 0, 0]).v.color.v, 14);
+});

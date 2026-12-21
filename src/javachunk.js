@@ -1,0 +1,219 @@
+// One Java chunk (any version) turned into the arrays a PS4 chunk is made from.
+(() => {
+  const PSE = (globalThis.PSE ||= {});
+  const N = () => PSE.nbt;
+  const AIR = 0;
+
+  // ---- Biomes: the old numbers, and what newer biomes are drawn as ----
+  const BIOME = {
+    ocean: 0, plains: 1, desert: 2, windswept_hills: 3, extreme_hills: 3, forest: 4, taiga: 5, swamp: 6, swampland: 6, river: 7, nether_wastes: 8, the_end: 9, frozen_ocean: 10, frozen_river: 11,
+    snowy_plains: 12, ice_plains: 12, snowy_mountains: 13, ice_mountains: 13, mushroom_fields: 14, mushroom_island: 14, beach: 16, desert_hills: 17, wooded_hills: 18, taiga_hills: 19,
+    jungle: 21, jungle_hills: 22, sparse_jungle: 23, jungle_edge: 23, deep_ocean: 24, stony_shore: 25, snowy_beach: 26, birch_forest: 27, birch_forest_hills: 28, dark_forest: 29, roofed_forest: 29,
+    snowy_taiga: 30, cold_taiga: 30, snowy_taiga_hills: 31, old_growth_pine_taiga: 32, mega_taiga: 32, giant_tree_taiga_hills: 33, windswept_forest: 34, savanna: 35, savanna_plateau: 36,
+    badlands: 37, mesa: 37, wooded_badlands: 38, badlands_plateau: 39, small_end_islands: 9, end_midlands: 9, end_highlands: 9, end_barrens: 9, warm_ocean: 44, lukewarm_ocean: 45, cold_ocean: 46,
+    deep_lukewarm_ocean: 48, deep_cold_ocean: 49, deep_frozen_ocean: 50, the_void: 127, sunflower_plains: 129, desert_lakes: 130, windswept_gravelly_hills: 131, flower_forest: 132,
+    taiga_mountains: 133, swamp_hills: 134, ice_spikes: 140, modified_jungle: 149, modified_jungle_edge: 151, old_growth_birch_forest: 155, tall_birch_hills: 156, dark_forest_hills: 157,
+    snowy_taiga_mountains: 158, old_growth_spruce_taiga: 160, giant_spruce_taiga_hills: 161, windswept_savanna: 163, shattered_savanna_plateau: 164, eroded_badlands: 165,
+    modified_wooded_badlands_plateau: 166, modified_badlands_plateau: 167, bamboo_jungle: 168, bamboo_jungle_hills: 169,
+    soul_sand_valley: 8, crimson_forest: 8, warped_forest: 8, basalt_deltas: 8, mangrove_swamp: 6, meadow: 1, grove: 30, snowy_slopes: 13, frozen_peaks: 13, jagged_peaks: 13, stony_peaks: 3,
+    cherry_grove: 1, lush_caves: 1, dripstone_caves: 1, deep_dark: 1, pale_garden: 29,
+  };
+  const biomeNamed = n => BIOME[String(n).replace(/^minecraft:/, '')] ?? 1;
+  const biomeNumber = n => (n === 255 || n < 0 ? 1 : n >= 170 && n <= 173 ? 8 : n >= 40 && n <= 43 ? 9 : n >= 174 ? 1 : n);
+
+  // ---- Palettes packed into long arrays ----
+  // The old packing lets a value run across two longs; from 1.16 on a long holds whole values only. The length tells which.
+  function reader(words, bits, count) {
+    const mask = (1 << bits) - 1, per = Math.floor(64 / bits);
+    const spanning = words.length / 2 === Math.ceil(count * bits / 64) && words.length / 2 !== Math.ceil(count / per);
+    return i => {
+      const p = spanning ? i * bits : ((i / per) | 0) * 64 + (i % per) * bits, a = p >>> 5, o = p & 31;
+      let v = words[a] >>> o;
+      if (o + bits > 32) v |= words[a + 1] << (32 - o);
+      return v & mask;
+    };
+  }
+  const bitsFor = (n, least) => Math.max(least, Math.ceil(Math.log2(Math.max(2, n))));
+
+  // ---- Items and block entities ----
+  const ENCH = { protection: 0, fire_protection: 1, feather_falling: 2, blast_protection: 3, projectile_protection: 4, respiration: 5, aqua_affinity: 6, thorns: 7, depth_strider: 8,
+    frost_walker: 9, binding_curse: 10, sharpness: 16, smite: 17, bane_of_arthropods: 18, knockback: 19, fire_aspect: 20, looting: 21, sweeping: 22, sweeping_edge: 22, efficiency: 32,
+    silk_touch: 33, unbreaking: 34, fortune: 35, power: 48, punch: 49, flame: 50, infinity: 51, luck_of_the_sea: 61, lure: 62, loyalty: 65, impaling: 66, riptide: 67, channeling: 68,
+    mending: 70, vanishing_curse: 71 };
+  const VARIANTS = new Set([1, 3, 5, 6, 12, 17, 18, 19, 24, 35, 38, 43, 95, 97, 98, 125, 139, 155, 159, 160, 161, 162, 168, 171, 175, 179, 181, 204, 251, 252, 259, 263, 311, 313]);
+  const SLABS = new Set([44, 126, 182, 205, 312]);
+  const plainText = v => {
+    if (v == null) return '';
+    if (typeof v === 'string') {
+      const t = v.trim();
+      if (t[0] === '{' || t[0] === '[' || t[0] === '"') { try { return plainText(JSON.parse(t)); } catch { return v; } }
+      return v;
+    }
+    if (Array.isArray(v)) return v.map(plainText).join('');
+    if (typeof v === 'object') return (v.text ?? v.translate ?? '') + (v.extra ? plainText(v.extra) : '');
+    return String(v);
+  };
+  const num = v => (typeof v === 'bigint' ? Number(v) : +v || 0);
+  // A Java item as the PS4 writes it, or null when this edition has no such item.
+  function item(j) {
+    const Nn = N();
+    let id = j.id;
+    if (id === undefined) return null;
+    const count = j.Count ?? j.count ?? 1;
+    let damage = num(j.Damage), tag = j.tag || {};
+    let out = {};
+    if (typeof id === 'number') { if (id <= 0) return null; out.id = Nn.Str(String(id)); out.id = Nn.S(id); } else {
+      const name = id.replace(/^minecraft:/, '');
+      const known = PSE.catalog?.items;
+      let b = null;
+      try { b = PSE.javablocks.lookup(name, {}); } catch { b = null; }
+      if (b && b[0] && !/_(sword|pickaxe|axe|shovel|hoe|helmet|chestplate|leggings|boots|bucket|boat|spawn_egg|dye|banner_pattern)$/.test(name) && PSE.blockItemOk !== false && blockIsItem(name)) {
+        out.id = Nn.S(b[0]); damage = VARIANTS.has(b[0]) ? b[1] : SLABS.has(b[0]) ? b[1] & 7 : /anvil/.test(name) ? b[1] >> 2 : 0;
+      } else if (!known || known.includes('minecraft:' + name) || known.includes(name)) out.id = Nn.Str('minecraft:' + name);
+      else return null;
+    }
+    const ench = (tag.ench || tag.Enchantments || tag.StoredEnchantments || []).map(e => ({ id: typeof e.id === 'string' ? ENCH[e.id.replace(/^minecraft:/, '')] : e.id, lvl: e.lvl })).filter(e => e.id !== undefined);
+    const comp = j.components?.['minecraft:enchantments']?.levels;
+    if (comp) for (const [k, v] of Object.entries(comp)) if (ENCH[k.replace(/^minecraft:/, '')] !== undefined) ench.push({ id: ENCH[k.replace(/^minecraft:/, '')], lvl: v });
+    const t = {};
+    if (ench.length) t.ench = Nn.List(10, ench.map(e => Nn.C({ id: Nn.S(e.id), lvl: Nn.S(Math.min(255, num(e.lvl))) })));
+    const name = tag.display?.Name ?? j.components?.['minecraft:custom_name'];
+    if (name !== undefined) t.display = Nn.C({ Name: Nn.Str(plainText(name)) });
+    const inner = tag.BlockEntityTag?.Items;
+    if (inner) { const list = inner.map(item).filter(Boolean); if (list.length) t.BlockEntityTag = Nn.C({ Items: Nn.List(10, list) }); }
+    const c = { Slot: Nn.B(j.Slot ?? 0), id: out.id, Damage: Nn.S(damage), Count: Nn.B(Math.max(1, Math.min(127, num(count)))) };
+    if (Object.keys(t).length) c.tag = Nn.C(t);
+    return Nn.C(c);
+  }
+  // Names that are blocks and also what the block is as an item.
+  const blockIsItem = name => !/^(water|lava|fire|soul_fire|air|cave_air|void_air|nether_portal|end_portal|end_gateway|moving_piston|piston_head|bubble_column|tripwire|redstone_wire|frosted_ice|farmland|dirt_path|grass_path|.*_wall_(sign|banner|torch|head|skull)|.*_stem|attached_.*|kelp_plant|tall_seagrass|.*_cauldron|potted_.*|lava_cauldron)$/.test(name);
+  const ITEMS = /^(chest|trapped_chest|barrel|furnace|blast_furnace|smoker|dispenser|dropper|hopper|brewing_stand|.*shulker_box)$/;
+  // A Java block entity as the PS4 keeps it, or null.
+  function tile(t, at) {
+    const Nn = N(), id = String(t.id || '').replace(/^minecraft:/, ''), base = { x: Nn.I(at[0]), y: Nn.I(at[1]), z: Nn.I(at[2]) };
+    const named = n => Nn.Str('minecraft:' + n);
+    if (ITEMS.test(id) || (t.Items && /chest|barrel|box|hopper|furnace|dispenser|dropper/i.test(id))) {
+      const name = /shulker_box$/.test(id) ? 'shulker_box' : id === 'barrel' ? 'barrel' : id === 'trapped_chest' ? 'chest' : id === 'blast_furnace' || id === 'smoker' ? 'furnace' : id;
+      const items = (t.Items || []).map(item).filter(Boolean);
+      return Nn.C({ id: named(name), ...base, Lock: Nn.Str(''), Items: Nn.List(items.length ? 10 : 0, items) });
+    }
+    if (id === 'sign' || id === 'hanging_sign') {
+      const lines = t.front_text?.messages || [t.Text1, t.Text2, t.Text3, t.Text4];
+      const o = { id: named('sign'), ...base };
+      for (let i = 0; i < 4; i++) o['Text' + (i + 1)] = Nn.Str(plainText(lines[i] ?? '').slice(0, 15));
+      return Nn.C(o);
+    }
+    if (id === 'bed' && t.color !== undefined) return Nn.C({ id: named('bed'), color: Nn.I(t.color), ...base });
+    if (id === 'banner') return Nn.C({ id: named('banner'), Base: Nn.I(t.Base ?? 0), Type: Nn.I(0), Patterns: Nn.List(0, []), ...base });
+    if (id === 'skull' || id === 'player_head') return Nn.C({ id: named('skull'), SkullType: Nn.B(t.SkullType ?? 3), Rot: Nn.B(t.Rot ?? 0), ExtraType: Nn.Str(''), ...base });
+    if (id === 'beacon') return Nn.C({ id: named('beacon'), ...base, Levels: Nn.I(t.Levels ?? 0), Primary: Nn.I(t.Primary ?? -1), Secondary: Nn.I(t.Secondary ?? -1) });
+    if (id === 'noteblock' || id === 'note_block') return Nn.C({ id: named('noteblock'), ...base, note: Nn.B(t.note ?? 0), powered: Nn.B(0) });
+    if (id === 'daylight_detector' || id === 'end_portal' || id === 'ender_chest') return Nn.C({ id: Nn.Str('minecraft:' + (id === 'ender_chest' ? 'ender_Chest' : id)), ...base });
+    return null;
+  }
+  const SKULL = { skeleton: 0, wither_skeleton: 1, zombie: 2, player: 3, creeper: 4, dragon: 5, piglin: 2 };
+  // Block entities that this edition keeps for a block even when Java does not (colour in the name, for one).
+  function tileFor(name, p, at) {
+    const Nn = N(), colors = 'white orange magenta light_blue yellow lime pink gray light_gray cyan purple blue brown green red black'.split(' '), base = { x: Nn.I(at[0]), y: Nn.I(at[1]), z: Nn.I(at[2]) };
+    let m;
+    if ((m = /^(.+)_bed$/.exec(name)) && colors.includes(m[1])) return Nn.C({ id: Nn.Str('minecraft:bed'), color: Nn.I(colors.indexOf(m[1])), ...base });
+    if ((m = /^(.+)_(wall_)?banner$/.exec(name)) && colors.includes(m[1])) return Nn.C({ id: Nn.Str('minecraft:banner'), Base: Nn.I(15 - colors.indexOf(m[1])), Type: Nn.I(0), Patterns: Nn.List(0, []), ...base });
+    if ((m = /^(.+?)_(wall_)?(skull|head)$/.exec(name)) && SKULL[m[1]] !== undefined) return Nn.C({ id: Nn.Str('minecraft:skull'), SkullType: Nn.B(SKULL[m[1]]), Rot: Nn.B(+p?.rotation || 0), ExtraType: Nn.Str(''), ...base });
+    if ((m = /^potted_(.+)$/.exec(name))) {
+      const b = PSE.javablocks.lookup(m[1].replace(/^(oak|spruce|birch|jungle|acacia|dark_oak)_sapling$/, '$1_sapling'), {});
+      return Nn.C({ id: Nn.Str('minecraft:flower_pot'), Item: Nn.I(b?.[0] || 0), Data: Nn.I(b?.[1] || 0), ...base });
+    }
+    if (name === 'note_block') return Nn.C({ id: Nn.Str('minecraft:noteblock'), note: Nn.B(+p?.note || 0), powered: Nn.B(0), ...base });
+    return null;
+  }
+
+  // ---- A chunk ----
+  // tag: the chunk's NBT as javaworld.nbt reads it. Returns { x, z, blocks, liquid, biomes, tiles, unknown } or null for a chunk with nothing in it.
+  function decode(tag, { dim = 0, minY = null } = {}) {
+    const B = PSE.javablocks, level = tag.Level || tag;
+    const blocks = new Uint16Array(65536), liquid = new Uint16Array(65536), biomes = new Uint8Array(256).fill(dim === -1 ? 8 : dim === 1 ? 9 : 1);
+    const unknown = new Set(), tiles = [], extra = [];
+    let any = false, lowest = 0;
+    const x = level.xPos ?? tag.xPos, z = level.zPos ?? tag.zPos;
+    if (x === undefined || z === undefined) return null;
+    const sections = tag.sections || level.Sections;
+    const bioSections = new Map();
+    const blockWord = (name, props, pal) => {
+      const r = B.lookup(name, props);
+      if (!r) { unknown.add(name.replace(/^minecraft:/, '')); return [0, false]; }
+      return [((r[2] ? r[0] | 0x800 : r[0]) << 4) | (r[1] & 15), r[2]];
+    };
+    const place = (Y, fill, flags) => {
+      const y0 = Y * 16;
+      if (y0 < 0 || y0 > 240) { if (y0 < lowest) lowest = y0; return; }
+      const o = y0 * 256;
+      for (let i = 0; i < 4096; i++) { const w = fill(i); if (w) { blocks[o + i] = w; any = true; } }
+      if (flags) for (let i = 0; i < 4096; i++) if (flags(i)) liquid[o + i] = 8 << 4;
+    };
+    if (sections) {
+      for (const s of sections) {
+        const Y = s.Y;
+        const pal = s.block_states?.palette || s.Palette;
+        if (pal) {
+          const words = pal.map(e => blockWord(e.Name, e.Properties || {}, pal)), data = s.block_states ? s.block_states.data : s.BlockStates;
+          const [first] = words[0] || [0];
+          if (!data || pal.length === 1) { if (first) place(Y, () => first, words[0][1] ? () => true : null); }
+          else {
+            const get = reader(data, bitsFor(pal.length, 4), 4096);
+            place(Y, i => words[get(i)][0], words.some(w => w[1]) ? i => words[get(i)][1] : null);
+          }
+          if (s.biomes?.palette) bioSections.set(Y, s.biomes);
+          const wanted = pal.map(e => /_(bed|banner|skull|head)$|^potted_|^note_block$/.test(e.Name.replace(/^minecraft:/, '')));
+          if (wanted.some(Boolean) && data && pal.length > 1) {
+            const get = reader(data, bitsFor(pal.length, 4), 4096);
+            for (let i = 0; i < 4096; i++) { const k = get(i); if (wanted[k]) extra.push([pal[k].Name.replace(/^minecraft:/, ''), pal[k].Properties || {}, [x * 16 + (i & 15), Y * 16 + (i >> 8), z * 16 + ((i >> 4) & 15)]]); }
+          }
+        } else if (s.Blocks) {
+          const ids = s.Blocks, add = s.Add, dat = s.Data;
+          place(Y, i => {
+            let id = ids[i] & 255;
+            if (add) id |= ((add[i >> 1] >> (i & 1 ? 4 : 0)) & 15) << 8;
+            if (!id) return AIR;
+            const [a, d] = B.old(id, dat ? (dat[i >> 1] >> (i & 1 ? 4 : 0)) & 15 : 0);
+            return (a << 4) | d;
+          });
+        }
+      }
+    } else if (level.Blocks) {
+      // McRegion and Alpha: 128 high, x * 2048 + z * 128 + y.
+      const ids = level.Blocks, dat = level.Data;
+      for (let xx = 0; xx < 16; xx++) for (let zz = 0; zz < 16; zz++) for (let y = 0; y < 128; y++) {
+        const k = (xx * 16 + zz) * 128 + y, id = ids[k] & 255;
+        if (!id) continue;
+        const [a, d] = B.old(id, dat ? (dat[k >> 1] >> (k & 1 ? 4 : 0)) & 15 : 0);
+        blocks[y * 256 + zz * 16 + xx] = (a << 4) | d; any = true;
+      }
+    } else return null;
+    // Under the lowest of a tall world the PS4 has nothing, so the floor is bedrock.
+    if (any && (lowest < 0 || minY < 0)) for (let i = 0; i < 256; i++) if (!blocks[i]) blocks[i] = 7 << 4;
+    // Biomes.
+    const flat = level.Biomes;
+    if (flat && flat.length === 256) for (let i = 0; i < 256; i++) biomes[i] = biomeNumber(flat[i] & (flat instanceof Int32Array ? -1 : 255));
+    else if (flat && flat.length === 1024) for (let zz = 0; zz < 16; zz++) for (let xx = 0; xx < 16; xx++) biomes[zz * 16 + xx] = biomeNumber(flat[16 * 16 + (zz >> 2) * 4 + (xx >> 2)]);
+    else if (bioSections.size) {
+      const Y = bioSections.has(4) ? 4 : [...bioSections.keys()].sort((a, b) => Math.abs(a - 4) - Math.abs(b - 4))[0], b = bioSections.get(Y), names = b.palette.map(biomeNamed);
+      const get = b.data && names.length > 1 ? reader(b.data, bitsFor(names.length, 1), 64) : () => 0;
+      for (let zz = 0; zz < 16; zz++) for (let xx = 0; xx < 16; xx++) biomes[zz * 16 + xx] = names[get(((zz >> 2) * 4) + (xx >> 2))] ?? 1;
+    }
+    // Block entities.
+    const given = new Set();
+    for (const t of tag.block_entities || level.TileEntities || level.tile_entities || []) {
+      const at = [t.x, t.y, t.z];
+      if (!(at[1] >= 0 && at[1] <= 255)) continue;
+      const c = tile(t, at);
+      if (c) { tiles.push(c); given.add(at.join()); }
+    }
+    for (const [name, props, pos] of extra) {
+      if (pos[1] < 0 || pos[1] > 255 || given.has(pos.join())) continue;
+      const c = tileFor(name, props, pos);
+      if (c) tiles.push(c);
+    }
+    return { x, z, blocks, liquid, biomes, tiles, unknown, any };
+  }
+  PSE.javachunk = { decode, item, tile, tileFor, plainText, biomeNamed, bitsFor, reader };
+})();

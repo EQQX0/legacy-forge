@@ -1,0 +1,93 @@
+// A whole Java world turned into the region files of a PS4 save.
+(() => {
+  const PSE = (globalThis.PSE ||= {});
+  const deflate = async raw => new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+  const hex = v => (v & 255).toString(16).padStart(2, '0');
+  const dimCode = { 0: '0000', '-1': '0001', 1: '0002' };
+  const END_CHUNKS = 18;
+  const idle = () => new Promise(r => setTimeout(r));
+
+  // What a chunk takes in a region file: a header, then the deflated bytes.
+  async function stored(raw) {
+    const z = await deflate(raw), out = new Uint8Array(z.length + 8), d = new DataView(out.buffer);
+    d.setUint32(0, (z.length | 0x40000000) >>> 0, true); d.setUint32(4, raw.length, true);
+    out.set(z, 8);
+    return out;
+  }
+  // Region files from chunks that are already deflated: { name, bytes } with the zeros packed away.
+  function regionFiles(dim, chunks) {
+    const by = new Map();
+    for (const c of chunks) {
+      const name = `GAMEDATA_${dimCode[dim]}${hex(c.x >> 4)}${hex(c.z >> 4)}`;
+      if (!by.has(name)) by.set(name, []);
+      by.get(name).push(c);
+    }
+    return [...by].map(([name, list]) => {
+      const table = new Uint8Array(8192), d = new DataView(table.buffer), parts = [];
+      let sector = 2;
+      for (const c of list) {
+        const e = (c.x & 15) + (c.z & 15) * 32, n = Math.ceil(c.bytes.length / 4096);
+        if (n > 255) continue;
+        d.setUint32(e * 4, ((sector << 8) | n) >>> 0, true);
+        d.setUint32(4096 + e * 4, c.time >>> 0, true);
+        parts.push([sector, c.bytes]); sector += n;
+      }
+      const bytes = new Uint8Array(sector * 4096);
+      bytes.set(table);
+      for (const [s, b] of parts) bytes.set(b, s * 4096);
+      return { name, bytes: PSE.terrain.pack(bytes) };
+    });
+  }
+
+  // world: from PSE.javaworld.open. opts: { size: chunks across the overworld, hellScale, onProgress(done, total, text), cancelled() }.
+  // Returns { files, chunks, unknown: Map name -> blocks, spawn, shift }.
+  async function convert(world, opts = {}) {
+    const { size = 54, hellScale = 3, onProgress = () => {}, cancelled = () => false } = opts;
+    const N = PSE.nbt, L = PSE.legacychunk, C = PSE.javachunk;
+    // Move the world so its spawn chunk is the middle of this one.
+    const shift = [-(world.spawn[0] >> 4), -(world.spawn[2] >> 4)];
+    const limits = {
+      0: { lo: -Math.floor(size / 2), n: size, by: shift },
+      '-1': { lo: -Math.floor(Math.floor(size / hellScale) / 2), n: Math.floor(size / hellScale), by: [Math.trunc(shift[0] / hellScale), Math.trunc(shift[1] / hellScale)] },
+      1: { lo: -END_CHUNKS / 2, n: END_CHUNKS, by: [0, 0] },
+    };
+    const jobs = [], unknown = new Map(), files = [], time = (Math.floor(Date.now() / 1000)) >>> 0;
+    for (const dim of [0, -1, 1]) for (const e of world.list(dim)) jobs.push([dim, e]);
+    let done = 0, total = 0;
+    const inBox = (dim, cx, cz) => { const l = limits[dim]; return cx >= l.lo && cx < l.lo + l.n && cz >= l.lo && cz < l.lo + l.n; };
+    // Skip regions that are wholly outside the box before reading them.
+    const wanted = jobs.filter(([dim, e]) => {
+      const l = limits[dim], [bx, bz] = l.by;
+      const cx0 = (e.kind === 'region' ? e.rx * 32 : e.cx) + bx, cz0 = (e.kind === 'region' ? e.rz * 32 : e.cz) + bz, span = e.kind === 'region' ? 32 : 1;
+      return cx0 + span > l.lo && cx0 < l.lo + l.n && cz0 + span > l.lo && cz0 < l.lo + l.n;
+    });
+    total = wanted.length;
+    const out = { 0: [], '-1': [], 1: [] };
+    let count = 0;
+    for (const [dim, e] of wanted) {
+      if (cancelled()) throw Object.assign(new Error('Cancelled'), { cancelled: true });
+      onProgress(done++, total, `${count} chunks`);
+      await idle();
+      const l = limits[dim], [bx, bz] = l.by;
+      for (const { x, z, tag } of await world.chunks(e)) {
+        const cx = x + bx, cz = z + bz;
+        if (!inBox(dim, cx, cz)) continue;
+        let c;
+        try { c = C.decode(tag, { dim, minY: tag.yPos !== undefined ? tag.yPos * 16 : (tag.Level?.Sections || tag.sections || []).reduce((m, s) => Math.min(m, s.Y * 16), 0) }); } catch { continue; }
+        if (!c || !c.any) continue;
+        for (const n of c.unknown) unknown.set(n, (unknown.get(n) || 0) + 1);
+        const lit = L.light(c.blocks, c.liquid);
+        // Block entities carry world positions; the world has moved.
+        for (const t of c.tiles) { t.v.x = N.I(t.v.x.v + bx * 16); t.v.z = N.I(t.v.z.v + bz * 16); }
+        const raw = L.encode({ x: cx, z: cz, blocks: c.blocks, liquid: c.liquid, sky: lit.sky, light: lit.light, heights: L.heights(c.blocks), biomes: c.biomes, tiles: c.tiles, time: BigInt(world.time || 0) });
+        out[dim].push({ x: cx, z: cz, time, bytes: await stored(raw) });
+        count++;
+      }
+    }
+    for (const dim of [0, -1, 1]) files.push(...regionFiles(dim, out[dim]));
+    onProgress(total, total, `${count} chunks`);
+    const spawn = [world.spawn[0] + shift[0] * 16, Math.max(1, Math.min(255, world.spawn[1])), world.spawn[2] + shift[1] * 16];
+    return { files, chunks: count, unknown, spawn, shift };
+  }
+  PSE.javaconvert = { convert, regionFiles, stored };
+})();

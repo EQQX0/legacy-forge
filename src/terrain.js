@@ -202,7 +202,9 @@
     }
     return out;
   }
-  async function open(files) {
+  // opts.replace: the files are a whole new world. Every chunk counts as changed, and the regions named in
+  // opts.blank (the old world's) are written out empty so nothing of it is left.
+  async function open(files, opts = {}) {
     const regions = [], chunks = new Map(), history = [];
     let undos = 0, runs = 0, flat;
     for (const f of files) {
@@ -225,6 +227,10 @@
         }, () => { /* an unreadable chunk is kept untouched and left off the map */ }));
       }
       await Promise.all(jobs);
+    }
+    if (opts.replace) {
+      for (const k of chunks.values()) k.original = null;
+      for (const name of opts.blank || []) if (!regions.some(r => r.name === name)) regions.push({ name, bytes: new Uint8Array(8192), chunks: [], forced: true });
     }
     const at = (dim, x, z) => chunks.get(`${dim}:${x >> 4}:${z >> 4}`);
     const regionFor = name => {
@@ -686,9 +692,12 @@
         if (gone.size) drop(gone);
         return true;
       },
-      edits: () => history.length,
+      edits: () => history.length + (opts.replace ? 1 : 0),
+      names: () => regions.map(r => r.name),
       // The changed chunks and the undo steps, to carry on after a refresh. A chunk as it was opened is stored as null.
       dump() {
+        // A converted world is too big to keep after a refresh, so a refresh goes back to the save that was opened.
+        if (opts.replace) return { added: [], now: [], history: [] };
         // In a step, 0 stands for "was not there" and null for "as it was opened".
         const id = k => `${k.dim}:${k.x}:${k.z}`, keep = (k, raw) => (!raw ? 0 : raw === k.original ? null : raw);
         const made = [...chunks.values()].filter(k => k.base);
@@ -726,7 +735,7 @@
       async export() {
         const out = [];
         for (const r of regions) {
-          if (!r.chunks.some(k => k.raw !== k.original)) continue;
+          if (!r.forced && !r.chunks.some(k => k.raw !== k.original)) continue;
           const parts = [];
           let sector = 2;
           const table = r.bytes.slice(0, 8192), d = new DataView(table.buffer);
