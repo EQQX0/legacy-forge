@@ -9,8 +9,13 @@
   // Numbers past 187 that Bedrock names differently or keeps as a variant of another block: [name, data].
   const EXTRA = { 188: ['fence', 1], 189: ['fence', 2], 190: ['fence', 3], 191: ['fence', 5], 192: ['fence', 4], 193: ['spruce_door'], 194: ['birch_door'], 195: ['jungle_door'], 196: ['acacia_door'], 197: ['dark_oak_door'],
     198: ['end_rod'], 199: ['chorus_plant'], 200: ['chorus_flower'], 201: ['purpur_block'], 202: ['purpur_block', 2], 203: ['purpur_stairs'], 206: ['end_bricks'], 207: ['beetroot'], 208: ['grass_path'],
-    210: ['repeating_command_block'], 211: ['chain_command_block'], 212: ['frosted_ice'], 213: ['magma'], 214: ['nether_wart_block'], 215: ['red_nether_brick'], 216: ['bone_block'], 217: ['structure_void'], 218: ['observer'], 251: ['concrete'], 252: ['concretePowder'] };
+    210: ['repeating_command_block'], 211: ['chain_command_block'], 212: ['frosted_ice'], 213: ['magma'], 260: ['undyed_shulker_box', 0], 352: ['blast_furnace'], 353: ['lit_blast_furnace'], 355: ['smoker'], 356: ['lit_smoker'], 362: ['barrel'],
+    337: ['spruce_standing_sign'], 338: ['birch_standing_sign'], 339: ['acacia_standing_sign'], 340: ['jungle_standing_sign'], 341: ['darkoak_standing_sign'],
+    342: ['spruce_wall_sign'], 343: ['birch_wall_sign'], 344: ['acacia_wall_sign'], 345: ['jungle_wall_sign'], 346: ['darkoak_wall_sign'], 214: ['nether_wart_block'], 215: ['red_nether_brick'], 216: ['bone_block'], 217: ['structure_void'], 218: ['observer'], 251: ['concrete'], 252: ['concretePowder'] };
   const nameOf = (id, data) => (id < 188 ? (NAMES[id] ? [NAMES[id], data] : null) : EXTRA[id] ? [EXTRA[id][0], EXTRA[id][1] ?? data] : null);
+
+  // The sixteen coloured shulker boxes are one block there, told apart by the data value.
+  for (let i = 0; i < 16; i++) EXTRA[219 + i] = ['shulker_box', i];
 
   // ---- Little endian NBT, for the palette and level.dat ----
   const enc = new TextEncoder();
@@ -26,6 +31,29 @@
       ints: (n, list) => { tag(9, n); out.push(3); i32(list.length); list.forEach(i32); },
       open: name => tag(10, name), end: () => out.push(0),
     };
+  }
+  // A whole tag as PSE.nbt holds it, little endian, for the block entities.
+  function tagBytes(tag) {
+    const w = le(), num = (n, set, v) => { const b = new Uint8Array(n); new DataView(b.buffer)[set](0, v, true); w.out.push(...b); };
+    const str = s => { const b = enc.encode(s); w.u16(b.length); for (const x of b) w.out.push(x); };
+    const val = g => {
+      switch (g.t) {
+        case 1: return w.out.push(g.v & 255);
+        case 2: return w.u16(g.v);
+        case 3: return w.i32(g.v);
+        case 4: return num(8, 'setBigInt64', BigInt(g.v));
+        case 5: return num(4, 'setFloat32', g.v);
+        case 6: return num(8, 'setFloat64', g.v);
+        case 7: w.i32(g.v.length); for (const x of g.v) w.out.push(x & 255); return;
+        case 8: return str(g.v);
+        case 9: w.out.push(g.it); w.i32(g.v.length); return g.v.forEach(val);
+        case 10: for (const k in g.v) { w.out.push(g.v[k].t); str(k); val(g.v[k]); } return w.out.push(0);
+        case 11: w.i32(g.v.length); return g.v.forEach(w.i32);
+        case 12: w.i32(g.v.length); return g.v.forEach(x => num(8, 'setBigInt64', BigInt(x)));
+      }
+    };
+    w.out.push(10); w.u16(0); val(tag);
+    return w.out;
   }
   const paletteEntry = ([name, val]) => { const w = le(); w.open(''); w.str('name', 'minecraft:' + name); w.short('val', val); w.end(); return w.out; };
 
@@ -54,7 +82,8 @@
     return Uint8Array.from(out);
   }
   // The keys and values of one chunk: its version, its heights and biomes, and each subchunk that has blocks in it.
-  function chunkRecords(raw, dim) {
+  // near(x, z) gives a chunk beside this one, for chests that join across the edge.
+  function chunkRecords(raw, dim, near = () => null) {
     const c = PSE.legacychunk.decode(raw), head = new Uint8Array(dim ? 12 : 8), d = new DataView(head.buffer);
     d.setInt32(0, c.x, true); d.setInt32(4, c.z, true); if (dim) d.setInt32(8, dim === -1 ? 1 : 2, true);
     const key = tag => { const k = new Uint8Array(head.length + 1 + (tag === 0x2f ? 1 : 0)); k.set(head); k[head.length] = tag; return k; };
@@ -68,6 +97,11 @@
       const k = key(0x2f); k[k.length - 1] = Y;
       recs.push([k, v]);
     }
+    const tiles = PSE.items.bedrockTiles(c, (x, y, z) => {
+      const own = x >> 4 === c.x && z >> 4 === c.z, b = own ? c.blocks : near(x >> 4, z >> 4);
+      return b ? b[y * 256 + (z & 15) * 16 + (x & 15)] : 0;
+    });
+    if (tiles.length) recs.push([key(0x31), Uint8Array.from(tiles.flatMap(tagBytes))]);
     return recs;
   }
 
@@ -125,8 +159,16 @@
     const recs = [];
     let done = 0;
     const total = [0, -1, 1].reduce((s, d) => s + (chunks[d] || []).length, 0);
+    const at = new Map(), seen = new Map();
+    for (const dim of [0, -1, 1]) for (const c of chunks[dim] || []) at.set(`${dim}:${c.x}:${c.z}`, c.raw);
+    // A neighbour is only unpacked when a chest sits on the edge, and the last few are kept.
+    const near = dim => (x, z) => {
+      const k = `${dim}:${x}:${z}`;
+      if (!seen.has(k)) { if (seen.size > 8) seen.delete(seen.keys().next().value); seen.set(k, at.has(k) ? PSE.legacychunk.decode(at.get(k)).blocks : null); }
+      return seen.get(k);
+    };
     for (const dim of [0, -1, 1]) for (const c of chunks[dim] || []) {
-      recs.push(...chunkRecords(c.raw, dim));
+      recs.push(...chunkRecords(c.raw, dim, near(dim)));
       if (++done % 50 === 0) { onProgress(done, total); await new Promise(r => setTimeout(r)); }
     }
     // The database wants its keys in order.

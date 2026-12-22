@@ -130,5 +130,5 @@
     return list();
   }
   const ours = b => { try { const t = read(b); return t.length === 1 && t[0].name === 'LevelRules' && t[0].rules.every(r => r.name === 'UpdatePlayer'); } catch { return false; } };
-  PSE.gamerules = { FILE: 'requiredGameRules.grf', write, read, ours };
+  PSE.gamerules = { ids, FILE: 'requiredGameRules.grf', write, read, ours };
 })();

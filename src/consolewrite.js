@@ -34,9 +34,9 @@
     return out;
   }
   // The 4J file table: the files, then a 12 byte header and 144 bytes for each file at the end.
-  function table(list, be) {
+  function table(list, be, version = 9) {
     const body = list.reduce((n, [, b]) => n + b.length, 0), ho = 12 + body, out = new Uint8Array(ho + list.length * 144), d = new DataView(out.buffer);
-    d.setUint32(0, ho, !be); d.setUint32(4, list.length, !be); d.setInt16(8, 9, !be); d.setInt16(10, 9, !be);
+    d.setUint32(0, ho, !be); d.setUint32(4, list.length, !be); d.setInt16(8, version, !be); d.setInt16(10, version, !be);
     let at = 12;
     list.forEach(([name, bytes], i) => {
       out.set(bytes, at);
@@ -76,5 +76,5 @@
     const inner = table(list, t.be);
     return { name: t.file, bytes: t.wrap ? await wrapped(inner, t.be) : inner, platform: t.name };
   }
-  PSE.consolewrite = { build, TARGETS, region, table };
+  PSE.consolewrite = { build, TARGETS, region, table, wrapped };
 })();

@@ -38,7 +38,7 @@
   // ---- Items and block entities ----
   const ENCH = { protection: 0, fire_protection: 1, feather_falling: 2, blast_protection: 3, projectile_protection: 4, respiration: 5, aqua_affinity: 6, thorns: 7, depth_strider: 8,
     frost_walker: 9, binding_curse: 10, sharpness: 16, smite: 17, bane_of_arthropods: 18, knockback: 19, fire_aspect: 20, looting: 21, sweeping: 22, sweeping_edge: 22, efficiency: 32,
-    silk_touch: 33, unbreaking: 34, fortune: 35, power: 48, punch: 49, flame: 50, infinity: 51, luck_of_the_sea: 61, lure: 62, loyalty: 65, impaling: 66, riptide: 67, channeling: 68,
+    silk_touch: 33, unbreaking: 34, fortune: 35, power: 48, punch: 49, flame: 50, infinity: 51, luck_of_the_sea: 61, lure: 62, loyalty: 82, impaling: 80, riptide: 81, channeling: 83,
     mending: 70, vanishing_curse: 71 };
   const VARIANTS = new Set([1, 3, 5, 6, 12, 17, 18, 19, 24, 35, 38, 43, 95, 97, 98, 125, 139, 155, 159, 160, 161, 162, 168, 171, 175, 179, 181, 204, 251, 252, 259, 263, 311, 313]);
   const SLABS = new Set([44, 126, 182, 205, 312]);
@@ -54,48 +54,88 @@
     return String(v);
   };
   const num = v => (typeof v === 'bigint' ? Number(v) : +v || 0);
+  // Since 1.20.5 what an item carries is in components. This gives them back as the tag they were before.
+  function tagOf(j) {
+    const c = j.components;
+    if (!c) return j.tag || {};
+    const get = k => c['minecraft:' + k], t = {}, levels = v => Object.entries(v?.levels || v || {}).filter(([, l]) => typeof l === 'number').map(([id, lvl]) => ({ id, lvl }));
+    const ench = [...levels(get('enchantments')), ...levels(get('stored_enchantments'))];
+    if (ench.length) t.Enchantments = ench;
+    const name = get('custom_name'), lore = get('lore'), color = get('dyed_color');
+    if (name !== undefined || lore || color !== undefined) t.display = { ...(name !== undefined ? { Name: name } : {}), ...(lore ? { Lore: lore } : {}), ...(color !== undefined ? { color: color?.rgb ?? color } : {}) };
+    if (get('damage') !== undefined) t.Damage = get('damage');
+    if (get('repair_cost') !== undefined) t.RepairCost = get('repair_cost');
+    if (get('unbreakable')) t.Unbreakable = 1;
+    const p = get('potion_contents');
+    if (p) t.Potion = typeof p === 'string' ? p : p.potion;
+    const book = get('written_book_content') || get('writable_book_content');
+    if (book) Object.assign(t, { pages: (book.pages || []).map(x => x?.raw ?? x), ...(book.title ? { title: book.title.raw ?? book.title, author: book.author || '' } : {}) });
+    if (get('container')) t.BlockEntityTag = { Items: get('container').map(e => ({ ...e.item, Slot: e.slot })) };
+    return t;
+  }
   // A Java item as the PS4 writes it, or null when this edition has no such item.
   function item(j) {
-    const Nn = N();
-    let id = j.id;
+    const Nn = N(), I = PSE.items;
+    let id = j?.id;
     if (id === undefined) return null;
-    const count = j.Count ?? j.count ?? 1;
-    let damage = num(j.Damage), tag = j.tag || {};
-    let out = {};
-    if (typeof id === 'number') { if (id <= 0) return null; out.id = Nn.Str(String(id)); out.id = Nn.S(id); } else {
-      const name = id.replace(/^minecraft:/, '');
-      const known = PSE.catalog?.items;
-      let b = null;
-      try { b = PSE.javablocks.lookup(name, {}); } catch { b = null; }
-      if (b && b[0] && !/_(sword|pickaxe|axe|shovel|hoe|helmet|chestplate|leggings|boots|bucket|boat|spawn_egg|dye|banner_pattern)$/.test(name) && PSE.blockItemOk !== false && blockIsItem(name)) {
-        out.id = Nn.S(b[0]); damage = VARIANTS.has(b[0]) ? b[1] : SLABS.has(b[0]) ? b[1] & 7 : /anvil/.test(name) ? b[1] >> 2 : 0;
-      } else if (!known || known.includes('minecraft:' + name) || known.includes(name)) out.id = Nn.Str('minecraft:' + name);
-      else return null;
+    const count = j.Count ?? j.count ?? 1, tag = tagOf(j);
+    // Newer items keep their wear in the tag and have no data value beside the name.
+    const flat = j.Damage === undefined;
+    let damage = num(j.Damage ?? tag.Damage), out, name = '';
+    if (typeof id === 'number') { if (id <= 0) return null; out = Nn.S(id); name = I.nameOf(id) || ''; } else {
+      name = id.replace(/^minecraft:/, '');
+      const block = b => { out = Nn.S(b[0]); damage = VARIANTS.has(b[0]) ? b[1] : SLABS.has(b[0]) ? b[1] & 7 : 0; };
+      const old = I.FLAT.get(name), number = j.legacy ?? I.BLOCKS.indexOf(name);
+      if (flat && old) { [name, damage] = old; out = Nn.Str('minecraft:' + name); }
+      else if (!flat && I.known(name)) out = Nn.Str('minecraft:' + name);
+      else if (!flat && number > 0 && number < 256) out = Nn.S(number);
+      else {
+        let b = null;
+        try { if (blockIsItem(name) && !(flat && I.numberOf(name) > 255)) b = PSE.javablocks.lookup(name, {}); } catch { /* not a block */ }
+        // Numbers past 255 are other items, so a newer block goes by its name or not at all.
+        if (b?.[0] && b[0] < 256 && !/_(sword|pickaxe|axe|shovel|hoe|helmet|chestplate|leggings|boots|bucket|boat|spawn_egg|dye|banner_pattern)$/.test(name)) block(b);
+        else if (/_spawn_egg$/.test(name)) { tag.EntityTag ||= { id: 'minecraft:' + name.replace(/_spawn_egg$/, '') }; name = 'spawn_egg'; out = Nn.Str('minecraft:spawn_egg'); }
+        else if (I.known(name)) out = Nn.Str('minecraft:' + name);
+        else return null;
+      }
     }
-    const ench = (tag.ench || tag.Enchantments || tag.StoredEnchantments || []).map(e => ({ id: typeof e.id === 'string' ? ENCH[e.id.replace(/^minecraft:/, '')] : e.id, lvl: e.lvl })).filter(e => e.id !== undefined);
-    const comp = j.components?.['minecraft:enchantments']?.levels;
-    if (comp) for (const [k, v] of Object.entries(comp)) if (ENCH[k.replace(/^minecraft:/, '')] !== undefined) ench.push({ id: ENCH[k.replace(/^minecraft:/, '')], lvl: v });
-    const t = {};
+    // Before 1.9 the data value said which potion it was, and whether it is thrown.
+    if (name === 'potion' && tag.Potion === undefined && damage) { tag.Potion = I.potionNamed(damage); if (damage & 16384) out = Nn.Str('minecraft:splash_potion'); damage = 0; }
+    const ench = [...(tag.ench || tag.Enchantments || []), ...(tag.StoredEnchantments || [])].map(e => ({ id: typeof e.id === 'string' ? ENCH[e.id.replace(/^minecraft:/, '')] : e.console ? e.id : ({ 65: 82, 66: 80, 67: 81, 68: 83 })[e.id] ?? e.id, lvl: e.lvl })).filter(e => e.id !== undefined);
+    const t = {}, d = tag.display || {};
     if (ench.length) t.ench = Nn.List(10, ench.map(e => Nn.C({ id: Nn.S(e.id), lvl: Nn.S(Math.min(255, num(e.lvl))) })));
-    const name = tag.display?.Name ?? j.components?.['minecraft:custom_name'];
-    if (name !== undefined) t.display = Nn.C({ Name: Nn.Str(plainText(name)) });
+    const disp = {};
+    if (d.Name !== undefined) disp.Name = Nn.Str(plainText(d.Name));
+    if (d.Lore?.length) disp.Lore = Nn.List(8, d.Lore.map(x => Nn.Str(plainText(x))));
+    if (d.color !== undefined) disp.color = Nn.I(d.color);
+    if (Object.keys(disp).length) t.display = Nn.C(disp);
+    if (tag.Potion) t.Potion = Nn.Str(tag.Potion);
+    if (tag.CustomPotionEffects?.length) t.CustomPotionEffects = Nn.List(10, tag.CustomPotionEffects.filter(e => e.Id !== undefined).map(e => Nn.C({ Id: Nn.B(e.Id), Amplifier: Nn.B(e.Amplifier || 0), Duration: Nn.I(e.Duration || 0), Ambient: Nn.B(e.Ambient || 0), ShowParticles: Nn.B(e.ShowParticles ?? 1) })));
+    if (num(tag.Unbreakable)) t.Unbreakable = Nn.B(1);
+    if (num(tag.RepairCost)) t.RepairCost = Nn.I(num(tag.RepairCost));
+    if (tag.pages?.length) t.pages = Nn.List(8, tag.pages.map(x => Nn.Str(plainText(x))));
+    for (const k of ['title', 'author']) if (tag[k]) t[k] = Nn.Str(tag[k]);
+    if (tag.EntityTag?.id) t.EntityTag = Nn.C({ id: Nn.Str(tag.EntityTag.id) });
+    if (tag.Fireworks) t.Fireworks = Nn.C({ Flight: Nn.B(tag.Fireworks.Flight || 1), Explosions: Nn.List(10, (tag.Fireworks.Explosions || []).map(e => Nn.C({ Type: Nn.B(e.Type || 0), Trail: Nn.B(e.Trail || 0), Flicker: Nn.B(e.Flicker || 0), Colors: { t: 11, v: [...(e.Colors || [])] }, FadeColors: { t: 11, v: [...(e.FadeColors || [])] } }))) });
     const inner = tag.BlockEntityTag?.Items;
     if (inner) { const list = inner.map(item).filter(Boolean); if (list.length) t.BlockEntityTag = Nn.C({ Items: Nn.List(10, list) }); }
-    const c = { Slot: Nn.B(j.Slot ?? 0), id: out.id, Damage: Nn.S(damage), Count: Nn.B(Math.max(1, Math.min(127, num(count)))) };
+    const c = { Slot: Nn.B(j.Slot ?? 0), id: out, Damage: Nn.S(damage), Count: Nn.B(Math.max(1, Math.min(127, num(count)))) };
     if (Object.keys(t).length) c.tag = Nn.C(t);
     return Nn.C(c);
   }
   // Names that are blocks and also what the block is as an item.
   const blockIsItem = name => !/^(water|lava|fire|soul_fire|air|cave_air|void_air|nether_portal|end_portal|end_gateway|moving_piston|piston_head|bubble_column|tripwire|redstone_wire|frosted_ice|farmland|dirt_path|grass_path|.*_wall_(sign|banner|torch|head|skull)|.*_stem|attached_.*|kelp_plant|tall_seagrass|.*_cauldron|potted_.*|lava_cauldron)$/.test(name);
   const ITEMS = /^(chest|trapped_chest|barrel|furnace|blast_furnace|smoker|dispenser|dropper|hopper|brewing_stand|.*shulker_box)$/;
+  // Block entity names before 1.11.
+  const OLD_TILE = { Chest: 'chest', EnderChest: 'ender_chest', Furnace: 'furnace', Trap: 'dispenser', Dropper: 'dropper', Hopper: 'hopper', Cauldron: 'brewing_stand', Sign: 'sign', Skull: 'skull', Banner: 'banner', Beacon: 'beacon', Music: 'noteblock', DLDetector: 'daylight_detector', Airportal: 'end_portal', FlowerPot: 'flower_pot', RecordPlayer: 'jukebox' };
   // A Java block entity as the PS4 keeps it, or null.
   function tile(t, at) {
-    const Nn = N(), id = String(t.id || '').replace(/^minecraft:/, ''), base = { x: Nn.I(at[0]), y: Nn.I(at[1]), z: Nn.I(at[2]) };
+    const Nn = N(), given = String(t.id || '').replace(/^minecraft:/, ''), id = OLD_TILE[given] || given, base = { x: Nn.I(at[0]), y: Nn.I(at[1]), z: Nn.I(at[2]) };
     const named = n => Nn.Str('minecraft:' + n);
     if (ITEMS.test(id) || (t.Items && /chest|barrel|box|hopper|furnace|dispenser|dropper/i.test(id))) {
       const name = /shulker_box$/.test(id) ? 'shulker_box' : id === 'barrel' ? 'barrel' : id === 'trapped_chest' ? 'chest' : id === 'blast_furnace' || id === 'smoker' ? 'furnace' : id;
       const items = (t.Items || []).map(item).filter(Boolean);
-      return Nn.C({ id: named(name), ...base, Lock: Nn.Str(''), Items: Nn.List(items.length ? 10 : 0, items) });
+      return Nn.C({ id: named(name), ...base, Lock: Nn.Str(''), Items: Nn.List(items.length ? 10 : 0, items), ...(t.CustomName ? { CustomName: Nn.Str(plainText(t.CustomName)) } : {}) });
     }
     if (id === 'sign' || id === 'hanging_sign') {
       const lines = t.front_text?.messages || [t.Text1, t.Text2, t.Text3, t.Text4];
@@ -104,12 +144,22 @@
       return Nn.C(o);
     }
     if (id === 'bed' && t.color !== undefined) return Nn.C({ id: named('bed'), color: Nn.I(t.color), ...base });
-    if (id === 'banner') return Nn.C({ id: named('banner'), Base: Nn.I(t.Base ?? 0), Type: Nn.I(0), Patterns: Nn.List(0, []), ...base });
+    if (id === 'banner') return Nn.C({ id: named('banner'), Base: Nn.I(t.Base ?? 0), Type: Nn.I(0), Patterns: patterns(t), ...base });
+    if (id === 'flower_pot') {
+      const n = typeof t.Item === 'string' ? PSE.items.BLOCKS.indexOf(t.Item.replace(/^minecraft:/, '')) : t.Item || 0;
+      return Nn.C({ id: named('flower_pot'), Item: Nn.I(Math.max(0, n)), Data: Nn.I(t.Data || 0), ...base });
+    }
+    if (id === 'jukebox') { const r = t.RecordItem && item(t.RecordItem); return r ? Nn.C({ id: named('jukebox'), RecordItem: r, ...base }) : null; }
     if (id === 'skull' || id === 'player_head') return Nn.C({ id: named('skull'), SkullType: Nn.B(t.SkullType ?? 3), Rot: Nn.B(t.Rot ?? 0), ExtraType: Nn.Str(''), ...base });
     if (id === 'beacon') return Nn.C({ id: named('beacon'), ...base, Levels: Nn.I(t.Levels ?? 0), Primary: Nn.I(t.Primary ?? -1), Secondary: Nn.I(t.Secondary ?? -1) });
     if (id === 'noteblock' || id === 'note_block') return Nn.C({ id: named('noteblock'), ...base, note: Nn.B(t.note ?? 0), powered: Nn.B(0) });
     if (id === 'daylight_detector' || id === 'end_portal' || id === 'ender_chest') return Nn.C({ id: Nn.Str('minecraft:' + (id === 'ender_chest' ? 'ender_Chest' : id)), ...base });
     return null;
+  }
+  // The patterns on a banner: a short code and a dye number each.
+  function patterns(t) {
+    const Nn = N(), v = (t.Patterns || []).filter(p => typeof p.Pattern === 'string' && typeof p.Color === 'number').map(p => Nn.C({ Pattern: Nn.Str(p.Pattern), Color: Nn.I(p.Color) }));
+    return Nn.List(v.length ? 10 : 0, v);
   }
   const SKULL = { skeleton: 0, wither_skeleton: 1, zombie: 2, player: 3, creeper: 4, dragon: 5, piglin: 2 };
   // Block entities that this edition keeps for a block even when Java does not (colour in the name, for one).

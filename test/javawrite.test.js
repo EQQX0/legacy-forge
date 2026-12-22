@@ -1,5 +1,5 @@
 const test = require('node:test'), assert = require('node:assert'), zlib = require('zlib'), fs = require('fs');
-for (const f of ['nbt', 'terrain', 'schem', 'javablocks', 'legacychunk', 'javaworld', 'javachunk', 'javawrite']) require(`../src/${f}.js`);
+for (const f of ['nbt', 'terrain', 'schem', 'javablocks', 'gamerules', 'items', 'legacychunk', 'javaworld', 'javachunk', 'javawrite']) require(`../src/${f}.js`);
 test('a PS4 chunk written as Java 1.12 reads back as the same blocks, through the Java reader', async () => {
   const name = fs.readdirSync('test/fixtures/regions').find(f => /^GAMEDATA_0000/.test(f));
   const b = PSE.terrain.unpack(new Uint8Array(fs.readFileSync('test/fixtures/regions/' + name))), d = new DataView(b.buffer);

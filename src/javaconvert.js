@@ -40,28 +40,31 @@
   }
 
   // world: from PSE.javaworld.open. opts: { size: chunks across the overworld, hellScale, onProgress(done, total, text), cancelled() }.
-  // Returns { files, chunks, unknown: Map name -> blocks, spawn, shift }.
+  // opts.stay keeps every block where it was and centres the limits on the spawn instead.
+  // Returns { files, chunks, unknown: Map name -> blocks, spawn, shift, left: overworld chunks outside the limits }.
   async function convert(world, opts = {}) {
-    const { size = 54, hellScale = 3, onProgress = () => {}, cancelled = () => false, keepRaw = false } = opts;
+    const { size = 54, hellScale = 3, onProgress = () => {}, cancelled = () => false, keepRaw = false, stay = false } = opts;
     const N = PSE.nbt, L = PSE.legacychunk, C = PSE.javachunk;
     // Move the world so its spawn chunk is the middle of this one.
-    const shift = [-(world.spawn[0] >> 4), -(world.spawn[2] >> 4)];
+    const at = [world.spawn[0] >> 4, world.spawn[2] >> 4], shift = stay ? [0, 0] : [-at[0], -at[1]];
+    const box = (n, scale, by) => ({ n, by, lo: at.map(c => (stay ? Math.trunc(c / scale) : 0) - Math.floor(n / 2)) });
     const limits = {
-      0: { lo: -Math.floor(size / 2), n: size, by: shift },
-      '-1': { lo: -Math.floor(Math.floor(size / hellScale) / 2), n: Math.floor(size / hellScale), by: [Math.trunc(shift[0] / hellScale), Math.trunc(shift[1] / hellScale)] },
-      1: { lo: -END_CHUNKS / 2, n: END_CHUNKS, by: [0, 0] },
+      0: box(size, 1, shift),
+      '-1': box(Math.floor(size / hellScale), hellScale, [Math.trunc(shift[0] / hellScale), Math.trunc(shift[1] / hellScale)]),
+      1: { n: stay ? size : END_CHUNKS, by: [0, 0], lo: Array(2).fill(-(stay ? size : END_CHUNKS) / 2) },
     };
     const jobs = [], unknown = new Map(), files = [], time = (Math.floor(Date.now() / 1000)) >>> 0;
     for (const dim of [0, -1, 1]) for (const e of world.list(dim)) jobs.push([dim, e]);
     let done = 0, total = 0;
-    const inBox = (dim, cx, cz) => { const l = limits[dim]; return cx >= l.lo && cx < l.lo + l.n && cz >= l.lo && cz < l.lo + l.n; };
+    const inBox = (dim, cx, cz) => { const l = limits[dim]; return cx >= l.lo[0] && cx < l.lo[0] + l.n && cz >= l.lo[1] && cz < l.lo[1] + l.n; };
     // Skip regions that are wholly outside the box before reading them.
     const wanted = jobs.filter(([dim, e]) => {
       const l = limits[dim], [bx, bz] = l.by;
       const cx0 = (e.kind === 'region' ? e.rx * 32 : e.cx) + bx, cz0 = (e.kind === 'region' ? e.rz * 32 : e.cz) + bz, span = e.kind === 'region' ? 32 : 1;
-      return cx0 + span > l.lo && cx0 < l.lo + l.n && cz0 + span > l.lo && cz0 < l.lo + l.n;
+      return cx0 + span > l.lo[0] && cx0 < l.lo[0] + l.n && cz0 + span > l.lo[1] && cz0 < l.lo[1] + l.n;
     });
     total = wanted.length;
+    let left = jobs.filter(([dim]) => dim === 0).length - wanted.filter(([dim]) => dim === 0).length;
     const out = { 0: [], '-1': [], 1: [] };
     let count = 0;
     for (const [dim, e] of wanted) {
@@ -71,7 +74,7 @@
       const l = limits[dim], [bx, bz] = l.by;
       for (const { x, z, tag } of await world.chunks(e)) {
         const cx = x + bx, cz = z + bz;
-        if (!inBox(dim, cx, cz)) continue;
+        if (!inBox(dim, cx, cz)) { if (dim === 0) left++; continue; }
         let c;
         try { c = C.decode(tag, { dim, minY: tag.yPos !== undefined ? tag.yPos * 16 : (tag.Level?.Sections || tag.sections || []).reduce((m, s) => Math.min(m, s.Y * 16), 0) }); } catch { continue; }
         if (!c || !c.any) continue;
@@ -87,7 +90,7 @@
     for (const dim of [0, -1, 1]) files.push(...regionFiles(dim, out[dim]));
     onProgress(total, total, `${count} chunks`);
     const spawn = [world.spawn[0] + shift[0] * 16, Math.max(1, Math.min(255, world.spawn[1])), world.spawn[2] + shift[1] * 16];
-    return { files, chunks: count, unknown, spawn, shift, raws: keepRaw ? out : null };
+    return { files, chunks: count, unknown, spawn, shift, left, raws: keepRaw ? out : null };
   }
   PSE.javaconvert = { convert, regionFiles, stored };
 })();

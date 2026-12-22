@@ -1,5 +1,5 @@
 // Opens a Bedrock Edition world (a .mcworld zip or its folder) so the Java converter can read its chunks.
-// Blocks keep their type but lose their facing: Bedrock's block states are not the ones this edition uses.
+// Blocks keep their type, and the ones that hold something keep their facing. The rest lose it: Bedrock's block states are not the ones this edition uses.
 (() => {
   const PSE = (globalThis.PSE ||= {});
   const dec = new TextDecoder();
@@ -38,6 +38,11 @@
     concrete_powder: s => s.color && `${color(s.color)}_concrete_powder`, stained_glass: s => s.color && `${color(s.color)}_stained_glass`, stained_glass_pane: s => s.color && `${color(s.color)}_stained_glass_pane`,
     stained_hardened_clay: s => s.color && `${color(s.color)}_terracotta`, hardened_clay: () => 'terracotta',
   };
+  // Which way a block faces, from either of the two states Bedrock has used for it.
+  const facing = s => ({
+    ...(s['minecraft:cardinal_direction'] ? { facing: s['minecraft:cardinal_direction'] } : s.facing_direction !== undefined ? { facing: ['down', 'up', 'north', 'south', 'west', 'east'][s.facing_direction] } : {}),
+    ...(s.ground_sign_direction !== undefined ? { rotation: String(s.ground_sign_direction) } : {}),
+  });
   let legacy = null;
   const legacyId = name => {
     if (!legacy) { const BW = PSE.bedrockwrite; legacy = new Map(); BW.NAMES.forEach((n, i) => { if (n && !legacy.has(n)) legacy.set(n, i); }); for (const [id, [n]] of Object.entries(BW.EXTRA)) if (!legacy.has(n)) legacy.set(n, +id); }
@@ -46,8 +51,13 @@
   // A palette entry as the Java chunk reader wants it.
   function entry(e) {
     const name = String(e.name || 'minecraft:air').replace(/^minecraft:/, ''), states = e.states || {};
+    if (name === 'shulker_box' && e.val !== undefined && !e.states) return { Name: 'minecraft:air', Legacy: [219 + (e.val & 15), 1] };
+    if (name === 'undyed_shulker_box') return { Name: 'minecraft:air', Legacy: [260, 1] };
     if (e.val !== undefined && !e.states && legacyId(name) !== undefined) return { Name: 'minecraft:air', Legacy: [legacyId(name), e.val & 15] };
-    const flat = FLAT[name]?.(states);
+    const flat = FLAT[name]?.(states), sign = /^(?:(.+)_)?(standing|wall)_sign$/.exec(name);
+    if (sign) return { Name: `minecraft:${(sign[1] || 'oak').replace('darkoak', 'dark_oak')}_${sign[2] === 'wall' ? 'wall_' : ''}sign`, Properties: facing(states) };
+    if (/^lit_(furnace|blast_furnace|smoker)$/.test(name)) return { Name: 'minecraft:' + name.slice(4), Properties: { ...facing(states), lit: 'true' } };
+    if (/chest$|furnace$|^(smoker|barrel|hopper|dispenser|dropper)$/.test(name)) return { Name: 'minecraft:' + name, Properties: facing(states) };
     return { Name: 'minecraft:' + (flat || name), Properties: {} };
   }
   const BITS_OK = new Set([1, 2, 3, 4, 5, 6, 8, 16]);
@@ -105,6 +115,12 @@
     }
     return out;
   }
+  // The block entities of a chunk, one compound after another, as Java ones.
+  function tiles(v) {
+    const out = [];
+    try { for (let p = 0; v && p < v.length;) { const r = lenbt(v, p); p = r.end; const t = PSE.items.fromBedrockTile(r.value); if (t) out.push(t); } } catch { /* what was read before the damage stays */ }
+    return out;
+  }
   const hexOf = k => [...k].map(c => c.toString(16).padStart(2, '0')).join('');
 
   // source: { files }. The same shape as a Java world, so PSE.javaconvert can take it.
@@ -120,13 +136,13 @@
     for (const [, { key, value }] of db) {
       if (!value || (key.length !== 9 && key.length !== 10 && key.length !== 13 && key.length !== 14)) continue;
       const d = new DataView(key.buffer, key.byteOffset, key.byteLength), dimId = key.length >= 13 ? d.getInt32(8, true) : 0, at = key.length >= 13 ? 12 : 8, tag = key[at];
-      if (![0x2f, 0x2b, 0x2d].includes(tag) || (tag === 0x2f ? key.length !== at + 2 : key.length !== at + 1)) continue;
+      if (![0x2f, 0x2b, 0x2d, 0x31].includes(tag) || (tag === 0x2f ? key.length !== at + 2 : key.length !== at + 1)) continue;
       const dim = dimId === 1 ? -1 : dimId === 2 ? 1 : dimId === 0 ? 0 : null;
       if (dim === null) continue;
       const cx = d.getInt32(0, true), cz = d.getInt32(4, true), id = cx + ',' + cz, m = dims[dim];
       if (!m.has(id)) m.set(id, { cx, cz, subs: new Map(), two: null, three: null });
       const c = m.get(id);
-      if (tag === 0x2f) c.subs.set(new DataView(key.buffer, key.byteOffset, key.byteLength).getInt8(at + 1), value); else if (tag === 0x2d) c.two = value; else c.three = value;
+      if (tag === 0x2f) c.subs.set(new DataView(key.buffer, key.byteOffset, key.byteLength).getInt8(at + 1), value); else if (tag === 0x2d) c.two = value; else if (tag === 0x31) c.tiles = value; else c.three = value;
     }
     if (!dims[0].size && !dims[-1].size && !dims[1].size) throw new Error('That world has no chunks in it.');
     return {
@@ -137,9 +153,9 @@
       async chunks(e) {
         const c = e.c, ys = [...c.subs.keys()], low = ys.length ? Math.min(...ys) : 0, sections = [];
         for (const [Y, v] of c.subs) { try { const s = section(v, Y); if (s) sections.push(s); } catch { /* a damaged subchunk is left out */ } }
-        return [{ x: c.cx, z: c.cz, tag: { xPos: c.cx, zPos: c.cz, yPos: low, sections, Biomes: biomes(c.two, c.three, low) } }];
+        return [{ x: c.cx, z: c.cz, tag: { xPos: c.cx, zPos: c.cz, yPos: low, sections, Biomes: biomes(c.two, c.three, low), block_entities: tiles(c.tiles) } }];
       },
     };
   }
-  PSE.bedrockworld = { open, lenbt, section, entry };
+  PSE.bedrockworld = { open, lenbt, section, entry, legacyId };
 })();

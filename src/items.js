@@ -1,0 +1,264 @@
+// What is inside a world's blocks (chests, signs, pots, heads) and the items in them, as each edition keeps them.
+// The PS4 form is the middle: PSE.javachunk turns the others into it, and this file turns it into Java and Bedrock.
+(() => {
+  const PSE = (globalThis.PSE ||= {});
+  const N = () => PSE.nbt;
+  const bare = s => String(s).replace(/^minecraft:/, '');
+  const COLORS = 'white orange magenta light_blue yellow lime pink gray light_gray cyan purple blue brown green red black'.split(' ');
+  // Java's names for block numbers 0 to 255, as 1.8 to 1.12 use them.
+  const BLOCKS = ('air stone grass dirt cobblestone planks sapling bedrock flowing_water water flowing_lava lava sand gravel gold_ore iron_ore coal_ore log leaves sponge glass lapis_ore lapis_block dispenser sandstone noteblock bed golden_rail detector_rail sticky_piston web tallgrass deadbush piston piston_head wool piston_extension yellow_flower red_flower brown_mushroom red_mushroom gold_block iron_block double_stone_slab stone_slab brick_block tnt bookshelf mossy_cobblestone obsidian torch fire mob_spawner oak_stairs chest redstone_wire diamond_ore diamond_block crafting_table wheat farmland furnace lit_furnace standing_sign wooden_door ladder rail stone_stairs wall_sign lever stone_pressure_plate iron_door wooden_pressure_plate redstone_ore lit_redstone_ore unlit_redstone_torch redstone_torch stone_button snow_layer ice snow cactus clay reeds jukebox fence pumpkin netherrack soul_sand glowstone portal lit_pumpkin cake unpowered_repeater powered_repeater stained_glass trapdoor monster_egg stonebrick brown_mushroom_block red_mushroom_block iron_bars glass_pane melon_block pumpkin_stem melon_stem vine fence_gate brick_stairs stone_brick_stairs mycelium waterlily nether_brick nether_brick_fence nether_brick_stairs nether_wart enchanting_table brewing_stand cauldron end_portal end_portal_frame end_stone dragon_egg redstone_lamp lit_redstone_lamp double_wooden_slab wooden_slab cocoa sandstone_stairs emerald_ore ender_chest tripwire_hook tripwire emerald_block spruce_stairs birch_stairs jungle_stairs command_block beacon cobblestone_wall flower_pot carrots potatoes wooden_button skull anvil trapped_chest light_weighted_pressure_plate heavy_weighted_pressure_plate unpowered_comparator powered_comparator daylight_detector redstone_block quartz_ore hopper quartz_block quartz_stairs activator_rail dropper stained_hardened_clay stained_glass_pane leaves2 log2 acacia_stairs dark_oak_stairs slime barrier iron_trapdoor prismarine sea_lantern hay_block carpet hardened_clay coal_block packed_ice double_plant standing_banner wall_banner daylight_detector_inverted red_sandstone red_sandstone_stairs double_stone_slab2 stone_slab2 spruce_fence_gate birch_fence_gate jungle_fence_gate dark_oak_fence_gate acacia_fence_gate spruce_fence birch_fence jungle_fence dark_oak_fence acacia_fence spruce_door birch_door jungle_door acacia_door dark_oak_door end_rod chorus_plant chorus_flower purpur_block purpur_pillar purpur_stairs purpur_double_slab purpur_slab end_bricks beetroots grass_path end_gateway repeating_command_block chain_command_block frosted_ice magma nether_wart_block red_nether_brick bone_block structure_void observer white_shulker_box orange_shulker_box magenta_shulker_box light_blue_shulker_box yellow_shulker_box lime_shulker_box pink_shulker_box gray_shulker_box silver_shulker_box cyan_shulker_box purple_shulker_box blue_shulker_box brown_shulker_box green_shulker_box red_shulker_box black_shulker_box white_glazed_terracotta orange_glazed_terracotta magenta_glazed_terracotta light_blue_glazed_terracotta yellow_glazed_terracotta lime_glazed_terracotta pink_glazed_terracotta gray_glazed_terracotta silver_glazed_terracotta cyan_glazed_terracotta purple_glazed_terracotta blue_glazed_terracotta brown_glazed_terracotta green_glazed_terracotta red_glazed_terracotta black_glazed_terracotta concrete concrete_powder - - structure_block').split(' ');
+  const BLOCK = new Map(BLOCKS.map((n, i) => [n, i]).filter(([n]) => n !== '-'));
+
+  // ---- Names: Java 1.13 and up on the left, the older name and data value the PS4 has on the right ----
+  const FLAT = new Map();
+  for (const pair of `bone_meal=dye:15 lapis_lazuli=dye:4 cocoa_beans=dye:3 ink_sac=dye:0 cod=fish salmon=fish:1 tropical_fish=fish:2 pufferfish=fish:3 cooked_cod=cooked_fish cooked_salmon=cooked_fish:1
+    charcoal=coal:1 enchanted_golden_apple=golden_apple:1 melon_slice=melon glistering_melon_slice=speckled_melon sugar_cane=reeds nether_brick=netherbrick firework_rocket=fireworks firework_star=firework_charge
+    popped_chorus_fruit=chorus_fruit_popped oak_boat=boat oak_door=wooden_door oak_sign=sign spruce_sign=sign_spruce birch_sign=sign_birch jungle_sign=sign_jungle acacia_sign=sign_acacia dark_oak_sign=sign_dark_oak
+    scute=turtle_shell_piece turtle_scute=turtle_shell_piece nautilus_shell=nautilus heart_of_the_sea=nautilus_core cod_bucket=fish_bucket pufferfish_bucket=puffer_bucket tropical_fish_bucket=tropical_bucket
+    skeleton_skull=skull wither_skeleton_skull=skull:1 zombie_head=skull:2 player_head=skull:3 creeper_head=skull:4 dragon_head=skull:5 shulker_box=undyed_shulker_box
+    melon=melon_block carved_pumpkin=pumpkin jack_o_lantern=lit_pumpkin spawner=mob_spawner cobweb=web bricks=brick_block note_block=noteblock powered_rail=golden_rail
+    chipped_anvil=anvil:1 damaged_anvil=anvil:2 barrel=chest`.split(/\s+/)) {
+    const [name, old] = pair.split('='), [n, d] = old.split(':');
+    FLAT.set(name, [n, +(d || 0)]);
+  }
+  ['black', 'red', 'green', 'brown', 'blue', 'purple', 'cyan', 'light_gray', 'gray', 'pink', 'lime', 'yellow', 'light_blue', 'magenta', 'orange', 'white'].forEach((c, i) => FLAT.set(c + '_dye', ['dye', i]));
+  COLORS.forEach((c, i) => { FLAT.set(c + '_bed', ['bed', i]); FLAT.set(c + '_banner', ['banner', 15 - i]); });
+  for (const r of '13 cat blocks chirp far mall mellohi stal strad ward 11 wait'.split(' ')) FLAT.set('music_disc_' + r, ['record_' + r, 0]);
+  FLAT.set('light_gray_shulker_box', ['silver_shulker_box', 0]);
+  // The other way. The first name listed for an old one wins, apart from the dyes, where the plain colour does.
+  const BACK = new Map();
+  for (const [name, [n, d]] of FLAT) if (!['barrel', 'turtle_scute', 'melon', 'carved_pumpkin', 'bone_meal', 'lapis_lazuli', 'cocoa_beans', 'ink_sac'].includes(name) && !BACK.has(n + ':' + d)) BACK.set(n + ':' + d, name);
+  // Items the PS4 has that the site's own list of items to pick from leaves out.
+  const MORE = { dye: 351, fish: 349, cooked_fish: 350, banner: 425 };
+  const known = n => n in MORE || !PSE.catalog?.items || PSE.catalog.items.includes(n) || PSE.catalog.items.includes('minecraft:' + n);
+  const numberOf = n => MORE[n] ?? PSE.gamerules?.ids.get(n) ?? BLOCK.get(n);
+  let byNumber = null;
+  const nameOf = id => {
+    if (id < 256) return BLOCKS[id];
+    byNumber ||= new Map([...(PSE.gamerules?.ids || []), ...Object.entries(MORE)].map(([n, i]) => [i, n]));
+    return byNumber.get(id);
+  };
+  const WEARS = /_(sword|pickaxe|axe|shovel|hoe|helmet|chestplate|leggings|boots)$|^(bow|crossbow|shield|shears|fishing_rod|flint_and_steel|elytra|trident|carrot_on_a_stick)$/;
+
+  // ---- Potions ----
+  // Before 1.9 a potion was a number: its kind, 32 for strong, 64 for long, 8192 to drink or 16384 to throw.
+  const KIND = { regeneration: 1, swiftness: 2, fire_resistance: 3, poison: 4, healing: 5, night_vision: 6, weakness: 8, strength: 9, slowness: 10, leaping: 11, harming: 12, water_breathing: 13, invisibility: 14 };
+  const potionNumber = (name, thrown) => {
+    const n = bare(name || 'water'), [, more, kind] = /^(?:(strong|long)_)?(.+)$/.exec(n);
+    if (KIND[kind]) return KIND[kind] | (more === 'strong' ? 32 : more === 'long' ? 64 : 0) | (thrown ? 16384 : 8192);
+    return n === 'awkward' ? 16 : n === 'thick' ? 32 : n === 'mundane' ? 8192 : 0;
+  };
+  const potionNamed = d => {
+    const kind = Object.keys(KIND).find(k => KIND[k] === (d & 15));
+    if (kind) return 'minecraft:' + (d & 32 ? 'strong_' : d & 64 ? 'long_' : '') + kind;
+    return 'minecraft:' + (d === 16 ? 'awkward' : d === 32 ? 'thick' : d & 8192 ? 'mundane' : 'water');
+  };
+  const BREWS = 'water mundane long_mundane thick awkward night_vision long_night_vision invisibility long_invisibility leaping long_leaping strong_leaping fire_resistance long_fire_resistance swiftness long_swiftness strong_swiftness slowness long_slowness water_breathing long_water_breathing healing strong_healing harming strong_harming poison long_poison strong_poison regeneration long_regeneration strong_regeneration strength long_strength strong_strength weakness long_weakness wither turtle_master long_turtle_master strong_turtle_master slow_falling long_slow_falling strong_slowness'.split(' ');
+
+  // ---- Enchantments, by the PS4's number ----
+  const JAVA_ENCH = { 80: 66, 81: 67, 82: 65, 83: 68 };
+  const BEDROCK_ENCH = { 0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 6, 6: 8, 7: 5, 8: 7, 9: 25, 10: 27, 16: 9, 17: 10, 18: 11, 19: 12, 20: 13, 21: 14, 32: 15, 33: 16, 34: 17, 35: 18, 48: 19, 49: 20, 50: 21, 51: 22, 61: 23, 62: 24, 70: 26, 71: 28, 80: 29, 81: 30, 82: 31, 83: 32 };
+  const FROM_BEDROCK = new Map(Object.entries(BEDROCK_ENCH).map(([a, b]) => [b, +a]));
+  const enchants = (tag, map) => N().List(10, tag.ench.v.filter(e => map(e.v.id.v) !== undefined).map(e => N().C({ id: N().S(map(e.v.id.v)), lvl: N().S(e.v.lvl.v) })));
+
+  // ---- Items ----
+  const ATTR = { 0: 'generic.maxHealth', 2: 'generic.knockbackResistance', 3: 'generic.movementSpeed', 4: 'generic.attackDamage', 7: 'generic.attackSpeed', 8: 'generic.armor', 9: 'generic.armorToughness', 10: 'generic.luck' };
+  const CONSOLE_ONLY = ['ownerID', 'createdByRestricted', 'createdOnHost'];
+  // Name and data value of a PS4 item, whichever way it is written.
+  const plainItem = c => {
+    const id = c.v.id;
+    if (!id) return null;
+    const name = id.t === 8 && !/^\d+$/.test(id.v) ? bare(id.v) : nameOf(+id.v);
+    return name && name !== 'air' ? { name, damage: c.v.Damage?.v || 0 } : null;
+  };
+  const JAVA_NAME = { undyed_shulker_box: 'purple_shulker_box', nautilus: 'nautilus_shell', nautilus_core: 'heart_of_the_sea', turtle_shell_piece: 'scute', fish_bucket: 'cod_bucket', puffer_bucket: 'pufferfish_bucket', tropical_bucket: 'tropical_fish_bucket' };
+  // The highest item number each version of Java has. 1.12 keeps what it does not know for newer versions to open.
+  const LAST = { '1.12': Infinity, '1.11': 452, '1.10': 448, '1.9': 448, '1.8': 431, '1.7': 421 };
+  const age = v => +v.split('.')[1];
+  const hasItem = (name, version) => {
+    if (LAST[version] === Infinity) return true;
+    const n = numberOf(name);
+    return n !== undefined && (n < 256 ? PSE.javawrite.HAS[version](n) : n <= LAST[version] || (n >= 2256 && n <= 2267));
+  };
+  const jsonText = s => JSON.stringify({ text: s });
+  // A PS4 item in an old Java world, or null when that version has nothing like it. lost: Map name -> how many.
+  function toJava(c, version, lost) {
+    const Nn = N(), p = plainItem(c);
+    if (!p) return null;
+    const v = age(version);
+    let { name, damage } = p;
+    if (name.startsWith('sign_')) name = 'sign';
+    name = JAVA_NAME[name] || name;
+    const tag = c.v.tag ? { ...c.v.tag.v } : {};
+    if (!hasItem(name, version)) {
+      if (/shulker_box$/.test(name)) name = 'chest';
+      else if (/^(splash|lingering)_potion$/.test(name)) { damage = v < 9 ? potionNumber(tag.Potion?.v, true) : damage; name = v < 9 ? 'potion' : 'splash_potion'; }
+      else if (/^(tipped|spectral)_arrow$/.test(name)) { name = 'arrow'; delete tag.Potion; }
+      else if (/_boat$/.test(name)) name = 'boat';
+      else { lost?.set(name, (lost.get(name) || 0) + (c.v.Count?.v || 1)); return null; }
+    } else if (name === 'potion' && v < 9) damage = potionNumber(tag.Potion?.v, false);
+    if (v < 9) delete tag.Potion;
+    for (const k of CONSOLE_ONLY) delete tag[k];
+    if (tag.ench) {
+      const list = enchants(tag, id => JAVA_ENCH[id] ?? id);
+      delete tag.ench;
+      if (list.v.length) tag[name === 'enchanted_book' ? 'StoredEnchantments' : 'ench'] = list;
+    }
+    if (tag.AttributeModifiers) tag.AttributeModifiers = Nn.List(10, tag.AttributeModifiers.v.map((a, i) => {
+      const attr = a.v.AttributeName?.v || ATTR[a.v.ID?.v];
+      return attr && Nn.C({ AttributeName: Nn.Str(attr), Name: Nn.Str(attr), Amount: a.v.Amount || Nn.D(0), Operation: a.v.Operation || Nn.I(0), UUIDMost: Nn.L(1), UUIDLeast: Nn.L((a.v.UUID?.v || 0) * 16 + i + 1), ...(a.v.Slot ? { Slot: a.v.Slot } : {}) });
+    }).filter(Boolean));
+    if (name === 'written_book' && tag.pages && v >= 8) tag.pages = Nn.List(8, tag.pages.v.map(x => Nn.Str(jsonText(x.v))));
+    if (tag.BlockEntityTag) {
+      const be = { ...tag.BlockEntityTag.v };
+      if (be.Items) be.Items = list(be.Items.v.map(i => toJava(i, version, lost)));
+      tag.BlockEntityTag = Nn.C(be);
+    }
+    const out = { ...(c.v.Slot ? { Slot: c.v.Slot } : {}), id: v < 8 ? Nn.S(numberOf(name)) : Nn.Str('minecraft:' + name), Count: c.v.Count || Nn.B(1), Damage: Nn.S(damage) };
+    if (Object.keys(tag).length) out.tag = Nn.C(tag);
+    return Nn.C(out);
+  }
+  const list = items => { const v = items.filter(Boolean); return N().List(v.length ? 10 : 0, v); };
+
+  // A PS4 item in a Bedrock world. Items take their newer names; blocks keep the older name with a data value, which the game upgrades.
+  const BEDROCK_NAME = { map: 'empty_map', filled_map: 'filled_map', nether_brick: 'netherbrick', scute: 'turtle_scute' };
+  function toBedrock(c) {
+    const Nn = N(), p = plainItem(c);
+    if (!p) return null;
+    const src = c.v.tag?.v || {}, tag = {}, box = /shulker_box$/.test(p.name), num = numberOf(p.name);
+    let { name, damage } = p;
+    if (box) { const i = COLORS.indexOf(name.replace('_shulker_box', '').replace('silver', 'light_gray')); name = i < 0 ? 'undyed_shulker_box' : COLORS[i] + '_shulker_box'; damage = 0; }
+    else if (WEARS.test(name)) { if (damage) tag.Damage = Nn.I(damage); damage = 0; }
+    else if (/potion$/.test(name)) damage = Math.max(0, BREWS.indexOf(bare(src.Potion?.v || 'water')));
+    else if (name === 'tipped_arrow') { name = 'arrow'; damage = Math.max(0, BREWS.indexOf(bare(src.Potion?.v || 'water'))) + 1; }
+    else if (name === 'spectral_arrow') name = 'arrow';
+    else if (name === 'bed' || name === 'banner') { /* the colour is the data value there too */ }
+    else if (name === 'spawn_egg' && src.EntityTag?.v.id) name = bare(src.EntityTag.v.id.v).toLowerCase() + '_spawn_egg';
+    else if (num === undefined || num > 255) { const flat = BACK.get(name + ':' + damage); if (flat) { name = flat; damage = 0; } name = BEDROCK_NAME[name] || name; }
+    else { const b = PSE.bedrockwrite.nameOf(num, damage); if (b) [name, damage] = b; }
+    if (src.ench) { const l = enchants(src, id => BEDROCK_ENCH[id]); if (l.v.length) tag.ench = l; }
+    const d = src.display?.v;
+    if (d) tag.display = Nn.C({ ...(d.Name ? { Name: d.Name } : {}), ...(d.Lore ? { Lore: d.Lore } : {}) });
+    if (d?.color) tag.customColor = Nn.I(d.color.v | 0xff000000);
+    for (const k of ['RepairCost', 'Unbreakable', 'title', 'author', 'generation']) if (src[k]) tag[k] = src[k];
+    if (src.pages) tag.pages = Nn.List(10, src.pages.v.map(x => Nn.C({ photoname: Nn.Str(''), text: Nn.Str(PSE.javachunk ? PSE.javachunk.plainText(x.v) : x.v) })));
+    if (src.BlockEntityTag?.v.Items) tag.Items = list(src.BlockEntityTag.v.Items.v.map(toBedrock));
+    const out = { ...(c.v.Slot ? { Slot: c.v.Slot } : {}), Name: Nn.Str('minecraft:' + name), Count: c.v.Count || Nn.B(1), Damage: Nn.S(damage), WasPickedUp: Nn.B(0) };
+    if (Object.keys(tag).length) out.tag = Nn.C(tag);
+    return Nn.C(out);
+  }
+  // A Bedrock item, read into plain values, as an item of Java 1.12 that PSE.javachunk.item takes.
+  function fromBedrock(j) {
+    if (!j?.Name) return null;
+    let name = bare(j.Name), damage = j.Damage || 0;
+    const t = j.tag || {}, tag = {};
+    const legacy = PSE.bedrockworld.legacyId(name);
+    if (/potion$/.test(name)) { tag.Potion = 'minecraft:' + (BREWS[damage] || 'water'); damage = 0; }
+    else if (name === 'arrow' && damage) { name = 'tipped_arrow'; tag.Potion = 'minecraft:' + (BREWS[damage - 1] || 'water'); damage = 0; }
+    else if (name === 'empty_map') name = 'map';
+    else if (name === 'netherbrick' || name === 'banner' || name === 'bed') { /* the same on both */ }
+    else if (/_spawn_egg$/.test(name)) { tag.EntityTag = { id: 'minecraft:' + name.replace(/_spawn_egg$/, '') }; name = 'spawn_egg'; }
+    else if (FLAT.has(name) && !(legacy !== undefined && damage)) [name, damage] = FLAT.get(name);
+    if (t.Damage) damage = t.Damage;
+    if (t.ench) tag.ench = t.ench.filter(e => FROM_BEDROCK.has(e.id)).map(e => ({ id: FROM_BEDROCK.get(e.id), lvl: e.lvl, console: true }));
+    if (t.display || t.customColor !== undefined) tag.display = { ...(t.display || {}), ...(t.customColor !== undefined ? { color: t.customColor & 0xffffff } : {}) };
+    for (const k of ['RepairCost', 'Unbreakable', 'title', 'author', 'generation']) if (t[k] !== undefined) tag[k] = t[k];
+    if (t.pages) tag.pages = t.pages.map(x => (typeof x === 'string' ? x : x.text || ''));
+    if (t.Items) tag.BlockEntityTag = { Items: t.Items.map(fromBedrock).filter(Boolean) };
+    return { Slot: j.Slot, id: 'minecraft:' + name, Count: j.Count ?? 1, Damage: damage, legacy, tag };
+  }
+
+  // ---- Blocks that hold something ----
+  const SHULKER = id => id === 260 || (id >= 219 && id <= 234);
+  const FURNACES = { 352: 61, 353: 62, 355: 61, 356: 62 };
+  // What a chest, barrel, furnace or sign is in a version that lacks it, so what is in it has somewhere to be: [id, data], or null.
+  // Plain and trapped chests take turns, because two of the same side by side would join into one.
+  function standIn(id, data, x, y, z) {
+    if (SHULKER(id) || id === 362) return [(x + y + z) & 1 ? 146 : 54, 2];
+    if (FURNACES[id]) return [FURNACES[id], data];
+    if (id >= 337 && id <= 341) return [63, data];
+    if (id >= 342 && id <= 346) return [68, data];
+    return null;
+  }
+  // The names before 1.11, and since which version each is there.
+  const OLD = { chest: 'Chest', ender_chest: 'EnderChest', furnace: 'Furnace', dispenser: 'Trap', dropper: 'Dropper', hopper: 'Hopper', brewing_stand: 'Cauldron', sign: 'Sign', skull: 'Skull', banner: 'Banner', beacon: 'Beacon', noteblock: 'Music',
+    daylight_detector: 'DLDetector', flower_pot: 'FlowerPot', jukebox: 'RecordPlayer', end_portal: 'Airportal', enchanting_table: 'EnchantTable', command_block: 'Control', comparator: 'Comparator', mob_spawner: 'MobSpawner', end_gateway: 'EndGateway', shulker_box: 'Chest', bed: '' };
+  const SINCE = { banner: 8, end_gateway: 9, mob_spawner: 9, bed: 12 };
+  const TILE = { barrel: 'chest', trapped_chest: 'chest', ender_Chest: 'ender_chest', blast_furnace: 'furnace', smoker: 'furnace' };
+  const tileName = t => { const n = bare(t.v.id?.v || ''); return TILE[n] || n; };
+  const blockAt = (blocks, t) => blocks[t.v.y.v * 256 + (t.v.z.v & 15) * 16 + (t.v.x.v & 15)] >> 4;
+  // The block entities of a decoded PS4 chunk.
+  function tiles(c) {
+    if (!c.nbt?.length) return [];
+    try { return (N().read(c.nbt).tag.v.TileEntities?.v || []).filter(t => t.v.x && t.v.z && t.v.y?.v >= 0 && t.v.y.v < 256); } catch { return []; }
+  }
+  const NOT_JAVA = ['CSnamedByRestricted', 'CScreatedOnHost', 'CSownerUUID', 'CreatedByRestrictedPlayer', 'CreatedByHost', 'Censored', 'Verified', 'uuid', 'bonus', 'chestVersion', 'ExtraType'];
+  // A PS4 block entity in an old Java world, or null.
+  function javaTile(t, version, blocks, lost) {
+    const Nn = N(), v = age(version), name = tileName(t);
+    if (!(name in OLD) || v < (SINCE[name] || 0)) return null;
+    const o = { ...t.v }, box = name === 'shulker_box' && v >= 11 && PSE.javawrite.HAS[version](blockAt(blocks, t) === 260 ? 229 : blockAt(blocks, t));
+    for (const k of NOT_JAVA) delete o[k];
+    o.id = Nn.Str(v >= 11 ? 'minecraft:' + (name === 'shulker_box' && !box ? 'chest' : name) : OLD[name]);
+    if (o.Items) o.Items = list(o.Items.v.map(i => toJava(i, version, lost)));
+    if (o.RecordItem) { const r = toJava(o.RecordItem, version, lost); if (r) o.RecordItem = r; else delete o.RecordItem; }
+    if (name === 'sign' && v >= 8) for (let i = 1; i <= 4; i++) o['Text' + i] = Nn.Str(jsonText(t.v['Text' + i]?.v || ''));
+    if (name === 'flower_pot' && v >= 8 && o.Item?.t === 3) o.Item = Nn.Str(o.Item.v ? 'minecraft:' + (nameOf(o.Item.v) || 'air') : '');
+    return Nn.C(o);
+  }
+  const BEDROCK_TILE = { chest: 'Chest', barrel: 'Barrel', trapped_chest: 'Chest', ender_Chest: 'EnderChest', ender_chest: 'EnderChest', furnace: 'Furnace', blast_furnace: 'BlastFurnace', smoker: 'Smoker', dispenser: 'Dispenser', dropper: 'Dropper', hopper: 'Hopper',
+    brewing_stand: 'BrewingStand', shulker_box: 'ShulkerBox', sign: 'Sign', skull: 'Skull', banner: 'Banner', beacon: 'Beacon', bed: 'Bed', noteblock: 'Music', daylight_detector: 'DaylightDetector', flower_pot: 'FlowerPot', jukebox: 'Jukebox', enchanting_table: 'EnchantTable', end_portal: 'EndPortal' };
+  // A brewing stand counts its slots from the bottles in Java and from the ingredient in Bedrock.
+  const BREW = [1, 2, 3, 0, 4], UNBREW = [3, 0, 1, 2, 4];
+  // The block entities of a decoded PS4 chunk as Bedrock keeps them. blockOf(x, y, z) gives a block in this chunk or the ones beside it, as id * 16 + data.
+  function bedrockTiles(c, blockOf) {
+    const Nn = N(), out = [];
+    for (const t of tiles(c)) {
+      const name = bare(t.v.id?.v || ''), x = t.v.x.v, y = t.v.y.v, z = t.v.z.v, word = blockOf(x, y, z), id = word >> 4;
+      if (!BEDROCK_TILE[name]) continue;
+      const kind = id === 352 || id === 353 ? 'BlastFurnace' : id === 355 || id === 356 ? 'Smoker' : id === 362 ? 'Barrel' : BEDROCK_TILE[name];
+      const o = { id: Nn.Str(kind), x: Nn.I(x), y: Nn.I(y), z: Nn.I(z), isMovable: Nn.B(1) };
+      if (t.v.CustomName?.v) o.CustomName = t.v.CustomName;
+      if (t.v.Items) o.Items = list(t.v.Items.v.map(toBedrock).map(i => { if (i && name === 'brewing_stand') i.v.Slot = Nn.B(BREW[i.v.Slot.v] ?? i.v.Slot.v); return i; }));
+      if (name === 'sign') o.Text = Nn.Str([1, 2, 3, 4].map(i => t.v['Text' + i]?.v || '').join('\n').replace(/\n+$/, ''));
+      if (name === 'shulker_box') o.facing = Nn.B(word & 7);
+      if (name === 'skull') { o.SkullType = Nn.B(t.v.SkullType?.v || 0); o.Rotation = Nn.F((t.v.Rot?.v || 0) * 22.5); }
+      if (name === 'banner') { o.Base = Nn.I(t.v.Base?.v || 0); o.Type = Nn.I(0); if (t.v.Patterns?.v.length) o.Patterns = t.v.Patterns; }
+      if (name === 'bed') o.color = Nn.B(t.v.color?.v || 0);
+      if (name === 'noteblock') o.note = Nn.B(t.v.note?.v || 0);
+      if (name === 'beacon') { o.primary = Nn.I(Math.max(0, t.v.Primary?.v || 0)); o.secondary = Nn.I(Math.max(0, t.v.Secondary?.v || 0)); }
+      if (name === 'jukebox' && t.v.RecordItem) { const r = toBedrock(t.v.RecordItem); if (r) o.RecordItem = r; }
+      if (name === 'flower_pot' && t.v.Item?.v) { const b = PSE.bedrockwrite.nameOf(t.v.Item.v, t.v.Data?.v || 0); if (b) o.PlantBlock = Nn.C({ name: Nn.Str('minecraft:' + b[0]), val: Nn.S(b[1]) }); }
+      // Bedrock joins two chests by what each one says of the other. The chest's back decides the way they sit side by side.
+      if (id === 54 || id === 146) {
+        const sides = (word & 15) < 4 ? [[1, 0], [-1, 0]] : [[0, 1], [0, -1]], mate = sides.find(([dx, dz]) => blockOf(x + dx, y, z + dz) === word);
+        if (mate) { o.pairx = Nn.I(x + mate[0]); o.pairz = Nn.I(z + mate[1]); o.pairlead = Nn.B(mate[0] + mate[1] > 0 ? 1 : 0); }
+      }
+      out.push(Nn.C(o));
+    }
+    return out;
+  }
+  const JAVA_TILE = Object.fromEntries(Object.entries(BEDROCK_TILE).map(([a, b]) => [b, a.toLowerCase()]));
+  JAVA_TILE.Chest = 'chest'; JAVA_TILE.HangingSign = 'sign';
+  // A Bedrock block entity, read into plain values, as the Java one PSE.javachunk.tile takes.
+  function fromBedrockTile(t) {
+    const id = JAVA_TILE[t.id];
+    if (!id) return null;
+    const o = { id: 'minecraft:' + id, x: t.x, y: t.y, z: t.z };
+    if (t.CustomName) o.CustomName = t.CustomName;
+    if (t.Items) o.Items = t.Items.map(fromBedrock).filter(Boolean).map(i => (id === 'brewing_stand' ? { ...i, Slot: UNBREW[i.Slot] ?? i.Slot } : i));
+    if (id === 'sign') { const lines = String(t.FrontText?.Text ?? t.Text ?? '').split('\n'); for (let i = 0; i < 4; i++) o['Text' + (i + 1)] = lines[i] ?? t['Text' + (i + 1)] ?? ''; }
+    if (id === 'skull') { o.SkullType = t.SkullType; o.Rot = t.Rotation !== undefined ? Math.round(t.Rotation / 22.5) & 15 : t.Rot; }
+    if (id === 'banner') { o.Base = t.Base; o.Patterns = t.Patterns; }
+    if (id === 'bed') o.color = t.color;
+    if (id === 'noteblock') o.note = t.note;
+    if (id === 'beacon') { o.Primary = t.primary || -1; o.Secondary = t.secondary || -1; }
+    if (id === 'jukebox' && t.RecordItem) o.RecordItem = fromBedrock(t.RecordItem);
+    if (id === 'flower_pot' && t.PlantBlock?.name) {
+      const e = PSE.bedrockworld.entry(t.PlantBlock), b = e.Legacy || PSE.javablocks.lookup(bare(e.Name), {});
+      if (b?.[0]) { o.Item = b[0]; o.Data = b[1]; }
+    }
+    return o;
+  }
+  PSE.items = { FLAT, BLOCKS, known, numberOf, nameOf, potionNamed, toJava, toBedrock, fromBedrock, tiles, standIn, javaTile, bedrockTiles, fromBedrockTile };
+})();

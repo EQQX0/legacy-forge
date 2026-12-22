@@ -1,5 +1,5 @@
 // Writes a world as a Java Edition world (Anvil): level.dat and region/*.mca, ready to zip. Versions 1.12 (loads in newer ones too), 1.11, 1.10, 1.9, 1.8 and 1.7.
-// Blocks the chosen version does not have become stone. Block entities and mobs are left out.
+// Blocks the chosen version does not have become stone, apart from ones that hold something. Mobs are left out.
 (() => {
   const PSE = (globalThis.PSE ||= {});
   const squash = async (bytes, kind) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream(kind))).arrayBuffer());
@@ -13,15 +13,20 @@
   const VARIANT = { '1.7': (id, d) => (id === 1 && d >= 1 && d <= 6) || (id === 19 && d === 1) ? 0 : d };
   // The data version and name each version that writes one stamps on the world.
   const STAMP = { '1.12': [1343, '1.12.2'], '1.11': [922, '1.11.2'], '1.10': [510, '1.10.2'], '1.9': [169, '1.9'] };
-  function chunkTag(raw, version = '1.12') {
+  function chunkTag(raw, version = '1.12', lost = null) {
     const has = HAS[version], variant = VARIANT[version];
     const N = PSE.nbt, c = PSE.legacychunk.decode(raw), sections = [];
     for (let Y = 0; Y < 16; Y++) {
       const blocks = new Uint8Array(4096), data = new Uint8Array(2048), sky = new Uint8Array(2048), light = new Uint8Array(2048);
       let any = false;
       for (let i = 0; i < 4096; i++) {
-        const w = c.blocks[Y * 4096 + i], id = w >> 4;
+        let w = c.blocks[Y * 4096 + i], id = w >> 4;
         if (!id) continue;
+        if (!has(id)) {
+          // The plain shulker box is Java's purple one.
+          const s = id === 260 && has(229) ? [229, w & 15] : PSE.items.standIn(id, w & 15, i & 15, Y * 16 + (i >> 8), (i >> 4) & 15);
+          if (s) { id = s[0]; w = (id << 4) | s[1]; }
+        }
         // Blocks this version of Java has no number for become stone.
         blocks[i] = has(id) ? id : 1; any = true;
         if (has(id)) data[i >> 1] |= (variant ? variant(id, w & 15) : w & 15) << (i & 1 ? 4 : 0);
@@ -33,11 +38,11 @@
       }
       sections.push(N.C({ Y: N.B(Y), Blocks: { t: 7, v: blocks }, Data: { t: 7, v: data }, SkyLight: { t: 7, v: sky }, BlockLight: { t: 7, v: light } }));
     }
-    const heights = Int32Array.from(c.heights);
+    const heights = Int32Array.from(c.heights), tiles = PSE.items.tiles(c).map(t => PSE.items.javaTile(t, version, c.blocks, lost)).filter(Boolean);
     return { x: c.x, z: c.z, tag: N.C({ Level: N.C({
       xPos: N.I(c.x), zPos: N.I(c.z), LastUpdate: N.L(0), InhabitedTime: N.L(0), LightPopulated: N.B(1), TerrainPopulated: N.B(1), V: N.B(1),
       Biomes: { t: 7, v: Uint8Array.from(c.biomes) }, HeightMap: { t: 11, v: heights },
-      Sections: N.List(10, sections), Entities: N.List(0, []), TileEntities: N.List(0, []),
+      Sections: N.List(10, sections), Entities: N.List(0, []), TileEntities: N.List(tiles.length ? 10 : 0, tiles),
     }) }) };
   }
   // A region file: a table of where each chunk is, when it changed, then the zlib chunks.
@@ -59,7 +64,7 @@
     return out;
   }
   // chunks: { 0: [{ x, z, raw }], '-1': [...], 1: [...] }. Returns the zip's files: { name, bytes }.
-  async function build({ chunks, spawn = [0, 64, 0], name = 'World', version = '1.12', onProgress = () => {} }) {
+  async function build({ chunks, spawn = [0, 64, 0], name = 'World', version = '1.12', lost = null, onProgress = () => {} }) {
     const N = PSE.nbt, out = [], groups = new Map();
     for (const dim of [0, -1, 1]) for (const c of chunks[dim] || []) {
       const key = `${dim}:${c.x >> 5}:${c.z >> 5}`;
@@ -70,7 +75,7 @@
     for (const g of groups.values()) {
       onProgress(n++, groups.size);
       await new Promise(r => setTimeout(r));
-      out.push({ name: `World/${folder(g.dim)}region/r.${g.rx}.${g.rz}.mca`, bytes: await region(g.list.map(c => chunkTag(c.raw, version))) });
+      out.push({ name: `World/${folder(g.dim)}region/r.${g.rx}.${g.rz}.mca`, bytes: await region(g.list.map(c => chunkTag(c.raw, version, lost))) });
     }
     const now = Date.now();
     const level = N.C({ Data: N.C({

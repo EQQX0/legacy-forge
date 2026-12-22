@@ -1,5 +1,5 @@
 const test = require('node:test'), assert = require('node:assert'), zlib = require('zlib'), fs = require('fs');
-for (const f of ['nbt', 'terrain', 'legacychunk', 'bedrockwrite']) require(`../src/${f}.js`);
+for (const f of ['nbt', 'terrain', 'gamerules', 'items', 'legacychunk', 'bedrockwrite']) require(`../src/${f}.js`);
 const BW = PSE.bedrockwrite;
 // A reader for the log, written separately from the writer: checks every CRC and rebuilds the puts.
 function readLog(bytes) {

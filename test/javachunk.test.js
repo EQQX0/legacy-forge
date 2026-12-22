@@ -1,5 +1,5 @@
 const test = require('node:test'), assert = require('node:assert'), zlib = require('zlib');
-for (const f of ['nbt', 'schem', 'javablocks', 'legacychunk', 'javaworld', 'javachunk']) require(`../src/${f}.js`);
+for (const f of ['nbt', 'schem', 'javablocks', 'gamerules', 'items', 'legacychunk', 'javaworld', 'javachunk']) require(`../src/${f}.js`);
 const N = PSE.nbt, W = PSE.javaworld, C = PSE.javachunk, L = PSE.legacychunk;
 const at = (b, x, y, z) => b[y * 256 + z * 16 + x];
 const word = (id, data = 0) => (id << 4) | data;

@@ -19,7 +19,6 @@
     UI.render();
     return world;
   }
-  UI.load = list => load(list);
   async function load(list) {
     const files = [...list];
     if (!files.length) return;
