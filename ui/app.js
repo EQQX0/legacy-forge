@@ -109,27 +109,53 @@
   }
   // What the site can do, one block per page with a picture of it, shown as the reader scrolls down.
   const INSIDE = [
-    ['players', 'Players', 'mob/player', ['Fill inventories and ender chests', 'Set hearts, XP and effects', 'Teleport anyone']],
-    ['map', 'World map', 'compass', ['Move players and mobs', 'Edit blocks and add buildings', 'Turn a picture into blocks']],
+    ['players', 'Players', 'mob/player', ['Fill inventories and ender chests', 'Enchant, rename and boost items', 'Give OP chests', 'Set hearts, XP and effects', 'Turn on fly, creative and more', 'Teleport anyone']],
+    ['map', 'World map', 'compass', ['Move players and mobs', 'Add mobs and set villager trades', 'Edit and fill blocks', 'Place teleport blocks and holograms', 'Import and copy buildings', 'Turn a picture into blocks', 'Look around in 3D']],
     ['generators', 'Item generators', 'diamond', ['Pick what drops', 'Set how often and how close', 'Give it to a player as an item']],
-    ['loot', 'Spawn loot', 'golden_apple', ['A kit for new players', 'The same items for everyone']],
+    ['loot', 'Spawn loot', 'golden_apple', ['Items for players when they first join', 'Items for players who already joined']],
     ['maps', 'Map pictures', 'filled_map', ['Put your picture on a map', 'Hand it to players']],
-    ['world', 'World settings', 'clock', ['Game mode and difficulty', 'Weather and time', 'Spawn point and world size']],
+    ['world', 'World settings', 'clock', ['Make the map bigger', 'Game mode and difficulty', 'Weather and time', 'Spawn point']],
     ['convert', 'World converter', 'ender_pearl', ['Java, Bedrock and console worlds', 'Works without a PS4 save']],
   ];
-  const SIZES = { players: [624, 500], map: [640, 436], generators: [575, 575], loot: [640, 274], maps: [640, 338], world: [640, 173], convert: [640, 196] };
-  let watcher = null;
+  const SIZES = { players: [640, 500], map: [640, 456], generators: [575, 575], loot: [640, 510], maps: [640, 338], world: [624, 322], convert: [640, 196] };
+  let watchers = [];
   function inside(open) {
-    watcher?.disconnect();
-    const blocks = INSIDE.map(([shot, title, icon, can]) => h('article', { className: 'feature' },
+    watchers.forEach(w => w.disconnect()); watchers = [];
+    const still = matchMedia('(prefers-reduced-motion:reduce)').matches, seeing = 'IntersectionObserver' in window;
+    const two = n => String(n).padStart(2, '0');
+    const blocks = INSIDE.map(([shot, title, icon, can], i) => h('article', { className: 'feature', id: 'inside-' + shot },
+      h('span', { className: 'num', 'aria-hidden': 'true' }, `${two(i + 1)} / ${two(INSIDE.length)}`),
+      h('h3', {}, tabIcon(icon), title),
+      h('ul', {}, can.map(t => h('li', {}, t))),
       h('img', { src: `ui/shots/${shot}.webp`, alt: `The ${title} page`, loading: 'lazy', width: SIZES[shot][0], height: SIZES[shot][1] }),
-      h('div', {}, h('h3', {}, tabIcon(icon), title), h('ul', {}, can.map(t => h('li', {}, t))),
-        shot === 'convert' ? h('a', { className: 'btn', href: '#convert' }, 'Convert a world') : null)));
-    // Without the observer, or with motion turned off, every block is simply there.
-    watcher = 'IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion:reduce)').matches
-      ? new IntersectionObserver(seen => seen.forEach(e => { if (e.isIntersecting) { e.target.classList.remove('wait'); watcher.unobserve(e.target); } }), { rootMargin: '0px 0px -12% 0px' }) : null;
-    if (watcher) blocks.forEach(b => { b.classList.add('wait'); watcher.observe(b); });
-    return h('section', { className: 'inside-site', 'aria-label': 'What is inside' }, h('h2', {}, "What's inside"), blocks,
+      shot === 'convert' ? h('a', { className: 'btn', href: '#convert' }, 'Convert a world') : null));
+    // A bar that stays under the header and jumps to a block. The links are buttons: the address holds the page.
+    const jumps = INSIDE.map(([shot, title], i) => h('button', { type: 'button', onclick: () => {
+      blocks[i].classList.remove('wait');
+      blocks[i].scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+    } }, title));
+    const bar = h('nav', { className: 'jump', 'aria-label': "What's inside" }, jumps);
+    // Without the observer every block is simply there, and with motion turned off none of them slides in.
+    if (seeing && !still) {
+      const reveal = new IntersectionObserver(seen => seen.forEach(e => { if (e.isIntersecting) { e.target.classList.remove('wait'); reveal.unobserve(e.target); } }), { rootMargin: '0px 0px -12% 0px' });
+      blocks.forEach(b => { b.classList.add('wait'); reveal.observe(b); });
+      watchers.push(reveal);
+    }
+    if (seeing) {
+      // The block crossing the middle of the window is the one the bar marks.
+      const where = new IntersectionObserver(seen => seen.forEach(e => {
+        const i = blocks.indexOf(e.target);
+        if (e.isIntersecting) jumps.forEach((b, n) => b.toggleAttribute('aria-current', n === i));
+      }), { rootMargin: '-45% 0px -54% 0px' });
+      blocks.forEach(b => where.observe(b));
+      watchers.push(where);
+    }
+    requestAnimationFrame(() => {
+      const top = document.querySelector('.top')?.offsetHeight || 0;
+      bar.style.top = top + 'px';
+      blocks.forEach(b => { b.style.scrollMarginTop = top + bar.offsetHeight + 20 + 'px'; });
+    });
+    return h('section', { className: 'inside-site', 'aria-label': 'What is inside' }, h('h2', {}, "What's inside"), bar, blocks,
       h('button', { type: 'button', className: 'primary', onclick: open }, 'Open my save'));
   }
   function openPage() {
