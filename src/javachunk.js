@@ -185,6 +185,8 @@
   // tag: the chunk's NBT as javaworld.nbt reads it. Returns { x, z, blocks, liquid, biomes, tiles, unknown } or null for a chunk with nothing in it.
   function decode(tag, { dim = 0, minY = null } = {}) {
     const B = PSE.javablocks, level = tag.Level || tag;
+    // The game had not finished making this one, and makes it anew.
+    if (/^(minecraft:)?(empty|structure_starts|structure_references|noise_biomes|biomes|noise|surface|carvers|liquid_carvers|terrain)$/.test(level.Status || level.status || '')) return null;
     const blocks = new Uint16Array(65536), liquid = new Uint16Array(65536), biomes = new Uint8Array(256).fill(dim === -1 ? 8 : dim === 1 ? 9 : 1);
     const unknown = new Set(), tiles = [], extra = [];
     let any = false, lowest = 0;
@@ -209,7 +211,7 @@
         const Y = s.Y;
         const pal = s.block_states?.palette || s.Palette;
         if (pal) {
-          const words = pal.map(e => (e.Legacy ? [(e.Legacy[0] << 4) | (e.Legacy[1] & 15), false] : blockWord(e.Name, e.Properties || {}, pal))), data = s.block_states ? s.block_states.data : s.BlockStates, indices = s.block_states?.indices;
+          const words = pal.map(e => (e.Legacy ? [((e.Wet ? e.Legacy[0] | 0x800 : e.Legacy[0]) << 4) | (e.Legacy[1] & 15), !!e.Wet] : blockWord(e.Name, e.Properties || {}, pal))), data = s.block_states ? s.block_states.data : s.BlockStates, indices = s.block_states?.indices;
           const [first] = words[0] || [0];
           if ((!data && !indices) || pal.length === 1) { if (first) place(Y, () => first, words[0][1] ? () => true : null); }
           else {

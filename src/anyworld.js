@@ -66,8 +66,8 @@
     for (const o of w.people || []) if (o.tag !== w.player) add(() => C.fromJava(o.tag, o.id), { id: o.id });
     return (src.people = all);
   }
-  // Who the items are taken from: opts.who is a name, null for nobody, and left out for the one who plays.
-  const chosen = (src, who) => (who === null ? null : (who === undefined ? people(src).find(p => p.main) : people(src).find(p => p.name === who)) || null);
+  // Who the items are taken from: the one who plays or hosts it. A server has no host, so there it is the only player, if there is just one.
+  const host = src => { const all = people(src); return all.find(p => p.main) || (all.length === 1 ? all[0] : null); };
 
   // The smallest console world that holds every chunk of a Java or Bedrock overworld, counted from its spawn.
   // Regions are looked into from the furthest in, and only until none left could reach further.
@@ -120,8 +120,7 @@
   // A level.dat for a console world that never was a save.
   function level({ name = 'World', spawn = [0, 64, 0], seed = '0', size = 54, hell = 3 }) {
     const N = PSE.nbt;
-    let s = 0n;
-    try { s = BigInt.asIntN(64, BigInt(seed)); } catch { /* a seed that is not a number is left out */ }
+    const s = N.seed(seed);
     const zero = Object.fromEntries('StrongholdX StrongholdY StrongholdZ StrongholdEndPortalX StrongholdEndPortalZ BiomeCentreXChunk BiomeCentreZChunk BiomeScale ClassicMoat SmallMoat MediumMoat clearWeatherTime'.split(' ').map(k => [k, N.I(0)]));
     return N.write('', N.C({ Data: N.C({
       DataVersion: N.I(1024), version: N.I(19132), initialized: N.B(1), LevelName: N.Str(name || 'World'),
@@ -177,7 +176,7 @@
     return { carried: n ? { name: p.name, chests: n } : null, others: all - (n ? 1 : 0) };
   }
 
-  // src: from open(). to: 'ps4', 'ps3', 'wiiu', 'switch', 'bedrock' or a key of JAVA. opts: { onProgress(done, total, text), onWrite(done, total), cancelled(), who }.
+  // src: from open(). to: 'ps4', 'ps3', 'wiiu', 'switch', 'bedrock' or a key of JAVA. opts: { onProgress(done, total, text), onWrite(done, total), cancelled() }.
   // Returns { name, bytes, title, chunks, unknown, left, lost: Map of items the version does not have, carried: { name, chests } or null, others: players whose items stay behind, maps: how many map pictures came along, crowded: item frames that had no block to themselves }.
   async function convert(src, to, opts = {}) {
     const { cancelled = () => false, onWrite = () => {} } = opts;
@@ -187,9 +186,9 @@
     r.spawn = grounded(r.spawn, r.chunks);
     const step = (n, total) => { if (cancelled()) throw cancel(); onWrite(n, total); };
     const lost = new Map(), done = (name, bytes, title) => ({ name, bytes, title, chunks: count, unknown: r.unknown, left: r.left, lost, maps: r.maps.length, crowded, ...gone });
-    const p = chosen(src, opts.who), count2 = people(src).length, there = p && standing(p, r.chunks);
+    const p = host(src), count2 = people(src).length, there = p && standing(p, r.chunks);
     let gone = { carried: null, others: 0 }, crowded = 0;
-    const world = { chunks: r.chunks, spawn: r.spawn, name: src.name || 'World', maps: r.maps, frames: r.frames, onLost: () => { crowded++; }, onProgress: step };
+    const world = { chunks: r.chunks, spawn: r.spawn, name: src.name || 'World', seed: src.seed, maps: r.maps, frames: r.frames, onLost: () => { crowded++; }, onProgress: step };
     if (JAVA[to]) {
       // From Java to Java everyone else has an id that still means them.
       const others = src.kind === 'java' ? src.world.people.map(o => ({ id: o.id, tag: PSE.carry.toJava(standing(PSE.carry.fromJava(o.tag, o.id), r.chunks), JAVA[to], r.spawn, lost) })) : [];
@@ -217,7 +216,7 @@
   async function into(src, room, opts = {}) {
     const r = await read(src, 'ps4', opts, room), files = [], J = PSE.javaconvert;
     r.spawn = grounded(r.spawn, r.chunks);
-    const gone = leave(chosen(src, opts.who), r, people(src).length);
+    const gone = leave(host(src), r, people(src).length);
     let chunks = 0;
     for (const dim of [0, -1, 1]) {
       const stored = [];

@@ -14,7 +14,22 @@
     342: ['spruce_wall_sign'], 343: ['birch_wall_sign'], 344: ['acacia_wall_sign'], 345: ['jungle_wall_sign'], 346: ['darkoak_wall_sign'], 214: ['nether_wart_block'], 215: ['red_nether_brick'], 216: ['bone_block'], 217: ['structure_void'], 218: ['observer'], 251: ['concrete'], 252: ['concretePowder'] };
   // An item frame is a block there. This number is only for the writer: no version has it.
   const FRAME = 1023;
-  const nameOf = (id, data) => (id === FRAME ? ['frame', data] : id < 188 ? (NAMES[id] ? [NAMES[id], data] : null) : EXTRA[id] ? [EXTRA[id][0], EXTRA[id][1] ?? data] : null);
+  const plainName = (id, data) => (id === FRAME ? ['frame', data] : id < 188 ? (NAMES[id] ? [NAMES[id], data] : null) : EXTRA[id] ? [EXTRA[id][0], EXTRA[id][1] ?? data] : null);
+
+  // Where Bedrock's name or data value differs, data/bedrockblocks.js has it: number here -> [name, value] for each data value.
+  let table = null;
+  const listed = id => {
+    if (!table) {
+      table = new Map();
+      for (const [n, text] of Object.entries(PSE.bedrockblocks?.write || {})) {
+        const row = []; let name = '';
+        for (const x of text.split(' ')) { const [, d, as, v] = /^(\d+)>(\w*):(\d+)$/.exec(x); name = as || name; row[d] = [name, +v]; }
+        table.set(+n, row);
+      }
+    }
+    return table.get(id);
+  };
+  const nameOf = (id, data) => listed(id)?.[data] || plainName(id, data);
 
   // The sixteen coloured shulker boxes are one block there, told apart by the data value.
   for (let i = 0; i < 16; i++) EXTRA[219 + i] = ['shulker_box', i];
@@ -62,18 +77,23 @@
   // ---- One subchunk (16 blocks high) in the version 8 form ----
   const BITS = [1, 2, 3, 4, 5, 6, 8, 16];
   function subchunk(blocks, Y) {
-    const palette = [], index = new Map(), ids = new Uint16Array(4096);
-    let solid = false;
+    const palette = [], index = new Map(), ids = new Uint16Array(4096), wet = new Uint16Array(4096);
+    let solid = false, water = false;
     for (let x = 0; x < 16; x++) for (let z = 0; z < 16; z++) for (let y = 0; y < 16; y++) {
-      const w = blocks[(Y * 16 + y) * 256 + z * 16 + x], id = w >> 4, d = w & 15, hit = id ? nameOf(id, d) || ['stone', 0] : null, key = hit ? hit[0] + ':' + hit[1] : 'air:0';
+      const w = blocks[(Y * 16 + y) * 256 + z * 16 + x], id = (w >> 4) & 0x7ff, d = w & 15, hit = id ? nameOf(id, d) || ['stone', 0] : null, key = hit ? hit[0] + ':' + hit[1] : 'air:0';
       if (hit) solid = true;
       let k = index.get(key);
       if (k === undefined) { k = palette.length; index.set(key, k); palette.push(hit || ['air', 0]); }
       ids[(x * 16 + z) * 16 + y] = k;
+      if (hit && w & 0x8000) { wet[(x * 16 + z) * 16 + y] = 1; water = true; }
     }
     if (!solid) return null;
+    // Water that a block stands in is a second layer.
+    return Uint8Array.from([8, water ? 2 : 1, ...layer(palette, ids), ...(water ? layer([['air', 0], ['water', 0]], wet) : [])]);
+  }
+  function layer(palette, ids) {
     const bits = BITS.find(b => 1 << b >= palette.length), per = Math.floor(32 / bits), words = Math.ceil(4096 / per);
-    const out = [8, 1, bits << 1], v = [];
+    const out = [bits << 1], v = [];
     for (let w = 0; w < words; w++) {
       let n = 0;
       for (let i = 0; i < per && w * per + i < 4096; i++) n += ids[w * per + i] * 2 ** (i * bits);
@@ -81,7 +101,7 @@
     }
     out.push(...v, palette.length & 255, (palette.length >> 8) & 255, 0, 0);
     for (const p of palette) out.push(...paletteEntry(p));
-    return Uint8Array.from(out);
+    return out;
   }
   // The keys and values of one chunk: its version, its heights and biomes, and each subchunk that has blocks in it.
   // near(x, z) gives a chunk beside this one, for chests that join across the edge.
@@ -90,6 +110,13 @@
     d.setInt32(0, c.x, true); d.setInt32(4, c.z, true); if (dim) d.setInt32(8, dim === -1 ? 1 : 2, true);
     const key = tag => { const k = new Uint8Array(head.length + 1 + (tag === 0x2f ? 1 : 0)); k.set(head); k[head.length] = tag; return k; };
     const hung = [];
+    for (let i = 0; i < 65536; i++) {
+      const w = c.blocks[i];
+      // What a piston is moving has no block of its own here.
+      if (w >> 4 === 36) c.blocks[i] = 0;
+      // The top of a tall plant says which plant it is in Bedrock.
+      else if (w >> 4 === 175 && w & 8 && i > 255 && c.blocks[i - 256] >> 4 === 175) c.blocks[i] = w | (c.blocks[i - 256] & 7);
+    }
     for (const f of frames) {
       const i = f.y * 256 + (f.z & 15) * 16 + (f.x & 15);
       // One block holds one thing. A torch hidden behind a frame gives way, since the frame has an item in it.
@@ -109,7 +136,7 @@
     }
     const tiles = PSE.items.bedrockTiles(c, (x, y, z) => {
       const own = x >> 4 === c.x && z >> 4 === c.z, b = own ? c.blocks : near(x >> 4, z >> 4);
-      return b ? b[y * 256 + (z & 15) * 16 + (x & 15)] : 0;
+      return b ? b[y * 256 + (z & 15) * 16 + (x & 15)] & 0x7fff : 0;
     });
     tiles.push(...hung);
     if (tiles.length) recs.push([key(0x31), Uint8Array.from(tiles.flatMap(tagBytes))]);
@@ -166,7 +193,7 @@
   };
 
   // chunks: { 0: [{ x, z, raw }], '-1': [...], 1: [...] }. Returns the files of the .mcworld zip.
-  async function build({ chunks, spawn = [0, 64, 0], name = 'World', player = null, maps = [], frames = {}, onLost = () => {}, onProgress = () => {} }) {
+  async function build({ chunks, spawn = [0, 64, 0], name = 'World', seed = '0', player = null, maps = [], frames = {}, onLost = () => {}, onProgress = () => {} }) {
     const recs = player ? [[enc.encode('~local_player'), Uint8Array.from(tagBytes(player))]] : [];
     if (maps.length) for (const [k, tag] of PSE.wallmaps.bedrockRecords(maps)) recs.push([enc.encode(k), Uint8Array.from(tagBytes(tag))]);
     const hung = Object.fromEntries([0, -1, 1].map(d => [d, PSE.wallmaps?.byChunk(frames[d])]));
@@ -191,7 +218,7 @@
     const w = le();
     w.open('');
     w.int('StorageVersion', 10); w.int('NetworkVersion', 685); w.long('LastPlayed', Math.floor(Date.now() / 1000)); w.str('LevelName', name);
-    w.int('SpawnX', spawn[0]); w.int('SpawnY', spawn[1]); w.int('SpawnZ', spawn[2]); w.int('GameType', 1); w.int('Generator', 1); w.long('RandomSeed', 0); w.long('Time', 0);
+    w.int('SpawnX', spawn[0]); w.int('SpawnY', spawn[1]); w.int('SpawnZ', spawn[2]); w.int('GameType', 1); w.int('Generator', 1); w.long('RandomSeed', PSE.nbt.seed(seed)); w.long('Time', 0);
     w.int('Difficulty', 2); w.int('NetherScale', 8); w.ints('lastOpenedWithVersion', [1, 20, 30, 0, 0]); w.ints('MinimumCompatibleClientVersion', [1, 20, 30, 0, 0]);
     w.byte('commandsEnabled', 1); w.byte('hasBeenLoadedInCreative', 1);
     w.end();
@@ -203,5 +230,5 @@
       { name: 'db/CURRENT', bytes: text('MANIFEST-000001\n') }, { name: 'db/MANIFEST-000001', bytes: manifest(last) }, { name: 'db/000002.log', bytes: log.bytes() },
     ];
   }
-  PSE.bedrockwrite = { build, tagBytes, chunkRecords, nameOf, crc32c, NAMES, EXTRA };
+  PSE.bedrockwrite = { build, tagBytes, chunkRecords, nameOf, plainName, crc32c, NAMES, EXTRA };
 })();

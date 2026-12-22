@@ -1,6 +1,7 @@
 // Map pictures, and the frames they hang in, have to look the same in every version.
 const test = require('node:test'), assert = require('node:assert'), zlib = require('zlib');
 for (const f of ['nbt', 'archive', 'players', 'world', 'entities', 'terrain', 'schem', 'javablocks', 'gamerules', 'items', 'legacychunk', 'javaworld', 'javachunk', 'wallmaps', 'javaconvert', 'consolesave', 'consolewrite', 'javawrite', 'bedrockwrite', 'leveldb', 'bedrockworld', 'zip', 'carry', 'anyworld']) require(`../src/${f}.js`);
+require('../data/bedrockblocks.js');
 require('../data/catalog.js');
 const N = PSE.nbt, A = PSE.anyworld, M = PSE.wallmaps, L = PSE.legacychunk;
 const art = seed => Uint8Array.from({ length: 16384 }, (_, i) => { const c = (i * 7 + seed) % 144; return c < 4 ? 0 : c; });

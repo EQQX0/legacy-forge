@@ -50,6 +50,46 @@
   };
   // Bedrock keeps some blocks as a data value of another, like the fence of each wood: the number this edition has for it, or undefined.
   const FACE = [3, 1, 0, 2];
+  // The first Bedrock worlds kept plain numbers, which part ways with this edition's here and there.
+  const NUMBERS = { 95: 'invisiblebedrock', 125: 'dropper', 126: 'activator_rail', 157: 'double_wooden_slab', 158: 'wooden_slab', 188: 'repeating_command_block', 189: 'chain_command_block', 193: 'spruce_door', 194: 'birch_door', 195: 'jungle_door', 196: 'acacia_door', 197: 'dark_oak_door',
+    198: 'grass_path', 200: 'chorus_flower', 201: 'purpur_block', 203: 'purpur_stairs', 205: 'undyed_shulker_box', 206: 'end_bricks', 207: 'frosted_ice', 208: 'end_rod', 209: 'end_gateway', 213: 'magma', 214: 'nether_wart_block', 215: 'red_nether_brick', 216: 'bone_block', 218: 'shulker_box',
+    219: 'purple_glazed_terracotta', 220: 'white_glazed_terracotta', 221: 'orange_glazed_terracotta', 222: 'magenta_glazed_terracotta', 223: 'light_blue_glazed_terracotta', 224: 'yellow_glazed_terracotta', 225: 'lime_glazed_terracotta', 226: 'pink_glazed_terracotta', 227: 'gray_glazed_terracotta', 228: 'silver_glazed_terracotta', 229: 'cyan_glazed_terracotta',
+    231: 'blue_glazed_terracotta', 232: 'brown_glazed_terracotta', 233: 'green_glazed_terracotta', 234: 'red_glazed_terracotta', 235: 'black_glazed_terracotta', 236: 'concrete', 237: 'concretePowder', 240: 'chorus_plant', 241: 'stained_glass', 243: 'podzol', 244: 'beetroot', 251: 'observer' };
+  // What the writer calls each block, turned around: the block for an old name and data value, or undefined.
+  let olds = null;
+  function oldWord(name, val) {
+    if (!olds) {
+      const W = PSE.bedrockwrite; olds = new Map();
+      // Several values here can share one there. First the blocks that are a value of another there, then those that are the same in both, then the newer ones.
+      // Of two values of one block the lower is the real one. A shulker box keeps its direction elsewhere, and 1 is upright.
+      const rank = (id, d, n) => { const p = W.plainName(id, d); return W.EXTRA[id]?.[1] !== undefined ? (d && n[1] === W.EXTRA[id][1] ? 9 : 0) : p && n[0] === p[0] && n[1] === d && p[1] === d ? (id === 85 && d ? 9 : 1) : id > 255 ? 2 : 3; };
+      const best = new Map();
+      for (let id = 1; id < 512; id++) for (let d = 0; d < 16; d++) {
+        const n = W.nameOf(id, d);
+        if (!n || ((id > 218 && id < 235 || id === 260) && d !== 1)) continue;
+        const k = n[0].toLowerCase() + ':' + n[1], r = rank(id, d, n);
+        if (olds.get(k) >> 4 === id) best.set(k, Math.min(best.get(k), r));
+        else if (!(best.get(k) <= r)) { best.set(k, r); olds.set(k, id << 4 | d); }
+      }
+    }
+    return olds.get(name.toLowerCase() + ':' + val);
+  }
+  // A block by its states, as the Java block of the same kind: { Name, Properties }, or null when the table has nothing on it.
+  const forms = new Map();
+  function byStates(name, states) {
+    const T = PSE.bedrockblocks, text = T?.read[name];
+    if (!text) return null;
+    if (!forms.has(name)) forms.set(name, text.split(' ').map(x => {
+      const [main, n] = x.split(':'), shape = T.shapes[n], bar = shape.indexOf('|'), keys = shape.slice(0, bar);
+      return { keys: keys ? keys.split(',') : [], rows: new Map(shape.slice(bar + 1).split(';').map(r => { const [, v, as, p] = /^([^>]*)>([^[]*)(?:\[(.*))?$/.exec(r); return [v, { Name: 'minecraft:' + (as || main), Properties: Object.fromEntries(p ? p.split(',').map(q => q.split('=')) : []) }]; })) };
+    }));
+    for (const f of forms.get(name)) {
+      if (!f.keys.every(k => k in states)) continue;
+      const hit = f.rows.get(f.keys.map(k => states[k]).join());
+      if (hit) return { Name: hit.Name, Properties: { ...hit.Properties } };
+    }
+    return null;
+  }
   const variantId = (name, val) => { for (const [id, [n, d]] of Object.entries(PSE.bedrockwrite.EXTRA)) if (n === name && d && d === val) return +id; };
   // A palette entry as the Java chunk reader wants it.
   function entry(e) {
@@ -58,7 +98,13 @@
     // The frame itself is read with its item. FACE: which way it looks, as Java 1.12 counts.
     if (/^(glow_)?frame$/.test(name)) return { Name: 'minecraft:air', Properties: {}, Frame: e.states ? { 3: 0, 4: 1, 2: 2, 5: 3 }[states.facing_direction] : FACE[e.val & 3] };
     if (name === 'undyed_shulker_box') return { Name: 'minecraft:air', Legacy: [260, 1] };
-    if (e.val && !e.states && name !== 'shulker_box' && variantId(name, e.val)) return { Name: 'minecraft:air', Legacy: [variantId(name, e.val), 0] };
+    if (e.val !== undefined && !e.states) { const w = oldWord(name, e.val & 15); if (w !== undefined) return { Name: 'minecraft:air', Legacy: [w >> 4, w & 15] }; }
+    // These say it all in one number, the same one here.
+    if (/^(\w+_)?(skull|head)$/.test(name) && states.facing_direction !== undefined) return { Name: 'minecraft:air', Legacy: [144, states.facing_direction || 1] };
+    if (name === 'vine' && states.vine_direction_bits !== undefined) return { Name: 'minecraft:air', Legacy: [106, states.vine_direction_bits & 15] };
+    if (name === 'cauldron' && states.fill_level !== undefined && !/lava|snow/.test(states.cauldron_liquid)) return { Name: 'minecraft:air', Legacy: [118, Math.ceil(states.fill_level / 2)] };
+    const known = byStates(name, states);
+    if (known) return known;
     if (e.val !== undefined && !e.states && legacyId(name) !== undefined) return { Name: 'minecraft:air', Legacy: [legacyId(name), e.val & 15] };
     const flat = FLAT[name]?.(states), sign = /^(?:(.+)_)?(standing|wall)_sign$/.exec(name);
     if (sign) return { Name: `minecraft:${(sign[1] || 'oak').replace('darkoak', 'dark_oak')}_${sign[2] === 'wall' ? 'wall_' : ''}sign`, Properties: facing(states) };
@@ -90,6 +136,17 @@
       const s = storage(v, p);
       for (let x = 0; x < 16; x++) for (let z = 0; z < 16; z++) for (let y = 0; y < 16; y++) java[y * 256 + z * 16 + x] = s.idx[(x * 16 + z) * 16 + y];
       pal = s.palette.map(entry);
+      // The second layer is the water a block stands in.
+      const over = layers > 1 ? storage(v, p) : null, wet = over?.palette.map(e => /water$/.test(e.name));
+      if (wet?.some(Boolean)) {
+        const soaked = new Map(), dry = pal.length;
+        for (let x = 0; x < 16; x++) for (let z = 0; z < 16; z++) for (let y = 0; y < 16; y++) {
+          const at = y * 256 + z * 16 + x, k = java[at];
+          if (k >= dry || !wet[over.idx[(x * 16 + z) * 16 + y]]) continue;
+          if (!soaked.has(k)) { soaked.set(k, pal.length); const b = pal[k]; pal.push(b.Legacy ? { ...b, Wet: true } : b.Name === 'minecraft:air' && b.Frame === undefined ? { Name: 'minecraft:water', Properties: {} } : { ...b, Properties: { ...b.Properties, waterlogged: 'true' } }); }
+          java[at] = soaked.get(k);
+        }
+      }
     } else if (ver <= 7) {
       // The first layout: 4096 numbers, then 2048 data nibbles, both in x, z, y order.
       const ids = v.subarray(1, 4097), data = v.subarray(4097, 6145), keys = new Map();
@@ -97,7 +154,7 @@
       for (let x = 0; x < 16; x++) for (let z = 0; z < 16; z++) for (let y = 0; y < 16; y++) {
         const i = (x * 16 + z) * 16 + y, d = (data[i >> 1] >> (i & 1 ? 4 : 0)) & 15, key = ids[i] * 16 + d;
         let k = keys.get(key);
-        if (k === undefined) { k = pal.length; keys.set(key, k); pal.push(ids[i] === 199 ? { Name: 'minecraft:air', Properties: {}, Frame: FACE[d & 3] } : { Name: 'minecraft:air', Legacy: [ids[i], d] }); }
+        if (k === undefined) { k = pal.length; keys.set(key, k); pal.push(ids[i] === 199 ? { Name: 'minecraft:air', Properties: {}, Frame: FACE[d & 3] } : ids[i] ? entry({ name: NUMBERS[ids[i]] || PSE.bedrockwrite.NAMES[ids[i]] || 'stone', val: d }) : { Name: 'minecraft:air', Legacy: [0, 0] }); }
         java[y * 256 + z * 16 + x] = k;
       }
     } else return null;
@@ -194,5 +251,5 @@
       },
     };
   }
-  PSE.bedrockworld = { open, lenbt, section, entry, legacyId, variantId };
+  PSE.bedrockworld = { oldWord, open, lenbt, section, entry, legacyId, variantId };
 })();

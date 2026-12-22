@@ -65,5 +65,7 @@
     L: x => ({ t: 4, v: BigInt(x) }), F: x => ({ t: 5, v: +x }), D: x => ({ t: 6, v: +x }),
     Str: x => ({ t: 8, v: String(x) }), C: v => ({ t: 10, v }),
     List: (it, v) => ({ t: 9, it, v }),
+    // A world's seed as a long. One that is not a number is 0.
+    seed: s => { try { return BigInt.asIntN(64, BigInt(s)); } catch { return 0n; } },
   };
 })();

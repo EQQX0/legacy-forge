@@ -1,6 +1,7 @@
 // What is in chests, signs and the like has to come through every version and back.
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs');
 for (const f of ['nbt', 'archive', 'players', 'world', 'terrain', 'schem', 'javablocks', 'gamerules', 'items', 'legacychunk', 'javaworld', 'javachunk', 'javaconvert', 'consolesave', 'consolewrite', 'javawrite', 'bedrockwrite', 'leveldb', 'bedrockworld', 'zip', 'entities', 'wallmaps', 'carry', 'anyworld']) require(`../src/${f}.js`);
+require('../data/bedrockblocks.js');
 require('../data/catalog.js');
 const N = PSE.nbt, L = PSE.legacychunk, C = PSE.javachunk, A = PSE.anyworld;
 const plain = t => (t.t === 10 ? Object.fromEntries(Object.entries(t.v).map(([k, v]) => [k, plain(v)])) : t.t === 9 ? t.v.map(plain) : typeof t.v === 'bigint' ? Number(t.v) : t.v);

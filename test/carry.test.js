@@ -1,6 +1,7 @@
 // The items a player carries have to reach them, or a chest at the spawn, in every version.
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs');
 for (const f of ['nbt', 'archive', 'players', 'world', 'terrain', 'schem', 'javablocks', 'gamerules', 'items', 'legacychunk', 'javaworld', 'javachunk', 'javaconvert', 'consolesave', 'consolewrite', 'javawrite', 'bedrockwrite', 'leveldb', 'bedrockworld', 'zip', 'entities', 'wallmaps', 'carry', 'anyworld']) require(`../src/${f}.js`);
+require('../data/bedrockblocks.js');
 require('../data/catalog.js');
 const N = PSE.nbt, A = PSE.anyworld, C = PSE.carry, L = PSE.legacychunk;
 const item = (Slot, id, Count = 1, Damage = 0) => N.C({ Slot: N.B(Slot), id: N.Str('minecraft:' + id), Damage: N.S(Damage), Count: N.B(Count) });
@@ -43,9 +44,13 @@ for (const to of ['java', 'java9', 'bedrock']) test(`a PS4 player keeps their it
 test('1.8 and 1.7 have no off hand, and the rest still comes', async () => {
   for (const to of ['java8', 'java7']) assert.deepEqual(brief(A.people(await reopen(await A.convert(save(), to)))[0].items), brief(ITEMS.filter(i => i.v.Slot.v >= 0)), to);
 });
-test('another player, or no one, can be picked', async () => {
-  assert.deepEqual(brief(A.people(await reopen(await A.convert(save(), 'java', { who: 'Bob' })))[0].items), [[0, 'apple', 3, 0]]);
-  const none = await A.convert(save(), 'bedrock', { who: null });
+test('it is always the host whose items come along', async () => {
+  const bob = await A.convert(save('Bob'), 'java');
+  assert.equal(bob.carried.name, 'Bob'); assert.equal(bob.others, 1); assert.deepEqual(brief(A.people(await reopen(bob))[0].items), [[0, 'apple', 3, 0]]);
+  // A server has no host: its only player counts as one, and among several nobody does.
+  const server = all => ({ ...save(), people: all.map(p => ({ ...p, main: undefined })) }), [ann, b] = A.people(save());
+  assert.equal((await A.convert(server([b]), 'bedrock')).carried.name, 'Bob');
+  const none = await A.convert(server([ann, b]), 'bedrock');
   assert.equal(none.carried, null); assert.equal(none.others, 2); assert.equal(A.people(await reopen(none)).length, 0);
 });
 for (const from of ['java', 'bedrock']) for (const to of ['ps4', 'ps3', 'wiiu', 'switch']) test(`items from ${from} wait in chests at the spawn on ${to}`, async () => {

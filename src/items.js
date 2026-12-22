@@ -131,7 +131,9 @@
   const list = items => { const v = items.filter(Boolean); return N().List(v.length ? 10 : 0, v); };
 
   // A PS4 item in a Bedrock world. Items take their newer names; blocks keep the older name with a data value, which the game upgrades.
-  const BEDROCK_NAME = { map: 'empty_map', filled_map: 'filled_map', nether_brick: 'netherbrick', scute: 'turtle_scute', end_stone_brick_stairs: 'end_brick_stairs' };
+  const BEDROCK_NAME = { map: 'empty_map', filled_map: 'filled_map', nether_brick: 'netherbrick', scute: 'turtle_scute', end_stone_brick_stairs: 'end_brick_stairs',
+    item_frame: 'frame', oak_door: 'wooden_door', furnace_minecart: 'minecart', firework_charge: 'firework_star', nautilus: 'nautilus_shell', nautilus_core: 'heart_of_the_sea', fish_bucket: 'cod_bucket', puffer_bucket: 'pufferfish_bucket', tropical_bucket: 'tropical_fish_bucket',
+    sign_spruce: 'spruce_sign', sign_birch: 'birch_sign', sign_jungle: 'jungle_sign', sign_acacia: 'acacia_sign', sign_dark_oak: 'dark_oak_sign' };
   function toBedrock(c) {
     const Nn = N(), p = plainItem(c);
     if (!p) return null;
@@ -145,7 +147,11 @@
     else if (name === 'bed' || name === 'banner') { /* the colour is the data value there too */ }
     else if (name === 'spawn_egg' && src.EntityTag?.v.id) name = bare(src.EntityTag.v.id.v).toLowerCase() + '_spawn_egg';
     else if (num === undefined || num > 255) { const flat = BACK.get(name + ':' + damage) || (num === undefined && BACK.get(name + ':0')); if (flat) { name = flat; damage = 0; } name = BEDROCK_NAME[name] || name; }
-    else { const b = PSE.bedrockwrite.nameOf(num, damage); if (b) [name, damage] = b; }
+    else {
+      // A value that only says which way a placed block looks stays as it is on the item.
+      const W = PSE.bedrockwrite, b = W.nameOf(num, damage), p0 = W.plainName(num, damage), kinds = num === 43 || num === 44 || num === 168;
+      if (b) [name, damage] = !p0 || b[0] !== p0[0] || kinds ? [b[0], /glazed/.test(b[0]) ? 0 : b[1]] : p0;
+    }
     // The data value of a drawn map is its number, which has a place of its own there.
     if (p.name === 'filled_map') { tag.map_uuid = Nn.L(p.damage); tag.map_name_index = Nn.I(p.damage); damage = 0; }
     if (src.ench) { const l = enchants(src, id => BEDROCK_ENCH[id]); if (l.v.length) tag.ench = l; }
@@ -173,6 +179,9 @@
     else if (name === 'netherbrick' || name === 'banner' || name === 'bed') { /* the same on both */ }
     else if (/_spawn_egg$/.test(name)) { tag.EntityTag = { id: 'minecraft:' + name.replace(/_spawn_egg$/, '') }; name = 'spawn_egg'; }
     else if (FLAT.has(name) && !(legacy !== undefined && damage)) [name, damage] = FLAT.get(name);
+    if (/^frame$|^glow_frame$/.test(name)) name = 'item_frame';
+    // Slabs and prismarine count their kinds in another order.
+    if (/^(stone_slab|stone_slab2|prismarine)$/.test(name) && !t.Damage) { const w = PSE.bedrockworld.oldWord(name, damage); if (w && w >> 4 < 256) { name = BLOCKS[w >> 4]; damage = w & 15; } }
     const other = damage && !WEARS.test(name) && PSE.bedrockworld.variantId(name, damage);
     if (other && other < 256) { name = BLOCKS[other]; damage = 0; }
     if (t.Damage) damage = t.Damage;

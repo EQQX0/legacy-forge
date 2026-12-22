@@ -64,7 +64,7 @@
     return out;
   }
   // chunks: { 0: [{ x, z, raw }], '-1': [...], 1: [...] }. Returns the zip's files: { name, bytes }.
-  async function build({ chunks, spawn = [0, 64, 0], name = 'World', version = '1.12', lost = null, player = null, others = [], maps = [], frames = {}, onProgress = () => {} }) {
+  async function build({ chunks, spawn = [0, 64, 0], name = 'World', seed = '0', version = '1.12', lost = null, player = null, others = [], maps = [], frames = {}, onProgress = () => {} }) {
     const N = PSE.nbt, out = [], groups = new Map();
     for (const dim of [0, -1, 1]) for (const c of chunks[dim] || []) {
       const key = `${dim}:${c.x >> 5}:${c.z >> 5}`;
@@ -82,7 +82,7 @@
     const now = Date.now();
     const level = N.C({ Data: N.C({
       version: N.I(19133), initialized: N.B(1), LevelName: N.Str(name), generatorName: N.Str('default'), generatorVersion: N.I(1), generatorOptions: N.Str(''),
-      RandomSeed: N.L(0), MapFeatures: N.B(1), LastPlayed: N.L(now), SizeOnDisk: N.L(0), allowCommands: N.B(1), hardcore: N.B(0), GameType: N.I(1), Difficulty: N.B(2),
+      RandomSeed: N.L(N.seed(seed)), MapFeatures: N.B(1), LastPlayed: N.L(now), SizeOnDisk: N.L(0), allowCommands: N.B(1), hardcore: N.B(0), GameType: N.I(1), Difficulty: N.B(2),
       Time: N.L(0), DayTime: N.L(1000), SpawnX: N.I(spawn[0]), SpawnY: N.I(spawn[1]), SpawnZ: N.I(spawn[2]),
       ...(player ? { Player: player } : {}),
       raining: N.B(0), rainTime: N.I(100000), thundering: N.B(0), thunderTime: N.I(100000),
