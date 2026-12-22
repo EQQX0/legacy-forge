@@ -232,6 +232,9 @@
   // The two triangles of a face: along one diagonal, or along the other when the shading calls for it.
   const QUAD = [0, 1, 2, 0, 2, 3], FLIPPED = [1, 2, 3, 1, 3, 0], WHITE = [255, 255, 255];
   // The two directions a face spreads in, by face: x and z for top and bottom, z and y for east and west, x and y for south and north.
+  // Which way a log or pillar lies: 0 along x, 2 along z, -1 for one that stands and for everything else.
+  const LOGS = set('17 162 170 202 216 295 296 297 298 299 300');
+  const lying = (b, d) => (LOGS.has(b) ? [-1, 0, 2, -1][(d >> 2) & 3] : b === 155 ? (d === 3 ? 0 : d === 4 ? 2 : -1) : -1);
   const SPREAD = [[0, 2], [2, 1], [2, 1], [0, 1], [0, 1], [0, 2]];
   // Covers the marked cells of a flat grid with as few rectangles as a greedy pass finds, none longer than 15 cells.
   function rectangles(cells, emit) {
@@ -276,7 +279,7 @@
     // Faces of whole blocks that are lit evenly wait here, to be joined with their neighbours.
     const flat = new Map();
     // The block being worked on. The helpers below are made once and read these.
-    let x = 0, y = 0, z = 0, b = 0, d = 0, tiles = null, facer = null, lean = null, turn = 0, sin = 0, cos = 1;
+    let x = 0, y = 0, z = 0, b = 0, d = 0, tiles = null, facer = null, lean = null, turn = 0, sin = 0, cos = 1, lies = -1;
     const saidData = (dx, dy, dz) => (id(x + dx, y + dy, z + dz) ? s.data[((y + dy) * s.l + z + dz) * s.w + x + dx] : 0);
     const near = (dx, dy, dz) => id(x + dx, y + dy, z + dz);
     const leaned = p => { const out = Math.round(p[1] * 0.4) - 7; return [p[0] + lean[0] * out, p[1] + 3, p[2] + lean[1] * out]; };
@@ -290,6 +293,7 @@
     const joins = (dx, dz, only) => { const o = id(x + dx, y, z + dz); if (only) return o === only; return opaque(o) || (b === STONE_WALL ? o === STONE_WALL || GATES.has(o) : FENCE.has(o) || PANE.has(o) || o === 20 || o === 95); };
     const at = dir => { const nx = x + STEP[dir][0], nz = z + STEP[dir][1], o = id(nx, y, nz); return [o, o ? s.data[(y * s.l + nz) * s.w + nx] : 0]; };
     const faceTile = (f, fi) => {
+      if (lies >= 0) return tiles[f.n[lies] ? 0 : 1];
       if (!facer?.front) return tiles[f.t];
       const out = FACE_OF[d & 7] ?? 4;
       if (out === 0 || out === 5) return fi === out ? facer.up : facer.top;
@@ -374,10 +378,14 @@
         continue;
       }
       facer = tex.parts?.[b];
+      lies = lying(b, d);
       const shape = shaped || (ODD[b] ? boxes(b, d, joins, door, at, id(x, y + 1, z)) : FULL);
       for (let bi = 0; bi < shape.length; bi++) for (let fi = 0; fi < 6; fi++) {
         const box = shape[bi], f = FACES[fi];
-        const axis = fi === 0 || fi === 5 ? 1 : fi < 3 ? 0 : 2, edge = !lean && (!turn || axis === 1) && (f.n[axis] > 0 ? box[axis + 3] === 16 : box[axis] === 0);
+        const axis = fi === 0 || fi === 5 ? 1 : fi < 3 ? 0 : 2;
+        // The bark's grain runs up the picture, so on a lying log the picture is turned on its side where it would run across.
+        const aside = lies === 0 ? axis !== 0 : lies === 2 && axis === 0;
+        const edge = !lean && (!turn || axis === 1) && (f.n[axis] > 0 ? box[axis + 3] === 16 : box[axis] === 0);
         if (edge) { const other = id(x + f.n[0], y + f.n[1], z + f.n[2]); if (OPAQUE[other] || (other === b && box === FULL[0])) continue; }
         if (!edge) lights[0] = lights[1] = lights[2] = lights[3] = 255;
         else {
@@ -390,9 +398,9 @@
         if (join && shape === FULL && lights[0] === lights[1] && lights[1] === lights[2] && lights[2] === lights[3]) {
           const [a1, a2] = SPREAD[fi], plane = axis === 0 ? x : axis === 1 ? y : z, tile = faceTile(f, fi);
           // Walls of blocks are not joined across a 16-block height, so sections can still be skipped on their own.
-          const key = `${fi},${plane},${a2 === 1 ? (origin[1] + y) >> 4 : 0},${tile},${lights[0]},${rgb},${glass}`;
+          const key = `${fi},${plane},${a2 === 1 ? (origin[1] + y) >> 4 : 0},${tile},${lights[0]},${rgb},${glass},${aside}`;
           let g = flat.get(key);
-          if (!g) flat.set(key, g = { fi, plane, tile, light: lights[0], rgb, glass, cells: new Set() });
+          if (!g) flat.set(key, g = { fi, plane, tile, light: lights[0], rgb, glass, aside, cells: new Set() });
           g.cells.add((a2 === 0 ? x : a2 === 1 ? y : z) * 1024 + (a1 === 0 ? x : a1 === 1 ? y : z));
           continue;
         }
@@ -401,6 +409,7 @@
           const k = order[j], c = f.c[k];
           p[0] = box[c[0] ? 3 : 0]; p[1] = box[c[1] ? 4 : 1]; p[2] = box[c[2] ? 5 : 2];
           let u = axis === 0 ? p[2] : p[0], v = axis === 1 ? p[2] : 16 - p[1], tile = faceTile(f, fi);
+          if (aside) [u, v] = [v, u];
           if (head) {
             [u, v] = FACE_UV[fi](c).map(q => q * 16);
             tile = head[box[6]][fi];
@@ -431,9 +440,9 @@
         from[a1] = a; from[a2] = b; from[axis] = g.plane;
         box[a1 + 3] = w * 16; box[a2 + 3] = h * 16;
         for (const k of QUAD) {
-          const c = f.c[k], px = box[c[0] ? 3 : 0], py = box[c[1] ? 4 : 1], pz = box[c[2] ? 5 : 2];
+          const c = f.c[k], px = box[c[0] ? 3 : 0], py = box[c[1] ? 4 : 1], pz = box[c[2] ? 5 : 2], u = axis === 0 ? pz : px, v = axis === 1 ? pz : box[4] - py;
           vertex((origin[0] + from[0]) * 16 + px, (origin[1] + from[1]) * 16 + py, (origin[2] + from[2]) * 16 + pz,
-            g.tile, axis === 0 ? pz : px, axis === 1 ? pz : box[4] - py, g.light, g.fi, g.rgb);
+            g.tile, g.aside ? v : u, g.aside ? u : v, g.light, g.fi, g.rgb);
         }
       });
     }
@@ -571,5 +580,5 @@
     for (const [k, old] of store) { if (held <= PSE.mesh.cacheLimit) break; store.delete(k); held -= size(old); }
     return v;
   }
-  PSE.mesh = { mass: MASS, faces: { FACES, QUAD, SPREAD }, build, visible, planes, seen, ranges, drawn: new Int32Array(512), fly, split, draws, ray, pick, signsIn, peek, forget, cached, cacheLimit: 4e8 };
+  PSE.mesh = { lying, mass: MASS, faces: { FACES, QUAD, SPREAD }, build, visible, planes, seen, ranges, drawn: new Int32Array(512), fly, split, draws, ray, pick, signsIn, peek, forget, cached, cacheLimit: 4e8 };
 })();

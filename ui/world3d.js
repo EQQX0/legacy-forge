@@ -71,6 +71,9 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
   const LINE_FS = HEAD + `uniform vec3 ink; out vec4 frag; void main(){ frag = vec4(ink, 1.); }`;
   const CUBE = [0, 1, 2].flatMap(axis => [[0, 0], [0, 1], [1, 0], [1, 1]].flatMap(([a, b]) => [0, 1].flatMap(end => { const v = [a, b]; v.splice(axis, 0, end); return v; })));
   const START = { yaw: .7, pitch: .65, dist: 150 };
+  const SHORTCUTS = [['F', 'Go to the box'], ['Arrows', 'Move the box'], ['Page Up, Page Down', 'Move the box up, down'], ['R', 'Turn'], ['Enter', 'Fill or place'], ['Ctrl+Z', 'Undo'],
+    ['Q, E', 'Camera down, up'], ['Shift+Arrows', 'Move the camera'], ['B', 'Before / after']];
+  const svg = (tag, attrs) => { const el = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); return el; };
   const WHOLE = { x: 0, z: 0, pitch: 1, dist: 900 };
   // One fixed late-morning sun.
   const SUN = (v => v.map(x => x / Math.hypot(...v)))([.5, .866, .45]);
@@ -103,23 +106,36 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     let live = views.get(slot);
     // A view stays up when blocks change and only rebuilds the chunks that did.
     if (live && live.owner === owner && live.dim === dim && live.key !== key) live.refresh(key, world, opts.cam);
-    if (live && live.owner === owner && live.key === key) { if (opts.edit) live.edit = opts.edit; live.wake(); return live.el; }
+    if (live && live.owner === owner && live.key === key) { if (opts.edit) { live.edit = opts.edit; live.bar(); } live.wake(); return live.el; }
     const same = live && live.owner === owner && live.dim === dim;
     let cam = opts.cam || (same ? live.cam : { x: start[0], y: start[1], z: start[2], ...home });
     live?.drop();
     const cv = h('canvas', { className: 'w3-canvas', tabIndex: 0, role: 'img', 'aria-label': 'Your world in 3D. Drag to turn, right drag or arrow keys to move, scroll to zoom.' });
     const status = h('span', { className: 'dim', role: 'status' });
     const speedText = h('span', {}, '120');
-    const stage = h('div', { className: 'w3-stage' }, cv, h('p', { className: 'w3-keys' }, 'W A S D to move   Mouse to look   Space up   Shift down   Arrows ↑ ↓ speed: ', speedText, opts.compare ? '   B before / after' : '', '   Esc to leave'));
+    // With a bar, blocks can be edited in full screen: the mouse aims with a cross in the middle, or is let go to use the bar and the handles.
+    const tools = opts.edit?.bar ? h('div', { className: 'w3-tools', role: 'group', 'aria-label': 'Edit blocks' }) : null;
+    const stage = h('div', { className: 'w3-stage' }, cv, tools ? h('i', { className: 'w3-cross', 'aria-hidden': 'true' }) : null, h('div', { className: 'w3-foot' }, tools, tools
+      ? h('p', { className: 'w3-keys' }, 'Left click: first corner   Right click: second corner   E: free the mouse   Enter: fill   Ctrl+Z: undo   Wheel: speed ', speedText, '   B: before / after   Esc: leave')
+      : h('p', { className: 'w3-keys' }, 'W A S D to move   Mouse to look   Space up   Shift down   Arrows ↑ ↓ speed: ', speedText, opts.compare ? '   B before / after' : '', '   Esc to leave')));
     const full = () => document.fullscreenElement === stage;
     const fullBtn = h('button', { type: 'button', onclick: () => {
-      stage.requestFullscreen().catch(() => UI.toast('Your browser would not open full screen'));
+      // The mouse is taken before going full screen: a browser gives it only right after a click, and opening full screen uses that click up.
+      const open = () => stage.requestFullscreen().catch(() => { if (locked()) document.exitPointerLock(); UI.toast('Your browser would not open full screen'); });
+      const taken = cv.requestPointerLock?.();
+      if (taken?.then) taken.then(open, open); else open();
     } }, 'Full screen');
     const el = h('div', { className: 'w3' }, stage,
       h('div', { className: 'row w3-bar' }, fullBtn,
         h('button', { type: 'button', onclick: () => { cam.fly = false; Object.assign(cam, { x: start[0], y: start[1], z: start[2], ...home }); paint(); } }, opts.whole || (opts.slot ? 'Reset view' : 'Back to spawn')),
         opts.slot && !opts.whole ? null : h('button', { type: 'button', onclick: () => { cam.fly = false; Object.assign(cam, WHOLE); paint(); } }, 'See the whole map'),
-        opts.extra || null, status));
+        opts.edit?.drag ? [['From above', 0, 1.5], ['From the front', 0, .08], ['From the side', Math.PI / 2, .08]].map(([text, yaw, pitch]) =>
+          h('button', { type: 'button', onclick: () => { cam.fly = false; Object.assign(cam, { yaw, pitch }); frame(); } }, text)) : null,
+        opts.extra || null, status),
+      opts.edit?.drag ? h('details', { className: 'w3-help' }, h('summary', {}, 'Shortcuts'), h('dl', {}, SHORTCUTS.flatMap(([key, text]) => [h('dt', {}, key), h('dd', {}, text)]))) : null);
+    // The knobs and arrows on the box, drawn over the picture.
+    const over = opts.edit?.drag ? svg('svg', { class: 'w3-handles', 'aria-hidden': 'true' }) : null;
+    if (over) stage.append(over);
     const gl = cv.getContext('webgl2', { antialias: true, preserveDrawingBuffer: true });
     if (!gl) { el.replaceChildren(h('p', { className: 'note' }, 'Your browser has 3D turned off, so this view cannot open. Try Chrome or Edge.')); return el; }
     const program = (vs, fs) => {
@@ -242,7 +258,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       gl.useProgram(line); gl.bindVertexArray(lines);
       gl.uniformMatrix4fv(L('cam'), false, view);
       const cube = (at, ink, grow, size = [1, 1, 1]) => { gl.uniform3fv(L('at'), at); gl.uniform3fv(L('ink'), ink); gl.uniform3fv(L('grow'), size.map(n => n * grow)); gl.drawArrays(gl.LINES, 0, CUBE.length / 3); };
-      if (hover && !cam.fly) { cube(hover.at, [0, 0, 0], 1.008); cube(hover.at, [1, 1, 1], 1.03); }
+      if (hover && (!cam.fly || aiming())) { cube(hover.at, [0, 0, 0], 1.008); cube(hover.at, [1, 1, 1], 1.03); }
       // Start and end show through walls, so they are not lost behind a building.
       gl.disable(gl.DEPTH_TEST);
       for (const p of edit.gates()) for (const grow of [1.12, 1.16]) cube(p, [.8, .3, 1], grow);
@@ -256,10 +272,74 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       gl.enable(gl.DEPTH_TEST);
       gl.bindVertexArray(null);
     }
-    function aim(e) {
+    // The handles of the box: where they are in the world, and where that is on the screen.
+    // Switching between before and after in full screen leaves one full screen under the other, and leaving means both.
+    const leave = async () => { try { while (document.fullscreenElement) await document.exitFullscreen(); } catch { /* already out */ } };
+    const locked = () => document.pointerLockElement === cv;
+    const aiming = () => !!(cam.fly && tools && locked());
+    // Whether the pointer is there to point with: always in the page, and in full screen once the mouse is let go.
+    const loose = () => !cam.fly || !!(tools && !locked());
+    const grab = () => { cv.focus({ preventScroll: true }); cv.requestPointerLock?.()?.catch?.(() => {}); };
+    const bar = () => { if (tools && full()) tools.replaceChildren(...live.edit.bar(() => cv.focus({ preventScroll: true }))); };
+    const relock = () => { stage.classList.toggle('aiming', aiming()); keys.clear(); hover = pointed = null; paint(); };
+    document.addEventListener('pointerlockchange', relock);
+    let handles = [], held = null, pointed = null;
+    const spot = (p, w, ht) => {
+      const [x, y, , d] = [0, 1, 2, 3].map(i => view[i] * p[0] + view[4 + i] * p[1] + view[8 + i] * p[2] + view[12 + i]);
+      return d > .1 ? [(x / d + 1) / 2 * w, (1 - y / d) / 2 * ht] : null;
+    };
+    function knobs() {
+      if (!over) return;
+      const area = loose() && live.edit?.drag && live.edit.area(), w = cv.clientWidth, ht = cv.clientHeight;
+      handles = area ? PSE.handles.list(...area, cam.fly ? Math.max(12, Math.hypot(...eye.map((n, i) => n - (area[0][i] + area[1][i] + 1) / 2))) : cam.dist, live.edit.sides) : [];
+      const parts = [], same = q => q && q.kind === held?.kind && q.axis === held.axis && q.side === held.side;
+      for (const q of handles) {
+        const p = q.spot = spot(q.at, w, ht), from = q.from && spot(q.from, w, ht);
+        if (!p || (q.from && !from)) { q.spot = null; continue; }
+        const name = `${q.kind} a${q.axis}${same(q) || (!held && pointed && q.kind === pointed.kind && q.axis === pointed.axis && q.side === pointed.side) ? ' on' : ''}`;
+        if (q.kind === 'side') { parts.push(svg('rect', { class: name, x: p[0] - 7, y: p[1] - 7, width: 14, height: 14 })); continue; }
+        const a = Math.atan2(p[1] - from[1], p[0] - from[0]), at = (r, t) => `${p[0] + Math.cos(a + t) * r},${p[1] + Math.sin(a + t) * r}`;
+        parts.push(svg('line', { class: name, x1: from[0], y1: from[1], x2: p[0], y2: p[1] }), svg('polygon', { class: name, points: [at(13, 0), at(11, 2.4), at(11, -2.4)].join(' ') }));
+      }
+      if (held && area) {
+        const [lo, hi] = area, t = svg('text', { x: Math.min(w - 150, Math.max(8, held.x + 18)), y: Math.max(24, held.y - 14) });
+        t.textContent = held.kind === 'side' ? hi.map((n, i) => n - lo[i] + 1).join(' x ') : `X ${lo[0]}  Y ${lo[1]}  Z ${lo[2]}`;
+        parts.push(t);
+      }
+      over.replaceChildren(...parts);
+    }
+    const grabbed = e => {
+      const r = cv.getBoundingClientRect(), reach = e.pointerType === 'touch' ? 24 : 15;
+      let best = null, d = reach;
+      for (const q of handles) { const n = q.spot ? Math.hypot(q.spot[0] - (e.clientX - r.left), q.spot[1] - (e.clientY - r.top)) : d; if (n < d) { d = n; best = q; } }
+      return best;
+    };
+    const lined = (e, q) => { const { eye, dir } = rayAt(e); return PSE.handles.along(eye, dir, q.at, q.axis); };
+    // Puts the box in the middle of the view, big enough to work on.
+    function frame() {
+      const area = live.edit?.area?.();
+      if (area) { const [lo, hi] = area; const far = Math.max(20, Math.min(2500, 8 + 1.9 * Math.max(...hi.map((n, i) => n - lo[i] + 1)))), cp = Math.cos(cam.pitch);
+        // While flying the camera itself goes there, looking the way it does.
+        const back = cam.fly ? [-Math.sin(cam.yaw) * cp, Math.sin(cam.pitch), Math.cos(cam.yaw) * cp].map(n => n * far) : [0, 0, 0];
+        ['x', 'y', 'z'].forEach((c, i) => { cam[c] = (lo[i] + hi[i] + 1) / 2 + back[i]; });
+        if (!cam.fly) cam.dist = far;
+      }
+      paint();
+    }
+    // Keys move the box a block at a time; the shape in it is made again once they rest.
+    let resting = 0;
+    const settle = () => { if (!resting) return; clearTimeout(resting); resting = 0; const area = live.edit?.area?.(); if (area) act(() => live.edit.drag(...area, true)); };
+    // The page can be drawn again by what a key or a drag does, and the keyboard should stay here.
+    const act = fn => { const had = document.activeElement === cv; fn(); if (had && cv.isConnected) cv.focus({ preventScroll: true }); };
+    // Without a pointer it is the middle of the picture.
+    function rayAt(e) {
+      if (!e) return PSE.mesh.ray(cam, 0, 0, 1);
       const r = cv.getBoundingClientRect();
-      const { eye, dir } = PSE.mesh.ray(cam, (e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2, r.width / r.height);
-      return PSE.mesh.pick((x, y, z) => y >= 0 && y < 256 && (opts.ground || world).get(dim, x, y, z).id !== 0, eye, dir, cam.dist + 1300);
+      return PSE.mesh.ray(cam, (e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2, r.width / r.height);
+    }
+    function aim(e) {
+      const { eye, dir } = rayAt(e);
+      return PSE.mesh.pick((x, y, z) => y >= 0 && y < 256 && (opts.ground || world).get(dim, x, y, z).id !== 0, eye, dir, e ? cam.dist + 1300 : 300);
     }
     let queued = false, dead = false, chunks = null;
     // Only what can show up is drawn: not what is behind or beside the camera, not faces turned away, not what the fog hides.
@@ -328,7 +408,9 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.depthMask(false);
       drawMeshes(glassOrder(), planes, cam.dist + reach, true);
       gl.disable(gl.BLEND); gl.depthMask(true);
+      if (aiming()) hover = aim(null);
       outline(view);
+      knobs();
       stats.frames++;
       moved();
     }
@@ -465,7 +547,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       if (overviewState) { overviewState.read(); clearTimeout(tileTimer); growOverview(); }
       lastScan.at = 0; scanTimer || (scanTimer = setTimeout(scan, 0));
     }
-    let drag = null, speed = 120, flying = 0;
+    let pivot = null, drag = null, speed = 120, flying = 0;
     const keys = new Set(), FLY_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'ShiftRight'];
     // Flying is the same camera with no distance to its target, so it starts and ends where you are looking from.
     function setFly(on) {
@@ -480,9 +562,9 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     stage.addEventListener('fullscreenchange', () => {
       if (full() === !!cam.fly) return;
       setFly(full());
-      if (!full()) { if (document.pointerLockElement === cv) document.exitPointerLock(); return; }
-      cv.focus({ preventScroll: true });
-      cv.requestPointerLock?.()?.catch?.(() => {});
+      if (!full()) { if (held) release(false); settle(); if (locked()) document.exitPointerLock(); if (!document.fullscreenElement) live.edit?.left?.(); return; }
+      bar(); cv.focus({ preventScroll: true });
+      if (locked()) relock(); else grab();
     });
     function glide(t0) {
       flying = requestAnimationFrame(t1 => {
@@ -499,15 +581,24 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     };
     cv.addEventListener('mousemove', e => { if (document.pointerLockElement === cv) look(e.movementX, e.movementY, .0025); });
     cv.onkeyup = e => keys.delete(e.code);
-    cv.onblur = () => keys.clear();
+    cv.onblur = () => { keys.clear(); settle(); };
     cv.oncontextmenu = e => e.preventDefault();
     cv.ondblclick = () => { if (!full()) fullBtn.click(); };
     cv.onpointerdown = e => {
-      if (cam.fly) {
-        cv.focus({ preventScroll: true });
-        if (document.pointerLockElement === cv) return;
-        if (e.pointerType === 'mouse') cv.requestPointerLock?.()?.catch?.(() => {});
+      if (cam.fly && locked()) {
+        const hit = tools && (e.button === 0 || e.button === 2) && aim(null);
+        if (hit) { settle(); act(() => live.edit.pick(hit, e.button)); }
+        return;
       }
+      const grip = over && loose() && e.button === 0 && grabbed(e), start = grip ? lined(e, grip) : null;
+      if (start != null) {
+        settle();
+        cv.setPointerCapture(e.pointerId);
+        const r = cv.getBoundingClientRect();
+        held = { ...grip, start, area: live.edit.area(), n: 0, x: e.clientX - r.left, y: e.clientY - r.top }; hover = null; paint();
+        return;
+      }
+      if (cam.fly) { if (e.pointerType === 'mouse') grab(); else cv.focus({ preventScroll: true }); }
       // Pressing on a teleport block picks it up instead of turning the view.
       let hold = null;
       if (live.edit && !cam.fly && e.button === 0) { const at = aim(e)?.at; hold = at && live.edit.gates().find(p => p.every((n, i) => n === at[i])); }
@@ -516,7 +607,24 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       const k = cam.dist / cv.clientHeight * 1.1, cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
       cam.x -= (dx * cy - dy * sy) * k; cam.z -= (dx * sy + dy * cy) * k;
     };
+    const release = (keep = true) => {
+      const g = held; held = null;
+      if (g) { if (!keep) live.edit.drag(...g.area, false); else if (g.n) act(() => live.edit.drag(...live.edit.area(), true)); }
+      paint();
+    };
     cv.onpointermove = e => {
+      if (held) {
+        const s = lined(e, held), r = cv.getBoundingClientRect(), H = PSE.handles;
+        held.x = e.clientX - r.left; held.y = e.clientY - r.top;
+        if (s != null) {
+          held.n = Math.round(s - held.start);
+          live.edit.drag(...(held.kind === 'side' ? H.resize(...held.area, held.axis, held.side, held.n) : H.shift(...held.area, held.axis, held.n)), false);
+        }
+        return paint();
+      }
+      pointed = over && !drag && loose() ? grabbed(e) : null;
+      cv.classList.toggle('grip', !!pointed);
+      if (pointed) { hover = null; return paint(); }
       // While a teleport block is held, the outline shows where it will land.
       if ((!drag || drag.hold) && live.edit && !cam.fly) { hover = aim(e); paint(); }
       if (drag?.hold) return;
@@ -525,9 +633,10 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       drag.x = e.clientX; drag.y = e.clientY;
       if (drag.pan && !cam.fly) { pan(dx, dy); paint(); } else look(dx, dy, .006);
     };
-    cv.onpointercancel = () => { drag = null; };
-    cv.onpointerleave = () => { hover = null; paint(); };
+    cv.onpointercancel = () => { drag = null; if (held) release(false); };
+    cv.onpointerleave = () => { hover = pointed = null; paint(); };
     cv.onpointerup = e => {
+      if (held) return release();
       const d = drag;
       drag = null;
       // A click that did not turn or move the view chooses a block.
@@ -536,18 +645,35 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       if (moved && !d.hold) return;
       const hit = aim(e);
       if (moved) { if (hit) live.edit.move(d.hold, hit.at.map((n, i) => n + hit.face[i])); return paint(); }
-      if (hit) live.edit.pick(hit, d.button);
+      if (hit) { settle(); act(() => live.edit.pick(hit, d.button)); }
       paint();
     };
     const faster = up => { speed = Math.max(3, Math.min(120, speed * (up ? 1.25 : .8))); speedText.textContent = Math.round(speed); };
     cv.onkeydown = e => {
-      if (cam.fly && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); faster(e.key === 'ArrowUp'); return; }
-      if (e.key === 'Escape' && full()) { document.exitFullscreen(); return; }
+      if (e.key === 'Escape' && held) { e.preventDefault(); release(false); return; }
+      if (cam.fly && tools && e.code === 'KeyE' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); if (e.repeat) return; if (locked()) document.exitPointerLock(); else grab(); return; }
+      if (cam.fly && !tools && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); faster(e.key === 'ArrowUp'); return; }
+      if (e.key === 'Escape' && full()) { leave(); return; }
       if (e.code === 'KeyB' && live.toggle && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); live.toggle(); return; }
       if (cam.fly && FLY_KEYS.includes(e.code) && !e.ctrlKey && !e.metaKey) {
         e.preventDefault(); keys.add(e.code);
         if (!flying) glide(performance.now());
         return;
+      }
+      if (cam.fly && !tools) return;
+      const plain = !e.ctrlKey && !e.metaKey && !e.altKey, area = live.edit?.drag && live.edit.area();
+      if (plain && !cam.fly && (e.code === 'KeyQ' || e.code === 'KeyE')) { cam.y = Math.max(0, Math.min(300, cam.y + (e.code === 'KeyE' ? 1 : -1) * Math.max(1, cam.dist * .05))); return paint(); }
+      if (live.edit?.drag && !held) {
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyZ') { e.preventDefault(); settle(); return act(live.edit.undo); }
+        if (plain && area && e.code === 'KeyF') return frame();
+        if (plain && area && !e.repeat && (e.code === 'KeyR' || e.key === 'Enter')) { e.preventDefault(); settle(); return act(e.key === 'Enter' ? live.edit.go : live.edit.turn); }
+        const way = plain && !e.shiftKey && area && ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key] || { PageUp: 1, PageDown: -1 }[e.key]);
+        if (way) {
+          e.preventDefault();
+          live.edit.drag(...PSE.handles.shift(...area, ...(Array.isArray(way) ? PSE.handles.heading(cam.yaw, ...way) : [1, way])), false);
+          clearTimeout(resting); resting = setTimeout(settle, 350);
+          return paint();
+        }
       }
       if (cam.fly) return;
       const step = { ArrowLeft: [40, 0], ArrowRight: [-40, 0], ArrowUp: [0, 40], ArrowDown: [0, -40] }[e.key];
@@ -556,11 +682,22 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     };
     cv.addEventListener('wheel', e => { e.preventDefault();
       if (cam.fly) { faster(e.deltaY < 0); return; }
-      cam.dist = Math.max(12, Math.min(2500, cam.dist * (e.deltaY < 0 ? 1 / 1.15 : 1.15))); paint(); }, { passive: false });
+      if (held) return;
+      // Zooms on what is under the pointer. While the wheel keeps turning that stays the same spot.
+      const now = performance.now();
+      if (!pivot || now - pivot.at > 250 || Math.hypot(e.clientX - pivot.x, e.clientY - pivot.y) > 3) {
+        const { eye: from, dir } = rayAt(e), hit = aim(e), front = [cam.x, cam.y, cam.z].map((n, i) => (n - from[i]) / cam.dist);
+        const far = hit ? Math.max(1, Math.hypot(...hit.at.map((n, i) => n + .5 - from[i]))) : cam.dist / Math.max(.2, dir.reduce((t, n, i) => t + n * front[i], 0));
+        pivot = { x: e.clientX, y: e.clientY, p: from.map((n, i) => n + dir[i] * far) };
+      }
+      pivot.at = now;
+      PSE.handles.zoom(cam, pivot.p, e.deltaY < 0 ? 1 / 1.15 : 1.15); paint(); }, { passive: false });
     new ResizeObserver(paint).observe(cv);
     el.wake = () => { paint(); lastScan.at = 0; scanTimer || (scanTimer = setTimeout(scan, 0)); };
-    live = { owner, dim, key, cam, el, edit: opts.edit || null, refresh, wake() { el.wake(); }, drop() {
-        dead = true; chunks?.drop(); clearTimeout(scanTimer); clearTimeout(tileTimer); clearInterval(sweeper);
+    // The bar has the keyboard after something in it is used with Tab, and E goes back to aiming from there too.
+    tools?.addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); grab(); } });
+    live = { owner, dim, key, cam, el, bar, edit: opts.edit || null, refresh, wake() { el.wake(); }, drop() {
+        dead = true; clearTimeout(resting); document.removeEventListener('pointerlockchange', relock); chunks?.drop(); clearTimeout(scanTimer); clearTimeout(tileTimer); clearInterval(sweeper);
         res.dispose(); ovl.dispose();
         gl.getExtension('WEBGL_lose_context')?.loseContext();
       }, stats: () => ({ ...stats, resident: res.count(), residentBytes: res.bytes(), overviewTiles: ovl.count(), overviewBytes: ovl.bytes(), levels: [res.list.filter(m => m.level === 0).length, res.list.filter(m => m.level === 1).length], chunks: chunks?.stats(), lost, eye: eye.map(Math.round), hidden: hiddenNow() }) };
@@ -592,17 +729,20 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
   };
   // Two views of the same spot with one camera, so switching between them only changes the blocks.
   const pairs = new Map();
-  UI.beforeAfter = (id, world, { dim, paste, center, dist, key, jump, edit, stay }) => {
+  UI.beforeAfter = (id, world, { dim, paste, center, dist, key, jump, edit, stay, same }) => {
     let p = pairs.get(id);
     // "stay" keeps the camera where it is when the key changes, so edits do not throw the view back to the start.
     if (p && p.world === world && p.key !== key && stay) p.key = key;
-    else if (!p || p.world !== world || p.key !== key) pairs.set(id, p = { world, key, side: p?.side || 'after', cam: { x: center[0], y: center[1], z: center[2], ...START, ...WHOLE } });
+    else if (!p || p.world !== world || p.key !== key) pairs.set(id, p = { world, key, side: p?.side || 'after', cam: { x: center[0], y: center[1], z: center[2], ...START, ...(stay ? { dist } : WHOLE) } });
     const all = [[-1e6, -1e6], [1e6, 1e6]];
     const view = (side, o) => UI.world3d(world.preview(dim, ...all, o), dim, center, { slot: id + ':' + side, owner: world, key, cam: p.cam, dist, whole: jump, edit, compare: true,
       // A click goes to the ground, not to the building that is being placed, or it would climb on top of itself.
-      ground: paste ? world : null });
+      ground: paste || stay ? world : null });
     const els = { before: view('before', paste ? {} : { original: true }), after: view('after', paste ? { paste } : {}) };
-    const tabs = h('div', { className: 'row ba-tabs', role: 'group', 'aria-label': 'Before or after' });
+    const toggles = () => { for (const side of ['before', 'after']) { const v = views.get(id + ':' + side); if (v) v.toggle = () => p.show(p.side === 'before' ? 'after' : 'before'); } };
+    // Both views took in the change by themselves. Leaving them where they are keeps full screen on.
+    if (p.el && els.before.parentNode === p.el && els.after.parentNode === p.el) { p.tabs.hidden = !!same; toggles(); return p.el; }
+    const tabs = p.tabs = h('div', { className: 'row ba-tabs', hidden: !!same, role: 'group', 'aria-label': 'Before or after' });
     const stageOf = side => els[side].querySelector('.w3-stage');
     const show = side => {
       const old = p.side, fs = document.fullscreenElement;
@@ -611,13 +751,16 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       // In full screen the other side takes over the screen first, then the one left behind is hidden.
       const carry = fs && old !== side && fs === stageOf(old);
       const hideOthers = () => { for (const [k, el] of Object.entries(els)) el.hidden = k !== side; };
+      // A mouse that is held passes straight to the other view.
+      if (carry && document.pointerLockElement) stageOf(side).querySelector('canvas').requestPointerLock()?.catch?.(() => {});
       if (carry) stageOf(side).requestFullscreen().then(hideOthers, hideOthers); else hideOthers();
       tabs.replaceChildren(...[['before', 'Before'], ['after', 'After']].map(([k, text]) =>
         h('button', { type: 'button', className: k === side ? 'primary' : '', 'aria-pressed': String(k === side), onclick: () => show(k) }, text)));
       requestAnimationFrame(() => { const v = views.get(id + ':' + side); v?.wake(); if (carry) stageOf(side).querySelector('canvas')?.focus({ preventScroll: true }); });
     };
-    for (const side of ['before', 'after']) { const v = views.get(id + ':' + side); if (v) v.toggle = () => show(p.side === 'before' ? 'after' : 'before'); }
+    p.show = show;
+    toggles();
     show(p.side);
-    return h('div', { className: 'ba' }, tabs, els.before, els.after);
+    return (p.el = h('div', { className: 'ba' }, tabs, els.before, els.after));
   };
 })();

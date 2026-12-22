@@ -14,7 +14,7 @@
     let rgb = colors.get(key);
     if (rgb) return rgb;
     if (!avg && PSE.tileAvg) avg = typeof atob === 'function' ? Uint8Array.from(atob(PSE.tileAvg), ch => ch.charCodeAt(0)) : new Uint8Array(Buffer.from(PSE.tileAvg, 'base64'));
-    const map = PSE.blockTextures?.map, set = map && (map[id + ':' + data] || map[id]), tile = set && set[face];
+    const map = PSE.blockTextures?.map, set = map && (map[id + ':' + data] || map[id]), tile = set && set[PSE.mesh.lying(id, data) < 0 ? face : 1];
     rgb = avg && tile != null && tile * 3 + 2 < avg.length ? [avg[tile * 3], avg[tile * 3 + 1], avg[tile * 3 + 2]] : PSE.blockColor(id, data);
     colors.set(key, rgb);
     return rgb;

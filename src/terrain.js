@@ -66,9 +66,19 @@
     const len = f === 14 ? 128 : f === 15 ? 256 : (2 << bits) + bits * 8 * (f & 1 ? 2 : 1);
     return { f, data: c.subarray(at, at + len) };
   }
-  function encodeGrid({ blocks, liquid }) {
+  function encodeGrid({ blocks, liquid }, tight) {
     const wet = liquid && liquid.some(v => v);
     if (!wet && blocks[0] < 0x1000 && blocks.every(v => v === blocks[0])) return { f: 0, b0: blocks[0] & 255, b1: blocks[0] >> 8, data: null };
+    if (tight && !wet) {
+      // The way the game packs them: the kinds in the order they turn up, the places left over as ffff, then a bit of every block's number at a time.
+      const kinds = [...new Set(blocks)], bits = [1, 2, 3, 4].find(b => kinds.length <= 1 << b);
+      if (bits) {
+        const data = new Uint8Array((2 << bits) + bits * 8).fill(255, 0, 2 << bits);
+        kinds.forEach((v, k) => { data[k * 2] = v & 255; data[k * 2 + 1] = v >> 8; });
+        for (let i = 0; i < 64; i++) { const k = kinds.indexOf(blocks[i]); for (let b = 0; b < bits; b++) if (k >> b & 1) data[(2 << bits) + b * 8 + (i >> 3)] |= 128 >> (i & 7); }
+        return { f: bits * 2, data };
+      }
+    }
     const data = new Uint8Array(wet ? 256 : 128);
     for (let i = 0; i < 64; i++) {
       data[i * 2] = blocks[i] & 255; data[i * 2 + 1] = blocks[i] >> 8;
@@ -77,7 +87,8 @@
     return { f: wet ? 15 : 14, data };
   }
   // Rebuilds a chunk with some grids replaced. changed: Map of section*64+grid -> {blocks, liquid}. Everything after the blocks is kept as is.
-  function rebuild(c, changed) {
+  // tight: packs the new grids small, for a chunk that would not fit otherwise.
+  function rebuild(c, changed, tight = false) {
     const oldSize = ((c[0x1c] << 8) | c[0x1d]) << 8, parts = [], head = c.slice(0, HEAD);
     let addr = 0;
     for (let s = 0; s < 16; s++) {
@@ -89,7 +100,7 @@
       let size = 128;
       for (let g = 0; g < 64; g++) {
         const ch = changed.get(s * 64 + g);
-        const e = ch ? encodeGrid(ch) : base < 0 ? { f: 0, b0: 0, b1: 0, data: null } : gridBytes(c, base, g);
+        const e = ch ? encodeGrid(ch, tight) : base < 0 ? { f: 0, b0: 0, b1: 0, data: null } : gridBytes(c, base, g);
         grids.push(e);
         if (e.data) size += e.data.length;
       }
@@ -103,6 +114,7 @@
       head[0x3e + s] = sec.length >> 8;
       parts.push(sec); addr += sec.length;
     }
+    if (addr > 0xff00 && !tight) return rebuild(c, changed, true);
     if (addr > 0xff00) throw new Error('That is too many different blocks in one spot. Try a smaller area.');
     head[0x1c] = 0; head[0x1d] = addr >> 8;
     const rest = c.subarray(HEAD + oldSize), out = new Uint8Array(HEAD + addr + rest.length);
@@ -361,12 +373,15 @@
       get(dim, x, y, z) {
         return blockIn(at(dim, x, z)?.raw, x, y, z);
       },
-      // With only = { id, data? }, just the blocks of that kind change.
+      // With only = { id, data? }, just the blocks of that kind change. "part" is a side of the box, or something from
+      // shapes.build that fits it: then only its cells change, and an id of null takes each block from there.
       fill(dim, a, b, id, data, only, part) {
         const lo = a.map((v, i) => Math.min(v, b[i])), hi = a.map((v, i) => Math.max(v, b[i]));
         lo[1] = Math.max(0, lo[1]); hi[1] = Math.min(255, hi[1]);
-        const per = new Map(), kinds = only && [].concat(only), inPart = part && part !== 'all';
-        const written = only || inPart ? new Set() : null;
+        const per = new Map(), kinds = only && [].concat(only), shape = part?.mask ? part : null, inPart = !shape && part && part !== 'all';
+        const w = hi[0] - lo[0] + 1, l = hi[2] - lo[2] + 1, low = Math.min(a[1], b[1]);
+        const cell = (x, y, z) => ((y - low) * l + z - lo[2]) * w + x - lo[0];
+        const written = only || inPart || shape ? new Uint8Array(Math.max(0, w * l * (hi[1] - low + 1))) : null;
         // An id of null stands for every block, and air is not one.
         const wanted = v => { const id = (v >> 4) & 0x7ff; return kinds.some(o => o.id == null ? id : id === o.id && (o.data == null || (v & (o.mask ?? 15)) === o.data)); };
         let n = 0;
@@ -377,6 +392,9 @@
           let fresh = !changed;
           if (!changed) changed = new Map();
           for (let y = lo[1]; y <= hi[1]; y++) {
+            const c = cell(x, y, z);
+            // The space inside a shape is only emptied by a fill, not by a replace.
+            if (shape && (!shape.mask[c] || (only && shape.mask[c] === 3))) continue;
             const [key, i] = gridOf(x, y, z);
             let g = changed.get(key);
             if (!g) { const base = section(k.raw, key >> 6); changed.set(key, g = base < 0 ? { blocks: new Uint16Array(64), liquid: null } : readGrid(k.raw, base, key & 63)); }
@@ -385,15 +403,15 @@
               if (!{ walls: wall, floor: y === lo[1], top: y === hi[1], shell, inside: !shell }[part]) continue;
             }
             if (only && !wanted(g.blocks[i] === 0xffff ? 0 : g.blocks[i])) continue;
-            written?.add(x + ',' + y + ',' + z);
-            g.blocks[i] = (id << 4) | data;
+            if (written) written[c] = 1;
+            g.blocks[i] = id == null ? (shape.blocks[c] << 4) | shape.data[c] : (id << 4) | data;
             if (g.liquid) g.liquid[i] = 0;
             n++;
             if (fresh) { per.set(k, changed); fresh = false; }
           }
         }
         if (!n) return 0;
-        const inside = t => written ? written.has([t.v.x.v, t.v.y.v, t.v.z.v].join()) : [t.v.x.v, t.v.y.v, t.v.z.v].every((v, i) => v >= lo[i] && v <= hi[i]);
+        const inside = t => { const p = [t.v.x.v, t.v.y.v, t.v.z.v]; return p.every((v, i) => v >= lo[i] && v <= hi[i]) && (!written || !!written[cell(...p)]); };
         const next = [...per].map(([k, changed]) => [k, withExtras(rebuild(k.raw, changed), list => {
           const keep = list.v.filter(t => !inside(t)), removed = keep.length !== list.v.length;
           list.v = keep;
@@ -471,7 +489,7 @@
               const { origin, s, air } = paste, p = [x - origin[0], y - origin[1], z - origin[2]];
               if (p[0] >= 0 && p[1] >= 0 && p[2] >= 0 && p[0] < s.w && p[1] < s.h && p[2] < s.l && at(dim, x, z)) {
                 const o = (p[1] * s.l + p[2]) * s.w + p[0], id = known(s.blocks[o]) ? s.blocks[o] : 0;
-                if (id || air) return { id, data: id ? s.data[o] : 0 };
+                if (id || air || s.mask?.[o]) return { id, data: id ? s.data[o] : 0 };
               }
             }
             return blockIn(at(dim, x, z)?.[field], x, y, z);
@@ -508,7 +526,7 @@
               if (p[0] < 0 || p[1] < 0 || p[2] < 0 || p[0] >= out.w || p[1] >= out.h || p[2] >= out.l) continue;
               if (origin[1] + y < 0 || origin[1] + y > 255 || !at(dim, origin[0] + x, origin[2] + z)) continue;
               const o = (y * s.l + z) * s.w + x, id = known(s.blocks[o]) ? s.blocks[o] : 0, q = (p[1] * out.l + p[2]) * out.w + p[0];
-              if (!id && !air) continue;
+              if (!id && !air && !s.mask?.[o]) continue;
               out.blocks[q] = id; out.data[q] = id ? s.data[o] : 0;
             }
             return out;

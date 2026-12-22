@@ -355,3 +355,61 @@ test('a preview answers which block is somewhere, the same as its copy shows', a
   assert.equal(w.preview(0, [0, 0], [1, 1]).get(0, 3, 40, 5).id, 41);
   assert.equal(w.preview(0, [0, 0], [1, 1]).get(0, 1e5, 40, 1e5).id, 0);
 });
+require('../src/shapes.js');
+const SH = PSE.shapes, MIX = [{ id: 155, data: 1, pct: 50 }, { id: 169, data: 0, pct: 30 }, { id: 0, data: 0, pct: 20 }];
+const lo = [28, 38, 28], hi = [40, 46, 42], SIZE = [13, 9, 15];
+test('a shape fills just its own cells with its mix, and one undo takes it back', async () => {
+  const w = await T.open(files());
+  w.fill(0, lo, hi, 3, 0);
+  const steps = w.edits(), before = w.copy(0, lo, hi), s = SH.build(SH.mask('sphere', SIZE, { hollow: true, empty: true }), SIZE, MIX, { seed: 4 });
+  assert.equal(w.fill(0, lo, hi, null, 0, null, s), s.mask.filter(v => v).length);
+  const now = w.copy(0, lo, hi);
+  s.mask.forEach((m, i) => assert.deepEqual([now.blocks[i], now.data[i]], m ? [s.blocks[i], s.data[i]] : [3, 0]));
+  assert.equal(w.edits(), steps + 1);
+  w.undo();
+  assert.deepEqual(w.copy(0, lo, hi).blocks, before.blocks);
+});
+test('what is shown before a shape is filled is what ends up in the world', async () => {
+  const w = await T.open(files());
+  w.fill(0, lo, hi, 3, 0);
+  const s = SH.build(SH.mask('dome', SIZE, { hollow: true, empty: true }), SIZE, MIX, { seed: 9 }), p = w.preview(0, [16, 16], [63, 63], { paste: { origin: lo, s } });
+  const shown = p.copy(0, lo, hi), one = p.get(0, 34, 40, 35);
+  w.fill(0, lo, hi, null, 0, null, s);
+  assert.deepEqual(shown.blocks, w.copy(0, lo, hi).blocks); assert.deepEqual(shown.data, w.copy(0, lo, hi).data);
+  assert.deepEqual(one, w.get(0, 34, 40, 35));
+});
+test('replacing and clearing with a shape stay inside it', async () => {
+  const w = await T.open(files()), s = SH.build(SH.mask('cylinder', SIZE, { hollow: true, empty: true }), SIZE, MIX.slice(0, 2), { seed: 2 });
+  w.fill(0, lo, hi, 3, 0); w.fill(0, lo, [40, 42, 42], 5, 2);
+  w.fill(0, lo, hi, null, 0, { id: 5 }, s);
+  const now = w.copy(0, lo, hi), low = 13 * 15 * 5;
+  s.mask.forEach((m, i) => assert.equal(now.blocks[i], i >= low ? 3 : m === 1 ? s.blocks[i] : 5));
+  w.fill(0, lo, hi, 0, 0, null, s);
+  w.copy(0, lo, hi).blocks.forEach((id, i) => assert.equal(id === 0, s.mask[i] > 0));
+});
+test('a shape over a chest takes its contents away, a shape beside it does not', async () => {
+  const w = await T.open(files()), chest = () => w.containers(0).some(t => t.x === 32 && t.y === 40 && t.z === 30);
+  w.paste(0, [30, 40, 30], house());
+  const go = shape => w.fill(0, [30, 39, 30], [32, 41, 31], null, 0, null, SH.build(SH.mask(shape, [3, 3, 2]), [3, 3, 2], MIX.slice(0, 1)));
+  go('floor'); assert.equal(chest(), true);
+  go('box'); assert.equal(chest(), false);
+});
+test('a shape that reaches under or over the world keeps its place', async () => {
+  const w = await T.open(files()), size = [3, 4, 3], s = SH.build(SH.mask('floor', size), size, MIX.slice(0, 1));
+  assert.equal(w.fill(0, [30, -2, 30], [32, 1, 32], null, 0, null, s), 0);
+  s.mask.fill(1, 27); s.blocks.fill(41, 27);
+  assert.equal(w.fill(0, [30, -2, 30], [32, 1, 32], null, 0, null, s), 9);
+  assert.equal(w.get(0, 31, 1, 31).id, 41);
+});
+test('a tall solid mix fits in its chunks, and reads back after export', async () => {
+  const src = files(), w = await T.open(src), size = [32, 190, 32], to = [15, 249, 15], from = [-16, 60, -16];
+  const list = [155, 169, 17, 235, 1, 4, 48, 98].map(id => ({ id, data: 0, pct: 12.5 })), s = SH.build(SH.mask('box', size), size, list, { pattern: 'speckle', seed: 3 });
+  assert.equal(w.fill(0, from, to, null, 0, null, s), 32 * 190 * 32);
+  const now = w.copy(0, from, to);
+  assert.deepEqual(now.blocks, s.blocks); assert.deepEqual(now.data, s.data);
+  const out = await w.export(), again = await T.open(src.map(f => out.find(o => o.name === f.name) || f));
+  assert.deepEqual(again.copy(0, from, to).blocks, s.blocks);
+  // A block set in such a chunk later leaves the rest as it is.
+  again.fill(0, [0, 100, 0], [0, 100, 0], 57, 0);
+  assert.equal(again.get(0, 0, 100, 0).id, 57); assert.equal(again.get(0, 1, 100, 0).id, now.blocks[(40 * 32 + 16) * 32 + 17]);
+});

@@ -225,3 +225,35 @@ test('an observer has its face and its output on opposite sides', () => {
   assert.deepEqual(range(vs.filter(v => v.tile === 660), 'z'), [16, 16]);
   assert.deepEqual(range(vs.filter(v => v.tile === 662), 'z'), [0, 0]);
 });
+// 90 is the rings, 91 the bark. The quartz pillar has its own numbers for lying down.
+Object.assign(tex.map, { 17: [90, 91, 90], '17:12': [91, 91, 91], 155: [90, 91, 90], 5: [90, 91, 90] });
+// For each way a face can point: its texture, and whether the grain (the texture's up and down) runs along x, y or z.
+function sides(id, d, n = 1) {
+  const W = 7, s = { w: W, h: 7, l: W, blocks: new Uint16Array(343), data: new Uint8Array(343), tiles: [] };
+  for (let k = 0; k < n; k++) { const i = (3 * W + 3) * W + 3 + k; s.blocks[i] = id; s.data[i] = d; }
+  const { bytes, count } = M.build(s, { origin: [0, 0, 0], tex, color }), p = new Int16Array(bytes.buffer), u = new Uint16Array(bytes.buffer), out = {};
+  for (let i = 0; i < count; i += 6) {
+    const v = [0, 1, 2, 3, 4, 5].map(k => { const o = (i + k) * 8; return { at: [p[o], p[o + 1], p[o + 2]], tile: u[o + 3], v: bytes[o * 2 + 9] }; });
+    const flat = [0, 1, 2].find(a => v.every(q => q.at[a] === v[0].at[a])), high = v[0].at[flat] > 56;
+    const grain = [0, 1, 2].find(a => a !== flat && v.every(q => v.every(r => (q.at[a] === r.at[a]) === (q.v === r.v))));
+    out['xyz'[flat] + (high ? '+' : '-')] = v[0].tile === 90 ? 'rings' : 'bark along ' + 'xyz'[grain];
+  }
+  return out;
+}
+for (const [name, id, data] of [['log', 17, { y: 0, x: 4, z: 8 }], ['quartz pillar', 155, { y: 2, x: 3, z: 4 }]]) for (const way of ['x', 'y', 'z']) {
+  test(`a ${name} along ${way} has its rings at those two ends and its grain running that way`, () => {
+    const got = sides(id, data[way]);
+    for (const a of ['x', 'y', 'z']) for (const e of ['+', '-']) assert.equal(got[a + e], a === way ? 'rings' : 'bark along ' + way, a + e);
+  });
+}
+test('a row of lying logs joined into one face still has its grain along it', () => {
+  const got = sides(17, 4, 3);
+  assert.equal(got['y+'], 'bark along x'); assert.equal(got['x+'], 'rings');
+});
+test('a log that is bark all round, and a block that only looks like one, stay as they were', () => {
+  assert.equal(sides(17, 12)['y+'], 'bark along z'); assert.equal(sides(17, 12)['x+'], 'bark along y');
+  assert.equal(sides(5, 4)['y+'], 'rings');
+});
+test('from far away a lying log has the color of its bark on top', () => {
+  assert.equal(M.lying(17, 6), 0); assert.equal(M.lying(17, 10), 2); assert.equal(M.lying(17, 2), -1); assert.equal(M.lying(1, 4), -1);
+});

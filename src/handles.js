@@ -1,0 +1,47 @@
+// The sums behind dragging a box about in the 3D view. A box is its lowest and highest block; it reaches one past the highest.
+(() => {
+  const PSE = (globalThis.PSE ||= {}), TOP = 255;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  // How far along a line through p, going one way of the axes, the pointer's ray comes closest to it. Null when the line is seen end on.
+  function along(eye, dir, p, axis) {
+    const w = p.map((n, i) => n - eye[i]), b = dir[axis], e = w[0] * dir[0] + w[1] * dir[1] + w[2] * dir[2], d = 1 - b * b;
+    if (d < .01) return null;
+    const s = (b * e - w[axis]) / d;
+    return e + s * b > 0 ? s : null;
+  }
+  // Moves one side (1 the high one, -1 the low one) by n blocks.
+  function resize(lo, hi, axis, side, n) {
+    const a = lo.slice(), b = hi.slice();
+    if (side > 0) b[axis] = Math.max(lo[axis], hi[axis] + n); else a[axis] = Math.min(hi[axis], lo[axis] + n);
+    a[1] = Math.max(0, a[1]); b[1] = Math.min(TOP, b[1]);
+    return [a, b];
+  }
+  function shift(lo, hi, axis, n) {
+    if (axis === 1) n = clamp(n, -lo[1], Math.max(-lo[1], TOP - hi[1]));
+    const go = v => v.map((c, i) => (i === axis ? c + n : c));
+    return [go(lo), go(hi)];
+  }
+  // Closer (k under 1) or farther, with the point p staying where it is on the screen.
+  function zoom(cam, p, k, near = 12, far = 2500) {
+    const dist = clamp(cam.dist * k, near, far), r = dist / cam.dist;
+    if (r === 1) return;
+    ['x', 'y', 'z'].forEach((c, i) => { cam[c] = p[i] + (cam[c] - p[i]) * r; });
+    cam.dist = dist;
+  }
+  // What can be grabbed: a knob outside each side, and an arrow past the high side of each axis that moves the whole box.
+  function list(lo, hi, dist, sides) {
+    const mid = lo.map((n, i) => (n + hi[i] + 1) / 2), out = [], gap = dist * .025;
+    const put = (axis, v) => mid.map((n, i) => (i === axis ? v : n));
+    for (let axis = 0; axis < 3; axis++) {
+      if (sides) for (const side of [-1, 1]) out.push({ kind: 'side', axis, side, at: put(axis, side > 0 ? hi[axis] + 1 + gap : lo[axis] - gap) });
+      out.push({ kind: 'move', axis, side: 1, from: put(axis, hi[axis] + 1 + gap * 2), at: put(axis, hi[axis] + 1 + gap * 5) });
+    }
+    return out;
+  }
+  // The axis and direction that right (1, 0) or away (0, 1) on the screen comes closest to.
+  function heading(yaw, right, away) {
+    const x = right * Math.cos(yaw) + away * Math.sin(yaw), z = right * Math.sin(yaw) - away * Math.cos(yaw);
+    return Math.abs(x) >= Math.abs(z) ? [0, Math.sign(x)] : [2, Math.sign(z)];
+  }
+  PSE.handles = { along, resize, shift, zoom, list, heading };
+})();
