@@ -115,7 +115,7 @@
     ['loot', 'Spawn loot', 'golden_apple', ['Items for players when they first join', 'Items for players who already joined']],
     ['maps', 'Map pictures', 'filled_map', ['Put your picture on a map', 'Hand it to players']],
     ['world', 'World settings', 'clock', ['Make the map bigger', 'Game mode and difficulty', 'Weather and time', 'Spawn point']],
-    ['convert', 'World converter', 'ender_pearl', ['Java, Bedrock and console worlds', 'Works without a PS4 save']],
+    ['convert', 'World converter', 'ender_pearl', ['PS4 and Java worlds', 'Works without a PS4 save']],
   ];
   const SIZES = { players: [640, 500], map: [640, 456], generators: [575, 575], loot: [640, 510], maps: [640, 338], world: [624, 322], convert: [640, 196] };
   let watchers = [];
@@ -218,7 +218,7 @@
   UI.pixel(brandText, 2, '#ffffff');
   UI.render = () => {
     const open = !!S.session, key = location.hash.slice(1) in UI.pages ? location.hash.slice(1) : 'start';
-    // The converter works without a save: a Java, Bedrock or console world needs no PS4 file.
+    // The converter works without a save: a Java world needs no PS4 file.
     const alone = !open && location.hash === '#convert';
     nav.hidden = actions.hidden = !open;
     document.body.classList.toggle('home', !open && !alone);

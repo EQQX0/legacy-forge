@@ -1,6 +1,6 @@
 // Map pictures, and the frames they hang in, have to look the same in every version.
 const test = require('node:test'), assert = require('node:assert'), zlib = require('zlib');
-for (const f of ['nbt', 'archive', 'players', 'world', 'entities', 'terrain', 'schem', 'javablocks', 'gamerules', 'items', 'legacychunk', 'javaworld', 'javachunk', 'wallmaps', 'mobs', 'javaconvert', 'consolesave', 'consolewrite', 'javawrite', 'bedrockwrite', 'leveldb', 'bedrockworld', 'zip', 'carry', 'anyworld']) require(`../src/${f}.js`);
+for (const f of ['nbt', 'archive', 'players', 'world', 'entities', 'terrain', 'schem', 'javablocks', 'gamerules', 'items', 'legacychunk', 'javaworld', 'javachunk', 'wallmaps', 'mobs', 'javaconvert', 'consolesave', 'consolewrite', 'javawrite', 'bedrockwrite', 'leveldb', 'bedrockworld', 'zip', 'carry', 'sfo', 'thumb', 'ps4save', 'anyworld']) require(`../src/${f}.js`);
 require('../data/bedrockblocks.js');
 require('../data/catalog.js');
 const N = PSE.nbt, A = PSE.anyworld, M = PSE.wallmaps, L = PSE.legacychunk;

@@ -42,11 +42,11 @@
     if (mains.length) {
       const main = await mains[0].read(), blocks = [];
       for (const f of source.files) if (BLOCKS.test(base(f.path))) blocks.push({ name: base(f.path), bytes: await f.read() });
-      return blocks.length ? openPS4(main, blocks) : openConsole(main);
+      return blocks.length ? { ...await openPS4(main, blocks), shell: await PSE.ps4save.shell(source).catch(() => null) } : openConsole(main);
     }
     const bedrock = source.files.some(f => /(^|\/)db\/[^/]+$/.test(f.path));
     const world = await (bedrock ? PSE.bedrockworld : PSE.javaworld).open(source);
-    return { kind: bedrock ? 'bedrock' : 'java', world, files: new Map(), name: world.name, spawn: world.spawn, seed: world.seed || '0', version: world.version };
+    return { kind: bedrock ? 'bedrock' : 'java', world, files: new Map(), name: world.name, spawn: world.spawn, seed: world.seed || '0', version: world.version, play: world.play };
   }
   // file: a File or Blob. A zip is looked into; anything else has to be a console's own save file.
   async function open(file) {
@@ -119,7 +119,8 @@
 
   // ---- Writing ----
   // A level.dat for a console world that never was a save.
-  function level({ name = 'World', spawn = [0, 64, 0], seed = '0', size = 54, hell = 3 }) {
+  function level({ name = 'World', spawn = [0, 64, 0], seed = '0', size = 54, hell = 3, play = {} }) {
+    const { mode = 0, difficulty = 2, time = 0, day = 1000 } = play;
     const N = PSE.nbt;
     const s = N.seed(seed);
     const zero = Object.fromEntries('StrongholdX StrongholdY StrongholdZ StrongholdEndPortalX StrongholdEndPortalZ BiomeCentreXChunk BiomeCentreZChunk BiomeScale ClassicMoat SmallMoat MediumMoat clearWeatherTime'.split(' ').map(k => [k, N.I(0)]));
@@ -127,8 +128,8 @@
       DataVersion: N.I(1024), version: N.I(19132), initialized: N.B(1), LevelName: N.Str(name || 'World'),
       generatorName: N.Str('default'), generatorVersion: N.I(1), RandomSeed: N.L(s), MapFeatures: N.B(1), spawnBonusChest: N.B(0),
       SpawnX: N.I(spawn[0]), SpawnY: N.I(spawn[1]), SpawnZ: N.I(spawn[2]), XZSize: N.I(size), HellScale: N.I(hell),
-      GameType: N.I(0), Difficulty: N.B(2), DifficultyLocked: N.B(0), hardcore: N.B(0), allowCommands: N.B(1), hasBeenInCreative: N.B(0),
-      Time: N.L(0), DayTime: N.L(1000), LastPlayed: N.L(0), SizeOnDisk: N.L(0),
+      GameType: N.I(mode), Difficulty: N.B(difficulty), DifficultyLocked: N.B(0), hardcore: N.B(0), allowCommands: N.B(1), hasBeenInCreative: N.B(mode === 1 ? 1 : 0),
+      Time: N.L(time), DayTime: N.L(day), LastPlayed: N.L(0), SizeOnDisk: N.L(0),
       raining: N.B(0), rainTime: N.I(100000), thundering: N.B(0), thunderTime: N.I(100000),
       hasStronghold: N.B(0), hasStrongholdEndPortal: N.B(0), newSeaLevel: N.B(1), ModernEnd: N.B(1), ...zero,
     }) }));
@@ -142,7 +143,8 @@
     return files;
   }
   // The two halves of a PS4 save. Every region the world covers gets a file, so nothing of a save it is put over stays.
-  async function ps4(files, r) {
+  // from, info: a save to make a new one of, from PSE.ps4save.shell, and what the new one is called. Nothing is under a new one, so regions with nothing in them can stay away.
+  async function ps4(files, r, from, info) {
     const list = [], J = PSE.javaconvert, hex = v => (v & 255).toString(16).padStart(2, '0');
     for (const [dim, code, n] of [[0, '0000', r.size], [-1, '0001', Math.floor(r.size / r.hell)], [1, '0002', 18]]) {
       const stored = [];
@@ -152,11 +154,13 @@
         const name = `GAMEDATA_${code}${hex(x)}${hex(z)}`;
         if (!made.has(name)) made.set(name, PSE.terrain.pack(new Uint8Array(8192)));
       }
-      for (const [name, bytes] of made) list.push({ name: `send with your .1 files/${name}`, bytes });
+      for (const [name, bytes] of made) list.push({ name, bytes, empty: !stored.length || bytes.length < 100 });
     }
     const inner = PSE.consolewrite.table([...files], false, 11), now = BigInt(Date.now()), d = new DataView(inner.buffer), at = d.getUint32(0, true);
     for (let i = 0; i < files.size; i++) d.setBigUint64(at + i * 144 + 136, now, true);
-    return [{ name: 'send with your .0 files/GAMEDATA', bytes: await PSE.consolewrite.wrapped(inner, false) }, ...list];
+    const main = { name: 'GAMEDATA', bytes: await PSE.consolewrite.wrapped(inner, false) };
+    if (from) return PSE.ps4save.make(from, [main], list.length > 90 ? list.filter(f => !f.empty) : list, info);
+    return { files: [{ ...main, name: 'send with your .0 files/GAMEDATA' }, ...list.map(f => ({ name: `send with your .1 files/${f.name}`, bytes: f.bytes }))] };
   }
   // A Bedrock world can say its spawn is in the sky, which means the ground under it.
   function grounded(spawn, chunks) {
@@ -177,7 +181,7 @@
     return { carried: n ? { name: p.name, chests: n } : null, others: all - (n ? 1 : 0) };
   }
 
-  // src: from open(). to: 'ps4', 'ps3', 'wiiu', 'switch', 'bedrock' or a key of JAVA. opts: { onProgress(done, total, text), onWrite(done, total), cancelled() }.
+  // src: from open(). to: 'ps4', 'ps3', 'wiiu', 'switch', 'bedrock' or a key of JAVA. opts: { onProgress(done, total, text), onWrite(done, total), cancelled(), shell: a PS4 save to make a new one of, from src.shell }.
   // Returns { name, bytes, title, chunks, unknown, left, lost: Map of items the version does not have, carried: { name, chests } or null, others: players whose items stay behind, maps: how many map pictures came along, crowded: item frames that had no block to themselves, mobs: how many mobs came along, strays: Map of mobs the version does not have }.
   async function convert(src, to, opts = {}) {
     const { cancelled = () => false, onWrite = () => {} } = opts;
@@ -216,7 +220,11 @@
       const by = Object.fromEntries([0, -1, 1].map(d => [d, PSE.mobs.byChunk(r.mobs[d])]));
       PSE.wallmaps.toConsole(files, r.maps, r.frames, r.chunks, (d, x, z) => (by[d].get(x + ':' + z) || []).map(m => PSE.mobs.toConsoleTag(m, d, BIG.has(to), onStray)).filter(Boolean));
     }
-    if (to === 'ps4') return done('My-PS4-world.zip', PSE.zip.make(await ps4(files, r)), 'PS4');
+    if (to === 'ps4') {
+      const L = PSE.world.readLevel(files.get('level.dat')), size = PSE.world.sizes.find(s => s.chunks >= r.size) || PSE.world.sizes.at(-1);
+      const made = await ps4(files, r, opts.shell, { name: src.name || 'World', seed: L.RandomSeed, menu: { Difficulty: L.Difficulty, GameType: L.GameType, WorldSize: size.id } });
+      return { ...done('My-PS4-world.zip', PSE.zip.make(made.files), 'PS4'), saves: made.saves || null };
+    }
     const out = await PSE.consolewrite.build(to, { chunks: r.chunks, files, onProgress: step });
     return done(out.name, out.bytes, out.platform);
   }

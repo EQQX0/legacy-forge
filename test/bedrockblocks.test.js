@@ -1,7 +1,7 @@
 // A block has to be the same block, the same way round, in Bedrock. The table comes from bench/bedrocktable.js.
 // What is asked here is what the games themselves do, so a mistake made both ways does not pass.
 const test = require('node:test'), assert = require('node:assert');
-for (const f of ['nbt', 'archive', 'players', 'world', 'entities', 'terrain', 'schem', 'javablocks', 'gamerules', 'items', 'legacychunk', 'javaworld', 'javachunk', 'wallmaps', 'mobs', 'javaconvert', 'consolesave', 'consolewrite', 'javawrite', 'bedrockwrite', 'leveldb', 'bedrockworld', 'zip', 'carry', 'anyworld']) require(`../src/${f}.js`);
+for (const f of ['nbt', 'archive', 'players', 'world', 'entities', 'terrain', 'schem', 'javablocks', 'gamerules', 'items', 'legacychunk', 'javaworld', 'javachunk', 'wallmaps', 'mobs', 'javaconvert', 'consolesave', 'consolewrite', 'javawrite', 'bedrockwrite', 'leveldb', 'bedrockworld', 'zip', 'carry', 'sfo', 'thumb', 'ps4save', 'anyworld']) require(`../src/${f}.js`);
 require('../data/catalog.js'); require('../data/bedrockblocks.js');
 const N = PSE.nbt, W = PSE.bedrockwrite, B = PSE.bedrockworld, L = PSE.legacychunk;
 const read = (name, states) => { const e = B.entry({ name: 'minecraft:' + name, states }), r = e.Legacy || PSE.javablocks.lookup(e.Name.replace('minecraft:', ''), e.Properties); return r && [r[0], r[1]]; };

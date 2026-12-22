@@ -1,6 +1,6 @@
 // Mobs, villagers and paintings between versions. The values each version keeps are written out here, so a mistake made both ways does not pass.
 const test = require('node:test'), assert = require('node:assert');
-for (const f of ['nbt', 'archive', 'players', 'world', 'entities', 'terrain', 'schem', 'javablocks', 'gamerules', 'items', 'legacychunk', 'javaworld', 'javachunk', 'wallmaps', 'mobs', 'javaconvert', 'consolesave', 'consolewrite', 'javawrite', 'bedrockwrite', 'leveldb', 'bedrockworld', 'zip', 'carry', 'anyworld']) require(`../src/${f}.js`);
+for (const f of ['nbt', 'archive', 'players', 'world', 'entities', 'terrain', 'schem', 'javablocks', 'gamerules', 'items', 'legacychunk', 'javaworld', 'javachunk', 'wallmaps', 'mobs', 'javaconvert', 'consolesave', 'consolewrite', 'javawrite', 'bedrockwrite', 'leveldb', 'bedrockworld', 'zip', 'carry', 'sfo', 'thumb', 'ps4save', 'anyworld']) require(`../src/${f}.js`);
 require('../data/catalog.js'); require('../data/bedrockblocks.js');
 const N = PSE.nbt, M = PSE.mobs, L = PSE.legacychunk, A = PSE.anyworld;
 const val = t => (t?.t === 10 ? Object.fromEntries(Object.entries(t.v).map(([k, x]) => [k, val(x)])) : t?.t === 9 ? t.v.map(val) : typeof t?.v === 'bigint' ? Number(t.v) : t?.v);

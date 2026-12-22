@@ -133,8 +133,12 @@
     if (made) try { const s = nbt(await pipe(await made.read(), 'gzip')).data?.seed; if (s !== undefined) seed = String(s); } catch { /* a world without its seed still opens */ }
     const own = root.singleplayer_uuid && [...root.singleplayer_uuid].map(n => (n >>> 0).toString(16).padStart(8, '0')).join('');
     const alone = root.Player || (people.find(p => own && p.id.replace(/-/g, '') === own) || (people.length === 1 ? people[0] : null))?.tag || null;
+    // How it is played. Since 26.1 the difficulty and the clock sit elsewhere.
+    const side = async n => { const f = source.files.find(f => f.path === base + 'data/minecraft/' + n); try { return f ? nbt(await pipe(await f.read(), 'gzip')).data : null; } catch { return null; } };
+    const clock = root.DayTime ?? (await side('world_clocks.dat'))?.['minecraft:overworld']?.total_ticks ?? 1000, hard = root.difficulty_settings;
+    const play = { mode: root.GameType === 3 ? 1 : root.GameType | 0, difficulty: hard ? Math.max(0, ['peaceful', 'easy', 'normal', 'hard'].indexOf(hard.difficulty)) : root.Difficulty ?? 2, time: BigInt(root.Time ?? 0), day: BigInt(clock) };
     const world = {
-      format, player: alone, people, maps,
+      format, play, player: alone, people, maps,
       name: root.LevelName || '',
       dataVersion: root.DataVersion || 0,
       version: root.Version?.Name || null,
