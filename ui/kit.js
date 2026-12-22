@@ -147,6 +147,76 @@
     }
     return s;
   };
+  // The list under a select is drawn here instead of by the browser, so it looks like the rest of the page. The select stays where it is
+  // and keeps its value, so every page that reads it works as before: choosing an entry sets the value and fires its events.
+  (() => {
+    let box = null, sel = null, hot = -1;
+    const close = () => { box?.remove(); box = sel = null; };
+    const light = i => {
+      const rows = [...box.children];
+      rows[hot]?.classList.remove('hot');
+      hot = Math.max(0, Math.min(rows.length - 1, i));
+      rows[hot]?.classList.add('hot');
+      rows[hot]?.scrollIntoView({ block: 'nearest' });
+    };
+    const pick = i => {
+      const s = sel, o = s.options[i];
+      close();
+      if (!o || s.selectedIndex === i) return s.focus();
+      s.selectedIndex = i;
+      s.dispatchEvent(new Event('input', { bubbles: true }));
+      s.dispatchEvent(new Event('change', { bubbles: true }));
+      s.focus();
+    };
+    const open = s => {
+      close();
+      sel = s;
+      const at = s.getBoundingClientRect(), list = [...s.options];
+      box = h('div', { className: 'dd', role: 'listbox', style: `min-width:${Math.round(at.width)}px` },
+        list.map((o, i) => h('div', { role: 'option', 'aria-selected': String(i === s.selectedIndex), onmousedown: e => { e.preventDefault(); pick(i); }, onmousemove: () => { if (hot !== i) light(i); } }, o.textContent)));
+      (s.closest('dialog') || document.body).append(box);
+      // In a window, the list stops above the buttons pinned at its foot.
+      const floor = s.closest('dialog')?.querySelector('.foot')?.getBoundingClientRect().top ?? innerHeight;
+      const room = floor - at.bottom - 8, h2 = Math.min(box.scrollHeight, 340);
+      const below = room >= Math.min(h2, 160) || room >= at.top - 8;
+      box.style.left = Math.round(Math.min(at.left, innerWidth - box.offsetWidth - 8)) + 'px';
+      box.style.maxHeight = Math.max(100, Math.min(340, below ? room : at.top - 8)) + 'px';
+      box.style.top = below ? Math.round(at.bottom - 2) + 'px' : Math.round(at.top - box.offsetHeight + 2) + 'px';
+      hot = -1; light(Math.max(0, s.selectedIndex));
+    };
+    document.addEventListener('mousedown', e => {
+      const s = e.target.closest?.('select');
+      if (box && !box.contains(e.target) && s !== sel) close();
+      if (!s || s.disabled || e.button) return;
+      e.preventDefault();
+      s.focus();
+      if (box && sel === s) close(); else open(s);
+    });
+    document.addEventListener('keydown', e => {
+      if (box) {
+        const k = e.key;
+        if (k === 'Escape') { e.preventDefault(); e.stopPropagation(); const s = sel; close(); s.focus(); }
+        else if (k === 'Enter' || k === ' ') { e.preventDefault(); pick(hot); }
+        else if (k === 'ArrowDown') { e.preventDefault(); light(hot + 1); }
+        else if (k === 'ArrowUp') { e.preventDefault(); light(hot - 1); }
+        else if (k === 'Home') { e.preventDefault(); light(0); }
+        else if (k === 'End') { e.preventDefault(); light(1e9); }
+        else if (k === 'Tab') close();
+        else if (k.length === 1 && !e.ctrlKey && !e.metaKey) {
+          const from = [...sel.options].findIndex((o, i) => i > hot && o.textContent.toLowerCase().startsWith(k.toLowerCase()));
+          const any = from >= 0 ? from : [...sel.options].findIndex(o => o.textContent.toLowerCase().startsWith(k.toLowerCase()));
+          if (any >= 0) light(any);
+        }
+        return;
+      }
+      const s = e.target;
+      if (s?.tagName === 'SELECT' && !s.disabled && (e.key === 'Enter' || e.key === ' ' || (e.altKey && e.key === 'ArrowDown'))) { e.preventDefault(); open(s); }
+    }, true);
+    addEventListener('hashchange', close);
+    addEventListener('resize', close);
+    addEventListener('blur', close);
+    document.addEventListener('scroll', e => { if (box && !box.contains(e.target)) close(); }, true);
+  })();
   UI.itemDialog = (item, slot) => new Promise(done => {
     // Each item gets its own dialog, so an item inside a shulker can open on top of the shulker.
     const d = h('dialog', {}), C = PSE.catalog;

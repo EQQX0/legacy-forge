@@ -107,6 +107,31 @@
         'Press "Open my save" above and pick that zip.',
       ]));
   }
+  // What the site can do, one block per page with a picture of it, shown as the reader scrolls down.
+  const INSIDE = [
+    ['players', 'Players', 'mob/player', ['Fill inventories and ender chests', 'Set hearts, XP and effects', 'Teleport anyone']],
+    ['map', 'World map', 'compass', ['Move players and mobs', 'Edit blocks and add buildings', 'Turn a picture into blocks']],
+    ['generators', 'Item generators', 'diamond', ['Pick what drops', 'Set how often and how close', 'Give it to a player as an item']],
+    ['loot', 'Spawn loot', 'golden_apple', ['A kit for new players', 'The same items for everyone']],
+    ['maps', 'Map pictures', 'filled_map', ['Put your picture on a map', 'Hand it to players']],
+    ['world', 'World settings', 'clock', ['Game mode and difficulty', 'Weather and time', 'Spawn point and world size']],
+    ['convert', 'World converter', 'ender_pearl', ['Java, Bedrock and console worlds', 'Works without a PS4 save']],
+  ];
+  const SIZES = { players: [624, 500], map: [640, 436], generators: [575, 575], loot: [640, 274], maps: [640, 338], world: [640, 173], convert: [640, 196] };
+  let watcher = null;
+  function inside(open) {
+    watcher?.disconnect();
+    const blocks = INSIDE.map(([shot, title, icon, can]) => h('article', { className: 'feature' },
+      h('img', { src: `ui/shots/${shot}.webp`, alt: `The ${title} page`, loading: 'lazy', width: SIZES[shot][0], height: SIZES[shot][1] }),
+      h('div', {}, h('h3', {}, tabIcon(icon), title), h('ul', {}, can.map(t => h('li', {}, t))),
+        shot === 'convert' ? h('a', { className: 'btn', href: '#convert' }, 'Convert a world') : null)));
+    // Without the observer, or with motion turned off, every block is simply there.
+    watcher = 'IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion:reduce)').matches
+      ? new IntersectionObserver(seen => seen.forEach(e => { if (e.isIntersecting) { e.target.classList.remove('wait'); watcher.unobserve(e.target); } }), { rootMargin: '0px 0px -12% 0px' }) : null;
+    if (watcher) blocks.forEach(b => { b.classList.add('wait'); watcher.observe(b); });
+    return h('section', { className: 'inside-site', 'aria-label': 'What is inside' }, h('h2', {}, "What's inside"), blocks,
+      h('button', { type: 'button', className: 'primary', onclick: open }, 'Open my save'));
+  }
   function openPage() {
     const input = h('input', { type: 'file', accept: '.zip,application/zip', hidden: true, onchange: () => { load(input.files); } });
     const title = h('span', {}, 'Legacy Forge');
@@ -115,22 +140,24 @@
     const box = h('div', { className: 'hero' },
       h('h1', {}, title),
       h('p', {}, 'Edit your PS4 Minecraft world: items, players, mobs, villagers and map pictures.'),
-      h('p', { className: 'by' }, 'Built by ', h('b', {}, 'EQQX2')),
-      h('ol', { className: 'how' }, ['Decrypt with the HTOS bot', 'Edit it here', 'Export to your PS4'].map(t => h('li', {}, t))),
       h('div', { className: 'hotbar', 'aria-hidden': 'true' }, shown.map(id => h('span', {}, UI.icon(id)))),
-      h('button', { type: 'button', className: 'primary', onclick: () => input.click() }, 'Open my save'),
+      h('div', { className: 'go' },
+        h('button', { type: 'button', className: 'primary', onclick: () => input.click() }, 'Open my save'),
+        h('a', { className: 'btn', href: '#convert' }, 'Convert a world')),
       h('label', { className: 'check' },
         h('input', { type: 'checkbox', checked: backupOnOpen, onchange: e => remember.set(backupOnOpen = e.target.checked) }),
         'Download a backup when I open it'),
-      h('p', {}, 'Pick or drop the Decrypted-Saves .zip the bot sent you. No need to unzip it. It stays on your device.'),
+      h('p', {}, 'Or drop your Decrypted-Saves .zip here. It stays on your device.'),
+      h('ol', { className: 'how' }, ['Decrypt with the HTOS bot', 'Edit it here', 'Export to your PS4'].map(t => h('li', {}, t))),
       getFileGuide(),
-      // Google asks for these two pages wherever a site signs in to Drive.
-      h('div', { className: 'row legal' }, [['privacy.html', 'Privacy policy'], ['terms.html', 'Terms of use']].map(([href, text]) => h('a', { className: 'btn', href, target: '_blank', rel: 'noopener' }, text))),
       input);
+    // Google asks for these two pages wherever a site signs in to Drive.
+    const legal = h('div', { className: 'row legal' }, [['privacy.html', 'Privacy policy'], ['terms.html', 'Terms of use']].map(([href, text]) => h('a', { className: 'btn', href, target: '_blank', rel: 'noopener' }, text)));
     box.ondragover = e => { e.preventDefault(); box.classList.add('over'); };
     box.ondragleave = () => box.classList.remove('over');
     box.ondrop = e => { e.preventDefault(); box.classList.remove('over'); load(e.dataTransfer.files); };
-    return box;
+    // The pictures sit beside the drop area, so dragging a file outlines the top of the page and not all of it.
+    return h('div', { className: 'start-page' }, box, inside(() => input.click()), legal);
   }
   const tabs = { start: 'grass', players: 'mob/player', map: 'compass', generators: 'diamond', loot: 'golden_apple', maps: 'filled_map', world: 'clock', convert: 'ender_pearl' };
   // Game textures have different amounts of empty space around the art, so crop to the art and scale it to one size.
@@ -165,8 +192,18 @@
   UI.pixel(brandText, 2, '#ffffff');
   UI.render = () => {
     const open = !!S.session, key = location.hash.slice(1) in UI.pages ? location.hash.slice(1) : 'start';
+    // The converter works without a save: a Java, Bedrock or console world needs no PS4 file.
+    const alone = !open && location.hash === '#convert';
     nav.hidden = actions.hidden = !open;
-    document.body.classList.toggle('home', !open);
+    document.body.classList.toggle('home', !open && !alone);
+    document.body.classList.toggle('alone', alone);
+    if (alone) {
+      view.replaceChildren(UI.pages.convert[1]());
+      const title = view.querySelector('h1');
+      if (title) UI.pixel(title, 3, '#3f3f3f');
+      view.dataset.page = location.hash;
+      return;
+    }
     if (!open) return view.replaceChildren(openPage());
     nav.replaceChildren(...Object.entries(UI.pages).filter(([, p]) => p[0]).map(([k, p]) =>
       h('a', { href: '#' + k, ...(k === key ? { 'aria-current': 'page' } : {}) }, tabIcon(tabs[k]), p[0])));

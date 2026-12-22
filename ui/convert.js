@@ -25,7 +25,8 @@
   }
   const group = list => ({ 0: list.filter(c => c.dim === 0), '-1': list.filter(c => c.dim === -1), 1: list.filter(c => c.dim === 1) });
   async function run() {
-    const arch = S.session.archive, L = W.readLevel(arch.get('level.dat')), { from, to } = picked, toSave = to === 'ps4';
+    // With no save open there is no level file to read: the size and the spawn come from the converted world.
+    const arch = S.session?.archive, L = arch ? W.readLevel(arch.get('level.dat')) : { LevelName: picked.world?.name }, { from, to } = picked, toSave = to === 'ps4';
     if (toSave && !await UI.confirm('Replace this world?', 'Every block in this save is replaced. Players and settings stay. Keep a copy of your save first.', 'Convert')) return;
     let stop = false;
     const show = text => UI.screen('loading', 'Converting', { text, actions: [['Cancel', () => { stop = true; }]] });
@@ -56,18 +57,19 @@
           files = new Map(arch.names().map(n => [n, arch.get(n)]));
         } else {
           chunks = r.raws;
-          files = from === 'console' ? picked.console.files : new Map(arch.names().map(n => [n, arch.get(n)]));
+          files = from === 'console' ? picked.console.files : new Map(arch ? arch.names().map(n => [n, arch.get(n)]) : []);
         }
+        const at = () => (arch ? [L.SpawnX | 0, L.SpawnY | 0, L.SpawnZ | 0] : r?.spawn || [0, 64, 0]);
         show('Writing the save');
         await UI.screen.painted();
         const progress = (n, total) => show(`${n} / ${total} region files`);
         if (to === 'bedrock') {
-          const spawn = [L.SpawnX | 0, L.SpawnY | 0, L.SpawnZ | 0], list = await PSE.bedrockwrite.build({ chunks, spawn, name: L.LevelName || 'World', onProgress: (n, total) => show(`${n} / ${total} chunks`) });
+          const spawn = at(), list = await PSE.bedrockwrite.build({ chunks, spawn, name: L.LevelName || 'World', onProgress: (n, total) => show(`${n} / ${total} chunks`) });
           UI.download(PSE.zip.make(list), 'My-bedrock-world.mcworld');
           UI.screen('success', 'Bedrock world ready', { text: 'My-bedrock-world.mcworld', actions: [['OK']] });
         } else if (to === 'java' || to === 'java11' || to === 'java10' || to === 'java9' || to === 'java8' || to === 'java7') {
           const version = { java: '1.12', java11: '1.11', java10: '1.10', java9: '1.9', java8: '1.8', java7: '1.7' }[to], file = version === '1.12' ? 'My-java-world.zip' : `My-java-${version}-world.zip`;
-          const spawn = [L.SpawnX | 0, L.SpawnY | 0, L.SpawnZ | 0], list = await PSE.javawrite.build({ chunks, spawn, name: L.LevelName || 'World', version, onProgress: progress });
+          const spawn = at(), list = await PSE.javawrite.build({ chunks, spawn, name: L.LevelName || 'World', version, onProgress: progress });
           UI.download(PSE.zip.make(list), file);
           UI.screen('success', 'Java world ready', { text: file, actions: [['OK']] });
         } else {
@@ -86,16 +88,21 @@
     const folder = h('input', { type: 'file', hidden: true, webkitdirectory: true, onchange: () => read(PSE.javaworld.fromFiles(folder.files)) });
     const zip = h('input', { type: 'file', hidden: true, accept: '.zip,.mcworld,application/zip', onchange: async () => { try { await read(await PSE.javaworld.fromZip(zip.files[0])); } catch (e) { UI.toast(e.message); } } });
     const file = h('input', { type: 'file', hidden: true, onchange: () => readConsole(file.files[0]) });
-    const from = UI.select(FROM, picked.from), to = UI.select(TO, picked.to);
+    // Without an open save there is no PS4 world to read or replace, and a console file needs a console save to start from.
+    const alone = !S.session, froms = alone ? FROM.filter(f => f.id !== 'ps4') : FROM;
+    if (alone && picked.from === 'ps4') picked.from = 'java';
+    const tos = alone ? TO.filter(t => t.id !== 'ps4' && (picked.from === 'console' || !PSE.consolewrite.TARGETS[t.id])) : TO;
+    if (alone && !tos.some(t => t.id === picked.to)) picked.to = 'java11';
+    const from = UI.select(froms, picked.from), to = UI.select(tos, picked.to);
     from.onchange = () => { picked.from = from.value; picked.note = ''; picked.world = null; UI.render(); };
     to.onchange = () => { picked.to = to.value; UI.render(); };
     const ready = picked.from === 'console' ? picked.console : picked.from === 'ps4' ? S.blocks : picked.world, same = picked.from === picked.to && picked.from !== 'console';
     const odd = picked.unknown?.length && h('details', {}, h('summary', {}, `Blocks with no match (${picked.unknown.length})`),
       h('ul', {}, picked.unknown.slice(0, 60).map(([n, c]) => h('li', {}, `${n} (${c})`))));
-    return h('div', {}, h('h1', {}, 'Convert a world'),
+    return h('div', {}, alone ? h('a', { className: 'btn back', href: '#start' }, 'Back') : '', h('h1', {}, 'Convert a world'),
       h('div', { className: 'card convert' },
         h('div', { className: 'row' }, UI.field('From', from), UI.field('To', to)),
-        picked.from === 'java' || picked.from === 'bedrock' ? h('div', { className: 'row' },
+        picked.from === 'java' || picked.from === 'bedrock' ? h('div', { className: 'row pair' },
           h('button', { type: 'button', disabled: busy, onclick: () => folder.click() }, 'Choose world folder'),
           h('button', { type: 'button', disabled: busy, onclick: () => zip.click() }, picked.from === 'bedrock' ? 'Choose .mcworld' : 'Choose world .zip'))
           : picked.from === 'console' ? h('div', { className: 'row' }, h('button', { type: 'button', disabled: busy, onclick: () => file.click() }, 'Choose save file')) : '',

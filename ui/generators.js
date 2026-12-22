@@ -82,10 +82,10 @@
       const a = -Math.PI / 4, hx = c + Math.cos(a) * s.range * px, hy = c + Math.sin(a) * s.range * px;
       fg.fillStyle = '#fff'; fg.beginPath(); fg.arc(hx, hy, 17, 0, Math.PI * 2); fg.fill(); fg.strokeStyle = '#000'; fg.lineWidth = 2; fg.stroke();
       stamp(fg, pic('mob/player', 0, () => draw(performance.now())), hx, hy, 24);
-      fg.font = '16px sans-serif'; fg.textBaseline = 'middle'; fg.fillStyle = '#000';
+      fg.font = '16px "Legacy Pixel", sans-serif'; fg.textBaseline = 'middle'; fg.fillStyle = '#000';
       const label = `${s.range} blocks`, lw = fg.measureText(label).width;
       const lx = Math.min(SIZE - lw - 14, Math.max(6, hx - lw / 2)), ly = hy > 40 ? hy + 30 : hy + 40;
-      fg.fillStyle = 'rgba(255,255,255,.9)'; fg.fillRect(lx - 4, ly - 12, lw + 8, 24); fg.fillStyle = '#000'; fg.fillText(label, lx, ly);
+      fg.fillStyle = '#100010'; fg.fillRect(lx - 4, ly - 12, lw + 8, 24); fg.fillStyle = '#fff'; fg.fillText(label, lx, ly);
       if (t != null) for (const p of pops(t, .7)) popItems(fg, p, dx, dz, box);
     };
     const drawNear = t => {
@@ -99,9 +99,9 @@
       if (t != null) for (const p of pops(t, .7)) popItems(ng, p, dx, dz, CELL - 4);
       // How high the drop is above the spawner, which a top view cannot show.
       const up = s.drop[1], label = up > 0 ? `${up} up` : up < 0 ? `${-up} down` : 'level';
-      ng.font = '14px sans-serif'; ng.textBaseline = 'top';
+      ng.font = '14px "Legacy Pixel", sans-serif'; ng.textBaseline = 'top';
       const lw = ng.measureText(label).width;
-      ng.fillStyle = 'rgba(255,255,255,.9)'; ng.fillRect(6, 6, lw + 10, 22); ng.fillStyle = '#000'; ng.fillText(label, 11, 10);
+      ng.fillStyle = '#100010'; ng.fillRect(6, 6, lw + 10, 22); ng.fillStyle = '#fff'; ng.fillText(label, 11, 10);
     };
     function draw(now) { const t = (now - T0) / 1000; drawFar(still ? null : t); drawNear(still ? null : t); }
     const loop = now => { if (!far.isConnected) return; draw(now); requestAnimationFrame(loop); };
@@ -219,7 +219,7 @@
           h('h2', {}, 'Place at'),
           dims.length > 1 ? h('div', { className: 'row' }, UI.field('World', dim)) : null,
           h('div', { className: 'wm-xyz' }, UI.field('X', at[0]), UI.field('Y', at[1]), UI.field('Z', at[2])),
-          h('div', { className: 'row' },
+          h('div', { className: 'row pair' },
             h('button', { type: 'button', className: 'primary', onclick: place }, here ? 'Update generator' : 'Place generator'),
             h('button', { type: 'button', className: 'danger', onclick: remove }, 'Remove generator'),
             h('button', { type: 'button', disabled: !w.edits(), onclick: () => { w.undo(); done('Undid the last change'); } }, 'Undo')),

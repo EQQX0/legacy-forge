@@ -144,7 +144,7 @@
           h('div', { className: 'row give' }, h('button', { type: 'button', className: 'primary', onclick: giveKit }, 'Give op chests')),
           h('h2', {}, 'Ender chest'), end), h('div', {},
           h('h2', {}, 'Teleport'),
-          h('div', { className: 'row' }, UI.field('X', x), UI.field('Y', y), UI.field('Z', z)),
+          h('div', { className: 'wm-xyz' }, UI.field('X', x), UI.field('Y', y), UI.field('Z', z)),
           h('h2', {}, 'Hearts and levels'),
           h('div', { className: 'row' }, UI.field('Hearts', hp), UI.field('XP level', xp)),
           h('h2', {}, 'Effects'),
@@ -312,10 +312,10 @@
       return h('div', { className: 'card', 'data-map': num }, c, h('h2', {}, title, locked ? h('span', { className: 'locked' }, 'Locked') : null), input,
         h('p', { className: 'dim map-owners' }, owners.length ? `${owners.slice(0, 3).join(', ')}${owners.length > 3 ? ` and ${owners.length - 3} more` : ''} ${owners.length === 1 ? 'has' : 'have'} it` : 'Nobody has it'),
         h('div', { className: 'row' },
-          h('button', { type: 'button', className: 'primary', onclick: e => mapGiver(e.target.closest('.card'), n) }, 'Give to players'),
-          h('button', { type: 'button', className: 'put', onclick: () => input.click() }, 'Put a picture on it'),
-          h('button', { type: 'button', onclick: () => edit(`${locked ? 'Unlocked' : 'Locked'} ${title}`, a => a.set(n, W.setMapLock(a.get(n), !locked)), 'lock:' + n, W.sameMap) }, locked ? 'Unlock' : 'Lock picture'),
-          h('button', { type: 'button', disabled: W.mapColors(A().get(n)).every(v => !v), onclick: () => edit(`Emptied ${title}`, a => a.set(n, W.emptyMap(a.get(n))), 'empty:' + n) }, 'Empty the map')));
+          h('button', { type: 'button', className: 'primary', onclick: e => mapGiver(e.target.closest('.card'), n) }, 'Give'),
+          h('button', { type: 'button', className: 'put', onclick: () => input.click() }, 'Add picture'),
+          h('button', { type: 'button', onclick: () => edit(`${locked ? 'Unlocked' : 'Locked'} ${title}`, a => a.set(n, W.setMapLock(a.get(n), !locked)), 'lock:' + n, W.sameMap) }, locked ? 'Unlock' : 'Lock'),
+          h('button', { type: 'button', disabled: W.mapColors(A().get(n)).every(v => !v), onclick: () => edit(`Emptied ${title}`, a => a.set(n, W.emptyMap(a.get(n))), 'empty:' + n) }, 'Empty')));
     });
     const open = files.filter(n => !W.mapLocked(A().get(n)));
     return h('div', {},
@@ -431,7 +431,7 @@
       ch.length ? changeList(ch) : h('p', { className: 'dim' }, blocks ? 'You changed blocks. They are in the download below.' : renamed ? 'You renamed your world. That is in the download below.' : 'Edit something and it shows up here.'),
       rename,
       h('p', {}),
-      h('div', { className: 'row' }, go, up),
+      h('div', { className: 'row pair' }, go, up),
       links,
       h('h2', {}, 'Then put it on your PS4'),
       h('ol', { className: 'steps' },
@@ -486,8 +486,8 @@
         card('Game', pick('GameType', 'Game mode', ['Survival', 'Creative', 'Adventure']), pick('Difficulty', 'Difficulty', ['Peaceful', 'Easy', 'Normal', 'Hard'])),
         card('Weather and time', UI.field('Weather', weather), UI.field('Time', time)),
         card('Spawn point', h('div', { className: 'row' }, spawn)),
-        card('Seed', UI.field('Seed', seed)),
-        size && card('World size', UI.field('Size', size)),
+        card('Seed', Object.assign(seed, { ariaLabel: 'Seed' })),
+        size && card('World size', Object.assign(size, { ariaLabel: 'World size' })),
         UI.chunkCard(L)));
   }
 
