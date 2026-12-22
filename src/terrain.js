@@ -606,6 +606,33 @@
         });
         return true;
       },
+      // A mob spawner block with the given spawner fields (SpawnData, delays and so on) stored beside it.
+      spawner(dim, pos, fields) {
+        const k = at(dim, pos[0], pos[2]);
+        if (!k || !tilesIn(k.raw) || pos[1] < 0 || pos[1] > 255 || !this.fill(dim, pos, pos, 52, 0)) return false;
+        const N = PSE.nbt, int = N.I;
+        k.raw = withExtras(k.raw, list => {
+          list.it = 10;
+          // A spawner already standing there is replaced, so changing its settings leaves one tile.
+          list.v = list.v.filter(t => ![t.v.x?.v, t.v.y?.v, t.v.z?.v].every((n, i) => n === pos[i]));
+          list.v.push(N.C({ id: N.Str('minecraft:mob_spawner'), x: int(pos[0]), y: int(pos[1]), z: int(pos[2]), ...fields }));
+          return true;
+        });
+        return true;
+      },
+      spawnerAt(dim, x, y, z) {
+        const k = at(dim, x, z), t = k && tilesIn(k.raw)?.find(t => t.v.id?.v === 'minecraft:mob_spawner' && t.v.x.v === x && t.v.y.v === y && t.v.z.v === z);
+        return t ? t.v : null;
+      },
+      // Every mob spawner block in a dimension, with the spawner's own fields.
+      spawners(dim) {
+        const out = [];
+        for (const k of chunks.values()) {
+          if (k.dim !== dim) continue;
+          for (const t of tilesIn(k.raw) || []) if (t.v.id?.v === 'minecraft:mob_spawner') out.push({ pos: [t.v.x.v, t.v.y.v, t.v.z.v], tile: t.v });
+        }
+        return out;
+      },
       destination(dim, x, y, z) {
         const k = at(dim, x, z), t = k && tilesIn(k.raw)?.find(t => t.v.id?.v === 'minecraft:end_gateway' && t.v.x.v === x && t.v.y.v === y && t.v.z.v === z);
         const e = t?.v.ExitPortal?.v;

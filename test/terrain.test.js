@@ -319,3 +319,15 @@ test('replacing a variant finds it however it is turned', async () => {
   assert.equal(w.fill(0, [30, 60, 30], [31, 60, 30], 41, 0, { id: 17, data: 1, mask: 3 }), 1);
   assert.deepEqual(w.get(0, 31, 60, 30), { id: 17, data: 2 });
 });
+test('a spawner block keeps its spawn data through export and reopen, and one undo removes it', async () => {
+  const N = PSE.nbt, src = files(), w = await T.open(src);
+  const fields = { EntityId: N.Str('minecraft:item'), SpawnData: N.C({ id: N.Str('minecraft:item'), Item: N.C({ id: N.Str('minecraft:diamond'), Count: N.B(1), Damage: N.S(0) }) }), MinSpawnDelay: N.S(100) };
+  assert.equal(w.spawner(0, [5, 14, 9], fields), true);
+  const out = await w.export(), again = await T.open(src.map(f => out.find(o => o.name === f.name) || f));
+  assert.equal(again.get(0, 5, 14, 9).id, 52);
+  const t = again.spawnerAt(0, 5, 14, 9);
+  assert.deepEqual([t.SpawnData.v.id.v, t.SpawnData.v.Item.v.id.v, t.MinSpawnDelay.v], ['minecraft:item', 'minecraft:diamond', 100]);
+  w.undo();
+  assert.equal(w.get(0, 5, 14, 9).id, 0);
+  assert.equal(w.spawnerAt(0, 5, 14, 9), null);
+});
