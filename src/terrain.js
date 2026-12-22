@@ -620,6 +620,19 @@
         });
         return true;
       },
+      // Any block that carries a tile entity (a hopper, a chest): the block, and its tile with the given id and fields.
+      tileBlock(dim, pos, id, data, tileId, fields) {
+        const k = at(dim, pos[0], pos[2]);
+        if (!k || !tilesIn(k.raw) || pos[1] < 0 || pos[1] > 255 || !this.fill(dim, pos, pos, id, data)) return false;
+        const N = PSE.nbt, int = N.I;
+        k.raw = withExtras(k.raw, list => {
+          list.it = 10;
+          list.v = list.v.filter(t => ![t.v.x?.v, t.v.y?.v, t.v.z?.v].every((n, i) => n === pos[i]));
+          list.v.push(N.C({ id: N.Str(tileId), x: int(pos[0]), y: int(pos[1]), z: int(pos[2]), ...fields }));
+          return true;
+        });
+        return true;
+      },
       spawnerAt(dim, x, y, z) {
         const k = at(dim, x, z), t = k && tilesIn(k.raw)?.find(t => t.v.id?.v === 'minecraft:mob_spawner' && t.v.x.v === x && t.v.y.v === y && t.v.z.v === z);
         return t ? t.v : null;

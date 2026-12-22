@@ -40,7 +40,8 @@
     // A drop chance above 1 means the item always drops. Empty slots keep the game's usual chance.
     const chance = k => (by(k) ? 2 : 0.085);
     const villager = N.C({
-      id: N.Str('minecraft:villager'), Silent: N.B(1), NoAI: N.B(1), Invisible: N.B(1),
+      // DeathTime 19 starts the death one tick from the end, so the body is gone almost at once instead of lying there for a second.
+      id: N.Str('minecraft:villager'), Silent: N.B(1), NoAI: N.B(1), Invisible: N.B(1), DeathTime: N.S(19),
       HandItems: N.List(10, [slot(0), slot(1)]), HandDropChances: N.List(5, [chance(0), chance(1)].map(N.F)),
       ArmorItems: N.List(10, [slot(2), slot(3), slot(4), slot(5)]), ArmorDropChances: N.List(5, [chance(2), chance(3), chance(4), chance(5)].map(N.F)),
       ActiveEffects: N.List(10, [N.C({ Id: N.B(7), Amplifier: N.B(10), Duration: N.I(20), Ambient: N.B(0), ShowParticles: N.B(0) })]),

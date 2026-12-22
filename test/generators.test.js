@@ -14,6 +14,7 @@ test('a generator is a spawner of villagers that hold the item, cannot move or b
   assert.deepEqual([hand.id.v, hand.Count.v, hand.Damage.v], ['minecraft:diamond', 3, 0]);
   assert.ok(c.HandDropChances.v[0].v > 1);
   assert.equal(c.ActiveEffects.v[0].v.Id.v, 7);
+  assert.equal(c.DeathTime.v, 19);
   assert.equal(c.Pos, undefined);
   assert.equal(f.SpawnRange.v, 0);
 });

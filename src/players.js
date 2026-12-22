@@ -11,6 +11,17 @@
   const ATTR = { 'generic.maxHealth': 0, 'generic.knockbackResistance': 2, 'generic.movementSpeed': 3, 'generic.attackDamage': 4, 'generic.attackSpeed': 7, 'generic.armor': 8, 'generic.armorToughness': 9, 'generic.luck': 10 };
   const attrName = v => (v.ID ? Object.keys(ATTR).find(k => ATTR[k] === num(v.ID)) || 'id:' + num(v.ID) : v.AttributeName?.v || v.Name?.v || '');
   const attrId = name => ATTR[name] ?? +String(name).replace('id:', '');
+  // A sword or tool hits for its own damage through a built-in attribute. The game drops that built-in value as soon as the item
+  // carries attributes of its own, so the damage is written back as an attribute of the item, marked by this id.
+  const BASE_UUID = 7;
+  const TIER = { wooden: 0, stone: 1, iron: 2, golden: 0, diamond: 3 };
+  const KIND = { sword: 4, pickaxe: 2, shovel: 1, axe: 3 };
+  const NUMBERS = { 268: 'wooden_sword', 272: 'stone_sword', 267: 'iron_sword', 283: 'golden_sword', 276: 'diamond_sword', 270: 'wooden_pickaxe', 274: 'stone_pickaxe', 257: 'iron_pickaxe', 285: 'golden_pickaxe', 278: 'diamond_pickaxe',
+    269: 'wooden_shovel', 273: 'stone_shovel', 256: 'iron_shovel', 284: 'golden_shovel', 277: 'diamond_shovel', 271: 'wooden_axe', 275: 'stone_axe', 258: 'iron_axe', 286: 'golden_axe', 279: 'diamond_axe' };
+  function baseAttrs(id) {
+    const key = String(id).trim().replace('minecraft:', ''), name = NUMBERS[key] || key, [tier, kind] = name.split('_');
+    return Object.hasOwn(TIER, tier) && Object.hasOwn(KIND, kind) ? [{ attr: 'generic.attackDamage', amount: KIND[kind] + TIER[tier], op: 0, slot: 'mainhand', base: true }] : [];
+  }
   const limits = PSE.limits = {
     fit, amounts: AMOUNT,
     amount: (attr, x) => fit(x, ...(AMOUNT[attr] || [-2048, 2048])),
@@ -30,7 +41,7 @@
       ench: (tag.ench?.v || []).map(e => ({ id: num(e.v.id), lvl: num(e.v.lvl) })),
       unbreakable: !!num(tag.Unbreakable),
       potion: (tag.CustomPotionEffects?.v || []).map(fxFromTag),
-      attrs: (tag.AttributeModifiers?.v || []).map(a => ({ attr: attrName(a.v), amount: num(a.v.Amount), op: num(a.v.Operation), slot: a.v.Slot?.v || '', raw: a })),
+      attrs: (tag.AttributeModifiers?.v || []).map(a => ({ attr: attrName(a.v), amount: num(a.v.Amount), op: num(a.v.Operation), slot: a.v.Slot?.v || '', base: num(a.v.UUID) === BASE_UUID, raw: a })),
       inside: (tag.BlockEntityTag?.v.Items?.v || []).map(itemFromTag),
       // A mob spawner block item remembers which mob it makes.
       spawns: tag.BlockEntityTag?.v.SpawnData?.v.id?.v || '',
@@ -55,7 +66,9 @@
     if (changed('unbreakable')) put(tag, 'Unbreakable', full.unbreakable, () => N.B(1));
     if (changed('potion')) put(tag, 'CustomPotionEffects', full.potion.length, () => N.List(10, full.potion.map(fxToTag)));
     // Attributes written by name do nothing in the game, so they are rewritten even when untouched.
-    if (changed('attrs') || tag.v.AttributeModifiers?.v.some(a => !a.v.ID)) put(tag, 'AttributeModifiers', full.attrs.length, () => N.List(10, full.attrs.map(attrToTag)));
+    // An item that already deals damage keeps it: its own value goes back in beside the attributes that were added.
+    const withBase = list => (list.length && !list.some(a => a.base) ? [...list, ...baseAttrs(full.id)] : list);
+    if (changed('attrs') || tag.v.AttributeModifiers?.v.some(a => !a.v.ID)) { const list = withBase(full.attrs); put(tag, 'AttributeModifiers', list.length, () => N.List(10, list.map(attrToTag))); }
     if (changed('inside') || changed('spawns')) {
       const be = tag.v.BlockEntityTag || N.C({});
       if (changed('inside')) put(be, 'Items', full.inside.length, () => N.List(10, full.inside.map(i => itemToTag(i))));
@@ -70,7 +83,7 @@
   function attrToTag(a) {
     const c = a.raw ? structuredClone(a.raw) : N.C({});
     for (const k of ['AttributeName', 'Name', 'UUIDMost', 'UUIDLeast']) delete c.v[k];
-    c.v.UUID ||= N.I(randomId());
+    c.v.UUID = a.base ? N.I(BASE_UUID) : c.v.UUID || N.I(randomId());
     Object.assign(c.v, { ID: N.I(attrId(a.attr)), Amount: N.D(limits.amount(a.attr, a.amount)), Operation: N.I(a.op) });
     if (a.slot) c.v.Slot = N.Str(a.slot); else delete c.v.Slot;
     return c;
@@ -104,7 +117,7 @@
     a.v.Base = N.D(hp);
   }
   PSE.players = {
-    itemFromTag, itemToTag, fxToTag, fxFromTag, patch, setMaxHealth,
+    itemFromTag, itemToTag, fxToTag, fxFromTag, patch, setMaxHealth, baseAttrs,
     // Player files with the host's first. The save does not say who that is, so the name comes from the person using the site.
     // The game writes the players who are in the world when it saves it, next to level.dat in [file, time].
     // The game names a file P_ only for the first user of the console that is saving; joined and split-screen players get N_.

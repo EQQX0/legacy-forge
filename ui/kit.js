@@ -296,7 +296,11 @@
         h('button', { type: 'button', onclick: () => addEnch({ id: 16, lvl: 5 }) }, 'Add enchantment')),
       h('div', {}, h('h2', {}, 'Attributes'),
         attrs,
-        h('button', { type: 'button', onclick: () => addAttr({ attr: 'generic.movementSpeed', amount: 1, op: 1, slot: '' }) }, 'Add attribute')),
+        h('button', { type: 'button', onclick: () => {
+          // A sword keeps hitting for its own damage, so that damage shows as a row of its own that can be changed.
+          if (!attrs.children.length) PSE.players.baseAttrs(id.value).forEach(addAttr);
+          addAttr({ attr: 'generic.movementSpeed', amount: 1, op: 1, slot: '' });
+        } }, 'Add attribute')),
       potSection,
       h('div', { className: 'foot' },
         item ? h('button', { type: 'button', className: 'danger', onclick: () => close({ remove: true }) }, 'Remove item') : null,

@@ -331,3 +331,12 @@ test('a spawner block keeps its spawn data through export and reopen, and one un
   assert.equal(w.get(0, 5, 14, 9).id, 0);
   assert.equal(w.spawnerAt(0, 5, 14, 9), null);
 });
+test('a hopper and a chest keep their tiles through export and reopen', async () => {
+  const N = PSE.nbt, src = files(), w = await T.open(src);
+  assert.equal(w.tileBlock(0, [8, 14, 9], 54, 4, 'minecraft:chest', { Items: N.List(10, []) }), true);
+  assert.equal(w.tileBlock(0, [8, 15, 9], 154, 0, 'minecraft:hopper', { Items: N.List(10, []), TransferCooldown: N.I(0) }), true);
+  const out = await w.export(), again = await T.open(src.map(f => out.find(o => o.name === f.name) || f));
+  assert.deepEqual([again.get(0, 8, 14, 9), again.get(0, 8, 15, 9)], [{ id: 54, data: 4 }, { id: 154, data: 0 }]);
+  w.undo(); w.undo();
+  assert.equal(w.get(0, 8, 14, 9).id, 0);
+});
