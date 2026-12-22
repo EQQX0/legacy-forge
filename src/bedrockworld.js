@@ -49,11 +49,14 @@
     return legacy.get(name);
   };
   // Bedrock keeps some blocks as a data value of another, like the fence of each wood: the number this edition has for it, or undefined.
+  const FACE = [3, 1, 0, 2];
   const variantId = (name, val) => { for (const [id, [n, d]] of Object.entries(PSE.bedrockwrite.EXTRA)) if (n === name && d && d === val) return +id; };
   // A palette entry as the Java chunk reader wants it.
   function entry(e) {
     const name = String(e.name || 'minecraft:air').replace(/^minecraft:/, ''), states = e.states || {};
     if (name === 'shulker_box' && e.val !== undefined && !e.states) return { Name: 'minecraft:air', Legacy: [219 + (e.val & 15), 1] };
+    // The frame itself is read with its item. FACE: which way it looks, as Java 1.12 counts.
+    if (/^(glow_)?frame$/.test(name)) return { Name: 'minecraft:air', Properties: {}, Frame: e.states ? { 3: 0, 4: 1, 2: 2, 5: 3 }[states.facing_direction] : FACE[e.val & 3] };
     if (name === 'undyed_shulker_box') return { Name: 'minecraft:air', Legacy: [260, 1] };
     if (e.val && !e.states && name !== 'shulker_box' && variantId(name, e.val)) return { Name: 'minecraft:air', Legacy: [variantId(name, e.val), 0] };
     if (e.val !== undefined && !e.states && legacyId(name) !== undefined) return { Name: 'minecraft:air', Legacy: [legacyId(name), e.val & 15] };
@@ -94,7 +97,7 @@
       for (let x = 0; x < 16; x++) for (let z = 0; z < 16; z++) for (let y = 0; y < 16; y++) {
         const i = (x * 16 + z) * 16 + y, d = (data[i >> 1] >> (i & 1 ? 4 : 0)) & 15, key = ids[i] * 16 + d;
         let k = keys.get(key);
-        if (k === undefined) { k = pal.length; keys.set(key, k); pal.push({ Name: 'minecraft:air', Legacy: [ids[i], d] }); }
+        if (k === undefined) { k = pal.length; keys.set(key, k); pal.push(ids[i] === 199 ? { Name: 'minecraft:air', Properties: {}, Frame: FACE[d & 3] } : { Name: 'minecraft:air', Legacy: [ids[i], d] }); }
         java[y * 256 + z * 16 + x] = k;
       }
     } else return null;
@@ -119,10 +122,25 @@
     return out;
   }
   // The block entities of a chunk, one compound after another, as Java ones.
-  function tiles(v) {
+  // frames gets the item frames among them, as they are.
+  function tiles(v, ids, frames) {
     const out = [];
-    try { for (let p = 0; v && p < v.length;) { const r = lenbt(v, p); p = r.end; const t = PSE.items.fromBedrockTile(r.value); if (t) out.push(t); } } catch { /* what was read before the damage stays */ }
+    try {
+      for (let p = 0; v && p < v.length;) {
+        const r = lenbt(v, p); p = r.end;
+        numbered(r.value, ids);
+        if (/^(Glow)?ItemFrame$/.test(r.value.id)) { frames.push(r.value); continue; }
+        const t = PSE.items.fromBedrockTile(r.value);
+        if (t) out.push(t);
+      }
+    } catch { /* what was read before the damage stays */ }
     return out;
+  }
+  // Bedrock's map numbers can be longer than the other versions have room for. Every drawn map under v gets its shorter one as its data value.
+  function numbered(v, ids) {
+    if (!v || typeof v !== 'object' || ArrayBuffer.isView(v)) return;
+    if (v.tag?.map_uuid !== undefined) v.Damage = ids.get(v.tag.map_uuid) ?? -1;
+    for (const x of Object.values(v)) numbered(x, ids);
   }
   const hexOf = k => [...k].map(c => c.toString(16).padStart(2, '0')).join('');
 
@@ -137,6 +155,14 @@
     const own = db.get(hexOf(new TextEncoder().encode('~local_player')))?.value;
     let player = null;
     try { if (own) player = lenbt(own).value; } catch { /* a damaged player is left out */ }
+    const drawn = [];
+    for (const [, { key, value }] of db) {
+      const m = value && key[0] === 0x6d && /^map_(-?\d+)$/.exec(String.fromCharCode(...key));
+      if (m) try { drawn.push({ long: Number(m[1]), tag: lenbt(value).value }); } catch { /* a damaged map is left out */ }
+    }
+    drawn.sort((a, b) => a.long - b.long);
+    const short = drawn.every(m => m.long >= 0 && m.long <= 32767), ids = new Map(drawn.map((m, i) => [m.long, short ? m.long : i]));
+    numbered(player, ids);
     // Sort the chunk keys into one list per dimension.
     const dims = { 0: new Map(), '-1': new Map(), 1: new Map() };
     for (const [, { key, value }] of db) {
@@ -152,14 +178,19 @@
     }
     if (!dims[0].size && !dims[-1].size && !dims[1].size) throw new Error('That world has no chunks in it.');
     return {
-      format: 'bedrock', player, name: lvl.LevelName || '', dataVersion: 0, version: Array.isArray(lvl.lastOpenedWithVersion) ? 'Bedrock ' + lvl.lastOpenedWithVersion.slice(0, 3).join('.') : 'Bedrock',
+      format: 'bedrock', player, maps: drawn.map(m => ({ id: ids.get(m.long), tag: m.tag })), name: lvl.LevelName || '', dataVersion: 0, version: Array.isArray(lvl.lastOpenedWithVersion) ? 'Bedrock ' + lvl.lastOpenedWithVersion.slice(0, 3).join('.') : 'Bedrock',
       spawn: [lvl.SpawnX | 0, lvl.SpawnY | 0, lvl.SpawnZ | 0], seed: lvl.RandomSeed != null ? String(lvl.RandomSeed) : null, time: 0,
       dims: new Map(Object.entries(dims).filter(([, m]) => m.size).map(([k, m]) => [+k, [...m.values()]])),
       list: dim => [...(dims[dim] || new Map()).values()].map(c => ({ kind: 'bedrock', cx: c.cx, cz: c.cz, c })),
       async chunks(e) {
         const c = e.c, ys = [...c.subs.keys()], low = ys.length ? Math.min(...ys) : 0, sections = [];
         for (const [Y, v] of c.subs) { try { const s = section(v, Y); if (s) sections.push(s); } catch { /* a damaged subchunk is left out */ } }
-        return [{ x: c.cx, z: c.cz, tag: { xPos: c.cx, zPos: c.cz, yPos: low, sections, Biomes: biomes(c.two, c.three, low), block_entities: tiles(c.tiles) } }];
+        const hung = [], block_entities = tiles(c.tiles, ids, hung);
+        const frames = hung.flatMap(t => {
+          const s = sections.find(s => s.Y === t.y >> 4)?.block_states, face = s?.palette[s.indices[(t.y & 15) * 256 + (t.z & 15) * 16 + (t.x & 15)]]?.Frame;
+          return face === undefined || t.y < 0 || t.y > 255 ? [] : [PSE.wallmaps.bedrockFrame(t, face)];
+        });
+        return [{ x: c.cx, z: c.cz, tag: { xPos: c.cx, zPos: c.cz, yPos: low, sections, Biomes: biomes(c.two, c.three, low), block_entities, frames } }];
       },
     };
   }

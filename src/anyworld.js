@@ -97,7 +97,8 @@
       if (room) ({ size, hell } = room);
       else if (!roomy) { const s = classic ? PSE.world.sizes[0] : await fit(src.world); size = s.chunks; hell = s.nether; }
       const r = await PSE.javaconvert.convert(src.world, { ...opts, size, hellScale: hell, keepRaw: true, stay: roomy });
-      return { chunks: r.raws, unknown: r.unknown, spawn: r.spawn, size, hell, left: r.left };
+      const maps = PSE.wallmaps[src.kind === 'bedrock' ? 'bedrockMaps' : 'javaMaps'](src.world.maps || []).map(m => { const [x, z] = r.moved(m.dim); return { ...m, x: m.x + x, z: m.z + z }; });
+      return { chunks: r.raws, unknown: r.unknown, spawn: r.spawn, size, hell, left: r.left, maps, frames: r.frames };
     }
     const size = Math.min(src.size, room ? room.size : classic ? 54 : src.size), hell = room ? room.hell : size === src.size ? src.hell : 3;
     let chunks;
@@ -112,7 +113,7 @@
       chunks = { 0: chunks[0].filter(inside(size)), '-1': chunks[-1].filter(inside(Math.floor(size / hell))), 1: chunks[1] };
       left = before - chunks[0].length;
     }
-    return { chunks, unknown: new Map(), spawn: src.spawn, size, hell, left };
+    return { chunks, unknown: new Map(), spawn: src.spawn, size, hell, left, maps: PSE.wallmaps.consoleMaps(src.files), frames: PSE.wallmaps.consoleFrames(src.files) };
   }
 
   // ---- Writing ----
@@ -177,7 +178,7 @@
   }
 
   // src: from open(). to: 'ps4', 'ps3', 'wiiu', 'switch', 'bedrock' or a key of JAVA. opts: { onProgress(done, total, text), onWrite(done, total), cancelled(), who }.
-  // Returns { name, bytes, title, chunks, unknown, left, lost: Map of items the version does not have, carried: { name, chests } or null, others: players whose items stay behind }.
+  // Returns { name, bytes, title, chunks, unknown, left, lost: Map of items the version does not have, carried: { name, chests } or null, others: players whose items stay behind, maps: how many map pictures came along, crowded: item frames that had no block to themselves }.
   async function convert(src, to, opts = {}) {
     const { cancelled = () => false, onWrite = () => {} } = opts;
     const r = await read(src, to, opts), count = [0, -1, 1].reduce((s, d) => s + r.chunks[d].length, 0);
@@ -185,10 +186,10 @@
     if (cancelled()) throw cancel();
     r.spawn = grounded(r.spawn, r.chunks);
     const step = (n, total) => { if (cancelled()) throw cancel(); onWrite(n, total); };
-    const lost = new Map(), done = (name, bytes, title) => ({ name, bytes, title, chunks: count, unknown: r.unknown, left: r.left, lost, ...gone });
+    const lost = new Map(), done = (name, bytes, title) => ({ name, bytes, title, chunks: count, unknown: r.unknown, left: r.left, lost, maps: r.maps.length, crowded, ...gone });
     const p = chosen(src, opts.who), count2 = people(src).length, there = p && standing(p, r.chunks);
-    let gone = { carried: null, others: 0 };
-    const world = { chunks: r.chunks, spawn: r.spawn, name: src.name || 'World', onProgress: step };
+    let gone = { carried: null, others: 0 }, crowded = 0;
+    const world = { chunks: r.chunks, spawn: r.spawn, name: src.name || 'World', maps: r.maps, frames: r.frames, onLost: () => { crowded++; }, onProgress: step };
     if (JAVA[to]) {
       // From Java to Java everyone else has an id that still means them.
       const others = src.kind === 'java' ? src.world.people.map(o => ({ id: o.id, tag: PSE.carry.toJava(standing(PSE.carry.fromJava(o.tag, o.id), r.chunks), JAVA[to], r.spawn, lost) })) : [];
@@ -206,6 +207,8 @@
     if (JAVA[to]) return done(`My-java-${JAVA[to]}-world.zip`, PSE.zip.make(await PSE.javawrite.build({ ...world, version: JAVA[to], lost })), 'Java');
     if (to === 'bedrock') return done('My-bedrock-world.mcworld', PSE.zip.make(await PSE.bedrockwrite.build(world)), 'Bedrock');
     const files = rest(src, r);
+    // From one console to another the maps and frames pass with the rest of the save.
+    if (src.world) PSE.wallmaps.toConsole(files, r.maps, r.frames, r.chunks);
     if (to === 'ps4') return done('My-PS4-world.zip', PSE.zip.make(await ps4(files, r)), 'PS4');
     const out = await PSE.consolewrite.build(to, { chunks: r.chunks, files, onProgress: step });
     return done(out.name, out.bytes, out.platform);

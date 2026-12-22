@@ -35,6 +35,12 @@
     for (let n = d.getUint32(0); n > 0 && p + 32 <= b.length; n--) p += 32 + 16 * d.getUint32(p + 28);
     return p;
   }
+  // A list with just these map numbers taken, and no player's own yet. It is as long as the ones the game writes.
+  function mapTable(ids) {
+    const t = new Uint8Array(4 + 65584);
+    for (const id of ids) t[4 + (id >> 3)] |= 1 << (id & 7);
+    return t;
+  }
   function newMap(a) {
     const maps = a.names().map(n => /^data\/map_(\d+)\.dat$/.exec(n)).filter(Boolean);
     if (!maps.length) throw new Error('Make one map in the game first. The site copies it to make more.');
@@ -59,7 +65,8 @@
   // The console's four world sizes. id is the number the load menu's picture uses, chunks is the width, nether how many overworld chunks make one in the Nether.
   const sizes = [[1, 'Classic', 54, 3], [2, 'Small', 64, 3], [3, 'Medium', 192, 6], [4, 'Large', 320, 8]].map(([id, name, chunks, nether]) => ({ id, name, chunks, nether }));
   PSE.world = {
-    newMap,
+    newMap, mapTable, MAP_TABLE: TABLE,
+    mapRgb: i => palette[i - 4].rgb,
     sizes,
     // DayTime counts every tick since day one, so only the part inside the current day changes.
     atTimeOfDay: (dayTime, tick) => String(BigInt(dayTime || 0) / 24000n * 24000n + BigInt(tick)),

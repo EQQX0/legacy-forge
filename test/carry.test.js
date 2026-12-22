@@ -1,6 +1,6 @@
 // The items a player carries have to reach them, or a chest at the spawn, in every version.
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs');
-for (const f of ['nbt', 'archive', 'players', 'world', 'terrain', 'schem', 'javablocks', 'gamerules', 'items', 'legacychunk', 'javaworld', 'javachunk', 'javaconvert', 'consolesave', 'consolewrite', 'javawrite', 'bedrockwrite', 'leveldb', 'bedrockworld', 'zip', 'carry', 'anyworld']) require(`../src/${f}.js`);
+for (const f of ['nbt', 'archive', 'players', 'world', 'terrain', 'schem', 'javablocks', 'gamerules', 'items', 'legacychunk', 'javaworld', 'javachunk', 'javaconvert', 'consolesave', 'consolewrite', 'javawrite', 'bedrockwrite', 'leveldb', 'bedrockworld', 'zip', 'entities', 'wallmaps', 'carry', 'anyworld']) require(`../src/${f}.js`);
 require('../data/catalog.js');
 const N = PSE.nbt, A = PSE.anyworld, C = PSE.carry, L = PSE.legacychunk;
 const item = (Slot, id, Count = 1, Damage = 0) => N.C({ Slot: N.B(Slot), id: N.Str('minecraft:' + id), Damage: N.S(Damage), Count: N.B(Count) });

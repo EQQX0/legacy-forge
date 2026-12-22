@@ -1,5 +1,5 @@
 const test = require('node:test'), assert = require('node:assert'), zlib = require('zlib');
-for (const f of ['nbt', 'archive', 'world', 'schem', 'javablocks', 'gamerules', 'items', 'legacychunk', 'javaworld', 'javachunk', 'terrain', 'javaconvert']) { try { require(`../src/${f}.js`); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; } }
+for (const f of ['nbt', 'archive', 'world', 'schem', 'javablocks', 'gamerules', 'items', 'legacychunk', 'javaworld', 'javachunk', 'terrain', 'wallmaps', 'javaconvert']) { try { require(`../src/${f}.js`); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; } }
 const N = PSE.nbt;
 const pal = list => N.List(10, list.map(n => N.C({ Name: N.Str('minecraft:' + n) })));
 // A 1.13 chunk with stone from y=0 to y=top.

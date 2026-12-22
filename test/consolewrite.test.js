@@ -1,5 +1,5 @@
 const test = require('node:test'), assert = require('node:assert'), zlib = require('zlib'), fs = require('fs');
-for (const f of ['nbt', 'terrain', 'schem', 'javablocks', 'gamerules', 'items', 'legacychunk', 'javaworld', 'javachunk', 'javaconvert', 'consolesave', 'consolewrite']) require(`../src/${f}.js`);
+for (const f of ['nbt', 'terrain', 'schem', 'javablocks', 'gamerules', 'items', 'legacychunk', 'javaworld', 'javachunk', 'wallmaps', 'javaconvert', 'consolesave', 'consolewrite']) require(`../src/${f}.js`);
 const CS = PSE.consolesave, CW = PSE.consolewrite;
 function realChunks(n) {
   const out = [];

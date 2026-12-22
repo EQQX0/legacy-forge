@@ -61,7 +61,7 @@
     let stop = false;
     const show = text => UI.screen('loading', 'Converting', { text, actions: [['Cancel', () => { stop = true; }]] });
     const opts = { who: picked.who, cancelled: () => stop, onProgress: (n, total, t) => show(`${n} / ${total} files${t ? ', ' + t : ''}`), onWrite: (n, total) => show(`Writing ${n} / ${total}`) };
-    const summary = r => `${r.chunks} chunk${r.chunks === 1 ? '' : 's'}.${r.left ? ' Land too far from the spawn was left out.' : ''}${r.unknown.size ? ` ${r.unknown.size} kinds of block have no match and became stone.` : ''}${r.lost?.size ? ` Items this version does not have were left out: ${[...r.lost.keys()].map(n => n.replace(/_/g, ' ')).join(', ')}.` : ''}`;
+    const summary = r => `${r.chunks} chunk${r.chunks === 1 ? '' : 's'}.${r.maps ? ` ${r.maps} map picture${r.maps === 1 ? '' : 's'}.` : ''}${r.crowded ? ` ${r.crowded} item frame${r.crowded === 1 ? '' : 's'} had no room.` : ''}${r.left ? ' Land too far from the spawn was left out.' : ''}${r.unknown.size ? ` ${r.unknown.size} kinds of block have no match and became stone.` : ''}${r.lost?.size ? ` Items this version does not have were left out: ${[...r.lost.keys()].map(n => n.replace(/_/g, ' ')).join(', ')}.` : ''}`;
     const carried = r => `${r.carried ? r.carried.chests ? ` ${called(r.carried)} items are in chests at the spawn.` : ` ${called(r.carried)} items came along.` : ''}${r.others ? ` ${r.others} other player${r.others === 1 ? '’s' : 's’'} items were left out.` : ''}`;
     busy = true;
     try {

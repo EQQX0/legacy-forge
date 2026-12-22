@@ -58,11 +58,17 @@
     let done = 0, total = 0;
     const inBox = (dim, cx, cz) => { const l = limits[dim]; return cx >= l.lo[0] && cx < l.lo[0] + l.n && cz >= l.lo[1] && cz < l.lo[1] + l.n; };
     // Skip regions that are wholly outside the box before reading them.
-    const wanted = jobs.filter(([dim, e]) => {
+    const near = ([dim, e]) => {
       const l = limits[dim], [bx, bz] = l.by;
       const cx0 = (e.kind === 'region' ? e.rx * 32 : e.cx) + bx, cz0 = (e.kind === 'region' ? e.rz * 32 : e.cz) + bz, span = e.kind === 'region' ? 32 : 1;
       return cx0 + span > l.lo[0] && cx0 < l.lo[0] + l.n && cz0 + span > l.lo[1] && cz0 < l.lo[1] + l.n;
-    });
+    };
+    const wanted = jobs.filter(near), frames = { 0: [], '-1': [], 1: [] };
+    // Frames move with the world, like everything else in it.
+    const hang = (dim, tag) => {
+      const [bx, bz] = limits[dim].by, l = tag.Level || tag;
+      for (const f of tag.frames || PSE.wallmaps.javaFrames(l.Entities || l.entities, tag.DataVersion ?? world.dataVersion)) frames[dim].push({ ...f, x: f.x + bx * 16, z: f.z + bz * 16 });
+    };
     total = wanted.length;
     let left = jobs.filter(([dim]) => dim === 0).length - wanted.filter(([dim]) => dim === 0).length;
     const out = { 0: [], '-1': [], 1: [] };
@@ -84,13 +90,20 @@
         for (const t of c.tiles) { t.v.x = N.I(t.v.x.v + bx * 16); t.v.z = N.I(t.v.z.v + bz * 16); }
         const raw = L.encode({ x: cx, z: cz, blocks: c.blocks, liquid: c.liquid, sky: lit.sky, light: lit.light, heights: L.heights(c.blocks), biomes: c.biomes, tiles: c.tiles, time: BigInt(world.time || 0) });
         out[dim].push({ x: cx, z: cz, time, bytes: await stored(raw), ...(keepRaw ? { raw } : {}) });
+        hang(dim, tag);
         count++;
       }
+    }
+    for (const dim of [0, -1, 1]) for (const e of world.entities?.(dim) || []) {
+      if (!near([dim, e])) continue;
+      if (cancelled()) throw Object.assign(new Error('Cancelled'), { cancelled: true });
+      await idle();
+      for (const { tag } of await world.chunks(e)) hang(dim, tag);
     }
     for (const dim of [0, -1, 1]) files.push(...regionFiles(dim, out[dim]));
     onProgress(total, total, `${count} chunks`);
     const spawn = [world.spawn[0] + shift[0] * 16, Math.max(1, Math.min(255, world.spawn[1])), world.spawn[2] + shift[1] * 16];
-    return { files, chunks: count, unknown, spawn, shift, left, raws: keepRaw ? out : null };
+    return { files, chunks: count, unknown, spawn, shift, left, frames, moved: dim => limits[dim].by.map(n => n * 16), raws: keepRaw ? out : null };
   }
   PSE.javaconvert = { convert, regionFiles, stored };
 })();

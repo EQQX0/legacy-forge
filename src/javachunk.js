@@ -66,6 +66,7 @@
     if (get('damage') !== undefined) t.Damage = get('damage');
     if (get('repair_cost') !== undefined) t.RepairCost = get('repair_cost');
     if (get('unbreakable')) t.Unbreakable = 1;
+    if (get('map_id') !== undefined) t.map = get('map_id');
     const p = get('potion_contents');
     if (p) t.Potion = typeof p === 'string' ? p : p.potion;
     const book = get('written_book_content') || get('writable_book_content');
@@ -100,6 +101,8 @@
         else return null;
       }
     }
+    // Since 1.13 a drawn map has its number in the tag.
+    if (name === 'filled_map') { damage = tag.map ?? damage; if (!(damage >= 0 && damage <= 32767)) return null; }
     // Before 1.9 the data value said which potion it was, and whether it is thrown.
     if (name === 'potion' && tag.Potion === undefined && damage) { tag.Potion = I.potionNamed(damage); if (damage & 16384) out = Nn.Str('minecraft:splash_potion'); damage = 0; }
     const ench = [...(tag.ench || tag.Enchantments || []), ...(tag.StoredEnchantments || [])].map(e => ({ id: typeof e.id === 'string' ? ENCH[e.id.replace(/^minecraft:/, '')] : e.console ? e.id : ({ 65: 82, 66: 80, 67: 81, 68: 83 })[e.id] ?? e.id, lvl: e.lvl })).filter(e => e.id !== undefined);

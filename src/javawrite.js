@@ -13,7 +13,7 @@
   const VARIANT = { '1.7': (id, d) => (id === 1 && d >= 1 && d <= 6) || (id === 19 && d === 1) ? 0 : d };
   // The data version and name each version that writes one stamps on the world.
   const STAMP = { '1.12': [1343, '1.12.2'], '1.11': [922, '1.11.2'], '1.10': [510, '1.10.2'], '1.9': [169, '1.9'] };
-  function chunkTag(raw, version = '1.12', lost = null) {
+  function chunkTag(raw, version = '1.12', lost = null, frames = []) {
     const has = HAS[version], variant = VARIANT[version];
     const N = PSE.nbt, c = PSE.legacychunk.decode(raw), sections = [];
     for (let Y = 0; Y < 16; Y++) {
@@ -42,7 +42,7 @@
     return { x: c.x, z: c.z, tag: N.C({ Level: N.C({
       xPos: N.I(c.x), zPos: N.I(c.z), LastUpdate: N.L(0), InhabitedTime: N.L(0), LightPopulated: N.B(1), TerrainPopulated: N.B(1), V: N.B(1),
       Biomes: { t: 7, v: Uint8Array.from(c.biomes) }, HeightMap: { t: 11, v: heights },
-      Sections: N.List(10, sections), Entities: N.List(0, []), TileEntities: N.List(tiles.length ? 10 : 0, tiles),
+      Sections: N.List(10, sections), Entities: N.List(frames.length ? 10 : 0, frames), TileEntities: N.List(tiles.length ? 10 : 0, tiles),
     }) }) };
   }
   // A region file: a table of where each chunk is, when it changed, then the zlib chunks.
@@ -64,7 +64,7 @@
     return out;
   }
   // chunks: { 0: [{ x, z, raw }], '-1': [...], 1: [...] }. Returns the zip's files: { name, bytes }.
-  async function build({ chunks, spawn = [0, 64, 0], name = 'World', version = '1.12', lost = null, player = null, others = [], onProgress = () => {} }) {
+  async function build({ chunks, spawn = [0, 64, 0], name = 'World', version = '1.12', lost = null, player = null, others = [], maps = [], frames = {}, onProgress = () => {} }) {
     const N = PSE.nbt, out = [], groups = new Map();
     for (const dim of [0, -1, 1]) for (const c of chunks[dim] || []) {
       const key = `${dim}:${c.x >> 5}:${c.z >> 5}`;
@@ -72,10 +72,12 @@
       groups.get(key).list.push(c);
     }
     let n = 0;
+    const hung = Object.fromEntries([0, -1, 1].map(d => [d, PSE.wallmaps?.byChunk(frames[d])]));
+    const framesIn = (dim, c) => (hung[dim]?.get(c.x + ':' + c.z) || []).map(f => PSE.wallmaps.toJavaFrame(f, dim, version, lost));
     for (const g of groups.values()) {
       onProgress(n++, groups.size);
       await new Promise(r => setTimeout(r));
-      out.push({ name: `World/${folder(g.dim)}region/r.${g.rx}.${g.rz}.mca`, bytes: await region(g.list.map(c => chunkTag(c.raw, version, lost))) });
+      out.push({ name: `World/${folder(g.dim)}region/r.${g.rx}.${g.rz}.mca`, bytes: await region(g.list.map(c => chunkTag(c.raw, version, lost, framesIn(g.dim, c)))) });
     }
     const now = Date.now();
     const level = N.C({ Data: N.C({
@@ -87,6 +89,7 @@
       // Versions before 1.9 do not write a data version.
       ...(STAMP[version] ? { DataVersion: N.I(STAMP[version][0]), Version: N.C({ Id: N.I(STAMP[version][0]), Name: N.Str(STAMP[version][1]), Snapshot: N.B(0) }) } : {}),
     }) });
+    if (maps.length) for (const f of PSE.wallmaps.javaFiles(maps, version)) out.push({ name: 'World/' + f.name, bytes: f.squash ? await squash(f.bytes, 'gzip') : f.bytes });
     // Everyone else keeps the file under their own id.
     for (const o of others) out.push({ name: `World/playerdata/${o.id}.dat`, bytes: await squash(N.write('', o.tag), 'gzip') });
     out.push({ name: 'World/level.dat', bytes: await squash(N.write('', level), 'gzip') });

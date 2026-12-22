@@ -12,7 +12,9 @@
     210: ['repeating_command_block'], 211: ['chain_command_block'], 212: ['frosted_ice'], 213: ['magma'], 260: ['undyed_shulker_box', 0], 352: ['blast_furnace'], 353: ['lit_blast_furnace'], 355: ['smoker'], 356: ['lit_smoker'], 362: ['barrel'],
     337: ['spruce_standing_sign'], 338: ['birch_standing_sign'], 339: ['acacia_standing_sign'], 340: ['jungle_standing_sign'], 341: ['darkoak_standing_sign'],
     342: ['spruce_wall_sign'], 343: ['birch_wall_sign'], 344: ['acacia_wall_sign'], 345: ['jungle_wall_sign'], 346: ['darkoak_wall_sign'], 214: ['nether_wart_block'], 215: ['red_nether_brick'], 216: ['bone_block'], 217: ['structure_void'], 218: ['observer'], 251: ['concrete'], 252: ['concretePowder'] };
-  const nameOf = (id, data) => (id < 188 ? (NAMES[id] ? [NAMES[id], data] : null) : EXTRA[id] ? [EXTRA[id][0], EXTRA[id][1] ?? data] : null);
+  // An item frame is a block there. This number is only for the writer: no version has it.
+  const FRAME = 1023;
+  const nameOf = (id, data) => (id === FRAME ? ['frame', data] : id < 188 ? (NAMES[id] ? [NAMES[id], data] : null) : EXTRA[id] ? [EXTRA[id][0], EXTRA[id][1] ?? data] : null);
 
   // The sixteen coloured shulker boxes are one block there, told apart by the data value.
   for (let i = 0; i < 16; i++) EXTRA[219 + i] = ['shulker_box', i];
@@ -83,10 +85,18 @@
   }
   // The keys and values of one chunk: its version, its heights and biomes, and each subchunk that has blocks in it.
   // near(x, z) gives a chunk beside this one, for chests that join across the edge.
-  function chunkRecords(raw, dim, near = () => null) {
+  function chunkRecords(raw, dim, near = () => null, frames = [], onLost = () => {}) {
     const c = PSE.legacychunk.decode(raw), head = new Uint8Array(dim ? 12 : 8), d = new DataView(head.buffer);
     d.setInt32(0, c.x, true); d.setInt32(4, c.z, true); if (dim) d.setInt32(8, dim === -1 ? 1 : 2, true);
     const key = tag => { const k = new Uint8Array(head.length + 1 + (tag === 0x2f ? 1 : 0)); k.set(head); k[head.length] = tag; return k; };
+    const hung = [];
+    for (const f of frames) {
+      const i = f.y * 256 + (f.z & 15) * 16 + (f.x & 15);
+      // One block holds one thing. A torch hidden behind a frame gives way, since the frame has an item in it.
+      if (c.blocks[i] && ![50, 75, 76].includes(c.blocks[i] >> 4)) { onLost(); continue; }
+      const { data, tile } = PSE.wallmaps.toBedrockFrame(f);
+      c.blocks[i] = FRAME << 4 | data; hung.push(tile);
+    }
     const recs = [[key(0x2c), Uint8Array.of(15)], [key(0x36), Uint8Array.of(2, 0, 0, 0)]];
     const two = new Uint8Array(768);
     for (let i = 0; i < 256; i++) { two[i * 2] = c.heights[i]; two[i * 2 + 1] = 0; two[512 + i] = c.biomes[i]; }
@@ -101,6 +111,7 @@
       const own = x >> 4 === c.x && z >> 4 === c.z, b = own ? c.blocks : near(x >> 4, z >> 4);
       return b ? b[y * 256 + (z & 15) * 16 + (x & 15)] : 0;
     });
+    tiles.push(...hung);
     if (tiles.length) recs.push([key(0x31), Uint8Array.from(tiles.flatMap(tagBytes))]);
     return recs;
   }
@@ -155,8 +166,10 @@
   };
 
   // chunks: { 0: [{ x, z, raw }], '-1': [...], 1: [...] }. Returns the files of the .mcworld zip.
-  async function build({ chunks, spawn = [0, 64, 0], name = 'World', player = null, onProgress = () => {} }) {
+  async function build({ chunks, spawn = [0, 64, 0], name = 'World', player = null, maps = [], frames = {}, onLost = () => {}, onProgress = () => {} }) {
     const recs = player ? [[enc.encode('~local_player'), Uint8Array.from(tagBytes(player))]] : [];
+    if (maps.length) for (const [k, tag] of PSE.wallmaps.bedrockRecords(maps)) recs.push([enc.encode(k), Uint8Array.from(tagBytes(tag))]);
+    const hung = Object.fromEntries([0, -1, 1].map(d => [d, PSE.wallmaps?.byChunk(frames[d])]));
     let done = 0;
     const total = [0, -1, 1].reduce((s, d) => s + (chunks[d] || []).length, 0);
     const at = new Map(), seen = new Map();
@@ -168,7 +181,7 @@
       return seen.get(k);
     };
     for (const dim of [0, -1, 1]) for (const c of chunks[dim] || []) {
-      recs.push(...chunkRecords(c.raw, dim, near(dim)));
+      recs.push(...chunkRecords(c.raw, dim, near(dim), hung[dim]?.get(c.x + ':' + c.z), onLost));
       if (++done % 50 === 0) { onProgress(done, total); await new Promise(r => setTimeout(r)); }
     }
     // The database wants its keys in order.

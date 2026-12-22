@@ -94,30 +94,35 @@
     const levels = files.filter(f => /(^|\/)level\.dat$/.test(f.path)).sort((a, b) => a.path.split('/').length - b.path.split('/').length);
     if (!levels.length) throw new Error('There is no level.dat in that. Pick the world folder, the one that has level.dat in it, or a zip of it.');
     const root = levels[0].path.slice(0, -'level.dat'.length), mine = files.filter(f => f.path.startsWith(root));
-    const dims = new Map(), add = (dim, f, extra) => { if (!dims.has(dim)) dims.set(dim, []); dims.get(dim).push({ ...extra, file: f }); };
+    const dims = new Map(), apart = new Map(), add = (dim, f, extra, to = dims) => { if (!to.has(dim)) to.set(dim, []); to.get(dim).push({ ...extra, file: f }); };
+    const dimNamed = s => (!s ? 0 : /DIM-1|the_nether/.test(s) ? -1 : /DIM1|the_end/.test(s) ? 1 : 0);
     let m, format = null;
     for (const f of mine) {
       const rel = f.path.slice(root.length);
       if ((m = /^(?:(DIM-1|DIM1|dimensions\/minecraft\/(?:overworld|the_nether|the_end))\/)?region\/r\.(-?\d+)\.(-?\d+)\.(mca|mcr)$/.exec(rel))) {
-        const dim = !m[1] ? 0 : /DIM-1|the_nether/.test(m[1]) ? -1 : /DIM1|the_end/.test(m[1]) ? 1 : 0;
-        add(dim, f, { kind: 'region', rx: +m[2], rz: +m[3] });
+        add(dimNamed(m[1]), f, { kind: 'region', rx: +m[2], rz: +m[3] });
         format ||= m[4] === 'mca' ? 'anvil' : 'mcregion';
+        // Since 1.17 entities have region files of their own.
+      } else if ((m = /^(?:(DIM-1|DIM1|dimensions\/minecraft\/(?:overworld|the_nether|the_end))\/)?entities\/r\.(-?\d+)\.(-?\d+)\.mca$/.exec(rel))) {
+        add(dimNamed(m[1]), f, { kind: 'region', rx: +m[2], rz: +m[3] }, apart);
       } else if ((m = /^(?:(DIM-1|DIM1)\/)?[0-9a-z]+\/[0-9a-z]+\/c\.(-?[0-9a-z]+)\.(-?[0-9a-z]+)\.dat$/.exec(rel))) {
         add(m[1] === 'DIM-1' ? -1 : m[1] === 'DIM1' ? 1 : 0, f, { kind: 'alpha', cx: base36(m[2]), cz: base36(m[3]) });
         format ||= 'alpha';
       }
     }
-    return { level: levels[0], dims, format };
+    return { level: levels[0], dims, apart, format };
   }
   const long = v => (typeof v === 'bigint' ? Number(v) : v);
   async function open(source) {
-    const { level, dims, format } = layout(source.files);
+    const { level, dims, apart, format } = layout(source.files);
     let data;
     try { data = nbt(await pipe(await level.read(), 'gzip')); } catch { throw new Error('That level.dat is damaged, so the world cannot be read.'); }
     const root = data.Data || data;
     // The one who plays alone is in the level file. Everyone who has joined has a file, named by their id.
-    const base = level.path.slice(0, -'level.dat'.length), people = [];
+    const base = level.path.slice(0, -'level.dat'.length), people = [], maps = [];
     for (const f of source.files) {
+      const drawn = f.path.startsWith(base) && /^data\/(?:map_|minecraft\/maps\/)(\d+)\.dat$/.exec(f.path.slice(base.length));
+      if (drawn) { try { maps.push({ id: +drawn[1], tag: nbt(await pipe(await f.read(), 'gzip')) }); } catch { /* a damaged map is left out */ } }
       const m = f.path.startsWith(base) && /^(?:playerdata|players\/data|players)\/([^/]+)\.dat$/.exec(f.path.slice(base.length));
       if (!m) continue;
       try { people.push({ id: m[1], tag: nbt(await pipe(await f.read(), 'gzip')) }); } catch { /* a damaged player is left out */ }
@@ -125,7 +130,7 @@
     const own = root.singleplayer_uuid && [...root.singleplayer_uuid].map(n => (n >>> 0).toString(16).padStart(8, '0')).join('');
     const alone = root.Player || (people.find(p => own && p.id.replace(/-/g, '') === own) || (people.length === 1 ? people[0] : null))?.tag || null;
     const world = {
-      format, player: alone, people,
+      format, player: alone, people, maps,
       name: root.LevelName || '',
       dataVersion: root.DataVersion || 0,
       version: root.Version?.Name || null,
@@ -135,6 +140,7 @@
       dims,
       // The files of one dimension, as { rx, rz } for region files or { cx, cz } for single chunks.
       list: dim => (dims.get(dim) || []).map(e => ({ ...e })),
+      entities: dim => (apart.get(dim) || []).map(e => ({ ...e })),
       // Every chunk in one file as { x, z, tag }, x and z being the chunk's own coordinates.
       async chunks(entry) {
         const bytes = await entry.file.read(), out = [];

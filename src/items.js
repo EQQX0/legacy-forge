@@ -146,6 +146,8 @@
     else if (name === 'spawn_egg' && src.EntityTag?.v.id) name = bare(src.EntityTag.v.id.v).toLowerCase() + '_spawn_egg';
     else if (num === undefined || num > 255) { const flat = BACK.get(name + ':' + damage) || (num === undefined && BACK.get(name + ':0')); if (flat) { name = flat; damage = 0; } name = BEDROCK_NAME[name] || name; }
     else { const b = PSE.bedrockwrite.nameOf(num, damage); if (b) [name, damage] = b; }
+    // The data value of a drawn map is its number, which has a place of its own there.
+    if (p.name === 'filled_map') { tag.map_uuid = Nn.L(p.damage); tag.map_name_index = Nn.I(p.damage); damage = 0; }
     if (src.ench) { const l = enchants(src, id => BEDROCK_ENCH[id]); if (l.v.length) tag.ench = l; }
     const d = src.display?.v;
     if (d) tag.display = Nn.C({ ...(d.Name ? { Name: d.Name } : {}), ...(d.Lore ? { Lore: d.Lore } : {}) });
@@ -165,7 +167,9 @@
     const legacy = PSE.bedrockworld.legacyId(name);
     if (/potion$/.test(name)) { tag.Potion = 'minecraft:' + (BREWS[damage] || 'water'); damage = 0; }
     else if (name === 'arrow' && damage) { name = 'tipped_arrow'; tag.Potion = 'minecraft:' + (BREWS[damage - 1] || 'water'); damage = 0; }
-    else if (name === 'empty_map') name = 'map';
+    // Its number was put in the data value when the world was read. Up to 1.16 a drawn map was called just "map".
+    else if (name === 'filled_map' || name === 'map') { if (damage < 0) return null; name = 'filled_map'; }
+    else if (name === 'empty_map' || name === 'emptymap') name = 'map';
     else if (name === 'netherbrick' || name === 'banner' || name === 'bed') { /* the same on both */ }
     else if (/_spawn_egg$/.test(name)) { tag.EntityTag = { id: 'minecraft:' + name.replace(/_spawn_egg$/, '') }; name = 'spawn_egg'; }
     else if (FLAT.has(name) && !(legacy !== undefined && damage)) [name, damage] = FLAT.get(name);
