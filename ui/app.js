@@ -19,6 +19,7 @@
     UI.render();
     return world;
   }
+  UI.load = list => load(list);
   async function load(list) {
     const files = [...list];
     if (!files.length) return;
@@ -263,6 +264,8 @@
     // Without this the browser opens the file and leaves the site, losing unsaved edits.
     e.preventDefault();
     const files = e.dataTransfer.files;
+    // On the converter a world is not a save to open: it belongs on the converter itself.
+    if (!S.session && location.hash === '#convert') return UI.toast('Drop the world on the converter box.');
     if (!S.session) return load(files);
     if (document.querySelector('dialog[open]') || !files.length) return;
     if (files.length > 1) return UI.toast('Drop one file at a time.');
