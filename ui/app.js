@@ -277,9 +277,10 @@
     input.dispatchEvent(new Event('change'));
   });
   undo.onclick = () => {
-    const l = S.session.undo(), w = S.blocks?.world;
-    if (l) UI.toast('Undid: ' + l);
-    else if (w?.edits()) { w.undo(); S.blocks.pictures = {}; UI.toast('Undid the last block change'); }
+    const w = S.blocks?.world;
+    // Whichever was changed last, the blocks or the rest of the save.
+    if (w?.lastEdit() && w.lastEdit() >= S.session.lastEdit()) { w.undo(); S.blocks.pictures = {}; UI.toast('Undid the last block change'); }
+    else { const l = S.session.undo(); if (l) UI.toast('Undid: ' + l); }
     UI.render();
   };
   addEventListener('hashchange', () => { UI.render(); window.scrollTo(0, 0); });

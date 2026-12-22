@@ -66,7 +66,7 @@ test('signs, chests and beds become the block entities the PS4 keeps', () => {
   assert.equal(t.v.Text1.v, 'Hello'); assert.equal(t.v.Text2.v, 'There');
   const chest = C.tile({ id: 'minecraft:chest', x: 1, y: 2, z: 3, Items: [{ Slot: 0, id: 'minecraft:oak_planks', Count: 5 }, { Slot: 1, id: 'minecraft:diamond_sword', Count: 1, tag: { Enchantments: [{ id: 'minecraft:sharpness', lvl: 3 }] } }] }, [1, 2, 3]);
   assert.equal(chest.v.Items.v.length, 2);
-  assert.equal(chest.v.Items.v[0].v.id.v, 5); assert.equal(chest.v.Items.v[0].v.Damage.v, 0);
+  assert.equal(chest.v.Items.v[0].v.id.v, 'minecraft:planks'); assert.equal(chest.v.Items.v[0].v.Damage.v, 0);
   assert.equal(chest.v.Items.v[1].v.tag.v.ench.v[0].v.id.v, 16);
   assert.equal(C.tileFor('red_bed', {}, [0, 0, 0]).v.color.v, 14);
 });

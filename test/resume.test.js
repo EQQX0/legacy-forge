@@ -47,3 +47,19 @@ test('a removed player is gone from the save, and undo brings the same file back
   assert.deepEqual(r.archive.get(name), body);
   assert.equal(r.archive.time(name), time);
 });
+test('block edits and other edits know which came last, also after a refresh', async () => {
+  const f = await found(), s = await PSE.save.open(f.main.bytes), w = await PSE.terrain.open(f.blocks), real = Date.now;
+  assert.equal(w.lastEdit(), 0); assert.equal(s.lastEdit(), 0);
+  try {
+    Date.now = () => 1000; s.edit('Rain', a => a.set('level.dat', PSE.world.setLevel(a.get('level.dat'), { raining: 1 })));
+    Date.now = () => 2000; w.fill(0, [0, 200, 0], [0, 200, 0], 1, 0);
+    Date.now = () => 3000; s.edit('New map', a => { PSE.world.newMap(a); });
+  } finally { Date.now = real; }
+  const w2 = await PSE.terrain.open((await found()).blocks), s2 = await PSE.save.resume(f.main.bytes, later(await s.dump()));
+  w2.restore(later(w.dump()));
+  for (const [a, b] of [[s, w], [s2, w2]]) {
+    assert.ok(a.lastEdit() > b.lastEdit()); a.undo();
+    assert.ok(b.lastEdit() > a.lastEdit()); b.undo();
+    assert.equal(b.lastEdit(), 0); assert.equal(a.undo(), 'Rain');
+  }
+});

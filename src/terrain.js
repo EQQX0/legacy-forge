@@ -206,6 +206,12 @@
   // opts.blank (the old world's) are written out empty so nothing of it is left.
   async function open(files, opts = {}) {
     const regions = [], chunks = new Map(), history = [];
+    const blockIn = (raw, x, y, z) => {
+      const [key, i] = gridOf(x, y, z), base = raw ? section(raw, key >> 6) : -1, v = base < 0 ? 0 : readGrid(raw, base, key & 63).blocks[i];
+      return v === 0xffff ? { id: 0, data: 0 } : { id: (v >> 4) & 0x7ff, data: v & 15 };
+    };
+    // Each step knows when it was made, so one Undo can cover these and the edits to players and settings in the order they happened.
+    const record = step => { step.at = Date.now(); history.push(step); };
     let undos = 0, runs = 0, flat;
     for (const f of files) {
       const dim = dimOf(f.name);
@@ -327,7 +333,7 @@
         const ground = this.superflat();
         if (!ground) throw new Error('This world\'s ground cannot be told from its save');
         const step = [];
-        history.push(step);
+        record(step);
         try {
           for (let i = 0; i < list.length && !cancelled(); i += batch) {
             const some = list.slice(i, i + batch).filter(([x, z]) => !chunks.has(`0:${x}:${z}`));
@@ -353,9 +359,7 @@
       *places(dim) { for (const k of chunks.values()) if (k.dim === dim) yield [k.x, k.z, !!k.base]; },
       *surfaces(dim) { for (const k of chunks.values()) if (k.dim === dim) yield (k.surface ||= surface(k.raw, k.x, k.z)); },
       get(dim, x, y, z) {
-        const k = at(dim, x, z), [key, i] = gridOf(x, y, z), base = k ? section(k.raw, key >> 6) : -1;
-        const v = base < 0 ? 0 : readGrid(k.raw, base, key & 63).blocks[i];
-        return v === 0xffff ? { id: 0, data: 0 } : { id: (v >> 4) & 0x7ff, data: v & 15 };
+        return blockIn(at(dim, x, z)?.raw, x, y, z);
       },
       // With only = { id, data? }, just the blocks of that kind change.
       fill(dim, a, b, id, data, only, part) {
@@ -395,7 +399,7 @@
           list.v = keep;
           return removed;
         })]);
-        history.push(next.map(([k]) => [k, k.raw]));
+        record(next.map(([k]) => [k, k.raw]));
         for (const [k, raw] of next) { k.raw = raw; k.surface = null; }
         return n;
       },
@@ -461,6 +465,17 @@
           },
           edits: () => 0,
           stamp: () => '',
+          // The block under the pointer is asked for here, just as in the world itself.
+          get(d, x, y, z) {
+            if (paste) {
+              const { origin, s, air } = paste, p = [x - origin[0], y - origin[1], z - origin[2]];
+              if (p[0] >= 0 && p[1] >= 0 && p[2] >= 0 && p[0] < s.w && p[1] < s.h && p[2] < s.l && at(dim, x, z)) {
+                const o = (p[1] * s.l + p[2]) * s.w + p[0], id = known(s.blocks[o]) ? s.blocks[o] : 0;
+                if (id || air) return { id, data: id ? s.data[o] : 0 };
+              }
+            }
+            return blockIn(at(dim, x, z)?.[field], x, y, z);
+          },
           *surfaces() {
             for (const k of mine) {
               if (original && !k.original) continue;
@@ -575,7 +590,7 @@
           })];
         });
         // A chunk made for this building is taken away again by the same undo.
-        history.push(next.map(([k]) => [k, made.includes(k) ? null : k.raw]));
+        record(next.map(([k]) => [k, made.includes(k) ? null : k.raw]));
         for (const [k, raw] of next) { k.raw = raw; k.surface = null; }
         return true;
       },
@@ -590,7 +605,7 @@
         } catch (e) { back(); throw e; }
         if (history.length - depth === 2) {
           const [first, second] = history.splice(-2);
-          history.push([...first, ...second.filter(([k]) => !first.some(([j]) => j === k))]);
+          record([...first, ...second.filter(([k]) => !first.some(([j]) => j === k))]);
         }
         return true;
       },
@@ -670,7 +685,7 @@
         if (!dest || this.get(dim, ...to).id || !this.teleport(dim, to, dest)) return false;
         this.fill(dim, from, from, 0, 0);
         const [a, b] = history.splice(-2);
-        history.push([...a, ...b.filter(([k]) => !a.some(([j]) => j === k))]);
+        record([...a, ...b.filter(([k]) => !a.some(([j]) => j === k))]);
         return true;
       },
       containers(dim) {
@@ -695,7 +710,7 @@
           return true;
         });
         if (raw === k.raw) return false;
-        history.push([[k, k.raw]]);
+        record([[k, k.raw]]);
         k.raw = raw;
         return true;
       },
@@ -733,6 +748,7 @@
         return true;
       },
       edits: () => history.length + (opts.replace ? 1 : 0),
+      lastEdit: () => (history.length ? history.at(-1).at || 1 : 0),
       names: () => regions.map(r => r.name),
       // Every chunk as the PS4 keeps it, for writing the world out in another form.
       rawChunks: () => [...chunks.values()].filter(k => k.raw).map(k => ({ dim: k.dim, x: k.x, z: k.z, raw: placed(k.raw, k.x, k.z), time: k.time || 0 })),
@@ -747,6 +763,7 @@
           added: made.map(k => [k.x, k.z]),
           base: made[0]?.base,
           now: [...chunks.values()].filter(k => k.raw !== (k.base || k.original)).map(k => [id(k), k.raw]),
+          times: history.map(step => step.at || 0),
           history: history.map(step => step.map(([k, raw]) => [id(k), keep(k, raw)])),
         };
       },
@@ -758,6 +775,7 @@
         }
         for (const [key, raw] of saved.now) { const k = get(key); k.raw = raw; k.surface = null; }
         history.splice(0, history.length, ...saved.history.map(step => step.map(([key, raw]) => [get(key), raw === 0 ? null : raw || get(key).original])));
+        history.forEach((step, k) => { step.at = saved.times?.[k] || 0; });
       },
       // Changes whenever the blocks might have, for anything that caches a picture of them.
       stamp: () => history.length + '.' + undos + '.' + runs,

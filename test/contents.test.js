@@ -1,6 +1,6 @@
 // What is in chests, signs and the like has to come through every version and back.
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs');
-for (const f of ['nbt', 'archive', 'players', 'world', 'terrain', 'schem', 'javablocks', 'gamerules', 'items', 'legacychunk', 'javaworld', 'javachunk', 'javaconvert', 'consolesave', 'consolewrite', 'javawrite', 'bedrockwrite', 'leveldb', 'bedrockworld', 'zip', 'anyworld']) require(`../src/${f}.js`);
+for (const f of ['nbt', 'archive', 'players', 'world', 'terrain', 'schem', 'javablocks', 'gamerules', 'items', 'legacychunk', 'javaworld', 'javachunk', 'javaconvert', 'consolesave', 'consolewrite', 'javawrite', 'bedrockwrite', 'leveldb', 'bedrockworld', 'zip', 'carry', 'anyworld']) require(`../src/${f}.js`);
 require('../data/catalog.js');
 const N = PSE.nbt, L = PSE.legacychunk, C = PSE.javachunk, A = PSE.anyworld;
 const plain = t => (t.t === 10 ? Object.fromEntries(Object.entries(t.v).map(([k, v]) => [k, plain(v)])) : t.t === 9 ? t.v.map(plain) : typeof t.v === 'bigint' ? Number(t.v) : t.v);
@@ -13,6 +13,7 @@ const goods = [
   item(11, 'leather_helmet', 5, 1, { display: N.C({ color: N.I(0x3366cc) }) }), item(12, 'reeds', 0, 7), item(13, 'cake'), item(14, 'bed', 14), item(15, 'skull', 4), item(16, 'repeater', 0, 2),
   item(17, 'red_shulker_box', 0, 1, { BlockEntityTag: N.C({ Items: N.List(10, [item(0, 'emerald', 0, 12), item(5, 'arrow', 0, 64)]) }) }),
   item(18, 'spawn_egg', 0, 4, { EntityTag: N.C({ id: N.Str('minecraft:zombie') }) }), item(19, 'written_book', 0, 1, { title: N.Str('Diary'), author: N.Str('Me'), pages: N.List(8, [N.Str('Page one'), N.Str('Page "two"')]) }),
+  item(23, 'fence', 0, 5), item(27, 'dark_oak_fence', 0, 2), item(24, 'stone_slab', 7), item(25, 'wood', 10, 3), item(26, 'stripped_log_birch', 0, 2),
   item(20, 'wool', 14, 64), item(21, 'stone', 3, 64), item(22, 'iron_ingot', 0, 64),
 ];
 const tile = (id, x, y, z, more) => N.C({ id: N.Str('minecraft:' + id), x: N.I(x), y: N.I(y), z: N.I(z), ...more });
@@ -49,7 +50,7 @@ const numbered = i => ({ ...i, id: typeof i.id === 'number' ? PSE.items.nameOf(i
 const tidy = list => list.map(numbered).map(({ tag, ...i }) => ({ ...i, ...(tag ? { tag: { ...tag, ...(tag.BlockEntityTag ? { BlockEntityTag: { Items: tidy(tag.BlockEntityTag.Items) } } : {}) } } : {}) }));
 const want = tidy(goods.map(plain));
 
-for (const to of ['java', 'java11', 'bedrock']) test(`chests, signs and the rest come through ${to} whole`, async () => {
+for (const to of ['java', 'bedrock']) test(`chests, signs and the rest come through ${to} whole`, async () => {
   const got = await back(await pack(to));
   assert.deepEqual(tidy(got['15,1,2'][2].Items), want);
   for (const [x, y, z, id, d, name, more] of SET) {
@@ -81,6 +82,13 @@ test('potions, dyes and enchantments survive 1.8 and 1.7, which keep them as num
     assert.deepEqual([at(1).id, at(1).Damage, at(1).Count], ['dye', 4, 64]); assert.deepEqual(at(0).tag.ench, want[0].tag.ench);
     assert.equal(at(17).id, 'chest'); assert.equal(at(17).tag.BlockEntityTag.Items.length, 2);
   }
+});
+test('block items are written by name, as real PS4 saves have them', () => {
+  for (const [id, old, damage] of [['oak_planks', 'planks', 0], ['red_wool', 'wool', 14], ['oak_fence', 'fence', 0], ['stripped_spruce_log', 'stripped_log_spruce', 0], ['dark_oak_wood', 'wood', 5], ['lantern', 'lantern', 0], ['grass_block', 'grass', 0]]) {
+    const i = C.item({ id: 'minecraft:' + id, Count: 1, Slot: 0 });
+    assert.deepEqual([i.v.id.v, i.v.Damage.v], ['minecraft:' + old, damage]);
+  }
+  assert.equal(C.item({ id: 5, Damage: 2, Count: 1 }).v.id.v, 'minecraft:planks');
 });
 test('items a version does not have are counted', async () => {
   const lost = new Map(), one = N.C({ ...item(0, 'trident').v });

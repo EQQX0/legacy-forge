@@ -20,12 +20,13 @@
   };
   async function openPS4(main, blocks) {
     const archive = await PSE.archive.open(main), files = new Map(archive.names().map(n => [n, archive.get(n)]));
-    return { kind: 'ps4', files, raws: async () => (await PSE.terrain.open(blocks)).rawChunks(), blocks, ...fromLevel(files) };
+    return { kind: 'ps4', files, times: archive.names().map(n => [n, archive.time(n)]), raws: async () => (await PSE.terrain.open(blocks)).rawChunks(), blocks, ...fromLevel(files) };
   }
   // The save that is open on the site, with its edits.
-  function openSession(archive, world) {
+  // host: the name picked on the Players page, if any.
+  function openSession(archive, world, host = null) {
     const files = new Map(archive.names().map(n => [n, archive.get(n)]));
-    return { kind: 'ps4', files, raws: async () => world.rawChunks(), ...fromLevel(files) };
+    return { kind: 'ps4', files, host, times: archive.names().map(n => [n, archive.time(n)]), raws: async () => world.rawChunks(), ...fromLevel(files) };
   }
   async function openConsole(bytes) {
     const save = await PSE.consolesave.open(bytes);
@@ -53,6 +54,20 @@
     if (head[0] === 0x50 && head[1] === 0x4b) return openFiles(await PSE.javaworld.fromZip(file));
     return openConsole(new Uint8Array(await file.arrayBuffer()));
   }
+
+  // Everyone in a world who has items, the one who plays or hosts it first. Read once, and kept with the world.
+  function people(src) {
+    if (src.people) return src.people;
+    const C = PSE.carry, w = src.world;
+    if (!w) return (src.people = C.console(src.files, src.times, src.host));
+    const all = [];
+    const add = (read, more) => { try { const p = { ...read(), ...more }; if (C.has(p)) all.push(p); } catch { /* a damaged player is left out */ } };
+    if (w.player) add(() => (src.kind === 'bedrock' ? C.fromBedrock(w.player) : C.fromJava(w.player)), { main: true });
+    for (const o of w.people || []) if (o.tag !== w.player) add(() => C.fromJava(o.tag, o.id), { id: o.id });
+    return (src.people = all);
+  }
+  // Who the items are taken from: opts.who is a name, null for nobody, and left out for the one who plays.
+  const chosen = (src, who) => (who === null ? null : (who === undefined ? people(src).find(p => p.main) : people(src).find(p => p.name === who)) || null);
 
   // The smallest console world that holds every chunk of a Java or Bedrock overworld, counted from its spawn.
   // Regions are looked into from the furthest in, and only until none left could reach further.
@@ -150,8 +165,19 @@
     return [spawn[0], top || 64, spawn[2]];
   }
 
-  // src: from open(). to: 'ps4', 'ps3', 'wiiu', 'switch', 'bedrock' or a key of JAVA. opts: { onProgress(done, total, text), onWrite(done, total), cancelled() }.
-  // Returns { name, bytes, title, chunks, unknown, left, lost: Map of items the version does not have }.
+  // A player stays where they stood, unless nothing of that place came along.
+  const standing = (p, chunks) => {
+    const [x, y, z] = p.pos || [0, -1, 0], ok = y >= 1 && y < 256 && chunks[p.dim]?.some(c => c.x === Math.floor(x) >> 4 && c.z === Math.floor(z) >> 4);
+    return ok ? p : { ...p, pos: null };
+  };
+  // Leaves a player's items in chests at the spawn of a console world.
+  function leave(p, r, all) {
+    const n = p ? PSE.carry.chests(p, r.chunks[0], r.spawn) : 0;
+    return { carried: n ? { name: p.name, chests: n } : null, others: all - (n ? 1 : 0) };
+  }
+
+  // src: from open(). to: 'ps4', 'ps3', 'wiiu', 'switch', 'bedrock' or a key of JAVA. opts: { onProgress(done, total, text), onWrite(done, total), cancelled(), who }.
+  // Returns { name, bytes, title, chunks, unknown, left, lost: Map of items the version does not have, carried: { name, chests } or null, others: players whose items stay behind }.
   async function convert(src, to, opts = {}) {
     const { cancelled = () => false, onWrite = () => {} } = opts;
     const r = await read(src, to, opts), count = [0, -1, 1].reduce((s, d) => s + r.chunks[d].length, 0);
@@ -159,8 +185,24 @@
     if (cancelled()) throw cancel();
     r.spawn = grounded(r.spawn, r.chunks);
     const step = (n, total) => { if (cancelled()) throw cancel(); onWrite(n, total); };
-    const lost = new Map(), done = (name, bytes, title) => ({ name, bytes, title, chunks: count, unknown: r.unknown, left: r.left, lost });
+    const lost = new Map(), done = (name, bytes, title) => ({ name, bytes, title, chunks: count, unknown: r.unknown, left: r.left, lost, ...gone });
+    const p = chosen(src, opts.who), count2 = people(src).length, there = p && standing(p, r.chunks);
+    let gone = { carried: null, others: 0 };
     const world = { chunks: r.chunks, spawn: r.spawn, name: src.name || 'World', onProgress: step };
+    if (JAVA[to]) {
+      // From Java to Java everyone else has an id that still means them.
+      const others = src.kind === 'java' ? src.world.people.map(o => ({ id: o.id, tag: PSE.carry.toJava(standing(PSE.carry.fromJava(o.tag, o.id), r.chunks), JAVA[to], r.spawn, lost) })) : [];
+      if (there) { world.player = PSE.carry.toJava(there, JAVA[to], r.spawn, lost); gone.carried = { name: p.name, chests: 0 }; }
+      world.others = others;
+      gone.others = src.kind === 'java' ? 0 : count2 - (p ? 1 : 0);
+    } else if (to === 'bedrock') {
+      if (there) { world.player = PSE.carry.toBedrock(there, r.spawn); gone.carried = { name: p.name, chests: 0 }; }
+      gone.others = count2 - (p ? 1 : 0);
+    } else if (src.kind !== to) {
+      gone = leave(p, r, count2);
+      // Player files pass from console to console with the rest of the save.
+      if (!src.world) gone.others = 0;
+    }
     if (JAVA[to]) return done(`My-java-${JAVA[to]}-world.zip`, PSE.zip.make(await PSE.javawrite.build({ ...world, version: JAVA[to], lost })), 'Java');
     if (to === 'bedrock') return done('My-bedrock-world.mcworld', PSE.zip.make(await PSE.bedrockwrite.build(world)), 'Bedrock');
     const files = rest(src, r);
@@ -171,6 +213,8 @@
   // The region files that put src into a save of the given size: { files, chunks, unknown, spawn, left }.
   async function into(src, room, opts = {}) {
     const r = await read(src, 'ps4', opts, room), files = [], J = PSE.javaconvert;
+    r.spawn = grounded(r.spawn, r.chunks);
+    const gone = leave(chosen(src, opts.who), r, people(src).length);
     let chunks = 0;
     for (const dim of [0, -1, 1]) {
       const stored = [];
@@ -179,7 +223,7 @@
       files.push(...J.regionFiles(dim, stored));
     }
     if (!chunks) throw new Error('That world has no chunks that can be converted.');
-    return { files, chunks, unknown: r.unknown, spawn: grounded(r.spawn, r.chunks), left: r.left };
+    return { files, chunks, unknown: r.unknown, spawn: r.spawn, left: r.left, ...gone };
   }
-  PSE.anyworld = { open, openFiles, openSession, convert, into, level, fit, JAVA, NAMES };
+  PSE.anyworld = { people, open, openFiles, openSession, convert, into, level, fit, JAVA, NAMES };
 })();

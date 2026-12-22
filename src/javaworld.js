@@ -115,8 +115,17 @@
     let data;
     try { data = nbt(await pipe(await level.read(), 'gzip')); } catch { throw new Error('That level.dat is damaged, so the world cannot be read.'); }
     const root = data.Data || data;
+    // The one who plays alone is in the level file. Everyone who has joined has a file, named by their id.
+    const base = level.path.slice(0, -'level.dat'.length), people = [];
+    for (const f of source.files) {
+      const m = f.path.startsWith(base) && /^(?:playerdata|players\/data|players)\/([^/]+)\.dat$/.exec(f.path.slice(base.length));
+      if (!m) continue;
+      try { people.push({ id: m[1], tag: nbt(await pipe(await f.read(), 'gzip')) }); } catch { /* a damaged player is left out */ }
+    }
+    const own = root.singleplayer_uuid && [...root.singleplayer_uuid].map(n => (n >>> 0).toString(16).padStart(8, '0')).join('');
+    const alone = root.Player || (people.find(p => own && p.id.replace(/-/g, '') === own) || (people.length === 1 ? people[0] : null))?.tag || null;
     const world = {
-      format,
+      format, player: alone, people,
       name: root.LevelName || '',
       dataVersion: root.DataVersion || 0,
       version: root.Version?.Name || null,

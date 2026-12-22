@@ -34,6 +34,7 @@
         const entry = i >= 0 ? history.splice(i, 1)[0] : { key, before: new Map() };
         for (const [n, b] of before) if (!entry.before.has(n)) entry.before.set(n, b);
         entry.label = label;
+        entry.at = Date.now();
         if ([...entry.before].every(([n, b]) => b && !b.body && archive.has(n) && same(b, archive.get(n)))) revert(entry.before);
         else history.push(entry);
         edits++;
@@ -45,6 +46,7 @@
       },
       // Goes up on every edit and undo, for anything that needs to notice.
       edits: () => edits,
+      lastEdit: () => (history.length ? history.at(-1).at || 1 : 0),
       changes: () => history.map(h => ({ label: h.label, files: [...h.before.keys()] })),
       export: () => archive.pack(),
       // Everything needed to carry on after a refresh.

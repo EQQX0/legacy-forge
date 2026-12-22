@@ -40,3 +40,6 @@ test('a sorted table file is read, with its prefix sharing and a deleted key', a
   const got = [...all.values()].map(e => [Buffer.from(e.key).toString(), e.value && Buffer.from(e.value).toString()]).sort();
   assert.deepEqual(got, [['apple', 'red'], ['apply', 'verb'], ['banana', null]]);
 });
+test('the fence of each wood keeps its wood', () => {
+  for (let id = 188; id <= 192; id++) { const [name, val] = PSE.bedrockwrite.nameOf(id, 0); assert.deepEqual(PSE.bedrockworld.entry({ name: 'minecraft:' + name, val }).Legacy, [id, 0]); }
+});

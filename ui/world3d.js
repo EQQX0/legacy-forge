@@ -259,7 +259,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     function aim(e) {
       const r = cv.getBoundingClientRect();
       const { eye, dir } = PSE.mesh.ray(cam, (e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2, r.width / r.height);
-      return PSE.mesh.pick((x, y, z) => y >= 0 && y < 256 && world.get(dim, x, y, z).id !== 0, eye, dir, cam.dist + 1300);
+      return PSE.mesh.pick((x, y, z) => y >= 0 && y < 256 && (opts.ground || world).get(dim, x, y, z).id !== 0, eye, dir, cam.dist + 1300);
     }
     let queued = false, dead = false, chunks = null;
     // Only what can show up is drawn: not what is behind or beside the camera, not faces turned away, not what the fog hides.
@@ -598,7 +598,9 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     if (p && p.world === world && p.key !== key && stay) p.key = key;
     else if (!p || p.world !== world || p.key !== key) pairs.set(id, p = { world, key, side: p?.side || 'after', cam: { x: center[0], y: center[1], z: center[2], ...START, ...WHOLE } });
     const all = [[-1e6, -1e6], [1e6, 1e6]];
-    const view = (side, o) => UI.world3d(world.preview(dim, ...all, o), dim, center, { slot: id + ':' + side, owner: world, key, cam: p.cam, dist, whole: jump, edit, compare: true });
+    const view = (side, o) => UI.world3d(world.preview(dim, ...all, o), dim, center, { slot: id + ':' + side, owner: world, key, cam: p.cam, dist, whole: jump, edit, compare: true,
+      // A click goes to the ground, not to the building that is being placed, or it would climb on top of itself.
+      ground: paste ? world : null });
     const els = { before: view('before', paste ? {} : { original: true }), after: view('after', paste ? { paste } : {}) };
     const tabs = h('div', { className: 'row ba-tabs', role: 'group', 'aria-label': 'Before or after' });
     const stageOf = side => els[side].querySelector('.w3-stage');

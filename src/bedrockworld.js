@@ -48,11 +48,14 @@
     if (!legacy) { const BW = PSE.bedrockwrite; legacy = new Map(); BW.NAMES.forEach((n, i) => { if (n && !legacy.has(n)) legacy.set(n, i); }); for (const [id, [n]] of Object.entries(BW.EXTRA)) if (!legacy.has(n)) legacy.set(n, +id); }
     return legacy.get(name);
   };
+  // Bedrock keeps some blocks as a data value of another, like the fence of each wood: the number this edition has for it, or undefined.
+  const variantId = (name, val) => { for (const [id, [n, d]] of Object.entries(PSE.bedrockwrite.EXTRA)) if (n === name && d && d === val) return +id; };
   // A palette entry as the Java chunk reader wants it.
   function entry(e) {
     const name = String(e.name || 'minecraft:air').replace(/^minecraft:/, ''), states = e.states || {};
     if (name === 'shulker_box' && e.val !== undefined && !e.states) return { Name: 'minecraft:air', Legacy: [219 + (e.val & 15), 1] };
     if (name === 'undyed_shulker_box') return { Name: 'minecraft:air', Legacy: [260, 1] };
+    if (e.val && !e.states && name !== 'shulker_box' && variantId(name, e.val)) return { Name: 'minecraft:air', Legacy: [variantId(name, e.val), 0] };
     if (e.val !== undefined && !e.states && legacyId(name) !== undefined) return { Name: 'minecraft:air', Legacy: [legacyId(name), e.val & 15] };
     const flat = FLAT[name]?.(states), sign = /^(?:(.+)_)?(standing|wall)_sign$/.exec(name);
     if (sign) return { Name: `minecraft:${(sign[1] || 'oak').replace('darkoak', 'dark_oak')}_${sign[2] === 'wall' ? 'wall_' : ''}sign`, Properties: facing(states) };
@@ -131,6 +134,9 @@
     if (!source.files.some(f => f.path.startsWith(root + 'db/'))) throw new Error('That world has no db folder, so it is not a Bedrock world.');
     const bytes = await levels[0].read(), lvl = lenbt(bytes, 8).value;
     const db = await PSE.leveldb.read(source, root);
+    const own = db.get(hexOf(new TextEncoder().encode('~local_player')))?.value;
+    let player = null;
+    try { if (own) player = lenbt(own).value; } catch { /* a damaged player is left out */ }
     // Sort the chunk keys into one list per dimension.
     const dims = { 0: new Map(), '-1': new Map(), 1: new Map() };
     for (const [, { key, value }] of db) {
@@ -146,7 +152,7 @@
     }
     if (!dims[0].size && !dims[-1].size && !dims[1].size) throw new Error('That world has no chunks in it.');
     return {
-      format: 'bedrock', name: lvl.LevelName || '', dataVersion: 0, version: Array.isArray(lvl.lastOpenedWithVersion) ? 'Bedrock ' + lvl.lastOpenedWithVersion.slice(0, 3).join('.') : 'Bedrock',
+      format: 'bedrock', player, name: lvl.LevelName || '', dataVersion: 0, version: Array.isArray(lvl.lastOpenedWithVersion) ? 'Bedrock ' + lvl.lastOpenedWithVersion.slice(0, 3).join('.') : 'Bedrock',
       spawn: [lvl.SpawnX | 0, lvl.SpawnY | 0, lvl.SpawnZ | 0], seed: lvl.RandomSeed != null ? String(lvl.RandomSeed) : null, time: 0,
       dims: new Map(Object.entries(dims).filter(([, m]) => m.size).map(([k, m]) => [+k, [...m.values()]])),
       list: dim => [...(dims[dim] || new Map()).values()].map(c => ({ kind: 'bedrock', cx: c.cx, cz: c.cz, c })),
@@ -157,5 +163,5 @@
       },
     };
   }
-  PSE.bedrockworld = { open, lenbt, section, entry, legacyId };
+  PSE.bedrockworld = { open, lenbt, section, entry, legacyId, variantId };
 })();

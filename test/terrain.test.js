@@ -340,3 +340,18 @@ test('a hopper and a chest keep their tiles through export and reopen', async ()
   w.undo(); w.undo();
   assert.equal(w.get(0, 8, 14, 9).id, 0);
 });
+test('a preview answers which block is somewhere, the same as its copy shows', async () => {
+  const w = await T.open(files()), s = house(), a = [0, 38, 0], b = [20, 60, 20];
+  const before = w.get(0, 3, 40, 5);
+  w.fill(0, [3, 40, 5], [3, 40, 5], 41, 0);
+  for (const o of [{}, { original: true }, { paste: { origin: [5, 40, 7], s } }, { paste: { origin: [5, 40, 7], s, air: true } }]) {
+    const p = w.preview(0, [-1e6, -1e6], [1e6, 1e6], o), c = p.copy(0, a, b);
+    for (let y = 0; y < c.h; y++) for (let z = 0; z < c.l; z++) for (let x = 0; x < c.w; x++) {
+      const i = (y * c.l + z) * c.w + x, g = p.get(0, x + a[0], y + a[1], z + a[2]);
+      if (g.id !== c.blocks[i] || (g.id && g.data !== c.data[i])) assert.fail(`${JSON.stringify(Object.keys(o))} ${x},${y},${z}: ${g.id}:${g.data} is not ${c.blocks[i]}:${c.data[i]}`);
+    }
+  }
+  assert.equal(w.preview(0, [0, 0], [1, 1], { original: true }).get(0, 3, 40, 5).id, before.id);
+  assert.equal(w.preview(0, [0, 0], [1, 1]).get(0, 3, 40, 5).id, 41);
+  assert.equal(w.preview(0, [0, 0], [1, 1]).get(0, 1e5, 40, 1e5).id, 0);
+});

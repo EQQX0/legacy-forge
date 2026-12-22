@@ -155,8 +155,8 @@
   };
 
   // chunks: { 0: [{ x, z, raw }], '-1': [...], 1: [...] }. Returns the files of the .mcworld zip.
-  async function build({ chunks, spawn = [0, 64, 0], name = 'World', onProgress = () => {} }) {
-    const recs = [];
+  async function build({ chunks, spawn = [0, 64, 0], name = 'World', player = null, onProgress = () => {} }) {
+    const recs = player ? [[enc.encode('~local_player'), Uint8Array.from(tagBytes(player))]] : [];
     let done = 0;
     const total = [0, -1, 1].reduce((s, d) => s + (chunks[d] || []).length, 0);
     const at = new Map(), seen = new Map();
@@ -190,5 +190,5 @@
       { name: 'db/CURRENT', bytes: text('MANIFEST-000001\n') }, { name: 'db/MANIFEST-000001', bytes: manifest(last) }, { name: 'db/000002.log', bytes: log.bytes() },
     ];
   }
-  PSE.bedrockwrite = { build, chunkRecords, nameOf, crc32c, NAMES, EXTRA };
+  PSE.bedrockwrite = { build, tagBytes, chunkRecords, nameOf, crc32c, NAMES, EXTRA };
 })();

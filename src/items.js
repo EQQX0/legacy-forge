@@ -25,12 +25,19 @@
   COLORS.forEach((c, i) => { FLAT.set(c + '_bed', ['bed', i]); FLAT.set(c + '_banner', ['banner', 15 - i]); });
   for (const r of '13 cat blocks chirp far mall mellohi stal strad ward 11 wait'.split(' ')) FLAT.set('music_disc_' + r, ['record_' + r, 0]);
   FLAT.set('light_gray_shulker_box', ['silver_shulker_box', 0]);
+  // Newer blocks as the PS4 names them, seen in real saves for birch and spruce and the same for the other woods.
+  ['oak', 'spruce', 'birch', 'jungle', 'acacia', 'dark_oak'].forEach((w, i) => {
+    FLAT.set(w + '_wood', ['wood', i]); FLAT.set(`stripped_${w}_wood`, ['wood', 8 + i]); FLAT.set(`stripped_${w}_log`, ['stripped_log_' + w, 0]);
+    if (i) FLAT.set(w + '_pressure_plate', [w + '_pressure_plate', 0]);
+  });
+  for (const [n, old, d] of [['lantern', 'lantern'], ['bamboo', 'bamboo'], ['end_stone_brick_stairs', 'end_brick_stairs'], ['cut_sandstone_slab', 'stone_slab_4', 3]]) FLAT.set(n, [old, d || 0]);
+  const TARGETS = new Set([...FLAT.values()].map(([n]) => n));
   // The other way. The first name listed for an old one wins, apart from the dyes, where the plain colour does.
   const BACK = new Map();
   for (const [name, [n, d]] of FLAT) if (!['barrel', 'turtle_scute', 'melon', 'carved_pumpkin', 'bone_meal', 'lapis_lazuli', 'cocoa_beans', 'ink_sac'].includes(name) && !BACK.has(n + ':' + d)) BACK.set(n + ':' + d, name);
   // Items the PS4 has that the site's own list of items to pick from leaves out.
   const MORE = { dye: 351, fish: 349, cooked_fish: 350, banner: 425 };
-  const known = n => n in MORE || !PSE.catalog?.items || PSE.catalog.items.includes(n) || PSE.catalog.items.includes('minecraft:' + n);
+  const known = n => n in MORE || BLOCK.has(n) || TARGETS.has(n) || !PSE.catalog?.items || PSE.catalog.items.includes(n) || PSE.catalog.items.includes('minecraft:' + n);
   const numberOf = n => MORE[n] ?? PSE.gamerules?.ids.get(n) ?? BLOCK.get(n);
   let byNumber = null;
   const nameOf = id => {
@@ -89,6 +96,9 @@
     let { name, damage } = p;
     if (name.startsWith('sign_')) name = 'sign';
     name = JAVA_NAME[name] || name;
+    // A block 1.12 never had goes by its newer name, for the newer version that opens the world. A data value on it means which way it was placed.
+    const late = numberOf(p.name) === undefined && (BACK.get(p.name + ':' + damage) || BACK.get(p.name + ':0'));
+    if (late && name === p.name) { name = late; damage = 0; }
     const tag = c.v.tag ? { ...c.v.tag.v } : {};
     if (!hasItem(name, version)) {
       if (/shulker_box$/.test(name)) name = 'chest';
@@ -121,7 +131,7 @@
   const list = items => { const v = items.filter(Boolean); return N().List(v.length ? 10 : 0, v); };
 
   // A PS4 item in a Bedrock world. Items take their newer names; blocks keep the older name with a data value, which the game upgrades.
-  const BEDROCK_NAME = { map: 'empty_map', filled_map: 'filled_map', nether_brick: 'netherbrick', scute: 'turtle_scute' };
+  const BEDROCK_NAME = { map: 'empty_map', filled_map: 'filled_map', nether_brick: 'netherbrick', scute: 'turtle_scute', end_stone_brick_stairs: 'end_brick_stairs' };
   function toBedrock(c) {
     const Nn = N(), p = plainItem(c);
     if (!p) return null;
@@ -134,7 +144,7 @@
     else if (name === 'spectral_arrow') name = 'arrow';
     else if (name === 'bed' || name === 'banner') { /* the colour is the data value there too */ }
     else if (name === 'spawn_egg' && src.EntityTag?.v.id) name = bare(src.EntityTag.v.id.v).toLowerCase() + '_spawn_egg';
-    else if (num === undefined || num > 255) { const flat = BACK.get(name + ':' + damage); if (flat) { name = flat; damage = 0; } name = BEDROCK_NAME[name] || name; }
+    else if (num === undefined || num > 255) { const flat = BACK.get(name + ':' + damage) || (num === undefined && BACK.get(name + ':0')); if (flat) { name = flat; damage = 0; } name = BEDROCK_NAME[name] || name; }
     else { const b = PSE.bedrockwrite.nameOf(num, damage); if (b) [name, damage] = b; }
     if (src.ench) { const l = enchants(src, id => BEDROCK_ENCH[id]); if (l.v.length) tag.ench = l; }
     const d = src.display?.v;
@@ -159,6 +169,8 @@
     else if (name === 'netherbrick' || name === 'banner' || name === 'bed') { /* the same on both */ }
     else if (/_spawn_egg$/.test(name)) { tag.EntityTag = { id: 'minecraft:' + name.replace(/_spawn_egg$/, '') }; name = 'spawn_egg'; }
     else if (FLAT.has(name) && !(legacy !== undefined && damage)) [name, damage] = FLAT.get(name);
+    const other = damage && !WEARS.test(name) && PSE.bedrockworld.variantId(name, damage);
+    if (other && other < 256) { name = BLOCKS[other]; damage = 0; }
     if (t.Damage) damage = t.Damage;
     if (t.ench) tag.ench = t.ench.filter(e => FROM_BEDROCK.has(e.id)).map(e => ({ id: FROM_BEDROCK.get(e.id), lvl: e.lvl, console: true }));
     if (t.display || t.customColor !== undefined) tag.display = { ...(t.display || {}), ...(t.customColor !== undefined ? { color: t.customColor & 0xffffff } : {}) };

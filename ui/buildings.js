@@ -259,14 +259,10 @@
         h('div', { className: 'row' }, h('button', { type: 'button', onclick: () => { M.s = F.rotate(M.s); refresh(); } }, 'Turn right'),
           h('button', { type: 'button', onclick: () => { M.s = F.rotate(F.rotate(F.rotate(M.s))); refresh(); } }, 'Turn left'),
           h('button', { type: 'button', className: 'danger', onclick: () => { M.s = null; M.at = null; M.from = null; refresh(); } }, M.from ? 'Cancel' : 'Delete')));
-      const c = M.s.converted;
-      if (c) out.push(h('div', { className: 'note', role: 'status' },
-        h('p', {}, 'Converted for the PS4.'),
-        c.from ? h('p', {}, `It was too big, so it was scaled down from ${c.from.join(' x ')} to ${[M.s.w, M.s.h, M.s.l].join(' x ')}.`) : null,
-        c.unknown.length ? h('p', {}, `These blocks are not on the PS4, so they became stone: ${c.unknown.slice(0, 8).join(', ')}${c.unknown.length > 8 ? `, and ${c.unknown.length - 8} more` : ''}.`) : null));
-      out.push(h('p', {}, 'More builds: ', site()));
+      const odd = M.s.converted?.unknown || [];
+      if (odd.length) out.push(h('p', { className: 'note', role: 'status' }, `These blocks are not on the PS4, so they became stone: ${odd.slice(0, 8).join(', ')}${odd.length > 8 ? `, and ${odd.length - 8} more` : ''}.`));
       if (!M.at) return [...out, h('p', { className: 'note' }, M.from ? 'Now click the map where it should move to.' : 'Now click the map where it should go.')];
-      out.push(h('h3', {}, 'North-west bottom corner'), h('div', { className: 'wm-xyz' }, xyz(M.at, (k, n) => { M.at[k] = n; })),
+      out.push(h('div', { className: 'wm-xyz' }, xyz(M.at, (k, n) => { M.at[k] = n; })),
         h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: M.air, onchange: e => { M.air = e.target.checked; refresh(); } }), 'Clear what is inside its empty space'));
       const p = world.planPaste(M.dim, M.at, M.s, { air: M.air, reach: UI.reach() });
       const gone = Object.entries(p.replaced).sort((a, b) => b[1] - a[1]), lost = gone.reduce((t, r) => t + r[1], 0);
@@ -292,8 +288,7 @@
             if (from) { M.from = M.s = M.at = null; return after(`Building moved: ${num(p.placed)} blocks`); }
             M.placed = [M.dim, idOf(M.s), M.at, M.air].join('|') + '|' + world.stamp();
             after(`Building placed: ${num(p.placed)} blocks`);
-          } }, M.from ? 'Move building' : 'Place building'),
-          h('button', { type: 'button', disabled: !world.edits(), onclick: () => { world.undo(); after('Undid the last block change'); } }, 'Undo')));
+          } }, M.from ? 'Move building' : 'Place building')));
       return out;
     }
     let cut = null;

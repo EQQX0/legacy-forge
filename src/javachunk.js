@@ -40,7 +40,7 @@
     frost_walker: 9, binding_curse: 10, sharpness: 16, smite: 17, bane_of_arthropods: 18, knockback: 19, fire_aspect: 20, looting: 21, sweeping: 22, sweeping_edge: 22, efficiency: 32,
     silk_touch: 33, unbreaking: 34, fortune: 35, power: 48, punch: 49, flame: 50, infinity: 51, luck_of_the_sea: 61, lure: 62, loyalty: 82, impaling: 80, riptide: 81, channeling: 83,
     mending: 70, vanishing_curse: 71 };
-  const VARIANTS = new Set([1, 3, 5, 6, 12, 17, 18, 19, 24, 35, 38, 43, 95, 97, 98, 125, 139, 155, 159, 160, 161, 162, 168, 171, 175, 179, 181, 204, 251, 252, 259, 263, 311, 313]);
+  const VARIANTS = new Set([1, 3, 5, 6, 12, 17, 18, 19, 24, 31, 35, 38, 43, 95, 97, 98, 125, 139, 155, 159, 160, 161, 162, 168, 171, 175, 179, 181, 204, 251, 252, 259, 263, 311, 313]);
   const SLABS = new Set([44, 126, 182, 205, 312]);
   const plainText = v => {
     if (v == null) return '';
@@ -82,13 +82,14 @@
     // Newer items keep their wear in the tag and have no data value beside the name.
     const flat = j.Damage === undefined;
     let damage = num(j.Damage ?? tag.Damage), out, name = '';
-    if (typeof id === 'number') { if (id <= 0) return null; out = Nn.S(id); name = I.nameOf(id) || ''; } else {
+    if (typeof id === 'number') { if (id <= 0) return null; name = I.nameOf(id) || ''; if (!name) return null; out = Nn.Str('minecraft:' + name); } else {
       name = id.replace(/^minecraft:/, '');
-      const block = b => { out = Nn.S(b[0]); damage = VARIANTS.has(b[0]) ? b[1] : SLABS.has(b[0]) ? b[1] & 7 : 0; };
+      // The PS4 names its block items as Java did before 1.13. It does not number them.
+      const block = b => { out = Nn.Str('minecraft:' + I.BLOCKS[b[0]]); damage = VARIANTS.has(b[0]) ? b[1] : SLABS.has(b[0]) ? b[1] & 7 : 0; };
       const old = I.FLAT.get(name), number = j.legacy ?? I.BLOCKS.indexOf(name);
-      if (flat && old) { [name, damage] = old; out = Nn.Str('minecraft:' + name); }
+      if (old && (flat || !I.known(name))) { [name, damage] = old; out = Nn.Str('minecraft:' + name); }
       else if (!flat && I.known(name)) out = Nn.Str('minecraft:' + name);
-      else if (!flat && number > 0 && number < 256) out = Nn.S(number);
+      else if (!flat && number > 0 && number < 256) out = Nn.Str('minecraft:' + I.BLOCKS[number]);
       else {
         let b = null;
         try { if (blockIsItem(name) && !(flat && I.numberOf(name) > 255)) b = PSE.javablocks.lookup(name, {}); } catch { /* not a block */ }
