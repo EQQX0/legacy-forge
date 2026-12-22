@@ -3,7 +3,8 @@
 (() => {
   const PSE = globalThis.PSE, UI = PSE.ui, { h } = UI, S = UI.state, GN = PSE.generators, LIM = GN.LIMITS;
   const DIMS = [{ id: 0, name: 'Overworld' }, { id: -1, name: 'Nether' }, { id: 1, name: 'The End' }];
-  const G = { s: GN.DEFAULTS(), at: null, dim: 0, session: null };
+  const { edit, label, playerFiles } = UI.kit2, P = PSE.players;
+  const G = { s: GN.DEFAULTS(), at: null, dim: 0, session: null, who: '' };
   const SPAWNER = 52;
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -58,6 +59,8 @@
       for (let k = k0; k > k0 - 40 && k >= 0; k--) { const age = t - k / rate(); if (age > life) break; if (age >= 0) out.push(age / life); }
       return out;
     };
+    // Every item of a drop pops up side by side, so a generator with three items shows all three.
+    const popItems = (g, p, x, y, size, redraw) => s.items.forEach((it, i) => stamp(g, pic(it.id, it.damage, redraw), x + (i - (s.items.length - 1) / 2) * size * .9, y - p * size * 1.2, size * .8, 1 - p));
     const grid = (g, px, c, size) => {
       g.fillStyle = '#4c7a34'; g.fillRect(0, 0, size, size);
       if (px < 6) return;
@@ -83,7 +86,7 @@
       const label = `${s.range} blocks`, lw = fg.measureText(label).width;
       const lx = Math.min(SIZE - lw - 14, Math.max(6, hx - lw / 2)), ly = hy > 40 ? hy + 30 : hy + 40;
       fg.fillStyle = 'rgba(255,255,255,.9)'; fg.fillRect(lx - 4, ly - 12, lw + 8, 24); fg.fillStyle = '#000'; fg.fillText(label, lx, ly);
-      if (t != null) for (const p of pops(t, .7)) stamp(fg, pic(s.item.id, s.item.damage), dx, dz - p * box * 1.2, box * .8, 1 - p);
+      if (t != null) for (const p of pops(t, .7)) popItems(fg, p, dx, dz, box);
     };
     const drawNear = t => {
       const mid = REACH * CELL + CELL / 2, at = (v) => mid + v * CELL;
@@ -92,8 +95,8 @@
       stamp(ng, pic('mob_spawner', 0, () => draw(performance.now())), mid, mid, CELL);
       const dx = at(s.drop[0]), dz = at(s.drop[2]);
       ng.strokeStyle = '#7CFC00'; ng.lineWidth = 3; ng.strokeRect(dx - CELL / 2 + 1, dz - CELL / 2 + 1, CELL - 2, CELL - 2);
-      pic(s.item.id, s.item.damage, () => draw(performance.now()));
-      if (t != null) for (const p of pops(t, .7)) stamp(ng, pic(s.item.id, s.item.damage), dx, dz - p * CELL, CELL - 6, 1 - p);
+      for (const it of s.items) pic(it.id, it.damage, () => draw(performance.now()));
+      if (t != null) for (const p of pops(t, .7)) popItems(ng, p, dx, dz, CELL - 4);
       // How high the drop is above the spawner, which a top view cannot show.
       const up = s.drop[1], label = up > 0 ? `${up} up` : up < 0 ? `${-up} down` : 'level';
       ng.font = '14px sans-serif'; ng.textBaseline = 'top';
@@ -106,32 +109,35 @@
     const redraw = () => { if (still) draw(performance.now()); };
 
     // ---- the settings
-    const speed = h('input', { type: 'number', min: LIM.perSecond[0], max: LIM.perSecond[1], step: 0.1, value: s.perSecond });
-    const speedBar = h('input', { type: 'range', min: 0.1, max: 20, step: 0.1, value: s.perSecond, 'aria-label': 'Drops per second slider' });
+    // The page speaks in seconds between drops. The game counts 20 ticks to a second, so these are whole ticks.
+    const secs = perSecond => GN.ticks(perSecond) / 20, lo = 1 / LIM.perSecond[1], hi = 1 / LIM.perSecond[0];
+    const speed = h('input', { type: 'number', min: lo, max: hi, step: 0.05, value: secs(s.perSecond) });
+    const speedBar = h('input', { type: 'range', min: lo, max: hi, step: 0.05, value: secs(s.perSecond), 'aria-label': 'Seconds per drop slider' });
     const range = h('input', { type: 'number', min: LIM.range[0], max: LIM.range[1], step: 1, value: s.range });
     const rangeBar = h('input', { type: 'range', min: LIM.range[0], max: LIM.range[1], step: 1, value: s.range, 'aria-label': 'Distance slider' });
     const drop = [0, 1, 2].map(k => h('input', { type: 'number', step: 1, value: s.drop[k], min: k === 1 ? -LIM.below : -LIM.side, max: k === 1 ? LIM.above : LIM.side }));
     const dropBar = h('input', { type: 'range', min: -LIM.below, max: LIM.above, step: 1, value: s.drop[1], 'aria-label': 'Height slider' });
     const summary = h('p', { className: 'gn-sum' });
     const sum = () => {
-      const per = s.perSecond * s.item.count, f = n => (Math.round(n * 10) / 10).toString();
-      summary.textContent = `${f(per)} × ${UI.short(s.item.id)} per second, ${f(per * 60)} per minute`;
+      const total = s.items.reduce((n, i) => n + i.count, 0), per = s.perSecond * total, f = n => (Math.round(n * 10) / 10).toString();
+      const what = s.items.length > 1 ? `${total} items (${s.items.length} kinds)` : `${total} × ${UI.short(s.items[0].id)}`;
+      summary.textContent = `${what} each drop, ${f(per)} per second, ${f(per * 60)} per minute`;
     };
     const apply = (patch, from) => {
       Object.assign(s, GN.clean({ ...s, ...patch }));
-      if (from !== speed) speed.value = s.perSecond; if (from !== speedBar) speedBar.value = s.perSecond;
+      if (from !== speed) speed.value = secs(s.perSecond); if (from !== speedBar) speedBar.value = secs(s.perSecond);
       if (from !== range) range.value = s.range; if (from !== rangeBar) rangeBar.value = s.range;
       drop.forEach((d, k) => { if (from !== d) d.value = s.drop[k]; }); if (from !== dropBar) dropBar.value = s.drop[1];
       sum(); redraw();
     };
     // A number that is still being typed is left alone until it is a whole value.
-    speed.oninput = () => speed.value !== '' && apply({ perSecond: +speed.value }, speed);
-    speedBar.oninput = () => apply({ perSecond: +speedBar.value }, speedBar);
+    speed.oninput = () => +speed.value > 0 && apply({ perSecond: 1 / +speed.value }, speed);
+    speedBar.oninput = () => apply({ perSecond: 1 / +speedBar.value }, speedBar);
     range.oninput = () => range.value !== '' && apply({ range: +range.value }, range);
     rangeBar.oninput = () => apply({ range: +rangeBar.value }, rangeBar);
     drop.forEach((d, k) => { d.oninput = () => d.value !== '' && apply({ drop: s.drop.map((v, i) => (i === k ? +d.value : v)) }, d); });
     dropBar.oninput = () => apply({ drop: [s.drop[0], +dropBar.value, s.drop[2]] }, dropBar);
-    for (const i of [speed, range, ...drop]) i.onchange = () => { i.value = i === speed ? s.perSecond : i === range ? s.range : s.drop[drop.indexOf(i)]; };
+    for (const i of [speed, range, ...drop]) i.onchange = () => { i.value = i === speed ? secs(s.perSecond) : i === range ? s.range : s.drop[drop.indexOf(i)]; };
 
     // Drag the player on the circle to change the distance. Click a block in the small view to move the drop.
     const point = (el, e) => { const r = el.getBoundingClientRect(); return [(e.clientX - r.left) * el.width / r.width, (e.clientY - r.top) * el.height / r.height]; };
@@ -160,7 +166,7 @@
     dim.onchange = () => { G.dim = +dim.value; G.at = null; UI.render(); };
     const placed = w.spawners(G.dim).map(p => ({ pos: p.pos, s: GN.read(p.tile, p.pos) })).filter(p => p.s);
     const here = (() => { const p = read(at); return p && placed.some(g => g.pos.join() === p.join()); })();
-    const pick = UI.select([{ id: '', name: `Pick one (${placed.length})` }, ...placed.map((g, i) => ({ id: i, name: `${UI.short(g.s.item.id)} at ${g.pos.join(' ')}` }))], '');
+    const pick = UI.select([{ id: '', name: `Pick one (${placed.length})` }, ...placed.map((g, i) => ({ id: i, name: `${UI.short(g.s.items[0].id)}${g.s.items.length > 1 ? ` +${g.s.items.length - 1}` : ''} at ${g.pos.join(' ')}` }))], '');
     pick.onchange = () => {
       const g = placed[+pick.value];
       if (!g) return;
@@ -180,15 +186,34 @@
       try { w.fill(G.dim, p, p, 0, 0); } catch (e) { return UI.toast(e.message); }
       done('Generator removed');
     };
+    // ---- give it to a player as a spawner item
+    const files = playerFiles();
+    if (!files.includes(G.who) && G.who !== '*') G.who = files[0] || '';
+    const who = UI.select([...files.map(f => ({ id: f, name: label(f) })), ...(files.length > 1 ? [{ id: '*', name: `All ${files.length} players` }] : [])], G.who);
+    who.onchange = () => { G.who = who.value; };
+    const give = () => {
+      const targets = G.who === '*' ? files : files.filter(f => f === G.who), full = [], at = {};
+      for (const f of targets) {
+        const used = new Set(P.read(S.session.archive.get(f)).items.map(i => i.slot)), slot = Array.from({ length: 36 }, (_, i) => i).find(i => !used.has(i));
+        if (slot == null) full.push(f); else at[f] = slot;
+      }
+      const ok = targets.filter(f => f in at);
+      if (!ok.length) return UI.toast(targets.length > 1 ? 'Everyone\'s inventory is full' : `${label(targets[0])}'s inventory is full`);
+      edit(ok.length > 1 ? `Generator given to ${ok.length} players` : `Generator given to ${label(ok[0])}`, a => ok.forEach(f => {
+        const b = a.get(f), tag = GN.held(s, at[f]), it = { ...P.itemFromTag(structuredClone(tag)), raw: structuredClone(tag) };
+        a.set(f, P.setItems(b, 'Inventory', [...P.read(b).items, it]));
+      }));
+      if (full.length) UI.toast(`${full.map(label).join(', ')}: inventory full, so no generator`);
+    };
     sum(); redraw();
-    const item = UI.inventory([{ ...s.item, slot: 0 }].filter(i => i.id), list => { G.s = GN.clean({ ...s, item: list[0] || s.item }); UI.render(); }, { slots: 1 });
+    const item = UI.inventory(s.items, list => { G.s = GN.clean({ ...s, items: list }); UI.render(); }, { slots: GN.LIMITS.kinds });
     return h('div', {},
       h('h1', {}, 'Generators'),
       h('datalist', { id: 'items' }, PSE.catalog.items.map(v => h('option', { value: v }))),
       h('div', { className: 'gn' },
         h('div', { className: 'card gn-set' },
           h('h2', {}, 'Gives'), item, summary,
-          h('h2', {}, 'Drops per second'), h('div', { className: 'slide' }, speedBar, speed),
+          h('h2', {}, 'Seconds per drop'), h('div', { className: 'slide' }, speedBar, speed),
           h('h2', {}, 'Works within (blocks)'), h('div', { className: 'slide' }, rangeBar, range),
           h('h2', {}, 'Drops at'), h('div', { className: 'wm-xyz' }, UI.field('X', drop[0]), UI.field('Y', drop[1]), UI.field('Z', drop[2])), h('div', { className: 'slide' }, dropBar),
           h('h2', {}, 'Place at'),
@@ -198,7 +223,8 @@
             h('button', { type: 'button', className: 'primary', onclick: place }, here ? 'Update generator' : 'Place generator'),
             h('button', { type: 'button', className: 'danger', onclick: remove }, 'Remove generator'),
             h('button', { type: 'button', disabled: !w.edits(), onclick: () => { w.undo(); done('Undid the last change'); } }, 'Undo')),
-          placed.length ? h('div', { className: 'row' }, UI.field('Placed generators', pick)) : null),
+          placed.length ? h('div', { className: 'row' }, UI.field('Placed generators', pick)) : null,
+          files.length ? [h('h2', {}, 'Give to a player'), h('div', { className: 'row' }, UI.field('Player', who), h('button', { type: 'button', onclick: give }, 'Give generator'))] : null),
         h('div', { className: 'gn-views' },
           h('div', { className: 'card' }, far),
           h('div', { className: 'card' }, near))));

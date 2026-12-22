@@ -6,10 +6,10 @@ const G = globalThis.PSE.generators, T = globalThis.PSE.terrain, N = globalThis.
 const files = () => fs.readdirSync(dir).map(name => ({ name, bytes: new Uint8Array(fs.readFileSync(path.join(dir, name))) }));
 const diamonds = (n = 1) => ({ id: 'minecraft:diamond', count: n, damage: 0 });
 
-test('a generator is a spawner of baby chickens that hold the item, cannot move or be heard, and die at once', () => {
-  const f = G.fields({ ...G.DEFAULTS(), item: diamonds(3) }, [4, 14, 9]), c = f.SpawnData.v;
-  assert.equal(f.EntityId.v, 'minecraft:chicken');
-  assert.deepEqual([c.id.v, c.NoAI.v, c.Silent.v, c.Age.v], ['minecraft:chicken', 1, 1, -2000000]);
+test('a generator is a spawner of villagers that hold the item, cannot move or be heard, and die at once', () => {
+  const f = G.fields({ ...G.DEFAULTS(), items: [diamonds(3)] }, [4, 14, 9]), c = f.SpawnData.v;
+  assert.equal(f.EntityId.v, 'minecraft:villager');
+  assert.deepEqual([c.id.v, c.NoAI.v, c.Silent.v, c.Age], ['minecraft:villager', 1, 1, undefined]);
   const hand = c.HandItems.v[0].v;
   assert.deepEqual([hand.id.v, hand.Count.v, hand.Damage.v], ['minecraft:diamond', 3, 0]);
   assert.ok(c.HandDropChances.v[0].v > 1);
@@ -27,24 +27,49 @@ test('a drop spot away from the spawner is written as the chicken\'s own positio
   assert.deepEqual(p, [12.5, 17, 19.5]);
 });
 test('numbers outside what the game accepts are brought inside', () => {
-  const s = G.clean({ item: diamonds(500), perSecond: 99, range: 0, drop: [50, -50, 50] });
-  assert.deepEqual([s.item.count, s.perSecond, s.range, s.drop], [64, 20, 1, [8, -8, 8]]);
+  const s = G.clean({ items: [diamonds(500)], perSecond: 99, range: 0, drop: [50, -50, 50] });
+  assert.deepEqual([s.items[0].count, s.perSecond, s.range, s.drop], [64, 20, 1, [8, -8, 8]]);
   assert.deepEqual(G.clean({ perSecond: 'x', range: NaN }).range, G.DEFAULTS().range);
 });
 test('a generator reads back to the settings that made it, and other spawners are not generators', () => {
-  const s = { item: diamonds(5), perSecond: 2, range: 20, drop: [-3, 2, 4] }, pos = [7, 14, 11];
+  const s = { items: [diamonds(5)], perSecond: 2, range: 20, drop: [-3, 2, 4] }, pos = [7, 14, 11];
   const back = G.read(G.fields(s, pos), pos);
-  assert.deepEqual([back.item.id, back.item.count, back.perSecond, back.range, back.drop], ['minecraft:diamond', 5, 2, 20, [-3, 2, 4]]);
-  const plain = { SpawnData: N.C({ id: N.Str('minecraft:chicken') }), MinSpawnDelay: N.S(100) };
+  assert.deepEqual([back.items[0].id, back.items[0].count, back.perSecond, back.range, back.drop], ['minecraft:diamond', 5, 2, 20, [-3, 2, 4]]);
+  const plain = { SpawnData: N.C({ id: N.Str('minecraft:villager') }), MinSpawnDelay: N.S(100) };
   assert.equal(G.read(plain, pos), null);
 });
 test('placing a generator keeps its settings through export and reopen, and placing again leaves one', async () => {
   const src = files(), w = await T.open(src), pos = [5, 14, 9];
   assert.equal(w.spawner(0, pos, G.fields({ ...G.DEFAULTS(), perSecond: 4 }, pos)), true);
-  assert.equal(w.spawner(0, pos, G.fields({ ...G.DEFAULTS(), perSecond: 2, item: diamonds(7) }, pos)), true);
+  assert.equal(w.spawner(0, pos, G.fields({ ...G.DEFAULTS(), perSecond: 2, items: [diamonds(7)] }, pos)), true);
   const out = await w.export(), again = await T.open(src.map(f => out.find(o => o.name === f.name) || f));
   const here = again.spawners(0).filter(s => s.pos.join() === pos.join());
   assert.equal(here.length, 1);
   const s = G.read(here[0].tile, pos);
-  assert.deepEqual([s.perSecond, s.item.count], [2, 7]);
+  assert.deepEqual([s.perSecond, s.items[0].count], [2, 7]);
+});
+test('a generator can be held as a spawner item that carries it without a drop spot', () => {
+  const t = G.held({ ...G.DEFAULTS(), items: [diamonds(2)], perSecond: 2, range: 12, drop: [3, 4, 5] }, 7).v;
+  assert.deepEqual([t.id.v, t.Count.v, t.Slot.v], ['minecraft:mob_spawner', 1, 7]);
+  const block = t.tag.v.BlockEntityTag.v;
+  assert.deepEqual([block.EntityId.v, block.RequiredPlayerRange.v, block.MinSpawnDelay.v, block.SpawnData.v.Pos], ['minecraft:villager', 12, 10, undefined]);
+  assert.match(t.tag.v.display.v.Name.v, /Generator: 2 diamond/);
+  assert.equal(G.read(block, [0, 0, 0]).items[0].count, 2);
+});
+test('one generator gives up to six different items, each with its own stack, in the hands and armor slots', () => {
+  const items = [['iron_ingot', 15], ['gold_ingot', 3], ['diamond', 1], ['emerald', 64]].map(([n, c]) => ({ id: 'minecraft:' + n, count: c, damage: 0 }));
+  const s = G.clean({ ...G.DEFAULTS(), items });
+  assert.deepEqual(s.items.map(i => i.slot), [0, 1, 2, 3]);
+  const d = G.fields(s, [0, 14, 0]).SpawnData.v, name = t => t.v.id?.v;
+  assert.deepEqual(d.HandItems.v.map(name), ['minecraft:iron_ingot', 'minecraft:gold_ingot']);
+  assert.deepEqual(d.ArmorItems.v.map(name), ['minecraft:diamond', 'minecraft:emerald', undefined, undefined]);
+  assert.equal(d.HandItems.v[0].v.Count.v, 15);
+  assert.deepEqual(d.ArmorDropChances.v.map(c => c.v > 1), [true, true, false, false]);
+  assert.deepEqual(G.read(G.fields(s, [0, 14, 0]), [0, 14, 0]).items.map(i => [i.id, i.count, i.slot]), s.items.map(i => [i.id, i.count, i.slot]));
+});
+test('more than six items are cut to six, and two items asked for the same slot both get one', () => {
+  const many = Array.from({ length: 9 }, (_, k) => ({ id: 'minecraft:stone', count: 1, damage: k }));
+  assert.equal(G.clean({ items: many }).items.length, 6);
+  const same = G.clean({ items: [{ ...diamonds(), slot: 0 }, { id: 'minecraft:coal', count: 1, damage: 0, slot: 0 }] });
+  assert.deepEqual(same.items.map(i => i.slot), [0, 1]);
 });
