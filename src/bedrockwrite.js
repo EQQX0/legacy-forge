@@ -105,7 +105,7 @@
   }
   // The keys and values of one chunk: its version, its heights and biomes, and each subchunk that has blocks in it.
   // near(x, z) gives a chunk beside this one, for chests that join across the edge.
-  function chunkRecords(raw, dim, near = () => null, frames = [], onLost = () => {}) {
+  function chunkRecords(raw, dim, near = () => null, frames = [], onLost = () => {}, mobs = []) {
     const c = PSE.legacychunk.decode(raw), head = new Uint8Array(dim ? 12 : 8), d = new DataView(head.buffer);
     d.setInt32(0, c.x, true); d.setInt32(4, c.z, true); if (dim) d.setInt32(8, dim === -1 ? 1 : 2, true);
     const key = tag => { const k = new Uint8Array(head.length + 1 + (tag === 0x2f ? 1 : 0)); k.set(head); k[head.length] = tag; return k; };
@@ -140,6 +140,8 @@
     });
     tiles.push(...hung);
     if (tiles.length) recs.push([key(0x31), Uint8Array.from(tiles.flatMap(tagBytes))]);
+    // A chunk of this version keeps its mobs beside it. The game moves them to records of their own when it loads one.
+    if (mobs.length) recs.push([key(0x32), Uint8Array.from(mobs.flatMap(tagBytes))]);
     return recs;
   }
 
@@ -193,10 +195,11 @@
   };
 
   // chunks: { 0: [{ x, z, raw }], '-1': [...], 1: [...] }. Returns the files of the .mcworld zip.
-  async function build({ chunks, spawn = [0, 64, 0], name = 'World', seed = '0', player = null, maps = [], frames = {}, onLost = () => {}, onProgress = () => {} }) {
+  async function build({ chunks, spawn = [0, 64, 0], name = 'World', seed = '0', player = null, maps = [], frames = {}, mobs = {}, onStray = () => {}, onLost = () => {}, onProgress = () => {} }) {
     const recs = player ? [[enc.encode('~local_player'), Uint8Array.from(tagBytes(player))]] : [];
     if (maps.length) for (const [k, tag] of PSE.wallmaps.bedrockRecords(maps)) recs.push([enc.encode(k), Uint8Array.from(tagBytes(tag))]);
     const hung = Object.fromEntries([0, -1, 1].map(d => [d, PSE.wallmaps?.byChunk(frames[d])]));
+    const stood = Object.fromEntries([0, -1, 1].map(d => [d, PSE.mobs?.byChunk(mobs[d])]));
     let done = 0;
     const total = [0, -1, 1].reduce((s, d) => s + (chunks[d] || []).length, 0);
     const at = new Map(), seen = new Map();
@@ -208,7 +211,7 @@
       return seen.get(k);
     };
     for (const dim of [0, -1, 1]) for (const c of chunks[dim] || []) {
-      recs.push(...chunkRecords(c.raw, dim, near(dim), hung[dim]?.get(c.x + ':' + c.z), onLost));
+      recs.push(...chunkRecords(c.raw, dim, near(dim), hung[dim]?.get(c.x + ':' + c.z), onLost, (stood[dim]?.get(c.x + ':' + c.z) || []).map(m => PSE.mobs.toBedrock(m, dim, onStray)).filter(Boolean)));
       if (++done % 50 === 0) { onProgress(done, total); await new Promise(r => setTimeout(r)); }
     }
     // The database wants its keys in order.

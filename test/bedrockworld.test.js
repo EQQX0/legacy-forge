@@ -1,5 +1,5 @@
 const test = require('node:test'), assert = require('node:assert'), zlib = require('zlib'), fs = require('fs');
-for (const f of ['nbt', 'terrain', 'schem', 'javablocks', 'gamerules', 'items', 'legacychunk', 'javaworld', 'javachunk', 'wallmaps', 'javaconvert', 'bedrockwrite', 'leveldb', 'bedrockworld']) require(`../src/${f}.js`);
+for (const f of ['nbt', 'terrain', 'schem', 'javablocks', 'gamerules', 'items', 'legacychunk', 'javaworld', 'javachunk', 'wallmaps', 'mobs', 'javaconvert', 'bedrockwrite', 'leveldb', 'bedrockworld']) require(`../src/${f}.js`);
 require('../data/bedrockblocks.js');
 const BW = PSE.bedrockwrite;
 function realChunk() {

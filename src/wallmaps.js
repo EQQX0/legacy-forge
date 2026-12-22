@@ -139,7 +139,8 @@
     return { data: FRAME_DATA[f.face] | (isMap(f.item) ? 4 : 0), tile: Nn.C({ id: Nn.Str('ItemFrame'), x: Nn.I(f.x), y: Nn.I(f.y), z: Nn.I(f.z), isMovable: Nn.B(1), ItemRotation: Nn.F(f.turn * 45), ItemDropChance: Nn.F(1), ...(item ? { Item: item } : {}) }) };
   };
   // Puts maps and frames among the files of a console save made from another version. chunks: the chunks that are written.
-  function toConsole(files, maps, frames, chunks) {
+  // others(dim, x, z): more entities for a chunk.
+  function toConsole(files, maps, frames, chunks, others = () => []) {
     const Nn = N();
     for (const m of maps) files.set(`data/map_${m.id}.dat`, Nn.write('', Nn.C({ data: Nn.C({
       unlimitedTracking: Nn.B(0), scale: Nn.B(m.scale), dimension: Nn.B(m.dim), xCenter: Nn.I(m.locked ? FAR : m.x), zCenter: Nn.I(m.locked ? FAR : m.z), trackingPosition: Nn.B(1),
@@ -150,11 +151,12 @@
       const by = byChunk(frames[dim]), list = [];
       for (const c of chunks[dim]) {
         const here = by.get(c.x + ':' + c.z);
-        if (here) list.push({ x: c.x, z: c.z, name: '', tag: Nn.C({ Entities: Nn.List(10, here.map(f => Nn.C({
+        const more = others(+dim, c.x, c.z);
+        if (here || more.length) list.push({ x: c.x, z: c.z, name: '', tag: Nn.C({ Entities: Nn.List(10, [...(here || []).map(f => Nn.C({
           ...(f.item ? { Item: f.item } : {}), id: Nn.Str('minecraft:item_frame'), ...where(f), ...common(+dim),
           UUID: Nn.Str('ent' + [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('')),
           ItemRotation: Nn.B(f.turn), Facing: Nn.B(f.face), TileX: Nn.I(f.x), TileY: Nn.I(f.y), TileZ: Nn.I(f.z),
-        }))) }) });
+        })), ...more]) }) });
       }
       if (list.length) files.set(name, PSE.entities.write({ chunks: list, tail: new Uint8Array(0) }));
     }

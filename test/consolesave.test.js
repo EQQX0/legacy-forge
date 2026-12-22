@@ -1,5 +1,5 @@
 const test = require('node:test'), assert = require('node:assert'), zlib = require('zlib'), fs = require('fs');
-for (const f of ['nbt', 'terrain', 'schem', 'javablocks', 'gamerules', 'items', 'legacychunk', 'javaworld', 'javachunk', 'wallmaps', 'javaconvert', 'consolesave']) require(`../src/${f}.js`);
+for (const f of ['nbt', 'terrain', 'schem', 'javablocks', 'gamerules', 'items', 'legacychunk', 'javaworld', 'javachunk', 'wallmaps', 'mobs', 'javaconvert', 'consolesave']) require(`../src/${f}.js`);
 const CS = PSE.consolesave;
 // Real chunks from the PS4 fixture: version 13.
 function realChunks(n) {

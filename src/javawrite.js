@@ -64,7 +64,7 @@
     return out;
   }
   // chunks: { 0: [{ x, z, raw }], '-1': [...], 1: [...] }. Returns the zip's files: { name, bytes }.
-  async function build({ chunks, spawn = [0, 64, 0], name = 'World', seed = '0', version = '1.12', lost = null, player = null, others = [], maps = [], frames = {}, onProgress = () => {} }) {
+  async function build({ chunks, spawn = [0, 64, 0], name = 'World', seed = '0', version = '1.12', lost = null, player = null, others = [], maps = [], frames = {}, mobs = {}, onStray = () => {}, pets = false, onProgress = () => {} }) {
     const N = PSE.nbt, out = [], groups = new Map();
     for (const dim of [0, -1, 1]) for (const c of chunks[dim] || []) {
       const key = `${dim}:${c.x >> 5}:${c.z >> 5}`;
@@ -73,11 +73,13 @@
     }
     let n = 0;
     const hung = Object.fromEntries([0, -1, 1].map(d => [d, PSE.wallmaps?.byChunk(frames[d])]));
+    const stood = Object.fromEntries([0, -1, 1].map(d => [d, PSE.mobs?.byChunk(mobs[d])]));
+    const mobsIn = (dim, c) => (stood[dim]?.get(c.x + ':' + c.z) || []).map(m => PSE.mobs.toJava(m, dim, version, lost, onStray, pets)).filter(Boolean);
     const framesIn = (dim, c) => (hung[dim]?.get(c.x + ':' + c.z) || []).map(f => PSE.wallmaps.toJavaFrame(f, dim, version, lost));
     for (const g of groups.values()) {
       onProgress(n++, groups.size);
       await new Promise(r => setTimeout(r));
-      out.push({ name: `World/${folder(g.dim)}region/r.${g.rx}.${g.rz}.mca`, bytes: await region(g.list.map(c => chunkTag(c.raw, version, lost, framesIn(g.dim, c)))) });
+      out.push({ name: `World/${folder(g.dim)}region/r.${g.rx}.${g.rz}.mca`, bytes: await region(g.list.map(c => chunkTag(c.raw, version, lost, [...framesIn(g.dim, c), ...mobsIn(g.dim, c)]))) });
     }
     const now = Date.now();
     const level = N.C({ Data: N.C({

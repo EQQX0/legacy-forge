@@ -199,7 +199,16 @@
     if (v.tag?.map_uuid !== undefined) v.Damage = ids.get(v.tag.map_uuid) ?? -1;
     for (const x of Object.values(v)) numbered(x, ids);
   }
+  // The mobs of a chunk: one after another in the old record, or each on its own.
+  function mobsOf(c, ids) {
+    const out = [], take = (b, at) => { const r = lenbt(b, at); numbered(r.value, ids); out.push(r.value); return r.end; };
+    for (const a of c.actors || []) { try { take(a, 0); } catch { /* a damaged mob is left out */ } }
+    try { for (let p = 0; !c.actors && c.mobs && p < c.mobs.length;) p = take(c.mobs, p); } catch { /* what was read before the damage stays */ }
+    return out;
+  }
   const hexOf = k => [...k].map(c => c.toString(16).padStart(2, '0')).join('');
+
+  const ACTOR = hexOf(new TextEncoder().encode('actorprefix'));
 
   // source: { files }. The same shape as a Java world, so PSE.javaconvert can take it.
   async function open(source) {
@@ -221,17 +230,26 @@
     const short = drawn.every(m => m.long >= 0 && m.long <= 32767), ids = new Map(drawn.map((m, i) => [m.long, short ? m.long : i]));
     numbered(player, ids);
     // Sort the chunk keys into one list per dimension.
-    const dims = { 0: new Map(), '-1': new Map(), 1: new Map() };
+    const dims = { 0: new Map(), '-1': new Map(), 1: new Map() }, listed = [];
     for (const [, { key, value }] of db) {
+      // Since 1.18.30 a chunk lists its mobs, which have records of their own.
+      if (value && key.length >= 12 && key[0] === 0x64 && key[1] === 0x69 && key[2] === 0x67 && key[3] === 0x70) { listed.push([key, value]); continue; }
       if (!value || (key.length !== 9 && key.length !== 10 && key.length !== 13 && key.length !== 14)) continue;
       const d = new DataView(key.buffer, key.byteOffset, key.byteLength), dimId = key.length >= 13 ? d.getInt32(8, true) : 0, at = key.length >= 13 ? 12 : 8, tag = key[at];
-      if (![0x2f, 0x2b, 0x2d, 0x31].includes(tag) || (tag === 0x2f ? key.length !== at + 2 : key.length !== at + 1)) continue;
+      if (![0x2f, 0x2b, 0x2d, 0x31, 0x32].includes(tag) || (tag === 0x2f ? key.length !== at + 2 : key.length !== at + 1)) continue;
       const dim = dimId === 1 ? -1 : dimId === 2 ? 1 : dimId === 0 ? 0 : null;
       if (dim === null) continue;
       const cx = d.getInt32(0, true), cz = d.getInt32(4, true), id = cx + ',' + cz, m = dims[dim];
       if (!m.has(id)) m.set(id, { cx, cz, subs: new Map(), two: null, three: null });
       const c = m.get(id);
-      if (tag === 0x2f) c.subs.set(new DataView(key.buffer, key.byteOffset, key.byteLength).getInt8(at + 1), value); else if (tag === 0x2d) c.two = value; else if (tag === 0x31) c.tiles = value; else c.three = value;
+      if (tag === 0x2f) c.subs.set(new DataView(key.buffer, key.byteOffset, key.byteLength).getInt8(at + 1), value); else if (tag === 0x2d) c.two = value; else if (tag === 0x31) c.tiles = value; else if (tag === 0x32) c.mobs = value; else c.three = value;
+    }
+    for (const [key, value] of listed) {
+      const d = new DataView(key.buffer, key.byteOffset, key.byteLength), dimId = key.length >= 16 ? d.getInt32(12, true) : 0;
+      const c = dims[dimId === 1 ? -1 : dimId === 2 ? 1 : 0].get(d.getInt32(4, true) + ',' + d.getInt32(8, true));
+      if (!c) continue;
+      c.actors = [];
+      for (let i = 0; i + 8 <= value.length; i += 8) { const a = db.get(ACTOR + hexOf(value.subarray(i, i + 8)))?.value; if (a) c.actors.push(a); }
     }
     if (!dims[0].size && !dims[-1].size && !dims[1].size) throw new Error('That world has no chunks in it.');
     return {
@@ -247,7 +265,7 @@
           const s = sections.find(s => s.Y === t.y >> 4)?.block_states, face = s?.palette[s.indices[(t.y & 15) * 256 + (t.z & 15) * 16 + (t.x & 15)]]?.Frame;
           return face === undefined || t.y < 0 || t.y > 255 ? [] : [PSE.wallmaps.bedrockFrame(t, face)];
         });
-        return [{ x: c.cx, z: c.cz, tag: { xPos: c.cx, zPos: c.cz, yPos: low, sections, Biomes: biomes(c.two, c.three, low), block_entities, frames } }];
+        return [{ x: c.cx, z: c.cz, tag: { xPos: c.cx, zPos: c.cz, yPos: low, sections, Biomes: biomes(c.two, c.three, low), block_entities, frames, mobs: mobsOf(c, ids) } }];
       },
     };
   }
