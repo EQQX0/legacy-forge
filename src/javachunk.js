@@ -209,7 +209,8 @@
     if (sections) {
       for (const s of sections) {
         const Y = s.Y;
-        const pal = s.block_states?.palette || s.Palette;
+        // Since 26.1 a block is { id, properties }, or only its name.
+        const pal = (s.block_states?.palette || s.Palette)?.map(e => (typeof e === 'string' ? { Name: e } : e.id !== undefined ? { Name: e.id, Properties: e.properties } : e));
         if (pal) {
           const words = pal.map(e => (e.Legacy ? [((e.Wet ? e.Legacy[0] | 0x800 : e.Legacy[0]) << 4) | (e.Legacy[1] & 15), !!e.Wet] : blockWord(e.Name, e.Properties || {}, pal))), data = s.block_states ? s.block_states.data : s.BlockStates, indices = s.block_states?.indices;
           const [first] = words[0] || [0];

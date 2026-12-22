@@ -20,7 +20,7 @@
         case 6: { const v = d.getFloat64(p); p += 8; return v; }
         case 7: { const n = d.getInt32(p); p += 4; const v = b.subarray(p, p + n); p += n; return v; }
         case 8: return str();
-        case 9: { const it = d.getUint8(p++), n = d.getInt32(p); p += 4; const v = new Array(n); for (let i = 0; i < n; i++) v[i] = val(it); return v; }
+        case 9: { const it = d.getUint8(p++), n = d.getInt32(p); p += 4; const v = new Array(n); for (let i = 0; i < n; i++) { const e = v[i] = val(it); if (it === 10 && '' in e) v[i] = e['']; } return v; } // a list of mixed things wraps the plain ones
         case 10: { const v = {}; for (let k; (k = d.getUint8(p++)); ) { const name = str(); v[name] = val(k); } return v; }
         case 11: { const n = d.getInt32(p); p += 4; const v = new Int32Array(n); for (let i = 0; i < n; i++, p += 4) v[i] = d.getInt32(p); return v; }
         case 12: { const n = d.getInt32(p); p += 4; const v = new Uint32Array(n * 2); for (let i = 0; i < n; i++, p += 8) { v[i * 2 + 1] = d.getUint32(p); v[i * 2] = d.getUint32(p + 4); } return v; }
@@ -127,6 +127,10 @@
       if (!m) continue;
       try { people.push({ id: m[1], tag: nbt(await pipe(await f.read(), 'gzip')) }); } catch { /* a damaged player is left out */ }
     }
+    // Since 26.1 the seed has a file of its own.
+    let seed = null;
+    const made = source.files.find(f => f.path === base + 'data/minecraft/world_gen_settings.dat');
+    if (made) try { const s = nbt(await pipe(await made.read(), 'gzip')).data?.seed; if (s !== undefined) seed = String(s); } catch { /* a world without its seed still opens */ }
     const own = root.singleplayer_uuid && [...root.singleplayer_uuid].map(n => (n >>> 0).toString(16).padStart(8, '0')).join('');
     const alone = root.Player || (people.find(p => own && p.id.replace(/-/g, '') === own) || (people.length === 1 ? people[0] : null))?.tag || null;
     const world = {
@@ -134,8 +138,8 @@
       name: root.LevelName || '',
       dataVersion: root.DataVersion || 0,
       version: root.Version?.Name || null,
-      spawn: [root.SpawnX | 0, root.SpawnY | 0, root.SpawnZ | 0],
-      seed: root.RandomSeed !== undefined ? String(root.RandomSeed) : root.WorldGenSettings?.seed !== undefined ? String(root.WorldGenSettings.seed) : null,
+      spawn: root.spawn?.pos ? [...root.spawn.pos] : [root.SpawnX | 0, root.SpawnY | 0, root.SpawnZ | 0],
+      seed: root.RandomSeed !== undefined ? String(root.RandomSeed) : root.WorldGenSettings?.seed !== undefined ? String(root.WorldGenSettings.seed) : seed,
       time: long(root.Time) || 0,
       dims,
       // The files of one dimension, as { rx, rz } for region files or { cx, cz } for single chunks.
