@@ -377,6 +377,12 @@ dialog.bp[open]{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap
 .bp-grid .slot canvas,.bp-grid .slot img,.bp-grid .bp-air{width:50px;height:50px}
 .bp-grid .slot[aria-pressed=true]{outline:3px solid #ffc81e;outline-offset:-3px;z-index:1}
 .bp-grid .slot:focus-visible{outline:3px solid #fff;outline-offset:-3px;z-index:1}
+.bp-foot{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center}
+.bp-foot .bp-name{grid-column:1/-1;grid-row:1}
+.bp-foot .primary{min-width:120px;justify-content:center}
+.bp-bar{display:flex;flex-wrap:wrap;min-height:48px}
+.bp-bar .slot{width:48px;height:48px;padding:4px;display:grid;place-items:center}
+.bp-bar .slot canvas,.bp-bar .slot img,.bp-bar .bp-air{width:40px;height:40px}
 .bp-name{margin:0;min-height:1.5em;font-size:18px;text-align:center}
 .b-group{margin-top:10px;padding-top:10px;border-top:2px solid rgba(0,0,0,.25)}
 .b-group h3{margin:0 0 4px}

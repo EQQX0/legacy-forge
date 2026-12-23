@@ -425,28 +425,29 @@
       const keyOf = x => value(x.id, x.data);
       // Blocks without kinds are in the list under one number, whichever way they are turned.
       const listed = x => (x.id && B.kind(x.id, x.data) == null ? { id: x.id, data: B.list.find(o => o.id === x.id)?.data ?? 0 } : x);
-      const blockChoice = (now, title, set) => UI.blockPick(title, listed(now), to => { set(to); refresh(); });
+      const blockChoice = (now, title, set, all) => UI.blockPick(title, listed(now), to => { set(to); refresh(); }, all);
       const mix = M.mix, many = mix.length > 1;
+      // The whole mix, for the window that chooses its blocks. New ones get an even share and the others make room for them.
+      const whole = { blocks: mix.map(x => ({ ...listed(x), pct: x.pct })), set: list => {
+        const fresh = list.filter(x => x.pct == null), rest = list.filter(x => x.pct != null), each = Math.max(1, Math.floor(100 / list.length));
+        for (const x of fresh) x.pct = each;
+        if (rest.length) even(rest, 100 - fresh.length * each); else even(fresh);
+        M.mix = list; refresh();
+      } };
       const total = h('span', { role: 'status' }), fix = button('Make it 100%', () => { even(mix); refresh(); });
       const sum = () => { const n = Math.round(mix.reduce((t, x) => t + x.pct, 0) * 10) / 10; total.textContent = `Total ${n}%`; fix.hidden = n === 100; };
       const rows = mix.map((x, i) => {
         const pct = h('input', { type: 'number', min: 0, max: 100, step: 1, value: x.pct, 'aria-label': `Block ${i + 1} percentage` });
         pct.oninput = () => { x.pct = Math.max(0, Math.min(100, +pct.value || 0)); sum(); soon(); };
         pct.onchange = () => { pct.value = x.pct; };
-        return h('div', { className: 'b-mix' + (many ? ' many' : '') }, blockChoice(x, `Block ${i + 1}`, to => Object.assign(x, to)),
+        return h('div', { className: 'b-mix' + (many ? ' many' : '') }, blockChoice(x, `Block ${i + 1}`, null, whole),
           many && h('span', { className: 'b-pct' }, pct, '%'),
           many && button('×', () => { mix.splice(i, 1); even(mix); refresh(); }, { className: 'b-gone', 'aria-label': `Remove block ${i + 1}` }));
       });
       sum();
-      const add = () => {
-        const used = new Set(mix.map(keyOf)), next = ['4:0', '1:5', '98:0', '155:0', '169:0', '48:0'].find(k => !used.has(k)) || '1:0', share = Math.max(1, Math.round(100 / (mix.length + 1)));
-        even(mix, 100 - share);
-        const [id, data] = next.split(':').map(Number);
-        mix.push({ id, data, pct: share }); refresh();
-      };
       const kindOf = (id, data) => { const k = B.kind(id, data), x = B.list.find(o => o.id === id && (k == null || B.kind(id, o.data) === k)); return x ? { id: x.id, data: x.data } : null; };
       const blocks = group(h('h3', {}, 'Blocks'), h('div', { className: 'b-mixes' }, rows), many && h('div', { className: 'row b-total' }, total, fix),
-        h('div', { className: 'row' }, button('Add block', add, { disabled: mix.length >= 16 }),
+        h('div', { className: 'row' }, button('Add blocks', () => UI.chooseBlocks(whole)),
           button('Use blocks from this box', () => { M.mix = PSE.shapes.shares(cut, kindOf); refresh(); }, { disabled: !there.size })));
       const pattern = many && group(h('div', { className: 'b-pair' }, choice('Pattern', [['streaks', 'Streaks'], ['speckle', 'Speckle'], ['patches', 'Patches'], ['gradient', 'Gradient']], 'pattern'),
         M.pattern === 'streaks' ? amount('Length', 'length', 64) : M.pattern === 'patches' ? amount('Size', 'length', 64) : null,

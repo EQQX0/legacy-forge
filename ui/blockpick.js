@@ -71,22 +71,44 @@
 
   // --- The window ---
   let lastTab = 0;
-  // Resolves to the block picked, or null.
-  UI.chooseBlock = (title, now) => new Promise(done => {
+  // Resolves to the block picked, or null. With many = { picks, from } a press adds or removes a block, and it resolves to the whole
+  // list once Done is pressed. from is the block that was pressed to get here: the first other block picked takes its place.
+  const MOST = 16;
+  UI.chooseBlock = (title, now, many = null) => new Promise(done => {
     const current = now && (now.id ? all.find(b => keyOf(b) === keyOf(now)) : AIR);
-    let tab = current?.id ? place.get(current) : lastTab, picked = null;
+    let tab = current?.id ? place.get(current) ?? lastTab : lastTab, picked = null, swap = many?.from || null;
+    const picks = many ? [...many.picks] : [], chosen = b => (many ? picks.some(p => keyOf(p) === keyOf(b)) : b === current);
+    const bar = many && h('div', { className: 'bp-bar', role: 'group', 'aria-label': 'Chosen blocks' }), ok = many && h('button', { type: 'button', className: 'primary', onclick: () => finish(picks) }, 'Done');
     const d = h('dialog', { className: 'bp', 'aria-label': title }), name = h('p', { className: 'bp-name', 'aria-hidden': 'true' });
     const search = h('input', { type: 'search', placeholder: 'Search', 'aria-label': 'Search blocks' });
     const grid = h('div', { className: 'bp-grid', role: 'group', 'aria-label': 'Blocks' });
     const tabs = TABS.map(([text, icon], i) => h('button', { type: 'button', onclick: () => { tab = i; search.value = ''; list(); } }, UI.blockIcon(all.find(b => keyOf(b) === icon)), h('span', {}, text)));
-    const say = b => { name.textContent = (b || current)?.name || ''; };
+    const say = b => { name.textContent = (b || (many ? null : current))?.name || ''; };
     const finish = b => { picked = b; d.close(); };
+    // What is chosen, as a row of slots under the grid. A press on one takes it out.
+    const showBar = () => {
+      bar.replaceChildren(...picks.map(b => h('button', { type: 'button', className: 'slot', title: b.name, 'aria-label': 'Remove ' + b.name, onclick: () => press(b) }, UI.blockIcon(b))));
+      ok.disabled = !picks.length; ok.textContent = picks.length > 1 ? `Done (${picks.length})` : 'Done';
+    };
+    const press = b => {
+      if (!many) return finish(b);
+      const at = picks.findIndex(p => keyOf(p) === keyOf(b)), old = swap ? picks.indexOf(swap) : -1;
+      if (at >= 0) picks.splice(at, 1);
+      else if (old >= 0) picks[old] = Object.assign({ ...b }, { instead: swap });
+      else if (picks.length >= MOST) return UI.toast(`${MOST} blocks at most`);
+      else picks.push(b);
+      swap = null;
+      for (const s of grid.querySelectorAll('.slot')) s.setAttribute('aria-pressed', String(chosen(slots.get(s))));
+      showBar();
+    };
+    const slots = new WeakMap(); // the block of each slot in the grid
+    const slot = (b, el) => { slots.set(el, b); return el; };
     function list() {
       const words = search.value.toLowerCase().split(/\s+/).filter(Boolean), air = [AIR];
       const shown = words.length ? [...air, ...all].filter(b => words.every(w => b.name.toLowerCase().includes(w))) : [...(TABS[tab].first || []), ...all.filter(b => place.get(b) === tab)];
       tabs.forEach((b, i) => b.setAttribute('aria-pressed', String(!words.length && i === tab)));
       if (!words.length) lastTab = tab;
-      grid.replaceChildren(...(shown.length ? shown.map(b => h('button', { type: 'button', className: 'slot', tabIndex: -1, 'aria-label': b.name, 'aria-pressed': String(b === current), onclick: () => finish(b), onfocus: () => say(b), onpointerenter: () => say(b), onpointerleave: () => say(null) }, UI.blockIcon(b)))
+      grid.replaceChildren(...(shown.length ? shown.map(b => slot(b, h('button', { type: 'button', className: 'slot', tabIndex: -1, 'aria-label': b.name, 'aria-pressed': String(chosen(b)), onclick: () => press(b), ondblclick: () => { if (!many) return; if (!chosen(b)) press(b); finish(picks); }, onfocus: () => say(b), onpointerenter: () => say(b), onpointerleave: () => say(null) }, UI.blockIcon(b))))
         : [h('p', {}, 'No block with that name.')]));
       const on = grid.querySelector('[aria-pressed=true]') || grid.querySelector('button');
       if (on) on.tabIndex = 0;
@@ -96,7 +118,7 @@
     }
     search.oninput = list;
     search.onkeydown = e => {
-      if (e.key === 'Enter') { e.preventDefault(); if (search.value.trim()) (B.find([AIR, ...all], search.value) ? finish(B.find([AIR, ...all], search.value)) : grid.querySelector('button')?.click()); }
+      if (e.key === 'Enter') { e.preventDefault(); if (search.value.trim()) { const hit = B.find([AIR, ...all], search.value); if (hit) press(hit); else grid.querySelector('button')?.click(); } }
       if (e.key === 'ArrowDown') { e.preventDefault(); grid.querySelector('button[tabindex="0"]')?.focus(); }
     };
     // The arrow keys walk over the slots.
@@ -111,18 +133,29 @@
       slots[at].tabIndex = -1; to.tabIndex = 0; to.focus();
     };
     d.append(h('div', { className: 'bp-top' }, h('h2', {}, title), search, h('button', { type: 'button', 'aria-label': 'Close', onclick: () => d.close() }, '×')),
-      h('div', { className: 'bp-tabs', role: 'group', 'aria-label': 'Kinds of blocks' }, tabs), grid, name);
+      h('div', { className: 'bp-tabs', role: 'group', 'aria-label': 'Kinds of blocks' }, tabs), grid, many ? h('div', { className: 'bp-foot' }, bar, name, ok) : name);
+    if (many) showBar();
     // A press on the dark part around the window closes it.
     d.onpointerdown = e => { if (e.target === d) { const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close(); } };
     d.onclose = () => { d.remove(); done(picked); };
     document.body.append(d);
     d.showModal(); list(); search.focus();
   });
+  const named = b => (b.id ? all.find(x => keyOf(x) === keyOf(b)) || { id: b.id, data: b.data, name: B.name(b.id) } : AIR);
+  // Chooses the blocks of a mix together. Those that stay keep their share of it, and one that takes the place of another gets its share.
+  UI.chooseBlocks = async ({ blocks, set }, from = null) => {
+    const picks = blocks.map(named), got = await UI.chooseBlock('Blocks', from, { picks, from: from && picks.find(p => keyOf(p) === keyOf(from)) });
+    if (!got) return;
+    const share = b => blocks.find(x => keyOf(named(x)) === keyOf(b.instead || b))?.pct;
+    set(got.map(b => ({ id: b.id, data: b.data, pct: share(b) })));
+  };
   // The button that shows the block in use and opens the window. onPick gets { id, data }.
-  UI.blockPick = (label, now, onPick) => {
-    const b = now.id ? all.find(x => keyOf(x) === keyOf(now)) || { ...now, name: B.name(now.id) } : AIR;
+  // mix, when given, is { blocks, set }: the window then chooses all of them together, and set gets the new list.
+  UI.blockPick = (label, now, onPick, mix = null) => {
+    const b = named(now);
     const button = h('button', { type: 'button', className: 'b-pick', 'aria-label': `${label}: ${b.name}`, 'aria-haspopup': 'dialog', onclick: async () => {
-      const got = await UI.chooseBlock(label, b);
+      if (mix) await UI.chooseBlocks(mix, b);
+      const got = mix ? null : await UI.chooseBlock(label, b);
       if (got && got !== b) onPick({ id: got.id, data: got.data });
       // Picking makes the panel again, and the keyboard should stay on this block.
       (button.isConnected ? button : [...document.querySelectorAll('.b-pick')].find(x => x.getAttribute('aria-label').startsWith(label + ':')))?.focus({ preventScroll: true });

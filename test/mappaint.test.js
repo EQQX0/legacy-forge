@@ -74,3 +74,32 @@ test('water has the same base blue as in the 3D view', () => {
   P.textures(atlas);
   assert.deepEqual([r, g, b].map(Math.round), [63, 118, 228]);
 });
+// A strip where each tile has a colour of its own, so what is drawn says which tile it came from.
+const marked = () => { const a = new Uint8ClampedArray(PSE.blockTextures.count * 1024); for (let i = 0; i < a.length; i += 4) { const t = i >> 10; a.set([t & 255, t >> 8, (i >> 6) % 16 * 16, 255], i); } return a; };
+const tileAt = (px, x, z, w = 16) => px[(z * w + x) * 4] + px[(z * w + x) * 4 + 1] * 256;
+test('each kind of head has its own picture, turned the way it was placed', () => {
+  P.textures(marked());
+  try {
+    for (let type = 0; type < 6; type++) assert.equal(tileAt(P.sprite(144 * 16 + 1, null, { type, rot: 0 }).px, 8, 8), PSE.blockTextures.skulls[type][0][0], 'kind ' + type);
+    const looks = [0, 4, 8, 12].map(rot => P.sprite(144 * 16 + 1, null, { type: 3, rot }).px.join());
+    assert.equal(new Set(looks).size, 4);
+  } finally { P.textures(atlas); }
+});
+test('a dragon head reaches over the block it looks at, across a chunk edge, but not over something as high', () => {
+  P.textures(marked());
+  try {
+    // rot: the way it looks. 0 is north, 4 east, 8 south and 12 west, as in the 3D view.
+    const land = (rot, wall) => { const a = chunk(0, 0, (x, z) => (x === 15 && z === 8 ? [144, 41] : wall && x === 14 && z === 8 ? [1, 41] : [1, 40])), b = chunk(1, 0, () => [1, 40]); a.datas[8 * 16 + 15] = 1; a.heads = new Map([[8 * 16 + 15, { type: 5, rot }]]); return P.paint([a, b]); };
+    const dragon = new Set(PSE.blockTextures.skulls[5].flat()), on = (m, cx, x, z) => { const px = P.detail(m, cx, 0); for (let i = 0; i < 256; i++) if (dragon.has(tileAt(px, x * 16 + (i & 15), z * 16 + (i >> 4), 256))) return true; return false; };
+    const seen = rot => { const m = land(rot); return [on(m, 0, 14, 8), on(m, 1, 0, 8), on(m, 0, 15, 7), on(m, 0, 15, 9)]; };
+    assert.deepEqual([0, 4, 8, 12].map(seen), [[false, false, true, false], [false, true, false, false], [false, false, false, true], [true, false, false, false]]);
+    assert.equal(on(land(12, true), 0, 14, 8), false);
+  } finally { P.textures(atlas); }
+});
+test('the kind and turn of a head come from the save', async () => {
+  const w = await PSE.terrain.open(fs.readdirSync(dir).map(name => ({ name, bytes: new Uint8Array(fs.readFileSync(path.join(dir, name))) }))), [cx, cz] = w.places(0).next().value, at = [cx * 16 + 3, 200, cz * 16 + 5];
+  const N = PSE.nbt, tile = N.C({ id: N.Str('minecraft:skull'), x: N.I(0), y: N.I(0), z: N.I(0), SkullType: N.B(5), Rot: N.B(12) });
+  w.paste(0, at, { w: 1, h: 1, l: 1, blocks: new Uint16Array([144]), data: new Uint8Array([1]), tiles: [tile] });
+  const c = [...w.columns(0, () => true)].find(k => k.x === cx && k.z === cz);
+  assert.deepEqual([...c.heads], [[5 * 16 + 3, { type: 5, rot: 12 }]]);
+});

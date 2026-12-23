@@ -12,17 +12,29 @@
   let atlas = null, version = 0;
   const sprites = new Map();
   // The pixels of the texture strip the 3D view uses, 16 wide. Without them the map is plain colours.
-  function textures(pixels) { atlas = pixels; sprites.clear(); version++; }
+  function textures(pixels) { atlas = pixels; sprites.clear(); reaching.clear(); version++; }
 
   // A block as it looks from above: 16 by 16 pixels, their average colour and how much of the square they cover.
   // It is cut from the same faces the 3D view draws, so a log or a stair is turned the way it lies there.
   // ring is what stands north, east, south and west of it, as id * 16 + data.
-  function sprite(key, ring) {
-    const id = key >> 4, data = key & 15, name = ring && joins(id) ? key + ':' + ring : key;
+  // The square a picture covers, in pixels: one block, or for a dragon head three by three with the head's own in the middle.
+  const ONE = { size: 16, off: 0 }, NINE = { size: 48, off: 16 }, reaching = new Map();
+  function wide(data, head) {
+    const name = data + '/' + head.rot;
+    if (!reaching.has(name)) {
+      const px = new Uint8ClampedArray(48 * 48 * 4);
+      if (atlas) draw(px, 144, data, null, PSE.blockTextures, head, NINE);
+      reaching.set(name, px);
+    }
+    return reaching.get(name);
+  }
+  // head: { type, rot } of a head, which its number does not say.
+  function sprite(key, ring, head) {
+    const id = key >> 4, data = key & 15, name = head ? `${key}h${head.type}/${head.rot}` : ring && joins(id) ? key + ':' + ring : key;
     let s = sprites.get(name);
     if (s) return s;
     const px = new Uint8ClampedArray(1024), tex = PSE.blockTextures;
-    if (atlas && tex) draw(px, id, data, name !== key && ring, tex);
+    if (atlas && tex) draw(px, id, data, !head && name !== key && ring, tex, head);
     let r = 0, g = 0, b = 0, a = 0;
     for (let i = 0; i < 1024; i += 4) { const k = px[i + 3]; r += px[i] * k; g += px[i + 1] * k; b += px[i + 2] * k; a += k; }
     let rgb, cover;
@@ -45,11 +57,12 @@
     sprites.set(name, s = { px, rgb, cover });
     return s;
   }
-  function draw(px, id, data, ring, tex) {
+  function draw(px, id, data, ring, tex, head, area = ONE) {
     const blocks = new Uint16Array(9), datas = new Uint8Array(9);
     blocks[4] = id; datas[4] = data;
     if (ring) [1, 5, 7, 3].forEach((o, i) => { blocks[o] = ring[i] >> 4; datas[o] = ring[i] & 15; });
-    const mesh = PSE.mesh.build({ w: 3, h: 1, l: 3, blocks, data: datas }, { origin: [-1, 0, -1], tex, color: PSE.blockColor, join: false });
+    const tiles = head ? [{ v: { id: { v: 'Skull' }, x: { v: 1 }, y: { v: 0 }, z: { v: 1 }, SkullType: { v: head.type }, Rot: { v: head.rot } } }] : [];
+    const mesh = PSE.mesh.build({ w: 3, h: 1, l: 3, blocks, data: datas, tiles }, { origin: [-1, 0, -1], tex, color: PSE.blockColor, join: false });
     const view = new DataView(mesh.bytes.buffer), u8 = mesh.bytes, quads = [];
     let cross = null;
     for (let q = 0; q + 6 <= mesh.count; q += 6) {
@@ -72,16 +85,16 @@
         return [gx, gz, a[key] - gx * a.x - gz * a.z];
       };
       const us = p.map(q => q.u), vs = p.map(q => q.v);
-      paste(px, tile, [...map('u'), ...map('v')], [Math.min(...us), Math.max(...us), Math.min(...vs), Math.max(...vs)], u8.subarray(at + 12, at + 15), u8[at + 11] & 16);
+      paste(px, tile, [...map('u'), ...map('v')], [Math.min(...us), Math.max(...us), Math.min(...vs), Math.max(...vs)], u8.subarray(at + 12, at + 15), u8[at + 11] & 16, area);
     }
   }
   // Water as the 3D view's shader colors it: one blue, lit by the picture, and the tint bytes compared with 64.
   const WATER = [63, 118, 228];
-  function paste(px, tile, m, [u0, u1, v0, v1], tint, water) {
-    for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) {
-      const u = m[0] * (x + .5) + m[1] * (z + .5) + m[2], v = m[3] * (x + .5) + m[4] * (z + .5) + m[5];
+  function paste(px, tile, m, [u0, u1, v0, v1], tint, water, { size, off } = ONE) {
+    for (let z = 0; z < size; z++) for (let x = 0; x < size; x++) {
+      const X = x + .5 - off, Z = z + .5 - off, u = m[0] * X + m[1] * Z + m[2], v = m[3] * X + m[4] * Z + m[5];
       if (u < u0 || u > u1 || v < v0 || v > v1) continue;
-      const from = ((tile * 16 + Math.min(15, Math.floor(v))) * 16 + Math.min(15, Math.floor(u))) * 4, o = (z * 16 + x) * 4, a = atlas[from + 3] / 255;
+      const from = ((tile * 16 + Math.min(15, Math.floor(v))) * 16 + Math.min(15, Math.floor(u))) * 4, o = (z * size + x) * 4, a = atlas[from + 3] / 255;
       if (!a) continue;
       for (let c = 0; c < 3; c++) px[o + c] = (water ? WATER[c] * (atlas[from + 2] / 255 / .855) * tint[c] / 64 : atlas[from + c] * tint[c] / 255) * a + px[o + c] * (1 - a);
       px[o + 3] = 255 * a + px[o + 3] * (1 - a);
@@ -129,8 +142,8 @@
   const PLAIN = [1, 1, 1];
   // A block in a biome is worked out once and used for every column like it: there are millions of columns.
   const layers = new WeakMap();
-  function layer(m, o, key, ring) {
-    const s = sprite(key, ring), f = tint(m, o, key) || PLAIN;
+  function layer(m, o, key, ring, head) {
+    const s = sprite(key, ring, head), f = tint(m, o, key) || PLAIN;
     let by = layers.get(s);
     if (!by) layers.set(s, by = new Map());
     let l = by.get(f);
@@ -146,7 +159,7 @@
     if (solid) out.bed = layer(m, o, top);
     else {
       if (c.at[i] >= 0) out.bed = layer(m, o, c.beds[i]);
-      if (!wet(c.ids[i])) out.top = layer(m, o, top, ring);
+      if (!wet(c.ids[i])) out.top = layer(m, o, top, ring, c.heads?.get(i));
     }
     if (water >= 0) {
       const depth = c.at[i] >= 0 ? water - c.at[i] : 14;
@@ -217,7 +230,26 @@
         pixels[q + 3] = 255;
       }
     }
+    snouts(m, cx, cz, pixels);
     return pixels;
+  }
+  // A dragon head reaches over the blocks beside it, also from the chunk next door, where nothing is as high as the head.
+  function snouts(m, cx, cz, pixels) {
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      const c = m.at.get(cx + dx + ',' + (cz + dz));
+      if (c?.heads) for (const [i, head] of c.heads) {
+        const left = dx * 16 + (i & 15) - 1, top = dz * 16 + (i >> 4) - 1;
+        if (head.type !== 5 || left > 15 || top > 15 || left < -2 || top < -2) continue;
+        const px = wide(c.datas[i], head);
+        for (let z = 0; z < 48; z++) for (let x = 0; x < 48; x++) {
+          const a = px[(z * 48 + x) * 4 + 3] / 255, X = left * 16 + x, Z = top * 16 + z;
+          if (!a || X < 0 || Z < 0 || X > 255 || Z > 255 || (x >> 4 === 1 && z >> 4 === 1)) continue;
+          if (m.tops[(cz * 16 - m.z + (Z >> 4)) * m.w + cx * 16 - m.x + (X >> 4)] >= c.tops[i]) continue;
+          for (let q = (Z * 256 + X) * 4, p = (z * 48 + x) * 4, n = 0; n < 3; n++) pixels[q + n] += (px[p + n] - pixels[q + n]) * a;
+          pixels[(Z * 256 + X) * 4 + 3] = 255;
+        }
+      }
+    }
   }
   PSE.mappaint = { paint, detail, sprite, textures, hides, version: () => version };
 })();

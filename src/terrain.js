@@ -144,6 +144,17 @@
     if (list === undefined) remembered.set(c, list = extras(c)?.tag.v.TileEntities.v || null);
     return list;
   }
+  // The heads among a chunk's top blocks, by column: what kind each is and how it is turned, which is saved beside the blocks.
+  function headsOn(c, { ids, tops }) {
+    if (!ids.includes(144)) return null;
+    const out = new Map();
+    for (const { v } of tilesIn(c) || []) {
+      if (!v.SkullType || !v.x || !v.y || !v.z) continue;
+      const i = (v.z.v & 15) * 16 + (v.x.v & 15);
+      if (ids[i] === 144 && tops[i] === v.y.v) out.set(i, { type: v.SkullType.v, rot: v.Rot?.v || 0 });
+    }
+    return out;
+  }
   // Changes are made on a fresh read, never on what tilesIn remembers.
   function withExtras(c, fn) {
     const e = extras(c);
@@ -451,11 +462,11 @@
           if (k.dim !== dim) continue;
           if (max < 255) {
             const top = lowered(k, 'raw', max);
-            yield { ...top, ...(top.below ||= under(k.raw, top, hides)), x: k.x, z: k.z, made: !!k.base, biomes: PSE.biomes?.read(k.raw) || null };
+            yield { ...top, ...(top.below ||= { ...under(k.raw, top, hides), heads: headsOn(k.raw, top) }), x: k.x, z: k.z, made: !!k.base, biomes: PSE.biomes?.read(k.raw) || null };
             continue;
           }
           const top = (k.surface ||= surface(k.raw, k.x, k.z));
-          if (k.underOf !== k.raw) { k.underOf = k.raw; k.below = under(k.raw, top, hides); }
+          if (k.underOf !== k.raw) { k.underOf = k.raw; k.below = { ...under(k.raw, top, hides), heads: headsOn(k.raw, top) }; }
           yield { ...top, ...k.below, x: k.x, z: k.z, made: !!k.base, biomes: PSE.biomes?.read(k.raw) || null };
         }
       },
