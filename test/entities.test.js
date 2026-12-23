@@ -236,3 +236,20 @@ test('a hologram is added, changed and taken away, and nothing else in the save 
   E.setHologram(c, b, null);
   assert.deepEqual([mine(), all(), E.holograms(c).length], [[], n, had]);
 });
+test('health comes with the most a mob can have: saved, normal for its kind, or unknown', async () => {
+  const c = await load(), E = PSE.entities, N = PSE.nbt, put = (id, health, extra = {}) => { const r = E.add(c, { id: 'minecraft:' + id, pos: [5.5, 20, 5.5], ...(health && { health }), ...extra }); return r; };
+  const hp = r => { const o = E.options(r); return [o.health, o.maxHealth, o.alive]; };
+  assert.deepEqual(hp(put('villager')), [null, 20, true]);
+  const v = put('villager', 40);
+  assert.deepEqual(hp(v), [40, 40, true]);
+  v.v.Health = N.F(20);
+  assert.deepEqual(hp(v), [20, 40, true]);
+  const hurt = put('zombie'); hurt.v.Health = N.F(10);
+  assert.deepEqual(hp(hurt), [10, 20, true]);
+  hurt.v.Health = N.F(50);
+  assert.deepEqual(hp(hurt), [50, null, true]);
+  assert.deepEqual([hp(put('slime', null, { size: 3 })), hp(put('horse')), hp(put('item_frame'))], [[null, 16, true], [null, null, true], [null, null, false]]);
+  // Every mob that can be added has a number, apart from those that get their own.
+  require('../data/catalog');
+  assert.deepEqual(PSE.catalog.mobs.filter(m => E.normalHealth(m, 1) == null).map(m => m.slice(10)), ['donkey', 'horse', 'llama', 'mule', 'ender_crystal']);
+});

@@ -162,7 +162,7 @@
     const out = [];
     if (!M.hide.has('player')) for (const f of playerFiles()) {
       const p = P.read(A().get(f));
-      if (p.dim === d.id && p.pos.length === 3) out.push({ key: f, file: f, player: true, title: label(f), pos: p.pos, icon: 'mob/player' });
+      if (p.dim === d.id && p.pos.length === 3) out.push({ key: f, file: f, player: true, title: label(f), health: p.health, maxHealth: p.maxHealth, pos: p.pos, icon: 'mob/player' });
     }
     if (A().has(d.file)) E.list(E.read(A().get(d.file))).forEach((m, i) => {
       if (m.pos.length !== 3 || M.hide.has(kindOf(m.id))) return;
@@ -213,21 +213,22 @@
       return h('div', { className: 'wm-gear-cell' }, b, h('span', {}, text));
     }));
   }
+  const heartsOf = o => (o.health ?? o.maxHealth) != null ? UI.hearts(o.health ?? o.maxHealth, o.maxHealth) : '';
   function entityOptions(d, t) {
-    const o = t.opts, name = h('input', { value: o.name, placeholder: 'No name' }), hp = h('input', { type: 'number', min: 1, max: 1024, value: o.health ?? '', placeholder: 'Normal' });
+    const o = t.opts, name = h('input', { value: o.name, placeholder: 'No name' }), half = o.health == null ? '' : String(Math.round(o.health * 50) / 100), hp = h('input', { type: 'number', min: .5, max: 512, step: 'any', value: half, placeholder: 'Normal' });
     const boxes = {};
     const flags = [['Invulnerable', 'Cannot be hurt'], ['NoAI', 'Frozen (no AI)'], ['Silent', 'Silent'], ['NoGravity', 'No gravity'], ['CustomNameVisible', 'Always show name'], ['Invisible', 'Invisible'], ['Small', 'Small'], ['baby', 'Baby']].filter(([k]) => (k !== 'baby' || E.canBaby(t.id)) && (k !== 'Small' || t.id === 'minecraft:armor_stand'))
       .map(([k, text]) => h('label', { className: 'check' }, boxes[k] = h('input', { type: 'checkbox', role: 'switch', checked: o[k] }), text));
     const save = () => {
       const ch = {};
       if (name.value !== o.name) ch.name = name.value;
-      if (hp.value !== '' && +hp.value !== o.health) ch.health = +hp.value;
+      if (hp.value !== '' && hp.value !== half) ch.health = hp.value * 2;
       for (const [k, b] of Object.entries(boxes)) if (b.checked !== o[k]) ch[k] = b.checked;
       if (!Object.keys(ch).length) return;
       change(d, t, `Changed ${t.title}`, (c, ref) => E.setOptions(ref, ch));
     };
     for (const f of [name, hp, ...Object.values(boxes)]) f.onchange = () => setTimeout(save);
-    return [UI.field('Name', name), UI.field('Health', hp), h('div', { className: 'wm-flags' }, flags),
+    return [UI.field('Name', name), ...(o.alive ? [heartsOf(o), UI.field('Hearts', hp)] : []), h('div', { className: 'wm-flags' }, flags),
       h('div', { className: 'row' },
         h('button', { type: 'button', onclick: () => change(d, t, `Copied ${t.title}`, (c, ref) => E.duplicate(c, ref)) }, 'Make a copy')),
       ...(kindOf(t.id) === 'decor' && t.id !== 'minecraft:armor_stand' ? [] : [h('h3', {}, 'Armor and held items'),
@@ -338,14 +339,20 @@
   // Health, size and gear for a mob that is about to be added. Returns the form and a reader for its values.
   function mobExtras() {
     const num = (placeholder, min, max) => h('input', { type: 'number', min, max, placeholder });
-    const health = num('Normal', 1, 1024), size = num('Normal', 0, 16), gear = {}, slots = h('div', {});
+    const health = num('Normal', .5, 512), size = num('Normal', 0, 16), row = h('div', {}), gear = {}, slots = h('div', {});
     const paint = () => slots.replaceChildren(gearSlots(() => gear, (k, item) => { gear[k] = item; paint(); }));
     paint();
     const sizeField = UI.field('Size', size);
-    const form = h('details', { className: 'wm-more', open: true }, h('summary', {}, 'Armor, held items, health'),
-      h('div', { className: 'wm-more-fields' }, slots, UI.field('Health', health), sizeField));
-    const read = () => ({ health: +health.value || null, size: size.value === '' ? null : +size.value, gear });
-    return { form, read, sizeField };
+    const form = h('details', { className: 'wm-more', open: true }, h('summary', {}, 'Armor, held items, hearts'),
+      h('div', { className: 'wm-more-fields' }, slots, row, UI.field('Hearts', health), sizeField));
+    health.step = 'any';
+    // The hearts it will have: the ones typed, or the normal ones of this mob.
+    let mob = '';
+    const count = () => { const hp = +health.value > 0 ? PSE.limits.health(health.value * 2) : E.normalHealth(mob, size.value === '' ? null : +size.value); row.replaceChildren(hp == null ? '' : UI.hearts(hp, hp)); };
+    health.oninput = size.oninput = count;
+    const setMob = id => { mob = id; count(); };
+    const read = () => ({ health: +health.value * 2 || null, size: size.value === '' ? null : +size.value, gear });
+    return { form, read, sizeField, setMob };
   }
 
   // Buildings are worked on from this page too: the same row of tools switches to them.
@@ -520,7 +527,7 @@
               : h('button', { type: 'button', className: 'danger', onclick: () => remove(d, t) }, 'Delete'),
             h('button', { type: 'button', onclick: () => { M.sel = null; show(); } }, 'Close')),
           t.villager ? h('button', { type: 'button', className: 'primary vl-jump', onclick: () => below.scrollIntoView({ block: 'start' }) }, 'Trades and loadouts') : '',
-          ...(t.player ? [] : entityOptions(d, t)));
+          ...(t.player ? [heartsOf(t)] : entityOptions(d, t)));
       } else if (spot) {
         // The marker sits on the whole block that was pressed.
         const mid = [Math.floor(spot[0]) + .5, Math.floor(spot[1]) + .5];
@@ -535,6 +542,7 @@
         type.onchange = () => {
           babyField.hidden = !E.canBaby(type.value);
           more.sizeField.hidden = !/slime|magma_cube/.test(type.value);
+          more.setMob(type.value);
         };
         type.onchange();
         const words = h('input', { placeholder: 'Text to show', maxLength: 60 });

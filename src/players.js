@@ -124,7 +124,9 @@
     if (!a) list.v.push(a = N.C({ ID: N.I(ATTR['generic.maxHealth']) }));
     a.v.Base = N.D(hp);
   }
+  const maxHealth = v => num(attr(v, 'generic.maxHealth')?.v.Base, null);
   PSE.players = {
+    maxHealth,
     itemFromTag, itemToTag, fxToTag, fxFromTag, patch, setMaxHealth, baseAttrs,
     // Player files with the host's first. The save does not say who that is, so the name comes from the person using the site.
     // The game writes the players who are in the world when it saves it, next to level.dat in [file, time].

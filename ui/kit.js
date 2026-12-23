@@ -417,6 +417,20 @@
     return el;
   });
   UI.colored = colored;
+  // Health as a row of hearts with "5/10" beside it. Both are health, two to a heart. More than ten hearts are shown as ten, filled by the share that is left.
+  const HEART = ['.XXX.XXX.', 'XRRRXRRRX', 'XRWRRRRRX', 'XRRRRRRRX', 'XRRRRRRRX', '.XRRRRRX.', '..XRRRX..', '...XRX...', '....X....'];
+  UI.hearts = (now, max = null) => {
+    const n = x => String(Math.round(x * 50) / 100), all = max ?? now, count = Math.max(1, Math.min(10, Math.ceil(all / 2))), full = Math.min(count, all > 20 ? Math.ceil(now / all * 20) / 2 : Math.ceil(now) / 2);
+    const cv = h('canvas', { width: count * 8 + 1, height: 9, 'aria-hidden': 'true' }), g = cv.getContext('2d');
+    for (let i = 0; i < count; i++) HEART.forEach((row, y) => [...row].forEach((c, x) => {
+      if (c === '.') return;
+      g.fillStyle = c === 'X' ? '#000' : i + (x < 5 ? .5 : 1) > full ? '#4a3a3a' : c === 'W' ? '#ffc8c8' : '#ff1313';
+      g.fillRect(i * 8 + x, y, 1, 1);
+    }));
+    cv.style.width = cv.width * 2 + 'px';
+    const text = max == null ? n(now) : `${n(now)}/${n(max)}`;
+    return h('div', { className: 'hearts', role: 'img', 'aria-label': `${text} hearts` }, cv, h('span', {}, text));
+  };
   const showTip = (at, it) => {
     hideTip();
     tip.replaceChildren(...PSE.variants.tooltip(it).map(l => h('div', { className: 't-' + l.kind + (l.kind === 'name' && it.ench?.length ? ' t-magic' : '') }, colored(l.text))));

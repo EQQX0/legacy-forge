@@ -111,9 +111,20 @@
     listFor(c, pos).push(ref);
   }
   const FLAGS = ['Invulnerable', 'NoAI', 'Silent', 'NoGravity', 'CustomNameVisible', 'Invisible', 'Small'];
+  // The health the game gives a mob, two to a heart. Horses, donkeys, mules and llamas each get their own, so they are not here.
+  const NORMAL = {};
+  for (const [hp, names] of Object.entries({ 3: 'rabbit fish cod salmon pufferfish tropicalfish', 4: 'chicken snowman', 6: 'bat parrot', 8: 'endermite sheep silverfish wolf', 10: 'cat cow dolphin ghast mooshroom ocelot pig squid', 12: 'cave_spider', 14: 'vex',
+    15: 'skeleton_horse zombie_horse', 16: 'spider', 20: 'armor_stand blaze creeper drowned husk panda phantom skeleton stray villager wandering_trader wither_skeleton zombie zombie_pigman zombie_villager', 24: 'evocation_illager pillager vindication_illager',
+    26: 'witch', 30: 'guardian polar_bear shulker turtle', 40: 'enderman', 80: 'elder_guardian', 100: 'giant ravager villager_golem', 200: 'ender_dragon', 300: 'wither' })) for (const n of names.split(' ')) NORMAL[n] = +hp;
+  // size: of a slime or magma cube, as it is saved.
+  const normalHealth = (id, size = null) => { const k = String(id).replace('minecraft:', ''); return /^(slime|magma_cube)$/.test(k) ? (size == null ? null : (size + 1) ** 2) : NORMAL[k] ?? null; };
   function options(ref) {
     const v = ref.v, o = { name: v.CustomName?.v || '', health: v.Health ? Number(v.Health.v) : null };
     for (const k of FLAGS) o[k] = !!v[k]?.v;
+    // The most it can have. Null when it is not known, and "alive" tells whether it has health at all.
+    const normal = normalHealth(v.id?.v || '', v.Size ? Number(v.Size.v) : null), most = PSE.players.maxHealth(v);
+    o.maxHealth = most ?? (o.health == null || o.health <= normal ? normal : null);
+    o.alive = most != null || normal != null || /(slime|magma_cube|horse|donkey|mule|llama)$/.test(v.id?.v || '');
     o.baby = usesIsBaby(v.id?.v || '') ? !!v.IsBaby?.v : (v.Age ? Number(v.Age.v) < 0 : false);
     return o;
   }
@@ -168,5 +179,5 @@
     ref: e, raw: e, id: e.v.id?.v || '?', name: e.v.CustomName?.v || '',
     pos: (e.v.Pos?.v || []).map(x => x.v), health: e.v.Health ? Number(e.v.Health.v) : null,
   })));
-  PSE.entities = { holograms, setHologram, read, write, add, remove, move, list, options, setOptions, duplicate, villager, setVillager, gear, setGear, canBaby };
+  PSE.entities = { normalHealth, holograms, setHologram, read, write, add, remove, move, list, options, setOptions, duplicate, villager, setVillager, gear, setGear, canBaby };
 })();
