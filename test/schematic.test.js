@@ -60,3 +60,15 @@ test('its chunks cover the building and the grass around it, as tall as what is 
   const home = chunks.find(c => c.x === 0 && c.z === 0);
   assert.deepEqual([home.tops[0], home.tops[1], home.tops[2]], [3, 1, 0]);
 });
+test('a damaged file says so, and a chest with no place is left out', async () => {
+  require('../src/schem.js');
+  const N = PSE.nbt, F = PSE.schematic;
+  const file = (extra, tiles = []) => N.write('Schematic', N.C({ Width: N.S(1), Height: N.S(1), Length: N.S(1), Blocks: { t: 7, v: new Uint8Array([54]) }, Data: { t: 7, v: new Uint8Array(1) },
+    TileEntities: N.List(10, tiles), ...extra }));
+  const s = await F.read(file({}, [N.C({ id: N.Str('Chest') }), N.C({ id: N.Str('Chest'), x: N.I(0), y: N.I(0), z: N.I(0) })]));
+  assert.equal(s.tiles.length, 1);
+  F.rotate(s);
+  const noHeight = N.write('Schematic', N.C({ Width: N.S(1), Length: N.S(1), Blocks: { t: 7, v: new Uint8Array(1) } }));
+  await assert.rejects(F.read(noHeight), /damaged/);
+  await assert.rejects(F.read(N.write('', N.C({ Regions: N.C({ a: N.C({}) }) }))), /damaged/);
+});

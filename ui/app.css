@@ -154,6 +154,7 @@ footer .by{display:block;width:fit-content;margin:0 auto 10px;padding:0 24px 10p
 .getfile code{background:#e6e6e6;padding:0 4px;overflow-wrap:anywhere}
 
 .wm-terrain{position:absolute;image-rendering:pixelated;pointer-events:none;max-width:none;height:auto}
+.wm-detail{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .wm-rect{position:absolute;box-sizing:border-box;border:2px solid #ffe14d;background:rgba(255,225,77,.25);pointer-events:none;z-index:4}
 .wm-rect[hidden]{display:none}
 .wm-off{opacity:.35;pointer-events:none}
@@ -236,9 +237,11 @@ footer .by{display:block;width:fit-content;margin:0 auto 10px;padding:0 24px 10p
 .b-swatch{display:inline-block;width:16px;height:16px;margin-right:8px;vertical-align:-3px;border:1px solid #000}
 .b-bad{color:#9b1c1c;font-weight:700}
 .w3{margin-top:12px}
-.w3-canvas{display:block;width:100%;height:min(70vh,720px);min-height:420px;background:#87b8eb;border:2px solid #000;cursor:grab;touch-action:none}
+.w3-canvas{display:block;width:100%;height:min(70vh,720px);min-height:min(420px,80vh);background:#87b8eb;border:2px solid #000;cursor:grab;touch-action:none}
 .w3-canvas:active{cursor:grabbing}
 .w3-bar{margin-top:10px;align-items:center}
+.w3-tune{margin-top:10px}
+.w3-tune label.f{flex:0 0 180px}
 .w3-stage{position:relative}
 .w3-canvas.grip{cursor:pointer}
 .w3-canvas:focus-visible{outline:3px solid #ffc81e;outline-offset:-3px}

@@ -3,8 +3,9 @@ const assert = require('node:assert');
 globalThis.window = globalThis;
 require('../src/nbt.js');
 require('../src/mesh.js');
+require('../data/blocktex.js');
 const N = PSE.nbt, M = PSE.mesh;
-const tex = { map: { 1: [99, 99, 99] }, chests: { 130: [40, 41, 42] } }, color = () => [1, 2, 3];
+const tex = { map: { 1: [99, 99, 99] }, chests: { 130: [40, 41, 42] }, models: PSE.blockTextures.models }, color = () => [1, 2, 3];
 // Vertices of a small scene, as {x, y, z, tile}, in sixteenths of a block from the middle block's corner.
 function scene(cells, tiles = []) {
   const W = 7, s = { w: W, h: 7, l: W, blocks: new Uint16Array(W * 7 * W), data: new Uint8Array(W * 7 * W), tiles };
@@ -78,7 +79,8 @@ for (const [data, face, where] of [[2, 'north', v => v.z === 1], [3, 'south', v 
 }
 test('a lantern on the floor is a body with a smaller cap', () => {
   const vs = scene([[3, 3, 3, 349, 0]]);
-  assert.deepEqual(range(vs, 'y'), [0, 9]);
+  // The handle stands on the cap, as in the game's model.
+  assert.deepEqual(range(vs, 'y'), [0, 11]);
   assert.ok(vs.some(v => v.y === 7 && v.x === 5) && vs.some(v => v.y === 9 && v.x === 6));
 });
 test('a hanging lantern reaches the block above on its chain', () => {
@@ -126,11 +128,12 @@ test('head and foot halves use their own tops', () => {
   assert.ok(bed(2).some(v => v.tile === 200 + 14 * 8 + 1));
   assert.ok(!bed(2).some(v => v.tile === 200 + 14 * 8));
 });
-tex.rod = { rod: 70, base: 71 };
 for (const [data, way, axis, plate] of [[0, 'down', 'y', [15, 16]], [1, 'up', 'y', [0, 1]], [2, 'north', 'z', [15, 16]], [3, 'south', 'z', [0, 1]], [4, 'west', 'x', [15, 16]], [5, 'east', 'x', [0, 1]]]) {
   test(`an end rod pointing ${way} has its plate at the other end`, () => {
     const vs = scene([[3, 3, 3, 198, data]]);
-    assert.deepEqual(range(vs.filter(v => v.tile === 71), axis), plate);
+    // The plate is the part four sixteenths wide; the rod is two.
+    const across = axis === 'x' ? 'z' : 'x';
+    assert.deepEqual(range(vs.filter(v => v[across] === 6 || v[across] === 10), axis), plate);
     assert.deepEqual(range(vs, axis), [0, 16]);
   });
 }

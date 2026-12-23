@@ -413,3 +413,32 @@ test('a tall solid mix fits in its chunks, and reads back after export', async (
   again.fill(0, [0, 100, 0], [0, 100, 0], 57, 0);
   assert.equal(again.get(0, 0, 100, 0).id, 57); assert.equal(again.get(0, 1, 100, 0).id, now.blocks[(40 * 32 + 16) * 32 + 17]);
 });
+test('the ground of a preview is the top block of every column, whatever shape the building has', async () => {
+  const w = await T.open(files()), size = { w: 21, h: 9, l: 19 };
+  w.fill(0, [0, 38, 0], [6, 48, 6], 35, 1);
+  for (const [air, mask, y0] of [[false, false, 36], [true, false, 36], [false, true, 36], [false, false, 90], [false, true, 40]]) {
+    const n = size.w * size.h * size.l, s = { ...size, blocks: new Uint16Array(n), data: new Uint8Array(n), tiles: [], ...(mask ? { mask: new Uint8Array(n) } : {}) };
+    for (let y = 0; y < s.h; y++) for (let z = 0; z < s.l; z++) for (let x = 0; x < s.w; x++) {
+      const o = (y * s.l + z) * s.w + x, r = Math.hypot(x - 10, z - 9) + y;
+      if (r < 7) s.blocks[o] = 57; if (mask && r < 9) s.mask[o] = r < 7 ? 1 : 3;
+    }
+    const p = w.preview(0, [-40, -40], [60, 60], { paste: { origin: [-5, y0, -4], s, air } }), plain = new Map([...w.preview(0, [-40, -40], [60, 60]).surfaces(0)].map(c => [c.x + ',' + c.z, c]));
+    let apart = 0;
+    for (const c of p.surfaces(0)) {
+      if (c === plain.get(c.x + ',' + c.z)) { apart++; continue; }
+      for (let i = 0; i < 256; i++) {
+        const x = c.x * 16 + (i & 15), z = c.z * 16 + (i >> 4); let y = 255;
+        while (y >= 0 && !p.get(0, x, y, z).id) y--;
+        assert.deepEqual([c.tops[i], c.ids[i]], [y, y < 0 ? 0 : p.get(0, x, y, z).id], [air, mask, y0, x, z].join());
+      }
+    }
+    assert.ok(apart > 10, 'chunks the building does not touch are the same ones as before');
+  }
+});
+test('the top of a tall plant is read as the kind of the half under it', async () => {
+  const w = await T.open(files());
+  w.fill(0, [3, 100, 5], [3, 100, 5], 175, 2);
+  w.fill(0, [3, 101, 5], [3, 101, 5], 175, 8);
+  const c = [...w.surfaces(0)].find(c => c.x === 0 && c.z === 0), i = 5 * 16 + 3;
+  assert.deepEqual([c.tops[i], c.ids[i], c.datas[i]], [101, 175, 10]);
+});

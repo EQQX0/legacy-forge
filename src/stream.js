@@ -14,21 +14,25 @@
   // What to build next, most wanted first, and the level every chunk in reach is meant to have (the list's .levels, by chunk key).
   // entries have x, z, key and high (the highest block); have(entry) is the level drawn now (2 for none); inView(entry) says whether the camera
   // can see it; hasFlat(entry) whether a flat mesh is there. ctx can give reach (how far the fog lets anything show) and avg0 and avg1, the
-  // average size of meshes built so far. The order is: near and in view, in view farther out, near but not in view (so turning is smooth), the
+  // average size of meshes built so far, and size(entry, level) the real size of one that has been built, or -1. What is planned stays under what
+  // trim() goes down to: aiming at the limit itself would throw chunks out and put them back on every look. The order is: near and in view, in view farther out, near but not in view (so turning is smooth), the
   // rest, then flat meshes for detail that has been pushed out by the budget. Gives at most c.queue.
   function plan(entries, eye, have, inView, c = config, hasFlat = () => false, ctx = {}) {
-    const reach = ctx.reach || c.reach, avg0 = Math.max(ctx.avg0 || c.guess0, 500), avg1 = Math.max(ctx.avg1 || c.guess1, 300), cand = [];
+    const reach = ctx.reach || c.reach, avg0 = Math.max(ctx.avg0 || c.guess0, 500), avg1 = Math.max(ctx.avg1 || c.guess1, 300), cand = [], sizeOf = ctx.size || (() => -1), all = c.budget * c.evict;
     for (const e of entries) {
       const dx = e.x * 16 + 8 - eye[0], dz = e.z * 16 + 8 - eye[2], dy = (e.high || 0) / 2 - eye[1], dist = Math.hypot(dx, dy, dz), had = have(e);
       if (dist > reach * (had < 2 ? c.hold : 1)) continue;
       cand.push({ e, dist, had, rank: dist * (had === 0 ? .9 : had === 1 ? .95 : 1) });
     }
     cand.sort((a, b) => a.rank - b.rank);
-    const levels = new Map(), cap0 = c.budget * c.share, out = [];
-    let s0 = 0, s1 = 0;
+    const levels = new Map(), cap0 = all * c.share, out = [];
+    let s0 = 0, s1 = 0, full0 = false, full1 = false;
     for (const it of cand) {
-      let level = 2;
-      if (s0 + avg0 <= cap0) { level = 0; s0 += avg0; } else if (s0 + s1 + avg1 <= c.budget) { level = 1; s1 += avg1; }
+      let level = 2, b0 = sizeOf(it.e, 0), b1 = sizeOf(it.e, 1);
+      if (b0 < 0) b0 = avg0;
+      if (b1 < 0) b1 = avg1;
+      // Once one does not fit, nothing farther gets that level either, so there is one edge and not a scatter of small chunks past it.
+      if (!full0 && s0 + b0 <= cap0) { level = 0; s0 += b0; } else { full0 = true; if (!full1 && s0 + s1 + b1 <= all) { level = 1; s1 += b1; } else full1 = true; }
       levels.set(it.e.key, level);
       const { e, dist, had } = it;
       // Wanted better than drawn, or detail pushed out by the budget that has no flat mesh yet.
@@ -46,13 +50,12 @@
   // expendable are let go, down to a little under the limit so it does not trim on every upload.
   // An owner has rank(id) (higher is let go first, null or -Infinity never) and release(id), which must call remove().
   class Ledger {
-    constructor(limit) { this.limit = limit; this.entries = new Map(); this.total = 0; this.peak = 0; this.released = 0; this.owners = new Set(); }
+    constructor(limit) { this.limit = limit; this.entries = new Map(); this.total = 0; this.peak = 0; this.released = 0; }
     key(owner, id) { return owner.uid + ':' + id; }
     add(owner, id, bytes) {
       const k = this.key(owner, id), old = this.entries.get(k);
       if (old) this.total -= old.bytes;
       this.entries.set(k, { owner, id, bytes });
-      this.owners.add(owner);
       this.total += bytes;
       this.peak = Math.max(this.peak, this.total);
     }
@@ -86,15 +89,24 @@
   }
   let uids = 0;
 
+  // The order corners are drawn in is the same for every mesh, so each graphics context has one list of it, as long as its largest mesh needs.
+  const orders = new WeakMap();
+  function order(gl, faces) {
+    let o = orders.get(gl);
+    if (!o) orders.set(gl, o = { buf: gl.createBuffer(), faces: 0 });
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, o.buf);
+    if (o.faces < faces) { o.faces = Math.max(8192, o.faces * 2, faces); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, PSE.mesh.corners(o.faces), gl.STATIC_DRAW); }
+  }
   // The pieces of one 3D view that live on the graphics card: for each chunk key, its mesh at level 0 and at level 1, and one flat list in
   // drawing order. gl is that view's own context (contexts cannot share buffers, so two views hold two copies). ledger keeps the books.
   function residency(gl, ledger, { name = 'view', rank = () => 0, lost = () => {} } = {}) {
-    const self = { uid: ++uids + name, list: [], byKey: new Map(), gl, lostKeys: [], version: 0 };
+    const self = { uid: ++uids + name, list: [], byKey: new Map(), gl, lostKeys: [], version: 0, opened: 0 };
     const id = (key, level) => key + '#' + level;
     function make(split) {
       const vao = gl.createVertexArray(), buf = gl.createBuffer();
       gl.bindVertexArray(vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, split.bytes, gl.STATIC_DRAW);
+      order(gl, split.bytes.byteLength / 64);
       for (let i = 0; i < 4; i++) gl.enableVertexAttribArray(i);
       gl.vertexAttribPointer(0, 3, gl.SHORT, false, 16, 0);
       gl.vertexAttribIPointer(1, 1, gl.UNSIGNED_SHORT, 16, 6);
@@ -103,10 +115,16 @@
       gl.bindVertexArray(null);
       return { vao, buf };
     }
+    // Both say which cubes are open inside, in the same way (see caves.links).
+    const sameLinks = (a, b) => a === b || (!!a && !!b && a.length === b.length && a.every((v, i) => v === b[i]));
     // Puts a mesh on the card. The one it replaces is let go after, so nothing is missing from the screen in between.
     self.put = (key, level, split, box, extra = {}) => {
+      if (PSE.caves) for (const p of split.parts) p.span ??= PSE.caves.span(p);
       const made = make(split), m = { ...extra, ...made, key, level, parts: split.parts, box, bytes: split.bytes.byteLength, glass: split.parts.some(p => p.glass), seen: false };
+      const was = self.byKey.get(key), before = was && (was[0] || was[1]), opened = self.opened;
       self.drop(key, level);
+      // opened counts the changes that can bring something hidden into sight. A chunk that is new, or built again as it was, is not one.
+      self.opened = opened + (before && !sameLinks(before.links, m.links) ? 1 : 0);
       self.version++;
       let slots = self.byKey.get(key);
       if (!slots) self.byKey.set(key, slots = [null, null]);
@@ -122,8 +140,9 @@
       const slots = self.byKey.get(key), m = slots?.[level];
       if (!m) return false;
       slots[level] = null;
+      m.gone = true;
       self.version++;
-      if (!slots[0] && !slots[1]) self.byKey.delete(key);
+      if (!slots[0] && !slots[1]) { self.byKey.delete(key); if (m.links) self.opened++; }
       self.list.splice(self.list.indexOf(m), 1);
       if (!self.gone) { gl.deleteVertexArray(m.vao); gl.deleteBuffer(m.buf); }
       ledger.remove(self, id(key, level));
@@ -137,12 +156,12 @@
     self.lose = () => {
       self.gone = true;
       self.lostKeys = self.list.map(m => ({ key: m.key, level: m.level }));
-      for (const m of self.list) ledger.remove(self, id(m.key, m.level));
-      self.list.length = 0; self.byKey.clear(); self.version++;
+      for (const m of self.list) { m.gone = true; ledger.remove(self, id(m.key, m.level)); }
+      self.list.length = 0; self.byKey.clear(); self.version++; self.opened++;
       return self.lostKeys;
     };
     // A new context: pieces are put on it again by the caller, from what lose() listed.
-    self.restore = newGl => { gl = newGl; self.gl = newGl; self.gone = false; const keys = self.lostKeys; self.lostKeys = []; return keys; };
+    self.restore = newGl => { gl = newGl; if (self.gone) orders.delete(gl); self.gl = newGl; self.gone = false; const keys = self.lostKeys; self.lostKeys = []; return keys; };
     // Lets everything go, with the card.
     self.dispose = () => {
       if (!self.gone) for (const m of self.list) { gl.deleteVertexArray(m.vao); gl.deleteBuffer(m.buf); }
@@ -157,9 +176,14 @@
   function overview(world, dim, { color, tile = config.tile, step = 1, signature = null } = {}) {
     const chunks = new Map(), tiles = new Map();
     const sigOf = c => (signature ? signature(c) : null);
+    let emptied = [];
     const tileKey = (tx, tz) => tx + ',' + tz;
-    function read() {
+    // next: the world as it is now, when it is another one than before.
+    function read(next) {
+      biomes.clear();
+      if (next) world = next;
       let changed = 0;
+      nx = NaN;
       const seen = new Set();
       for (const c of world.surfaces(dim)) {
         const k = c.x + ',' + c.z, tx = Math.floor(c.x / tile), tz = Math.floor(c.z / tile), tk = tileKey(tx, tz);
@@ -175,16 +199,45 @@
       for (const k of [...chunks.keys()]) if (!seen.has(k)) {
         chunks.delete(k);
         const c = k.split(',').map(Number), t = tiles.get(tileKey(Math.floor(c[0] / tile), Math.floor(c[1] / tile)));
-        if (t) { t.chunks.delete(k); t.sigs.delete(k); t.have = null; if (!t.chunks.size) tiles.delete(t.key); }
+        if (t) { t.chunks.delete(k); t.sigs.delete(k); t.have = null; if (!t.chunks.size) { tiles.delete(t.key); emptied.push(t.key); } }
       }
       return changed;
     }
-    const heightAt = (x, z) => { const c = chunks.get((x >> 4) + ',' + (z >> 4)); return c ? c.tops[(z & 15) * 16 + (x & 15)] : -1; };
-    const idAt = (x, z) => { const c = chunks.get((x >> 4) + ',' + (z >> 4)); return c ? c.ids[(z & 15) * 16 + (x & 15)] : 0; };
+    // Columns are asked for side by side, so the chunk is nearly always the one of the time before.
+    let nx = NaN, nz = NaN, near = null;
+    const at = (x, z) => { const cx = x >> 4, cz = z >> 4; if (cx !== nx || cz !== nz) { nx = cx; nz = cz; near = chunks.get(cx + ',' + cz); } return near; };
+    const heightAt = (x, z) => { const c = at(x, z); return c ? c.tops[(z & 15) * 16 + (x & 15)] : -1; };
+    const idAt = (x, z) => { const c = at(x, z); return c ? c.ids[(z & 15) * 16 + (x & 15)] : 0; };
+    const dataAt = (x, z) => at(x, z)?.datas?.[(z & 15) * 16 + (x & 15)] || 0;
+    // For the biome colours and water shading of the far land.
+    const depthAt = (x, z) => at(x, z)?.deep?.[(z & 15) * 16 + (x & 15)] || 1;
+    // Each chunk's biomes are fetched once, with the one biome it is all of (-1 for several), until the world is read again.
+    const biomes = new Map(), NONE = { grid: null, one: 255 };
+    const biomesOf = (cx, cz) => {
+      const k = cx * 1048576 + cz;
+      let b = biomes.get(k);
+      if (!b) { const grid = world.biomes(dim, cx, cz); biomes.set(k, b = grid ? { grid, one: PSE.mesh.only(grid) } : NONE); }
+      return b;
+    };
+    const biomeAt = world.biomes && ((x, z) => { const { grid } = biomesOf(x >> 4, z >> 4); return grid ? grid[(z & 15) * 16 + (x & 15)] : 255; });
+    // The biome a column and the two around it are all in, or -1 when they are not.
+    const aloneAt = world.biomes && ((x, z) => {
+      const x0 = (x - 2) >> 4, x1 = (x + 2) >> 4, z0 = (z - 2) >> 4, z1 = (z + 2) >> 4;
+      let one = 255;
+      for (let cz = z0; cz <= z1; cz++) for (let cx = x0; cx <= x1; cx++) {
+        const v = biomesOf(cx, cz).one;
+        if (v === 255 || v === one) continue;
+        if (v < 0 || one !== 255) return -1;
+        one = v;
+      }
+      return one;
+    });
     read();
     const o = {
       tiles, chunks, step, size: tile * 16,
       read,
+      // The tiles that have no chunks left since last asked: their meshes are still on the card.
+      emptied: () => emptied.splice(0),
       // The tile that covers a chunk.
       tileOf: c => tiles.get(tileKey(Math.floor(c.x / tile), Math.floor(c.z / tile))),
       // Tiles with no mesh or an old one, nearest to (x, z) first.
@@ -195,12 +248,18 @@
         return out.sort((a, b) => mid(a) - mid(b));
       },
       build(t) {
-        const size = tile * 16, m = PSE.lod.ground({ x0: t.tx * size, z0: t.tz * size, size, step: o.step, heightAt, idAt, color });
+        const m = PSE.lod.ground({ ...o.landOf(t), color });
+        return o.finish(t, m.count ? PSE.mesh.split(m.bytes) : null);
+      },
+      // The land of a tile, to be made into a mesh here or in a worker, and what to do with the mesh.
+      landOf(t) { const size = tile * 16, at = { x0: t.tx * size, z0: t.tz * size, size, step: o.step }; return { ...at, ...PSE.lod.columns({ ...at, heightAt, idAt, dataAt, biomeAt, depthAt, aloneAt }) }; },
+      finish(t, split) {
+        const size = tile * 16;
         t.have = true;
-        if (!m.count) return null;
+        if (!split) return null;
         let top = 0;
         for (const k of t.chunks) { const c = chunks.get(k); for (const v of c.tops) if (v > top) top = v; }
-        return { box: [t.tx * size, 0, t.tz * size, (t.tx + 1) * size, top + 2, (t.tz + 1) * size], split: PSE.mesh.split(m.bytes) };
+        return { box: [t.tx * size, 0, t.tz * size, (t.tx + 1) * size, top + 2, (t.tz + 1) * size], split };
       },
       // Every cell takes in twice as many blocks across, so the tiles are about a quarter the size. Tiles are built again as they come up.
       coarser() { if (o.step >= 16) return false; o.step *= 2; for (const t of tiles.values()) t.have = null; return true; },

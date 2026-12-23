@@ -2,7 +2,7 @@
 (() => {
   const PSE = globalThis.PSE, UI = PSE.ui, { h } = UI, S = UI.state, B = PSE.blockInfo, F = PSE.schematic;
   const DIMS = [{ id: 0, name: 'Overworld' }, { id: -1, name: 'Nether' }, { id: 1, name: 'The End' }];
-  const M = { open3d: {}, mode: 'import', dim: 0, view: null, s: null, from: null, file: '', at: null, air: false, box: null, y: null, name: 'my-building',
+  const M = { open3d: {}, mode: 'import', dim: 0, s: null, from: null, file: '', at: null, air: false, box: null, y: null, name: 'my-building',
     shape: 'box', hollow: false, thick: 1, dir: 'y', empty: false, preview: true, mix: [{ id: 1, data: 0, pct: 100 }], pattern: 'streaks', length: 5, along: 'x', rise: 'y', seed: 1, edge: null, edged: false };
   const SHAPES = [['box', 'Box'], ['open', 'Open box'], ['walls', 'Walls'], ['floor', 'Floor'], ['top', 'Top'], ['inside', 'Inside'], ['sphere', 'Sphere'], ['dome', 'Dome'], ['cylinder', 'Cylinder'], ['cone', 'Cone'], ['pyramid', 'Pyramid'], ['torus', 'Ring'], ['arch', 'Arch'], ['diamond', 'Diamond']];
   const FLAT = ['floor', 'top', 'inside'], HOLLOW = ['open', 'walls', 'arch'], TURNS = ['cylinder', 'torus', 'arch'], EDGED = ['box', 'open'];
@@ -43,35 +43,11 @@
     g.putImageData(img, 0, 0);
     return (m.top = cv);
   }
-  // A second save, opened only to take buildings out of it.
-  let owner = null, ground = new WeakMap();
+  let owner = null;
   const MAX = 3e6;
   const ids = new WeakMap();
   let serial = 0;
   const idOf = s => ids.get(s) || (ids.set(s, ++serial), serial);
-  function terrain(world, dim) {
-    const key = dim + ':' + world.stamp();
-    if (ground.get(world)?.key === key) return ground.get(world).value;
-    const keep = value => { ground.set(world, { key, value }); return value; };
-    const chunks = [...world.surfaces(dim)];
-    if (!chunks.length) return keep(null);
-    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-    for (const c of chunks) { x0 = Math.min(x0, c.x); z0 = Math.min(z0, c.z); x1 = Math.max(x1, c.x); z1 = Math.max(z1, c.z); }
-    const cv = h('canvas', { width: (x1 - x0 + 1) * 16, height: (z1 - z0 + 1) * 16 });
-    const g = cv.getContext('2d'), img = g.createImageData(cv.width, cv.height), tops = new Map();
-    for (const c of chunks) {
-      tops.set(c.x + ':' + c.z, c.tops);
-      for (let i = 0; i < 256; i++) {
-        if (c.tops[i] < 0) continue;
-        const north = i >= 16 ? c.tops[i - 16] : c.tops[i], k = c.tops[i] > north ? 1.18 : c.tops[i] < north ? .78 : 1;
-        const hex = (B.colors[c.ids[i]] || '#9a8f7f').replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3'), n = parseInt(hex.slice(1), 16);
-        const p = (((c.z - z0) * 16 + (i >> 4)) * cv.width + (c.x - x0) * 16 + (i & 15)) * 4;
-        img.data[p] = (n >> 16) * k; img.data[p + 1] = ((n >> 8) & 255) * k; img.data[p + 2] = (n & 255) * k; img.data[p + 3] = 255;
-      }
-    }
-    g.putImageData(img, 0, 0);
-    return keep({ cv, x: x0 * 16, z: z0 * 16, top: (x, z) => tops.get((x >> 4) + ':' + (z >> 4))?.[(z & 15) * 16 + (x & 15)] ?? -1 });
-  }
   function counts(s) {
     const n = new Map();
     for (let i = 0; i < s.blocks.length; i++) if (s.blocks[i]) { const k = s.blocks[i]; n.set(k, (n.get(k) || 0) + 1); }
@@ -136,7 +112,7 @@
     const tabs = () => tools;
     const world = S.blocks?.world;
     if (!world) return h('div', {}, title, h('p', { className: 'note' }, 'Your zip has no .1 files, so there are no blocks to copy or place. Decrypt your .0 and .1 files together with the bot and open that zip.'));
-    if (owner !== world) { owner = world; Object.assign(M, { view: null, at: null, box: null, y: null, from: null }); }
+    if (owner !== world) { owner = world; Object.assign(M, { at: null, box: null, y: null, from: null }); }
     if (M.mode === 'picture') {
       const panel = picturePanel((s, file) => { Object.assign(M, { s, file, at: null, from: null, mode: 'import' }); UI.mapTool('import'); });
       // The converted picture, standing in 3D, when the 3D view is on.
@@ -150,17 +126,22 @@
     const T = M, src = world;
     const dims = src ? DIMS.filter(d => src.count(d.id)) : [];
     if (dims.length && !dims.some(d => d.id === T.dim)) T.dim = dims[0].id;
-    const pic = src ? terrain(src, T.dim) : null, v = (T.view ||= { x: 0, z: 0, s: 3 });
+    const pic = src ? UI.mapPicture(T.dim) : null;
+    // The same place as the players' map: both look through one view.
+    const spawn = T.dim === 0 ? PSE.world.readLevel(S.session.archive.get('level.dat')) : null;
+    const v = (shared.view ||= spawn ? { x: spawn.SpawnX, z: spawn.SpawnZ, s: 4 } : { x: pic ? pic.x + pic.cv.width / 2 : 0, z: pic ? pic.z + pic.cv.height / 2 : 0, s: 3 });
     // Where a building may go that the save has no chunks for yet: they are made when it is placed.
     const reach = importing && M.dim === 0 ? UI.reach() : 0;
     const topAt = (x, z) => { const t = pic ? pic.top(x, z) : -1; return t >= 0 || !reach || !world.canMake(0, x, z, reach) ? t : world.groundTop(); };
 
     const stage = h('canvas', { className: 'b-map', width: 640, height: 460, role: 'application', 'aria-label': 'World seen from above' });
-    // The canvas has as many pixels as it takes up on screen, so a wide window shows more of the world, sharply.
+    // The canvas has as many pixels as the screen gives it, so a wide window shows more of the world, sharply.
     new ResizeObserver(() => {
-      const w = stage.clientWidth, tall = stage.clientHeight;
+      const w = Math.round(stage.clientWidth * devicePixelRatio), tall = Math.round(stage.clientHeight * devicePixelRatio);
       if (w && tall && (w !== stage.width || tall !== stage.height)) { stage.width = w; stage.height = tall; draw(); }
     }).observe(stage);
+    // Its size on the page, which is what everything is drawn and pointed at in.
+    const size = () => (stage.clientWidth ? [stage.clientWidth, stage.clientHeight] : [640, 460]);
     const panel = h('div', { className: 'card wm-panel b-panel' }), below = h('div', { className: 'b-below' }), compare = h('div', {});
     const showCompare = () => {
       const s = M.s, at = M.at;
@@ -170,7 +151,7 @@
       if (M.placed === key + '|' + world.stamp()) return compare.replaceChildren(h('p', { className: 'note' }, 'This building is in your world now. The Export page shows your whole world before and after.'));
       if (!M.open3d.compare) return compare.replaceChildren(closed('compare', 'Your world before and after', showCompare));
       compare.replaceChildren(h('div', { className: 'card' }, h('h2', {}, 'Your world before and after'),
-        UI.beforeAfter('import', world, { dim: M.dim, jump: 'Go to the building', paste: { origin: [...at], s, air: M.air },
+        UI.beforeAfter('import', world, { dim: M.dim, jump: 'Go to the building', paste: { origin: [...at], s, air: M.air, reach: UI.reach() },
           center: [at[0] + s.w / 2, at[1] + s.h / 3, at[2] + s.l / 2], dist: Math.max(50, Math.max(s.w, s.h, s.l) * 2), key: key + '|' + world.stamp() })));
     };
     // Drawing in 3D is heavy, so nothing is drawn until it is asked for. Once asked, it stays open.
@@ -184,17 +165,23 @@
       below.replaceChildren(...(s ? [blockList(s)] : []));
     };
 
+    let again = 0;
     const draw = () => {
       const g = stage.getContext('2d');
+      const [wide, high] = size(), dots = stage.width / wide;
+      g.setTransform(dots, 0, 0, stage.height / high, 0, 0);
       g.imageSmoothingEnabled = false;
-      g.fillStyle = '#2b2b2b'; g.fillRect(0, 0, stage.width, stage.height);
-      const sx = x => stage.width / 2 + (x - v.x) * v.s, sz = z => stage.height / 2 + (z - v.z) * v.s;
+      g.fillStyle = '#2b2b2b'; g.fillRect(0, 0, wide, high);
+      const sx = x => wide / 2 + (x - v.x) * v.s, sz = z => high / 2 + (z - v.z) * v.s;
       if (reach) {
         const lo = -Math.floor(reach / 2) * 16;
         g.fillStyle = '#333333'; g.fillRect(sx(lo), sz(lo), reach * 16 * v.s, reach * 16 * v.s);
         g.strokeStyle = '#888888'; g.lineWidth = 2; g.strokeRect(sx(lo), sz(lo), reach * 16 * v.s, reach * 16 * v.s);
       }
       if (pic) g.drawImage(pic.cv, sx(pic.x), sz(pic.z), pic.cv.width * v.s, pic.cv.height * v.s);
+      g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+      if (UI.mapDetail(pic, g, v, stage.width, stage.height, v.s * dots) && !again) again = requestAnimationFrame(() => { again = 0; if (stage.isConnected) draw(); });
+      g.restore();
       const box = importing
         ? (M.s && M.at && [M.at[0], M.at[2], M.s.w, M.s.l])
         : (T.box && [Math.min(T.box[0], T.box[2]), Math.min(T.box[1], T.box[3]), Math.abs(T.box[2] - T.box[0]) + 1, Math.abs(T.box[3] - T.box[1]) + 1]);
@@ -227,57 +214,75 @@
       g.fillStyle = '#ffe14d'; g.strokeStyle = '#000'; g.lineWidth = 2;
       g.fillRect(cx - size / 2, cz - size / 2, size, size); g.strokeRect(cx - size / 2, cz - size / 2, size, size);
     };
-    const zoom = k => { v.s = Math.max(.5, Math.min(30, v.s * k)); draw(); };
-    const blockAt = e => {
-      const r = stage.getBoundingClientRect(), k = stage.width / r.width;
-      return [Math.floor(v.x + ((e.clientX - r.left) * k - stage.width / 2) / v.s), Math.floor(v.z + ((e.clientY - r.top) * k - stage.height / 2) / v.s)];
+    const zoom = k => { UI.mapZoom(stage, v, k, null, 30); draw(); };
+    const aimed = e => {
+      const r = stage.getBoundingClientRect(), [wide, high] = size();
+      return [v.x + (e.clientX - r.left - stage.clientLeft - wide / 2) / v.s, v.z + (e.clientY - r.top - stage.clientTop - high / 2) / v.s];
+    };
+    const blockAt = e => aimed(e).map(Math.floor);
+    // The corner of the box under the pointer, as the block of the corner across from it, which stays put.
+    const grabbed = e => {
+      if (!T.box || !T.y) return null;
+      const [x0, x1] = [T.box[0], T.box[2]].sort((a, b) => a - b), [z0, z1] = [T.box[1], T.box[3]].sort((a, b) => a - b);
+      // A box this small on the screen is all corners, so a drag there starts a new one.
+      if ((x1 - x0 + 1) * v.s < 32 || (z1 - z0 + 1) * v.s < 32) return null;
+      const [x, z] = aimed(e), near = (a, b) => Math.abs(a - b) * v.s <= (e.pointerType === 'touch' ? 22 : 9);
+      const ax = near(x, x0) ? x1 : near(x, x1 + 1) ? x0 : null, az = near(z, z0) ? z1 : near(z, z1 + 1) ? z0 : null;
+      return ax == null || az == null ? null : [ax, az];
+    };
+    // Start from the lowest ground in the box and go up to the highest block, which fits most builds.
+    const heights = () => {
+      let lo = 255, hi = 0;
+      const [x0, x1] = [T.box[0], T.box[2]].sort((a, b) => a - b), [z0, z1] = [T.box[1], T.box[3]].sort((a, b) => a - b);
+      if (pic) for (let x = Math.max(x0, pic.x); x <= Math.min(x1, pic.x + pic.cv.width - 1); x++) for (let z = Math.max(z0, pic.z); z <= Math.min(z1, pic.z + pic.cv.height - 1); z++) {
+        const t = pic.top(x, z);
+        if (t >= 0) { lo = Math.min(lo, t); hi = Math.max(hi, t); }
+      }
+      // Editing starts on the lowest ground block; a building being copied starts above the ground.
+      T.y = hi >= lo ? [editing ? lo : Math.min(lo + 1, hi), hi] : [0, 0];
+    };
+    const putAt = (x, z) => {
+      const t = topAt(x, z);
+      if (t < 0) return UI.toast('That spot is outside your saved world');
+      M.at = [x, t + 1, z]; refresh();
     };
     let drag = null;
+    // Forgets a drag that was not finished, and puts back the box it was changing.
+    const drop = () => { if (drag?.select) { [T.box, T.y] = drag.was; draw(); } drag = null; };
     stage.oncontextmenu = e => e.preventDefault();
     stage.onpointerdown = e => {
       stage.setPointerCapture(e.pointerId);
       const select = !importing && e.button === 0;
       drag = { x: e.clientX, y: e.clientY, vx: v.x, vz: v.z, moved: false, select, button: e.button };
-      if (select) { const p = blockAt(e); T.box = [...p, ...p]; T.y = null; draw(); }
+      if (!select) return;
+      drag.was = [T.box && [...T.box], T.y && [...T.y]];
+      drag.anchor = grabbed(e);
+      if (!drag.anchor) { const p = blockAt(e); T.box = [...p, ...p]; T.y = null; draw(); }
     };
     stage.onpointermove = e => {
       if (!drag) return;
-      if (drag.select) { [T.box[2], T.box[3]] = blockAt(e); return draw(); }
+      if (drag.select) { T.box = [...(drag.anchor || T.box.slice(0, 2)), ...blockAt(e)]; return draw(); }
       const dx = e.clientX - drag.x, dz = e.clientY - drag.y;
       if (!drag.moved && Math.hypot(dx, dz) < 5) return;
       drag.moved = true;
-      const k = stage.width / stage.getBoundingClientRect().width;
-      v.x = drag.vx - dx * k / v.s; v.z = drag.vz - dz * k / v.s; draw();
+      v.x = drag.vx - dx / v.s; v.z = drag.vz - dz / v.s; draw();
     };
-    stage.onpointercancel = () => { drag = null; };
+    stage.onpointercancel = drop;
     stage.onpointerup = e => {
       const d = drag; drag = null;
       if (!d) return;
       if (d.select) {
-        // Start from the lowest ground in the box and go up to the highest block, which fits most builds.
-        let lo = 255, hi = 0;
-        const [x0, x1] = [T.box[0], T.box[2]].sort((a, b) => a - b), [z0, z1] = [T.box[1], T.box[3]].sort((a, b) => a - b);
-        for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) { const t = pic ? pic.top(x, z) : -1; if (t >= 0) { lo = Math.min(lo, t); hi = Math.max(hi, t); } }
-        // Editing starts on the lowest ground block; a building being copied starts above the ground.
-        T.y = hi >= lo ? [editing ? lo : Math.min(lo + 1, hi), hi] : [0, 0];
+        // A corner that was pulled keeps the heights the box had.
+        if (!d.anchor) heights();
         refresh();
-      } else if (importing && !d.moved && d.button === 0 && M.s) {
-        const [x, z] = blockAt(e), t = topAt(x, z);
-        if (t < 0) return UI.toast('That spot is outside your saved world');
-        M.at = [x, t + 1, z]; refresh();
-      }
+      } else if (importing && !d.moved && d.button === 0 && M.s) putAt(...blockAt(e));
     };
-    stage.addEventListener('wheel', e => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.2 : 1 / 1.2); }, { passive: false });
-    stage.tabIndex = 0;
-    stage.onkeydown = e => {
-      const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-      if (d) { e.preventDefault(); v.x += d[0] * 40 / v.s; v.z += d[1] * 40 / v.s; return draw(); }
-      if (e.key === 'Enter' && importing && M.s) {
-        const x = Math.floor(v.x), z = Math.floor(v.z), t = topAt(x, z);
-        if (t < 0) return UI.toast('That spot is outside your saved world');
-        M.at = [x, t + 1, z]; refresh();
-      }
-    };
+    UI.mapControls(stage, v, { max: 30, redraw: () => draw(), drop });
+    stage.addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return;
+      const x = Math.floor(v.x), z = Math.floor(v.z);
+      if (importing) { if (M.s) putAt(x, z); } else { T.box = [x, z, x, z]; heights(); refresh(); }
+    });
 
     const xyz = (value, set) => ['X', 'Y', 'Z'].map((t, k) => {
       const i = h('input', { type: 'number', step: 1, value: value[k] });
@@ -373,7 +378,7 @@
       out.push(h('div', { className: 'row' },
         h('button', { type: 'button', disabled: !total, onclick: () => hold('Building to move', { dim: T.dim, a, b, stamp: world.stamp() }) }, 'Move'),
         h('button', { type: 'button', className: 'danger', disabled: !total, onclick: () => {
-          world.fill(T.dim, a, b, 0, 0);
+          try { world.fill(T.dim, a, b, 0, 0); } catch (e) { return UI.toast(e.message); }
           S.blocks.pictures = {};
           UI.toast(`Cut ${num(total)} blocks`);
           hold('Cut building', null);
@@ -384,10 +389,18 @@
     function editTools(a, b) {
       const value = (id, data) => (data == null ? String(id) : id + ':' + data);
       const label = (id, data) => B.list.find(x => x.id === id && (data == null || B.kind(id, x.data) === data))?.name || B.name(id);
-      const there = new Map();
+      // A box can be millions of blocks, so they are counted by number first and named once for each number.
+      const tally = new Uint32Array(2048 * 16), seen = [];
       for (let i = 0; i < cut.blocks.length; i++) {
-        const id = cut.blocks[i];
-        if (id) there.set(value(id, B.kind(id, cut.data[i])), label(id, B.kind(id, cut.data[i])));
+        const n = cut.blocks[i] * 16 + cut.data[i];
+        if (!tally[n]++) seen.push(n);
+      }
+      // How many there are of each kind, air included.
+      const there = new Map(), found = new Map();
+      for (const n of seen) {
+        const id = n >> 4, key = id ? value(id, B.kind(id, n & 15)) : '0';
+        found.set(key, (found.get(key) || 0) + tally[n]);
+        if (id && !there.has(key)) there.set(key, label(id, B.kind(id, n & 15)));
       }
       const group = (...kids) => h('div', { className: 'b-group' }, ...kids);
       const button = (text, onclick, more = {}) => h('button', { type: 'button', onclick, ...more }, text);
@@ -454,11 +467,6 @@
         M.edged && h('div', { className: 'b-mix' }, blockChoice(M.edge, 'Edge block', to => { M.edge = to; })));
 
       // What to replace: any number of kinds, or All.
-      const found = new Map();
-      for (let i = 0; i < cut.blocks.length; i++) {
-        const id = cut.blocks[i], key = id ? value(id, B.kind(id, cut.data[i])) : '0';
-        found.set(key, (found.get(key) || 0) + 1);
-      }
       const chosen = new Set([...(M.only || [])].filter(k => k === '0' || there.has(k)));
       const search = h('input', { type: 'search', placeholder: 'Type to find', 'aria-label': 'Find a block to replace' });
       const ticks = [['all', 'All'], ['0', 'Air'], ...[...there].sort((p, q) => found.get(q[0]) - found.get(p[0]))].map(([key, name]) => {
@@ -474,7 +482,10 @@
       search.oninput = () => { const q = search.value.trim().toLowerCase(); for (const t of ticks) t.row.hidden = !t.name.toLowerCase().includes(q); };
       const kinds = () => chosen.size ? [...chosen].map(k => { const [id, data] = k.split(':').map(Number); return { id, data: k.includes(':') ? data : null, mask: B.mask(id) }; }) : { id: null };
       const run = (verb, id, only) => {
-        const m = shaped([a, b]), n = world.fill(T.dim, a, b, id, 0, only, m.s);
+        const m = shaped([a, b]);
+        let n;
+        // A chunk has only so much room, and a fill that would not fit changes nothing.
+        try { n = world.fill(T.dim, a, b, id, 0, only, m.s); } catch (e) { return UI.toast(e.message); }
         if (!n) return UI.toast('Nothing to change there');
         // What was just filled is in the world now, so it does not have to be shown over it.
         M.done = id == null && !only ? [m.key, a, world.stamp()].join('|') : null;
@@ -505,8 +516,7 @@
     // Left click puts one corner on the block, right click the other.
     const clicked = { from: null, to: null };
     const choose = (at, button) => {
-      const [a, b] = corners() || [at, at];
-      const p = button === 2 ? a : at, q = button === 2 ? at : b;
+      const [p, q] = T.ends = PSE.handles.click(T.ends, corners(), at, button === 2);
       T.box = [p[0], p[2], q[0], q[2]]; T.y = [Math.min(p[1], q[1]), Math.max(p[1], q[1])];
       refresh();
     };
@@ -548,9 +558,9 @@
       const edit = { box: clicked, area: footprint, gates: () => [], pick: pick3, sides: !importing, drag: dragBox, undo: undoLast, go: () => panel.querySelector('.b-go')?.click(), turn, bar: editing ? bar : null, left: () => { if (M.late) { M.late = false; UI.render(); } } };
       const placed = importing && M.s && M.at && !M.from;
       const center = placed ? [M.at[0] + M.s.w / 2, M.at[1] + M.s.h / 3, M.at[2] + M.s.l / 2]
-        : T.box ? [(T.box[0] + T.box[2]) / 2, T.y[0], (T.box[1] + T.box[3]) / 2] : [v.x, 64, v.z];
+        : T.box && T.y ? [(T.box[0] + T.box[2]) / 2, T.y[0], (T.box[1] + T.box[3]) / 2] : [v.x, 64, v.z];
       // Before and after: the building laid over the world, or the world as it was opened. Press B in full screen to switch.
-      if (placed) return UI.beforeAfter('import3d', world, { dim: T.dim, edit, paste: { origin: [...M.at], s: M.s, air: M.air }, center, stay: true, dist: Math.max(50, Math.max(M.s.w, M.s.h, M.s.l) * 2),
+      if (placed) return UI.beforeAfter('import3d', world, { dim: T.dim, edit, paste: { origin: [...M.at], s: M.s, air: M.air, reach: UI.reach() }, center, stay: true, dist: Math.max(50, Math.max(M.s.w, M.s.h, M.s.l) * 2),
         key: [T.dim, idOf(M.s), M.at, M.air, world.stamp()].join('|') });
       // While editing it is always the same view, so the camera stays put: first the shape laid over the world, then the world as it was opened next to how it is now.
       if (editing) {
@@ -566,14 +576,15 @@
       panel.replaceChildren(...(importing ? importPanel() : exportPanel()).filter(Boolean));
       // The panel is made again, so the control that was in use gets the keyboard back.
       if (had) [...panel.querySelectorAll('button,input,select')].find(el => nameOf(el) === had)?.focus({ preventScroll: true });
-      const [a, b] = corners() || [];
+      // The blue and red marks stay on the blocks that were clicked.
+      const c = corners(), [a, b] = (PSE.handles.spans(T.ends, c) ? T.ends : c) || [];
       Object.assign(clicked, { from: a || null, to: b || null });
       showBlocks(in3d ? null : importing ? M.s : cut);
       showCompare();
       draw(); show3();
     }
     const dim = UI.select(dims, T.dim);
-    dim.onchange = () => { Object.assign(T, { dim: +dim.value, view: null, box: null, y: null }); if (T === M) { M.at = null; shared.dim = T.dim; } UI.render(); };
+    dim.onchange = () => { Object.assign(T, { dim: +dim.value, box: null, y: null }); shared.view = null; if (T === M) { M.at = null; shared.dim = T.dim; } UI.render(); };
     refresh();
     return h('div', {}, title,
       tabs(),

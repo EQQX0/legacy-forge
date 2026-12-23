@@ -259,3 +259,16 @@ test('a chunk a worker cannot build is built on the main thread instead', async 
   assert.ok(!f.pool.off);
   current(s);
 });
+
+test('the far land goes to the workers one tile at a time, and is made on the page when they break', async () => {
+  const posted = [], got = [], local = []; let answer = null, tiles = [1, 2, 3];
+  const thread = { terminate() {}, postMessage(m) { posted.push(m); answer = r => thread.onmessage({ data: { id: m.id, ...r } }); } };
+  const pool = PSE.meshJobs.pool({ spawn: () => thread, size: 1 });
+  const land = PSE.meshJobs.land(pool, { ready: () => tiles.length > 0, next: () => { const tile = tiles.shift(); return { tile, land: { n: tile, H: new Int16Array(4), ID: new Uint16Array(4) } }; },
+    done: (t, split) => got.push([t, split]), failed: t => tiles.unshift(t), local: () => local.push(tiles.length) });
+  land.pump(); assert.equal(posted.length, 1, 'one at a time'); assert.equal(posted[0].land.n, 1);
+  answer({ split: 'a' }); assert.deepEqual(got, [[1, 'a']]); assert.equal(posted.length, 2);
+  const warn = console.warn; console.warn = () => {}; answer({ error: 'broke' }); console.warn = warn;
+  assert.deepEqual([tiles, local, land.off, posted.length], [[2, 3], [2], true, 2]);
+  land.drop();
+});

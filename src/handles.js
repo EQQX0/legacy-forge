@@ -43,5 +43,13 @@
     const x = right * Math.cos(yaw) + away * Math.sin(yaw), z = right * Math.sin(yaw) - away * Math.cos(yaw);
     return Math.abs(x) >= Math.abs(z) ? [0, Math.sign(x)] : [2, Math.sign(z)];
   }
-  PSE.handles = { along, resize, shift, zoom, list, heading };
+  // Whether two blocks are opposite corners of the box.
+  const spans = (ends, box) => !!(ends && box) && [0, 1, 2].every(i => Math.min(ends[0][i], ends[1][i]) === box[0][i] && Math.max(ends[0][i], ends[1][i]) === box[1][i]);
+  // The two blocks that were clicked, after one more click. The box only keeps its lowest and highest corner, so
+  // they are remembered for as long as they still make that box: the other button must not move this one's block.
+  function click(ends, box, at, second) {
+    const [p, q] = spans(ends, box) ? ends : box || [at, at];
+    return second ? [p, at] : [at, q];
+  }
+  PSE.handles = { along, resize, shift, zoom, list, heading, spans, click };
 })();

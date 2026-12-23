@@ -56,3 +56,12 @@ test('an arrow key moves the way it points on the screen', () => {
   assert.deepEqual(H.heading(Math.PI / 2, 1, 0), [2, 1]); assert.deepEqual(H.heading(Math.PI / 2, 0, 1), [0, 1]);
   assert.deepEqual(H.heading(Math.PI, 1, 0), [0, -1]);
 });
+test('left click then right click makes the box between the two blocks clicked, wherever the old box was', () => {
+  const box = ends => [0, 1].map(k => [0, 1, 2].map(i => (k ? Math.max : Math.min)(ends[0][i], ends[1][i])));
+  let ends = H.click(null, [[-6, 68, -6], [5, 76, 5]], [20, 70, -9], false);
+  ends = H.click(ends, box(ends), [-3, 90, 1], true);
+  assert.deepEqual(ends, [[20, 70, -9], [-3, 90, 1]]);
+  // The box was changed some other way, so the clicked blocks no longer count.
+  assert.deepEqual(H.click(ends, [[0, 1, 2], [3, 4, 5]], [9, 9, 9], true), [[0, 1, 2], [9, 9, 9]]);
+  assert.deepEqual(H.click(null, null, [1, 2, 3], false), [[1, 2, 3], [1, 2, 3]]);
+});

@@ -2,7 +2,23 @@
 // The world stays on the main thread: each job is a copy of one chunk's blocks, taken when a worker is free for it.
 (() => {
   const PSE = (globalThis.PSE ||= {});
-  const KEPT = /(skull|banner|bed|sign)$/i;
+  const KEPT = /(skull|banner|bed|sign|pot)$/i;
+  // The biome of every column of a chunk's copy and two further out, for mixing colors at borders. Null when the world has none, or only plains.
+  function biomesAround(world, dim, x0, z0, w, l) {
+    if (!world.biomes) return null;
+    const out = new Uint8Array((w + 4) * (l + 4)).fill(255);
+    let any = false;
+    for (let cz = (z0 - 2) >> 4; cz <= (z0 + l + 1) >> 4; cz++) for (let cx = (x0 - 2) >> 4; cx <= (x0 + w + 1) >> 4; cx++) {
+      const b = world.biomes(dim, cx, cz);
+      if (!b) continue;
+      for (let z = Math.max(z0 - 2, cz * 16); z < Math.min(z0 + l + 2, cz * 16 + 16); z++) for (let x = Math.max(x0 - 2, cx * 16); x < Math.min(x0 + w + 2, cx * 16 + 16); x++) {
+        const v = b[(z & 15) * 16 + (x & 15)];
+        out[(z - z0 + 2) * (w + 4) + x - x0 + 2] = v;
+        if (v !== 1 && v !== 255) any = true;
+      }
+    }
+    return any ? out : null;
+  }
   // Everything a build needs, read from the world in one go. Signs are numbered here, because only this side knows the numbers.
   function snapshot(world, dim, c, sign, level = 0) {
     let top = 0;
@@ -12,18 +28,21 @@
     // What chests hold is not drawn, so it is not sent along.
     // Flat blocks from far away have no signs or heads.
     s.tiles = level ? [] : (s.tiles || []).filter(t => KEPT.test(t.v.id?.v || ''));
+    s.biomes = biomesAround(world, dim, x0 - 1, z0 - 1, s.w, s.l);
     const signs = level ? [] : PSE.mesh.signsIn(s).map(lines => [lines.join('\n'), sign(lines)]);
     return { s, origin: [x0 - 1, 0, z0 - 1], signs, box: [x0, 0, z0, x0 + 16, top + 1, z0 + 16] };
   }
   // The build itself, the same code in a worker and in the fallback.
-  function run({ s, origin, signs, level = 0 }) {
+  function run({ s, origin, signs, level = 0, land = null }) {
+    if (land) { const m = PSE.lod.ground({ ...land, color: PSE.lod.faceColor }); return { split: m.count ? PSE.mesh.split(m.bytes) : null, count: m.count }; }
+    const links = PSE.caves ? PSE.caves.links(s) : undefined;
     if (level === 1) {
       const m = PSE.lod.blocks(s, { origin, color: PSE.lod.faceColor });
-      return { split: m.count ? PSE.mesh.split(m.bytes) : null, count: m.count };
+      return { split: m.count ? PSE.mesh.split(m.bytes) : null, count: m.count, links };
     }
     const layers = new Map(signs);
     const m = PSE.mesh.build(s, { origin, tex: PSE.blockTextures, color: PSE.blockColor, ground: true, sign: lines => layers.get(lines.join('\n')) ?? -1 });
-    return { split: m.count ? PSE.mesh.split(m.bytes) : null, count: m.count };
+    return { split: m.count ? PSE.mesh.split(m.bytes) : null, count: m.count, links };
   }
 
   // Said by take() when it has used up its time and has more to do.
@@ -134,11 +153,13 @@
   // and only keeps an answer that keep(entry) still wants. evicted(chunk, level) says the screen let a mesh go.
   function view(pool, { world, dim, sign, focus, visible = () => true, keep = () => true, show, remove, progress, auto = true }) {
     const chunks = new Map();
-    let queue = [], urgent = [], alive = true, gathering = true, unsorted = true, sorted = null, done = 0, fresh = false, gatherTimer = 0, timer = 0;
+    let out = 0, taken = 0, queue = [], urgent = [], alive = true, gathering = true, unsorted = true, sorted = null, done = 0, fresh = false, gatherTimer = 0, timer = 0;
     const signed = c => world.signature?.(dim, c.x, c.z);
     const keyOf = (sig, level) => (sig == null ? null : level ? sig + '#' + level : sig);
     // Built, and either on the screen or with nothing to show, at this level or a better one, for blocks as they are.
-    const ok = (e, level, sig) => { for (let l = 0; l <= level; l++) if (e.have[l] === sig && (e.res[l] || e.nothing[l])) return true; return false; };
+    // Detail that is to make room does not count: then the flat mesh is what is wanted.
+    const swap = (e, level) => level === 1 && e.res[0] && !keep(e, 0);
+    const ok = (e, level, sig) => { for (let l = swap(e, level) ? 1 : 0; l <= level; l++) if (e.have[l] === sig && (e.res[l] || e.nothing[l])) return true; return false; };
     function push(e, level) {
       // A mesh on screen being rebuilt goes ahead of the rest.
       if (e.res[level]) { if (e.urgent[level]) return; e.urgent[level] = true; urgent.push({ e, level }); } else if (auto) queue.push({ e, level });
@@ -149,7 +170,7 @@
       let high = 0;
       for (const t of c.tops) if (t > high) high = t;
       if (e) { e.c = c; e.seen = signed(c); e.high = high; return; }
-      const made = { c, key, x: c.x, z: c.z, high, seen: signed(c), rev: 0, have: [undefined, undefined], res: [false, false], nothing: [false, false], urgent: [false, false], flight: null, local: false, counted: false, index: chunks.size };
+      const made = { c, key, x: c.x, z: c.z, high, seen: signed(c), rev: 0, have: [undefined, undefined], bytes: [-1, -1], res: [false, false], nothing: [false, false], urgent: [false, false], flight: null, local: false, counted: false, index: chunks.size };
       chunks.set(key, made);
       push(made, 0);
     }
@@ -172,12 +193,14 @@
       unsorted = false;
     }
     function accept(e, level, sig, value) {
+      taken++;
+      e.bytes[level] = value.split ? value.split.bytes.byteLength : 0;
       e.have[level] = sig;
       if (!e.counted) { e.counted = true; done++; }
       if (value.split) {
         e.nothing[level] = false;
-        // A better mesh is never swapped for a poorer one, and a better one makes the poorer one unneeded.
-        if (!(level === 1 && e.res[0])) {
+        // A better mesh is only swapped for a poorer one when it is to make room, and a better one makes the poorer one unneeded.
+        if (!(level === 1 && e.res[0]) || swap(e, level)) {
           show(e.c, value, e.index, level);
           e.res[level] = true;
           if (level === 0 && e.res[1]) { remove(e.c, 1); e.res[1] = false; }
@@ -196,7 +219,8 @@
       let value;
       try {
         const job = snapshot(world, dim, e.c, sign, level);
-        value = { box: job.box, split: run({ ...job, level }).split };
+        const { split, links } = run({ ...job, level });
+        value = { box: job.box, split, links };
       } catch (error) { return failed(e, level, sig, error); }
       fresh = true;
       accept(e, level, sig, PSE.mesh.cached(keyOf(sig, level), () => value));
@@ -227,9 +251,9 @@
         let copy;
         try { copy = snapshot(world, dim, e.c, sign, level); } catch (error) { failed(e, level, sig, error); continue; }
         const id = pool.id(), { s, origin, signs, box } = copy;
-        e.flight = { sig, rev: e.rev, level };
+        e.flight = { sig, rev: e.rev, level }; out++;
         if (key != null) pool.building.add(key);
-        job = { id, client, e, sig, key, level, rev: e.rev, box, message: { id, s, origin, signs, level }, transfer: [s.blocks.buffer, s.data.buffer] };
+        job = { id, client, e, sig, key, level, rev: e.rev, box, message: { id, s, origin, signs, level }, transfer: [s.blocks.buffer, s.data.buffer, ...[s.biomes, s.wet].filter(Boolean).map(a => a.buffer)] };
       }
       for (const item of waiting.reverse()) { if (item.e.res[item.level]) urgent.push(item); else queue.push(item); }
       return job;
@@ -251,18 +275,20 @@
       done(job, reply) {
         const e = job.e;
         if (job.key != null) pool.building.delete(job.key);
+        if (e.flight) out--;
         e.flight = null;
         if (!alive) return;
         if (reply.error) { console.warn('A worker could not build a chunk: ' + reply.error); e.local = true; return push(e, job.level); }
         // Only an answer about the blocks as they are now is shown.
         if (e.rev !== job.rev || signed(e.c) !== job.sig) return push(e, job.level);
         fresh = true;
-        const value = PSE.mesh.cached(job.key, () => ({ box: job.box, split: reply.split }));
+        const value = PSE.mesh.cached(job.key, () => ({ box: job.box, split: reply.split, links: reply.links }));
         // A chunk the camera has left since asking keeps its answer in the cache, but is not drawn.
         if (keep(e, job.level)) accept(e, job.level, job.sig, value);
       },
       lost(job) {
         if (job.key != null) pool.building.delete(job.key);
+        if (job.e.flight) out--;
         job.e.flight = null;
         if (alive) push(job.e, job.level);
       },
@@ -304,8 +330,10 @@
       // A new graphics context: nothing was on screen, so everything is built again, from the cache where it is.
       lostScreen() { for (const e of chunks.values()) { e.res[0] = e.res[1] = false; e.nothing[0] = e.nothing[1] = false; } },
       entries: () => chunks.values(),
+      // Built, and there is nothing in it to show: as good as drawn.
+      empty: e => e.nothing[0] && e.have[0] === e.seen,
       get: key => chunks.get(key),
-      stats: () => ({ chunks: chunks.size, queued: queue.length + urgent.length, inFlight: [...chunks.values()].filter(e => e.flight).length, done }),
+      stats: () => ({ chunks: chunks.size, queued: queue.length + urgent.length, inFlight: out, done, taken }),
       progress: () => ({ done, total: chunks.size, waiting: left(), fresh }),
       drop() {
         alive = false;
@@ -315,5 +343,32 @@
       },
     };
   }
-  PSE.meshJobs = { snapshot, run, pool, view };
+  // The far land, a tile at a time in the same workers. One tile is out at once and goes ahead of the chunks: there are few, and they are what
+  // the whole view shows first. next() gives { tile, land } or nothing; done(tile, split, land) gets the mesh; failed(tile) puts it back.
+  function land(pool, { ready, next, done, failed, local }) {
+    let out = null, alive = true, broken = false;
+    const client = {
+      visible: () => 2,
+      waiting: () => (alive && !out && !broken && ready() ? 1 : 0),
+      take() {
+        if (out || broken) return null;
+        const item = next();
+        if (!item) return null;
+        const id = pool.id();
+        return (out = { id, client, item, message: { id, land: item.land }, transfer: [item.land.H.buffer, item.land.ID.buffer, ...(item.land.T ? [item.land.T.buffer] : [])] });
+      },
+      done(job, reply) {
+        out = null;
+        if (!alive) return;
+        if (!reply.error) return done(job.item.tile, reply.split, job.item);
+        console.warn('A worker could not build the land: ' + reply.error);
+        broken = true; failed(job.item.tile, job.item); local();
+      },
+      lost(job) { out = null; if (alive) failed(job.item.tile, job.item); },
+      local: () => { if (alive) local(); },
+    };
+    pool.add(client);
+    return { pump: () => pool.pump(), get off() { return pool.off || broken; }, drop() { alive = false; pool.remove(client); } };
+  }
+  PSE.meshJobs = { snapshot, run, pool, view, land };
 })();
