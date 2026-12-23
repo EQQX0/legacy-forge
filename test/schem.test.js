@@ -61,3 +61,19 @@ test('a .schem whose block data is cut short is refused', async () => {
   const b = N.write('Schematic', N.C({ Version: N.I(2), Width: N.S(4), Height: N.S(4), Length: N.S(4), Palette: N.C({ 'minecraft:stone': N.I(0) }), BlockData: { t: 7, v: new Uint8Array(5) } }));
   await assert.rejects(F.read(b), /damaged/);
 });
+test('plants and other blocks the converter knows do not become stone', async () => {
+  for (const f of ['javablocks', 'items', 'javachunk']) require('../src/' + f + '.js');
+  for (const [name, want] of Object.entries({ poppy: 38, oxeye_daisy: 38, 'tall_grass[half=lower]': 175, sugar_cane: 83, leaf_litter: 0, wildflowers: 38, 'hopper[facing=down]': 154, red_mushroom_block: 100, tuff_bricks: 98,
+    seagrass: 9, kelp_plant: 9, bubble_column: 9, 'oak_sign[waterlogged=true]': 9, 'oak_sign[waterlogged=false]': 0, muddy_mangrove_roots: 159, iron_chain: 101 })) assert.equal((await one('minecraft:' + name))[0], want, name);
+  const s = await F.read(file(2, 2, 2, ['minecraft:air', 'minecraft:orange_bed[facing=north,part=head]'], (x, y, z) => (x && y && z ? 1 : 0)));
+  assert.equal(s.blocks[7], 26);
+  assert.deepEqual([s.tiles.length, s.tiles[0].v.color.v, s.tiles[0].v.x.v, s.tiles[0].v.y.v, s.tiles[0].v.z.v], [1, 1, 1, 1, 1]);
+});
+test('plants do not grow into whole blocks when a build is scaled down', async () => {
+  const s = await F.read(file(2, 512, 2, ['minecraft:air', 'minecraft:poppy'], () => 1));
+  assert.ok(s.converted.from && s.blocks.every(b => !b));
+});
+test('an arena of five million blocks comes in at its own size', async () => {
+  const s = await F.read(file(230, 110, 200, ['minecraft:air', 'minecraft:stone'], (x, y) => (y ? 0 : 1)));
+  assert.deepEqual([s.w, s.h, s.l, s.converted.from], [230, 110, 200, null]);
+});

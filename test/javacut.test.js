@@ -127,3 +127,11 @@ test('the preview has each block where the world has it, however far out and at 
   assert.equal((await J.area(w, { x: 0, z: 0, size: 256 })).chunks, 0);
 });
 module.exports = { chunks, world, numbered, name, xyz };
+test('a chunk the game had not finished making stays out, as it does on the map', async () => {
+  const list = chunks({ '1,64,1': 'stone', '17,64,1': 'stone', '33,64,1': 'stone' });
+  list[1].tag.v.Status = N.Str('minecraft:terrain'); list[2].tag.v.Status = N.Str('minecraft:initialize_light');
+  const w = await world(list), c = await J.cut(w, { a: [0, 64, 0], b: [47, 64, 15] }), p = await J.area(w, { x: 24, z: 8, size: 256 });
+  assert.deepEqual([name(c, 1, 0, 1), name(c, 17, 0, 1), name(c, 33, 0, 1)], ['minecraft:stone', 'minecraft:air', 'minecraft:stone']);
+  assert.equal(p.chunks, 2);
+  await assert.rejects(J.cut(w, { a: [16, 64, 0], b: [31, 64, 15] }), /no blocks/);
+});

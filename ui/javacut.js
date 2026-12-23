@@ -130,7 +130,7 @@
       g.fillStyle = 'rgba(255,200,30,.35)'; g.strokeStyle = '#ffc81e'; g.lineWidth = 2;
       g.fillRect(...at); g.strokeRect(...at);
     }
-    // From just above the lowest ground in the box up to the highest block, which fits most builds.
+    // From just above the ground, or the floor of a build that floats, up to the highest block, which fits most builds.
     const raise = ([xa, za, xb, zb]) => {
       const [x0, x1] = [xa, xb].sort((p, q) => p - q), [z0, z1] = [za, zb].sort((p, q) => p - q);
       let lo = 255, hi = -1;
@@ -139,7 +139,7 @@
         if (t >= 0) { lo = Math.min(lo, t); hi = Math.max(hi, t); }
       }
       if (hi < 0) return UI.toast('There is no land there.');
-      P.box = [real([x0, Math.min(lo + 1, hi), z0]), real([x1, hi, z1])]; P.ends = null;
+      P.box = [real([x0, H.start(world, dim, [x0, z0, x1, z1], lo, hi), z0]), real([x1, hi, z1])]; P.ends = null;
     };
     const aimed = e => {
       const r = stage.getBoundingClientRect(), [wide, high] = size();

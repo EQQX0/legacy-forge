@@ -81,7 +81,7 @@
   // so one undo takes both: [time of the block change, time of the comment change]. A change of a hologram has no block with it: null.
   let pairs = [], unpaired = [];
   let owner = null;
-  const MAX = 3e6;
+  const MAX = 3e6, IMPORT_MAX = 8e6;
   function counts(s) {
     const n = new Map();
     for (let i = 0; i < s.blocks.length; i++) if (s.blocks[i]) { const k = s.blocks[i]; n.set(k, (n.get(k) || 0) + 1); }
@@ -265,8 +265,8 @@
         const t = pic.top(x, z);
         if (t >= 0) { lo = Math.min(lo, t); hi = Math.max(hi, t); }
       }
-      // Editing starts on the lowest ground block; a building being copied starts above the ground.
-      T.y = hi >= lo ? [editing ? lo : Math.min(lo + 1, hi), hi] : [0, 0];
+      // Editing starts on the lowest ground block; a building being copied starts above the ground, or at its own floor when it floats.
+      T.y = hi >= lo ? [editing ? lo : PSE.handles.start(world, T.dim, [x0, z0, x1, z1], lo, hi), hi] : [0, 0];
     };
     const putAt = (x, z) => {
       const t = topAt(x, z);
@@ -329,7 +329,7 @@
         let got = 0;
         for (const f of pickFile.files) try {
           const s = await F.read(new Uint8Array(await f.arrayBuffer()));
-          if (s.blocks.length > MAX) throw new Error(`That build is ${num(s.blocks.length)} blocks. The most this page takes is ${num(MAX)}.`);
+          if (s.blocks.length > IMPORT_MAX) throw new Error(`That build is ${num(s.blocks.length)} blocks. The most this page takes is ${num(IMPORT_MAX)}.`);
           if (!addBuild(s, f.name)) break;
           got++;
         } catch (e) { UI.toast(e.message); }
@@ -345,6 +345,8 @@
           h('button', { type: 'button', className: 'danger', onclick: () => { dropBuild(); refresh(); } }, M.from ? 'Cancel' : 'Delete')));
       const odd = M.s.converted?.unknown || [];
       if (odd.length) out.push(h('p', { className: 'note', role: 'status' }, `These blocks are not on the PS4, so they became stone: ${odd.slice(0, 8).join(', ')}${odd.length > 8 ? `, and ${odd.length - 8} more` : ''}.`));
+      const big = M.s.converted?.from;
+      if (big) out.push(h('p', { className: 'note', role: 'status' }, `Made smaller to fit the PS4: ${big.map(num).join(' x ')} became ${[M.s.w, M.s.h, M.s.l].map(num).join(' x ')}.`));
       if (!M.at) return [...out, h('p', { className: 'note' }, M.from ? 'Now click the map where it should move to.' : 'Now click the map where it should go.')];
       out.push(h('div', { className: 'wm-xyz' }, xyz(M.at, (k, n) => { M.at[k] = n; })),
         h('label', { className: 'check' }, h('input', { type: 'checkbox', role: 'switch', checked: M.air, onchange: e => { M.air = e.target.checked; refresh(); } }), 'Clear what is inside its empty space'),

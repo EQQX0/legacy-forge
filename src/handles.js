@@ -51,5 +51,15 @@
     const [p, q] = spans(ends, box) ? ends : box || [at, at];
     return second ? [p, at] : [at, q];
   }
-  PSE.handles = { along, resize, shift, zoom, list, heading, spans, click };
+  // The height a box drawn on the map starts at. box: [x0, z0, x1, z1], lo and hi: the lowest and highest of the top blocks in it.
+  // On the ground that is just above it. A build that floats has no ground under it: lo is its own floor, so it starts at its lowest block.
+  // The land goes all the way down, so there is something at the bottom of the world there. A box under 16 wide is looked at as if it were, for a cave under a small one.
+  // The End has no bottom, and what stands on an island there is taken to be on the ground.
+  function start(world, dim, [x0, z0, x1, z1], lo, hi) {
+    const some = (a, b) => world.copy(dim, a, b).blocks.some(Boolean), more = (a, b) => Math.max(0, Math.ceil((15 - b + a) / 2));
+    if (dim === 1 || some([x0 - more(x0, x1), 0, z0 - more(z0, z1)], [x1 + more(x0, x1), 0, z1 + more(z0, z1)])) return Math.min(lo + 1, hi);
+    for (let y = 1; y < lo; y++) if (some([x0, y, z0], [x1, y, z1])) return y;
+    return lo;
+  }
+  PSE.handles = { along, resize, shift, zoom, list, heading, spans, click, start };
 })();

@@ -93,7 +93,7 @@
       for (const { x: cx, z: cz, tag, bytes } of await world.chunks(e, (x, z) => x >= x0 && x <= x1 && z >= z0 && z <= z1)) {
         const level = tag.Level || tag, sections = tag.sections || level.Sections;
         const numeric = sections ? sections.some(s => s.Blocks) : !!level.Blocks, from = numeric ? FLAT : tag.DataVersion || world.dataVersion || FLAT;
-        if (!sections && !level.Blocks) continue;
+        if ((!sections && !level.Blocks) || PSE.javachunk.unfinished(tag)) continue;
         newest = Math.max(newest, from);
         if (numeric) old ||= new Uint16Array(total);
         if (!sections) eachCell(cx, cz, 0, 128, (o, x, y, z) => {

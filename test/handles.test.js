@@ -65,3 +65,15 @@ test('left click then right click makes the box between the two blocks clicked, 
   assert.deepEqual(H.click(ends, [[0, 1, 2], [3, 4, 5]], [9, 9, 9], true), [[0, 1, 2], [9, 9, 9]]);
   assert.deepEqual(H.click(null, null, [1, 2, 3], false), [[1, 2, 3], [1, 2, 3]]);
 });
+test('a drawn box starts above the ground, but keeps the floor of a build that floats', () => {
+  // cells: which places have a block. Only the sides of the box asked for are looked at.
+  const world = has => ({ copy: (dim, a, b) => { const [w, h, l] = b.map((n, i) => n - a[i] + 1), blocks = new Uint16Array(w * h * l); for (let y = 0; y < h; y++) for (let z = 0; z < l; z++) for (let x = 0; x < w; x++) if (has(a[0] + x, a[1] + y, a[2] + z)) blocks[(y * l + z) * w + x] = 1; return { w, h, l, blocks }; } });
+  const start = PSE.handles.start, box = [10, 10, 20, 20], within = (x, z) => x >= 10 && x <= 20 && z >= 10 && z <= 20;
+  assert.equal(start(world((x, y) => y <= 3), 0, box, 3, 9), 4, 'flat ground');
+  assert.equal(start(world((x, y) => y <= 3), 0, box, 3, 3), 3, 'nothing on the ground');
+  assert.equal(start(world((x, y, z) => within(x, z) && y === 12), 0, box, 12, 30), 12, 'a floor in the air');
+  assert.equal(start(world((x, y, z) => within(x, z) && (y === 12 || x === 15 && y > 6 && y < 12)), 0, box, 12, 30), 7, 'what hangs under the floor');
+  assert.equal(start(world((x, y, z) => within(x, z) ? y > 0 && y <= 40 : y <= 40), 0, box, 40, 50), 41, 'a cave under a small box');
+  assert.equal(start(world((x, y, z) => (z > 42 ? y <= 3 : y >= 76 && y <= 96)), 0, [0, 0, 40, 40], 96, 120), 76, 'flat land next to a build that floats');
+  assert.equal(start(world((x, y) => y > 20 && y <= 40), 1, box, 40, 50), 41, 'on an island in the End');
+});

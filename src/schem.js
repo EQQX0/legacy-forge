@@ -1,7 +1,7 @@
 // Modern .schem (WorldEdit/Sponge) and .litematic files, blocks stored by name, turned into the numeric blocks the PS4 uses.
 (() => {
   const PSE = (globalThis.PSE ||= {});
-  const MAX = 3e6, MAX_H = 240, SOURCE_MAX = 40e6;
+  const MAX = 8e6, MAX_H = 240, SOURCE_MAX = 40e6;
   const colors = 'white orange magenta light_blue yellow lime pink gray light_gray cyan purple blue brown green red black'.split(' ');
   const dyed = { wool: 35, stained_glass: 95, terracotta: 159, stained_glass_pane: 160, carpet: 171, concrete: 251, concrete_powder: 252 };
   const woods = { oak: 0, spruce: 1, birch: 2, jungle: 3, acacia: 4, dark_oak: 5, mangrove: 3, cherry: 2, bamboo: 2, crimson: 4, warped: 1, pale_oak: 2 };
@@ -24,6 +24,7 @@
     nether_wart_block: [214], warped_wart_block: [168, 1], red_nether_bricks: [215], bone_block: [216],
     moss_block: [35, 13], moss_carpet: [171, 13], mud: [159, 7], packed_mud: [159, 12], mud_bricks: [159, 8], dripstone_block: [159, 12], sculk: [251, 15],
     nether_brick_fence: [113], ancient_debris: [159, 12], netherite_block: [251, 15], honeycomb_block: [159, 4], ochre_froglight: [89], verdant_froglight: [169], pearlescent_froglight: [169],
+    mangrove_roots: [18, 7], muddy_mangrove_roots: [159, 7], iron_chain: [101], bubble_column: [9], kelp: [9], kelp_plant: [9], seagrass: [9], tall_seagrass: [9],
     lantern: [89], soul_lantern: [169], campfire: [89], soul_campfire: [169], dried_kelp_block: [159, 13], barrel: [5, 1], beacon: [138], anvil: [145], cauldron: [118],
   };
   const stairs = { oak: 53, cobblestone: 67, brick: 108, stone_brick: 109, nether_brick: 114, sandstone: 128, spruce: 134, birch: 135, jungle: 136, quartz: 156, acacia: 163, dark_oak: 164, red_sandstone: 180, purpur: 203 };
@@ -116,14 +117,19 @@
     let k = 0;
     return fit(W, H, L, () => src[k++], unknown);
   }
+  // Plants and other thin things. A build that is scaled down leaves them out: each would stand for several blocks.
+  const THIN = new Set([6, 26, 31, 32, 37, 38, 39, 40, 83, 106, 111, 115, 127, 131, 132, 140, 141, 142, 175, 207, 363]);
   // A block by name as one number: id * 16 + data.
   function packed(name, p, unknown) {
-    let to = block(name, p);
+    // What is not in the list above goes the way it does when a whole world is converted.
+    let to = block(name, p) || PSE.javablocks?.lookup(name, p);
+    // Something small under water leaves its water.
+    if (to && !to[0] && p.waterlogged === 'true') to = [9];
     if (!to) { to = [1, 0]; unknown.add(name.replace(/^.*:/, '').replace(/_/g, ' ')); }
-    return (to[0] << 4) | (to[1] || 0);
+    return (to[0] << 4) | (to[1] & 15);
   }
   // Scales the source down if it is too big. next() gives its blocks one by one, along x, then z, then y.
-  function fit(W, H, L, next, unknown) {
+  function fit(W, H, L, next, unknown, tiles = []) {
     const N = W * H * L;
     let f = Math.min(1, MAX_H / H, Math.cbrt(MAX / N)), w, h, l;
     for (;; f *= .995) { [w, h, l] = [W, H, L].map(n => Math.max(1, Math.floor(n * f))); if (w * h * l <= MAX) break; }
@@ -131,14 +137,16 @@
     const pick = new Uint16Array(w * h * l), votes = new Int32Array(w * h * l);
     for (let k = 0; k < N; k++) {
       const q = next();
-      if (!(q >> 4)) continue;
+      if (!(q >> 4) || (f < 1 && THIN.has(q >> 4))) continue;
       const o = (Math.floor(Math.floor(k / (W * L)) * h / H) * l + Math.floor((Math.floor(k / W) % L) * l / L)) * w + Math.floor((k % W) * w / W);
       if (!votes[o]) { pick[o] = q; votes[o] = 1; } else votes[o] += pick[o] === q ? 1 : -1;
     }
     const blocks = new Uint16Array(pick.length), data = new Uint8Array(pick.length);
     for (let o = 0; o < pick.length; o++) { blocks[o] = pick[o] >> 4; data[o] = pick[o] & 15; }
-    return { w, h, l, blocks, data, tiles: [], converted: { from: f < 1 ? [W, H, L] : null, unknown: [...unknown].sort() } };
+    return { w, h, l, blocks, data, tiles: f < 1 ? [] : tiles, converted: { from: f < 1 ? [W, H, L] : null, unknown: [...unknown].sort() } };
   }
+  // Blocks whose colour or plant is kept beside them.
+  const KEEPS = /_bed$|^potted_/;
   function convert(tag) {
     if (tag.Regions) return litematic(tag);
     const t = tag.Schematic ? tag.Schematic.v : tag, b = t.Blocks?.t === 10 ? t.Blocks.v : t;
@@ -147,15 +155,17 @@
     if (!palette || !bytes || !t.Width || !t.Height || !t.Length) throw damaged;
     const [W, H, L] = [t.Width, t.Height, t.Length].map(x => x.v & 0xffff), N = W * H * L;
     if (!N || bytes.length < N) throw damaged;
-    const map = [], unknown = new Set();
-    for (const [key, x] of Object.entries(palette)) map[x.v] = packed(...parse(key), unknown);
-    let i = 0;
+    const map = [], unknown = new Set(), own = [], tiles = [];
+    for (const [key, x] of Object.entries(palette)) { const b = parse(key); map[x.v] = packed(...b, unknown); if (KEEPS.test(b[0])) own[x.v] = b; }
+    let i = 0, k = 0;
     return fit(W, H, L, () => {
       let v = 0, s = 0, c;
       do { if (i >= bytes.length) throw damaged; c = bytes[i++] & 255; v |= (c & 127) << s; s += 7; } while (c & 128);
       if (map[v] === undefined) throw damaged;
+      if (own[v]) { const t = PSE.javachunk?.tileFor(...own[v], [k % W, Math.floor(k / (W * L)), Math.floor(k / W) % L]); if (t) tiles.push(t); }
+      k++;
       return map[v];
-    }, unknown);
+    }, unknown, tiles);
   }
   PSE.schem = { convert, block, parse, is: tag => !!(tag.Schematic || tag.Palette || tag.BlockData || tag.Regions) };
 })();
