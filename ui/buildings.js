@@ -212,17 +212,18 @@
         : (T.box && [Math.min(T.box[0], T.box[2]), Math.min(T.box[1], T.box[3]), Math.abs(T.box[2] - T.box[0]) + 1, Math.abs(T.box[3] - T.box[1]) + 1]);
       if (!box) return;
       const seen = previewed();
-      if (seen) {
-        g.globalAlpha = M.clear ? .55 : 1; g.drawImage(fromAbove(shaped(seen)), sx(box[0]), sz(box[1]), box[2] * v.s, box[3] * v.s); g.globalAlpha = 1;
+      if (importing && above?.s !== M.s) above = { s: M.s, top: null };
+      if (seen || importing) {
+        g.globalAlpha = M.clear ? .55 : 1; g.drawImage(fromAbove(importing ? above : shaped(seen)), sx(box[0]), sz(box[1]), box[2] * v.s, box[3] * v.s); g.globalAlpha = 1;
         g.strokeStyle = '#ffc81e'; g.lineWidth = 2; g.strokeRect(sx(box[0]), sz(box[1]), box[2] * v.s, box[3] * v.s);
+        // Which way it faces matters only for a building being placed.
+        if (importing) marks(g, box, F.front(M.s), sx, sz);
         return;
       }
-      g.fillStyle = importing ? 'rgba(29,95,224,.35)' : 'rgba(255,200,30,.35)';
-      g.strokeStyle = importing ? '#1d5fe0' : '#ffc81e'; g.lineWidth = 2;
+      g.fillStyle = 'rgba(255,200,30,.35)';
+      g.strokeStyle = '#ffc81e'; g.lineWidth = 2;
       g.fillRect(sx(box[0]), sz(box[1]), box[2] * v.s, box[3] * v.s);
       g.strokeRect(sx(box[0]), sz(box[1]), box[2] * v.s, box[3] * v.s);
-      // Which way it faces matters only for a building being placed.
-      if (importing) marks(g, box, F.front(M.s), sx, sz);
     };
     // The middle of the building, and an arrow out of the side it faces.
     const marks = (g, [x, z, w, l], { side }, sx, sz) => {
@@ -540,6 +541,8 @@
     const holder = h('div', {});
     // The shape that is not in the world yet. It goes along with the box while that is moved.
     let shown = null;
+    // The building that is being placed, seen from above.
+    let above = null;
     const ghost = () => {
       if (importing) return M.s && M.at ? { s: M.s, at: M.at, clear: M.clear } : null;
       const c = shown && corners();
