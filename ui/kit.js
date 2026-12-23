@@ -13,9 +13,11 @@
   UI.h = h;
   UI.plain = s => String(s).replace(/§./g, '');
   UI.short = id => String(id).replace('minecraft:', '').replace(/_/g, ' ');
-  let timer;
+  let timer, note = null;
   UI.toast = msg => {
-    const t = document.getElementById('toast');
+    const t = (note ||= document.getElementById('toast')), home = document.fullscreenElement || document.body;
+    // In full screen only what is inside that part of the page can be seen.
+    if (t.parentNode !== home) home.append(t);
     t.textContent = msg; t.classList.add('on');
     clearTimeout(timer); timer = setTimeout(() => t.classList.remove('on'), 2600);
   };

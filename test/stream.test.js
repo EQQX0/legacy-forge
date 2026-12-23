@@ -8,10 +8,13 @@ const S = PSE.stream, cfg = S.config;
 function fakeGl() {
   let n = 0;
   const gl = { live: new Set(), made: 0, deleted: 0, bytes: 0, ARRAY_BUFFER: 1, STATIC_DRAW: 2, SHORT: 3, UNSIGNED_SHORT: 4, UNSIGNED_BYTE: 5 };
-  for (const name of ['bindVertexArray', 'bindBuffer', 'enableVertexAttribArray', 'vertexAttribPointer', 'vertexAttribIPointer']) gl[name] = () => {};
+  // The one list of corner order every mesh shares goes with the context, not with a mesh, so it is counted apart.
+  gl.ELEMENT_ARRAY_BUFFER = 6; gl.shared = new Set();
+  gl.bindBuffer = (t, b) => { if (t === 6 && gl.live.delete(b)) { gl.made--; gl.shared.add(b); assert.equal(gl.shared.size, 1, 'one list for all'); } };
+  for (const name of ['bindVertexArray', 'enableVertexAttribArray', 'vertexAttribPointer', 'vertexAttribIPointer']) gl[name] = () => {};
   gl.createBuffer = () => { const b = { id: ++n, size: 0 }; gl.live.add(b); gl.made++; return b; };
   gl.createVertexArray = () => { const v = { id: ++n, vao: true }; gl.live.add(v); gl.made++; return v; };
-  gl.bufferData = (t, data) => { gl.bytes += data.byteLength; };
+  gl.bufferData = (t, data) => { if (t === 1) gl.bytes += data.byteLength; };
   gl.deleteBuffer = b => { assert.ok(gl.live.delete(b), 'deleted twice or never made'); gl.deleted++; };
   gl.deleteVertexArray = v => { assert.ok(gl.live.delete(v), 'deleted twice or never made'); gl.deleted++; };
   return gl;
@@ -20,7 +23,7 @@ const split = (bytes = 1600) => ({ bytes: new Uint8Array(bytes), parts: [{ glass
 const box = [0, 0, 0, 16, 16, 16];
 
 const grid = n => { const out = []; for (let x = 0; x < n; x++) for (let z = 0; z < n; z++) out.push({ x, z, key: x + ',' + z, high: 40 }); return out; };
-const tight = { ...cfg, budget: 20 * 100e3 / .75, share: .75, queue: 1e9 };
+const tight = { ...cfg, budget: 20 * 100e3 / .75 / cfg.evict + 1, share: .75, queue: 1e9 };
 
 test('with room in the budget every chunk in reach gets the full mesh, however far', () => {
   const entries = grid(40), eye = [8, 40, 8], big = { ...cfg, budget: 1e12, queue: 1e9 };
@@ -205,4 +208,56 @@ test('flat and overview colours are the averages of the block textures, not the 
   assert.notDeepEqual(PSE.lod.faceColor(2, 0, 1), grass);
   // A block nothing is known about falls back to the map colour.
   assert.deepEqual(PSE.lod.faceColor(4000, 0, 0), PSE.blockColor(4000, 0));
+});
+test('known sizes are used instead of guesses, and the plan stays under what the card trims down to', () => {
+  const entries = grid(12), c = { ...cfg, budget: 1e6, queue: 1e9 }, size = { 0: 50e3, 1: 10e3 };
+  const list = S.plan(entries, [8, 40, 8], () => 2, () => true, c, () => false, { reach: 2000, size: (e, l) => size[l] });
+  let n = 0; for (const l of list.levels.values()) n += size[l] || 0;
+  assert.ok(n <= 1e6 * c.evict, n + ' bytes'); assert.ok(n > 1e6 * c.evict * .8, n + ' bytes');
+});
+test('a camera that keeps moving does not put the same chunks on the card over and over', () => {
+  const entries = grid(40), c = { ...cfg, budget: 4e6 }, bytes = e => 30e3 + (e.x * 7 + e.z * 13) % 40 * 1e3, have = new Map(), flat = new Set(), seen = new Set();
+  let puts = 0;
+  for (let step = 0; step < 100; step++) {
+    const list = S.plan(entries, [100 + step * 4, 40, 320], e => have.get(e.key) ?? 2, () => true, c, e => flat.has(e.key), { reach: 1300, size: (e, l) => (l ? bytes(e) / 4 : bytes(e)) });
+    for (const w of list) { puts++; seen.add(w.e.key + w.level); have.set(w.e.key, w.level); if (w.level) flat.add(w.e.key); else flat.delete(w.e.key); }
+    for (const [k, l] of have) if ((list.levels.get(k) ?? 2) > l && !list.some(w => w.e.key === k)) { have.delete(k); flat.delete(k); }
+  }
+  assert.ok(puts < seen.size * 1.5, puts + ' puts of ' + seen.size + ' meshes');
+});
+test('the overview follows the world it is given, and makes only the tiles a preview touches again', async () => {
+  const gen = require('../bench/gen'), world = await PSE.terrain.open(await gen.files(PSE, 'rolling', 32)), all = [[-1e6, -1e6], [1e6, 1e6]];
+  const n = 125, s = { w: 5, h: 5, l: 5, blocks: new Uint16Array(n).fill(57), data: new Uint8Array(n), tiles: [] };
+  const plain = world.preview(0, ...all), shown = world.preview(0, ...all, { paste: { origin: [20, 100, 20], s } });
+  const ov = S.overview(shown, 0, { color: PSE.blockColor, tile: 8 });
+  for (const t of ov.pending(0, 0)) ov.build(t);
+  assert.equal(ov.chunks.get('1,1').tops[4 * 16 + 4], 104);
+  assert.equal(ov.read(plain), 1); assert.ok(ov.chunks.get('1,1').tops[4 * 16 + 4] < 100);
+});
+test('the ledger keeps nothing of an owner that has let everything go', () => {
+  const l = new S.Ledger(1e6), owner = { uid: 'a' };
+  l.add(owner, 'x', 10); l.remove(owner, 'x');
+  assert.ok(!Object.values(l).some(v => v instanceof Set || v instanceof Map ? [...v.values()].includes(owner) : v === owner));
+  assert.equal(l.total, 0);
+});
+
+test('the residency counts only the changes that can bring something hidden into sight', () => {
+  const res = S.residency(fakeGl(), new S.Ledger(1e9)), shut = new Uint8Array(6), open = new Uint8Array(6).fill(63);
+  res.put('0,0', 0, split(), box, { links: shut }); res.put('1,0', 0, split(), box, { links: null });
+  res.put('0,0', 0, split(), box, { links: new Uint8Array(6) }); res.put('0,0', 1, split(), box, { links: shut }); res.drop('0,0', 0); res.drop('1,0', 0);
+  assert.equal(res.opened, 0, 'new, rebuilt as it was, swapped for its flat mesh, or nothing to see through');
+  res.put('0,0', 1, split(), box, { links: open });
+  assert.equal(res.opened, 1, 'a way through was made');
+  res.drop('0,0', 1);
+  assert.equal(res.opened, 2, 'a chunk with walls left');
+});
+
+test('a tile that lost all its chunks is named, once, so its mesh can be taken off the card', () => {
+  const chunk = (x, z) => ({ x, z, tops: new Int16Array(256).fill(3), ids: new Uint16Array(256).fill(2) });
+  const near = chunk(0, 0), far = chunk(9, 0), world = list => ({ surfaces: () => list });
+  const ov = S.overview(world([near, far]), 0, { color: PSE.blockColor, tile: 8 });
+  assert.deepEqual(ov.emptied(), []);
+  ov.read(world([near]));
+  assert.deepEqual(ov.emptied(), ['1,0']);
+  assert.deepEqual(ov.emptied(), []);
 });

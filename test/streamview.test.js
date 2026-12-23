@@ -190,3 +190,20 @@ test('two views of the same world each get their chunks and build each once', as
   assert.deepEqual([...a.shown.keys()].sort(), [...b.shown.keys()].sort());
   assert.ok(f.pool.stats.jobs <= keys.length + 2, `jobs ${f.pool.stats.jobs}`);
 });
+
+test('detail that has to make room is swapped for a flat mesh, and then nothing is left to do', async () => {
+  let detail = true;
+  const f = fakes(), world = await open(), s = screen(f.pool, world, (e, level) => detail || level > 0);
+  await settle();
+  const keys = keysOf(world).slice(0, 4);
+  s.v.want(list(s.v, keys)); f.finish();
+  const drawn = keys.filter(k => s.shown.has(k + '#0'));
+  assert.ok(drawn.length);
+  s.v.want(list(s.v, drawn, 1)); assert.equal(f.jobs().length, 0, 'detail that may stay is good enough');
+  detail = false;
+  s.v.want(list(s.v, drawn, 1)); f.finish();
+  for (const k of drawn) assert.ok(s.shown.has(k + '#1'), k);
+  for (const k of drawn) { s.shown.delete(k + '#0'); s.v.evicted(k, 0); }
+  s.v.want(list(s.v, drawn, 1));
+  assert.deepEqual([f.jobs().length, s.v.stats().queued], [0, 0]);
+});

@@ -12,13 +12,18 @@
       if (bytes[0] !== 10) throw 0;
       tag = N.read(bytes).tag.v;
     } catch { throw new Error('That is not a .schematic file'); }
+    // A part that is missing or of the wrong kind trips up the reading below in ways that mean nothing to anyone.
+    try { return fromTag(tag); } catch (e) { if (e instanceof TypeError || e instanceof RangeError) throw new Error('That file is damaged and cannot be read'); throw e; }
+  }
+  function fromTag(tag) {
     if (PSE.schem?.is(tag)) return PSE.schem.convert(tag);
     if (!tag.Width || !tag.Blocks) throw new Error('That is not a .schematic, .schem or .litematic file');
     const u = t => t.v & 0xffff, w = u(tag.Width), h = u(tag.Height), l = u(tag.Length), n = w * h * l;
     if (!n || tag.Blocks.v.length !== n || tag.Data?.v.length !== n) throw new Error('That .schematic is damaged: its size does not match its blocks');
     const blocks = Uint16Array.from(tag.Blocks.v), add = tag.AddBlocks?.v;
     if (add) for (let i = 0; i < n; i++) blocks[i] |= ((add[i >> 1] >> (i & 1 ? 0 : 4)) & 15) << 8;
-    const tiles = tag.TileEntities?.v || [];
+    // A chest or sign that does not say where it is cannot be put anywhere.
+    const tiles = (tag.TileEntities?.v || []).filter(t => ['x', 'y', 'z'].every(k => Number.isInteger(t.v?.[k]?.v)));
     for (const t of tiles) if (OLD[t.v.id?.v]) t.v.id = N.Str('minecraft:' + OLD[t.v.id.v]);
     return { w, h, l, blocks, data: Uint8Array.from(tag.Data.v, x => x & 15), tiles };
   }

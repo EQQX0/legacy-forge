@@ -27,29 +27,35 @@ precision highp sampler2DArray;
 `;
   const VS = HEAD + `in vec3 pos; in uint tile; in vec4 uvlf; in vec4 tint;
 uniform mat4 cam;
-out vec3 vuv, vtint, vworld; out float vao, vdepth, vglass; flat out int vface;
+out vec3 vuv, vtint, vworld; out float vao, vdepth, vglass; flat out int vface, vflags;
 const vec3 OUT[7] = vec3[7](vec3(0,1,0), vec3(1,0,0), vec3(-1,0,0), vec3(0,0,1), vec3(0,0,-1), vec3(0,-1,0), vec3(0,1,0));
 void main(){
   vec4 w = vec4(pos / 16., 1.);
   // Writing lies on the face of its sign, lifted a hair so the board does not show through it.
-  if (tile >= 32768u && tile < 65535u) w.xyz += OUT[int(uvlf.w)] * .012;
+  if (tile >= 32768u && tile < 65535u) w.xyz += OUT[int(uvlf.w) & 7] * .012;
   gl_Position = cam * w;
   vworld = w.xyz;
   vuv = vec3(uvlf.xy / 16., float(tile));
-  vao = uvlf.z / 255.; vface = int(uvlf.w); vtint = tint.rgb / 255.; vglass = tint.a;
+  // The face number also says: 8 the tint is a biome's, 64 of 255 for unchanged; 16 this is water.
+  vao = uvlf.z / 255.; vface = int(uvlf.w) & 7; vflags = int(uvlf.w) & 24; vtint = tint.rgb / 255.; vglass = tint.a;
   vdepth = gl_Position.w;
 }`;
-  const FS = HEAD + `in vec3 vuv, vtint, vworld; in float vao, vdepth, vglass; flat in int vface;
+  const FS = HEAD + `in vec3 vuv, vtint, vworld; in float vao, vdepth, vglass; flat in int vface, vflags;
 uniform sampler2DArray tex, signs; uniform sampler2D mask; uniform int useMask; uniform ivec2 maskOrigin, maskSize;
 uniform vec3 sun, sunColor, skyLight, sky; uniform float fogFrom, fogTo;
 out vec4 frag;
 const vec3 N[7] = vec3[7](vec3(0,1,0), vec3(1,0,0), vec3(-1,0,0), vec3(0,0,1), vec3(0,0,-1), vec3(0,-1,0), vec3(0,1,0));
 const float SIDE[7] = float[7](1., .8, .8, .7, .7, .55, .95);
+bool meshed(vec2 at){
+  ivec2 c = ivec2(floor(at / 16.)) - maskOrigin;
+  return c.x >= 0 && c.y >= 0 && c.x < maskSize.x && c.y < maskSize.y && texelFetch(mask, c, 0).r > .5;
+}
 void main(){
   // The overview leaves out the chunks that have meshes of their own. A wall belongs to the column behind it, so it is looked up a little inside.
+  // A pixel on the edge of such a chunk is only partly filled by its mesh, so it is left out only when all of it lies inside.
   if (useMask == 1) {
-    ivec2 c = ivec2(floor((vworld.xz - N[vface].xz * .5) / 16.)) - maskOrigin;
-    if (c.x >= 0 && c.y >= 0 && c.x < maskSize.x && c.y < maskSize.y && texelFetch(mask, c, 0).r > .5) discard;
+    vec2 at = vworld.xz - N[vface].xz * .5, r = fwidth(vworld.xz) * .5;
+    if (meshed(at - r) && meshed(at + r) && meshed(at + vec2(r.x, -r.y)) && meshed(at + vec2(-r.x, r.y))) discard;
   }
   // Clear glass is read at full size: shrunk down, its thin frame averages out to nothing.
   vec2 dx = dFdx(vuv.xy), dy = dFdy(vuv.xy);
@@ -60,9 +66,15 @@ void main(){
   if (vglass > 1.5) solid = vglass / 255.;
   else if (vglass > .5) { solid = t.a > .35 ? .9 : .22; if (t.a <= .35) t.rgb = vec3(.78, .91, .96); }
   else if (t.a < .35) discard;
+  // The water picture is a deeper blue than the color biomes are measured from: keep its ripple, give it that color.
+  if ((vflags & 16) != 0) t.rgb = vec3(.247, .463, .894) * (t.b / .855);
+  // Water far off hides what is under it, as the flat far land does, so the two meet without an edge.
+  if ((vflags & 16) != 0) solid = mix(solid, 1., smoothstep(96., 224., vdepth));
+  // Only what is green or blue takes a biome's tint: the dirt on the side of a grass block is left as it is.
+  vec3 tint = (vflags & 8) == 0 ? vtint : t.g > t.r ? vtint * (255. / 64.) : vec3(1.);
   float facing = max(dot(N[vface], sun), 0.);
   vec3 light = skyLight * SIDE[vface] + sunColor * facing;
-  vec3 c = t.rgb * vtint * light * vao;
+  vec3 c = t.rgb * tint * light * vao;
   frag = vec4(mix(c, sky, smoothstep(fogFrom, fogTo, vdepth)), solid);
 }`;
   // The wire cube that shows which block is meant.
@@ -71,11 +83,22 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
   const LINE_FS = HEAD + `uniform vec3 ink; out vec4 frag; void main(){ frag = vec4(ink, 1.); }`;
   const CUBE = [0, 1, 2].flatMap(axis => [[0, 0], [0, 1], [1, 0], [1, 1]].flatMap(([a, b]) => [0, 1].flatMap(end => { const v = [a, b]; v.splice(axis, 0, end); return v; })));
   const START = { yaw: .7, pitch: .65, dist: 150 };
+  const SHORTCUTS = [['F', 'Go to the box'], ['Arrows', 'Move the box'], ['Page Up, Page Down', 'Move the box up, down'], ['R', 'Turn'], ['Enter', 'Fill or place'], ['Ctrl+Z', 'Undo'],
+    ['Q, E', 'Camera down, up'], ['Shift+Arrows', 'Move the camera'], ['W, A, S, D', 'Turn the camera'], ['+, −', 'Zoom'], ['B', 'Before / after']];
+  const svg = (tag, attrs) => { const el = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); return el; };
   const WHOLE = { x: 0, z: 0, pitch: 1, dist: 900 };
   // One fixed late-morning sun.
   const SUN = (v => v.map(x => x / Math.hypot(...v)))([.5, .866, .45]);
   const SKY = [.53, .72, .92], SUN_COLOR = [.52, .5, .44], SKY_LIGHT = [.62, .65, .7];
   const views = new Map();
+  // How far to show, the same for every view and kept for next time. Auto finds the distance this computer can hold.
+  const { pace } = PSE, DISTANCES = [['auto', 'Auto'], ...[8, 12, 16, 24, 32, 48, 64, 80].map(n => [n, n + ' chunks']), ['all', 'Whole world']];
+  const read = (k, or) => { try { return localStorage.getItem(k) || or; } catch { return or; } }, save = (k, v) => { try { localStorage.setItem(k, v); } catch { /* not kept */ } };
+  let distance = read('view3d-distance', 'auto');
+  if (!DISTANCES.some(([id]) => String(id) === distance)) distance = 'auto';
+  const governor = pace.governor(Math.max(0, Math.min(pace.STEPS.length - 1, Math.round(+read('view3d-step', 0)) || 0)));
+  const reachNow = () => (distance === 'auto' ? pace.STEPS[governor.step] : distance === 'all' ? 4500 : distance * 16);
+  const retune = () => { for (const v of views.values()) v.tuned(); };
   const { config } = PSE.stream, ledger = new PSE.stream.Ledger(config.budget), overviewLedger = new PSE.stream.Ledger(config.overview * 100);
   // For the benchmark and the tests: what the views hold right now.
   UI.stats3d = () => ({ ledger: ledger.stats(), overview: overviewLedger.stats(), views: Object.fromEntries([...views].map(([k, v]) => [k, v.stats?.()])), workers: workers.stats });
@@ -97,30 +120,52 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     views.clear(); pairs.clear(); PSE.mesh.forget();
   };
   // opts, for anything other than the Map tab: slot names the view, owner and key say when it has to be rebuilt, cam and dist place the camera.
+  // The spot a view is looking at, as [x, z], or null when it is not up.
+  UI.place3d = (slot = 'map') => { const c = views.get(slot)?.cam; return c ? [c.x, c.z] : null; };
   UI.world3d = (world, dim, start, opts = {}) => {
     const slot = opts.slot || 'map', owner = opts.owner || world, home = { ...START, dist: opts.dist || START.dist };
     const key = dim + ':' + (opts.key ?? world.stamp());
     let live = views.get(slot);
+    // look: the place to turn to, when another map was moved there since this view was last up.
+    const turn = c => { if (opts.look && Math.hypot(c.x - opts.look[0], c.z - opts.look[2]) > 1) Object.assign(c, { fly: false, x: opts.look[0], y: opts.look[1], z: opts.look[2] }); return c; };
     // A view stays up when blocks change and only rebuilds the chunks that did.
     if (live && live.owner === owner && live.dim === dim && live.key !== key) live.refresh(key, world, opts.cam);
-    if (live && live.owner === owner && live.key === key) { if (opts.edit) live.edit = opts.edit; live.wake(); return live.el; }
+    if (live && live.owner === owner && live.key === key) { if (opts.edit) { live.edit = opts.edit; live.bar(); } turn(live.cam); live.wake(); return live.el; }
     const same = live && live.owner === owner && live.dim === dim;
-    let cam = opts.cam || (same ? live.cam : { x: start[0], y: start[1], z: start[2], ...home });
+    let cam = opts.cam || turn(same ? live.cam : { x: start[0], y: start[1], z: start[2], ...home });
     live?.drop();
-    const cv = h('canvas', { className: 'w3-canvas', tabIndex: 0, role: 'img', 'aria-label': 'Your world in 3D. Drag to turn, right drag or arrow keys to move, scroll to zoom.' });
+    const cv = h('canvas', { className: 'w3-canvas', tabIndex: 0, role: 'application', 'aria-label': 'Your world in 3D. Drag or W A S D to turn, right drag or arrow keys to move, scroll or plus and minus to zoom.' });
     const status = h('span', { className: 'dim', role: 'status' });
     const speedText = h('span', {}, '120');
-    const stage = h('div', { className: 'w3-stage' }, cv, h('p', { className: 'w3-keys' }, 'W A S D to move   Mouse to look   Space up   Shift down   Arrows ↑ ↓ speed: ', speedText, opts.compare ? '   B before / after' : '', '   Esc to leave'));
+    // With a bar, blocks can be edited in full screen: the mouse aims with a cross in the middle, or is let go to use the bar and the handles.
+    const tools = opts.edit?.bar ? h('div', { className: 'w3-tools', role: 'group', 'aria-label': 'Edit blocks' }) : null;
+    const stage = h('div', { className: 'w3-stage' }, cv, tools ? h('i', { className: 'w3-cross', 'aria-hidden': 'true' }) : null, h('div', { className: 'w3-foot' }, tools, tools
+      ? h('p', { className: 'w3-keys' }, 'Left click: first corner   Right click: second corner   E: free the mouse   Enter: fill   Ctrl+Z: undo   Wheel: speed ', speedText, '   B: before / after   Esc: leave')
+      : h('p', { className: 'w3-keys' }, 'W A S D to move   Mouse to look   Space up   Shift down   Arrows ↑ ↓ speed: ', speedText, opts.compare ? '   B before / after' : '', '   Esc to leave')));
     const full = () => document.fullscreenElement === stage;
     const fullBtn = h('button', { type: 'button', onclick: () => {
-      stage.requestFullscreen().catch(() => UI.toast('Your browser would not open full screen'));
+      // Some browsers have no full screen for a part of a page.
+      if (!stage.requestFullscreen) return UI.toast('Your browser would not open full screen');
+      // The mouse is taken before going full screen: a browser gives it only right after a click, and opening full screen uses that click up.
+      const open = () => stage.requestFullscreen().catch(() => { if (locked()) document.exitPointerLock(); UI.toast('Your browser would not open full screen'); });
+      const taken = cv.requestPointerLock?.();
+      if (taken?.then) taken.then(open, open); else open();
     } }, 'Full screen');
+    const distanceBox = UI.select(DISTANCES.map(([id, name]) => ({ id, name })), distance);
+    distanceBox.onchange = () => { distance = distanceBox.value; save('view3d-distance', distance); retune(); };
     const el = h('div', { className: 'w3' }, stage,
       h('div', { className: 'row w3-bar' }, fullBtn,
         h('button', { type: 'button', onclick: () => { cam.fly = false; Object.assign(cam, { x: start[0], y: start[1], z: start[2], ...home }); paint(); } }, opts.whole || (opts.slot ? 'Reset view' : 'Back to spawn')),
         opts.slot && !opts.whole ? null : h('button', { type: 'button', onclick: () => { cam.fly = false; Object.assign(cam, WHOLE); paint(); } }, 'See the whole map'),
-        opts.extra || null, status));
-    const gl = cv.getContext('webgl2', { antialias: true, preserveDrawingBuffer: true });
+        opts.edit?.drag ? [['From above', 0, 1.5], ['From the front', 0, .08], ['From the side', Math.PI / 2, .08]].map(([text, yaw, pitch]) =>
+          h('button', { type: 'button', onclick: () => { cam.fly = false; Object.assign(cam, { yaw, pitch }); frame(); } }, text)) : null,
+        opts.extra || null, status),
+      h('div', { className: 'row w3-tune' }, UI.field('Render distance', distanceBox)),
+      opts.edit?.drag ? h('details', { className: 'w3-help' }, h('summary', {}, 'Shortcuts'), h('dl', {}, SHORTCUTS.flatMap(([key, text]) => [h('dt', {}, key), h('dd', {}, text)]))) : null);
+    // The knobs and arrows on the box, drawn over the picture.
+    const over = opts.edit?.drag ? svg('svg', { class: 'w3-handles', 'aria-hidden': 'true' }) : null;
+    if (over) stage.append(over);
+    const gl = cv.getContext('webgl2', { antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
     if (!gl) { el.replaceChildren(h('p', { className: 'note' }, 'Your browser has 3D turned off, so this view cannot open. Try Chrome or Edge.')); return el; }
     const program = (vs, fs) => {
       const p = gl.createProgram();
@@ -133,7 +178,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       gl.linkProgram(p);
       return p;
     };
-    let main, U, AT, atlas, signTex, line, L, lines, maskTex, maskGrid = null, maskBox = null, maskSeen = -1, atlasPixels = null, ready = false, lost = false, inked = 0;
+    let multi = null, main, U, AT, atlas, signTex, line, L, lines, maskTex, maskGrid = null, maskBox = null, maskSeen = -1, atlasPixels = null, ready = false, lost = false, inked = 0;
     // Written over every frame.
     const view = new Array(16), eye = [0, 0, 0];
     const pad = h('canvas', { width: 128, height: 64 }), pen = pad.getContext('2d', { willReadFrequently: true });
@@ -148,6 +193,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     }
     // Everything that lives on the graphics context, so a new context can be filled the same way.
     function setup() {
+      multi = gl.getExtension('WEBGL_multi_draw');
       main = program(VS, FS); U = n => gl.getUniformLocation(main, n);
       // Asked for once: each asking makes a new object.
       AT = Object.fromEntries(['tex', 'signs', 'mask', 'useMask', 'maskOrigin', 'maskSize', 'cam', 'sun', 'sunColor', 'skyLight', 'sky', 'fogFrom', 'fogTo'].map(n => [n, U(n)]));
@@ -235,17 +281,19 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     const catchUp = () => { if (inked < written.size) { for (const w of [...written.values()].slice(inked)) ink(w.lines, w.layer); inked = written.size; } };
     // Signs written before the site's font arrived are written again in it.
     document.fonts?.load(FONT).then(() => { if (dead) return; inked = 0; paint(); }, () => {});
-    let hover = null;
+    let hover = null, gated = {};
     function outline(view) {
       const edit = live.edit;
       if (!edit) return;
       gl.useProgram(line); gl.bindVertexArray(lines);
       gl.uniformMatrix4fv(L('cam'), false, view);
       const cube = (at, ink, grow, size = [1, 1, 1]) => { gl.uniform3fv(L('at'), at); gl.uniform3fv(L('ink'), ink); gl.uniform3fv(L('grow'), size.map(n => n * grow)); gl.drawArrays(gl.LINES, 0, CUBE.length / 3); };
-      if (hover && !cam.fly) { cube(hover.at, [0, 0, 0], 1.008); cube(hover.at, [1, 1, 1], 1.03); }
+      if (hover && (!cam.fly || aiming())) { cube(hover.at, [0, 0, 0], 1.008); cube(hover.at, [1, 1, 1], 1.03); }
       // Start and end show through walls, so they are not lost behind a building.
       gl.disable(gl.DEPTH_TEST);
-      for (const p of edit.gates()) for (const grow of [1.12, 1.16]) cube(p, [.8, .3, 1], grow);
+      // Looking for them goes through the whole world, so it is done once for each change and not for every frame.
+      if (gated.edit !== edit || gated.key !== live.key) gated = { edit, key: live.key, list: edit.gates() };
+      for (const p of gated.list) for (const grow of [1.12, 1.16]) cube(p, [.8, .3, 1], grow);
       const area = edit.area?.();
       if (area) {
         const [lo, hi] = area, size = hi.map((n, i) => n - lo[i] + 1);
@@ -256,34 +304,149 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       gl.enable(gl.DEPTH_TEST);
       gl.bindVertexArray(null);
     }
-    function aim(e) {
+    // The handles of the box: where they are in the world, and where that is on the screen.
+    // Switching between before and after in full screen leaves one full screen under the other, and leaving means both.
+    const leave = async () => { try { while (document.fullscreenElement) await document.exitFullscreen(); } catch { /* already out */ } };
+    const locked = () => document.pointerLockElement === cv;
+    const aiming = () => !!(cam.fly && tools && locked());
+    // Whether the pointer is there to point with: always in the page, and in full screen once the mouse is let go.
+    const loose = () => !cam.fly || !!(tools && !locked());
+    const grab = () => { cv.focus({ preventScroll: true }); cv.requestPointerLock?.()?.catch?.(() => {}); };
+    const bar = () => { if (tools && full()) tools.replaceChildren(...live.edit.bar(() => cv.focus({ preventScroll: true }))); };
+    const relock = () => { stage.classList.toggle('aiming', aiming()); keys.clear(); hover = pointed = null; paint(); };
+    document.addEventListener('pointerlockchange', relock);
+    let handles = [], held = null, pointed = null;
+    const spot = (p, w, ht) => {
+      const [x, y, , d] = [0, 1, 2, 3].map(i => view[i] * p[0] + view[4 + i] * p[1] + view[8 + i] * p[2] + view[12 + i]);
+      return d > .1 ? [(x / d + 1) / 2 * w, (1 - y / d) / 2 * ht] : null;
+    };
+    function knobs() {
+      if (!over) return;
+      const area = loose() && live.edit?.drag && live.edit.area(), w = cv.clientWidth, ht = cv.clientHeight;
+      handles = area ? PSE.handles.list(...area, cam.fly ? Math.max(12, Math.hypot(...eye.map((n, i) => n - (area[0][i] + area[1][i] + 1) / 2))) : cam.dist, live.edit.sides) : [];
+      const parts = [], same = q => q && q.kind === held?.kind && q.axis === held.axis && q.side === held.side;
+      for (const q of handles) {
+        const p = q.spot = spot(q.at, w, ht), from = q.from && spot(q.from, w, ht);
+        if (!p || (q.from && !from)) { q.spot = null; continue; }
+        const name = `${q.kind} a${q.axis}${same(q) || (!held && pointed && q.kind === pointed.kind && q.axis === pointed.axis && q.side === pointed.side) ? ' on' : ''}`;
+        if (q.kind === 'side') { parts.push(svg('rect', { class: name, x: p[0] - 7, y: p[1] - 7, width: 14, height: 14 })); continue; }
+        const a = Math.atan2(p[1] - from[1], p[0] - from[0]), at = (r, t) => `${p[0] + Math.cos(a + t) * r},${p[1] + Math.sin(a + t) * r}`;
+        parts.push(svg('line', { class: name, x1: from[0], y1: from[1], x2: p[0], y2: p[1] }), svg('polygon', { class: name, points: [at(13, 0), at(11, 2.4), at(11, -2.4)].join(' ') }));
+      }
+      if (held && area) {
+        const [lo, hi] = area, t = svg('text', { x: Math.min(w - 150, Math.max(8, held.x + 18)), y: Math.max(24, held.y - 14) });
+        t.textContent = held.kind === 'side' ? hi.map((n, i) => n - lo[i] + 1).join(' x ') : `X ${lo[0]}  Y ${lo[1]}  Z ${lo[2]}`;
+        parts.push(t);
+      }
+      over.replaceChildren(...parts);
+    }
+    const grabbed = e => {
+      const r = cv.getBoundingClientRect(), reach = e.pointerType === 'touch' ? 24 : 15;
+      let best = null, d = reach;
+      for (const q of handles) { const n = q.spot ? Math.hypot(q.spot[0] - (e.clientX - r.left), q.spot[1] - (e.clientY - r.top)) : d; if (n < d) { d = n; best = q; } }
+      return best;
+    };
+    const lined = (e, q) => { const { eye, dir } = rayAt(e); return PSE.handles.along(eye, dir, q.at, q.axis); };
+    // Puts the box in the middle of the view, big enough to work on.
+    function frame() {
+      const area = live.edit?.area?.();
+      if (area) { const [lo, hi] = area; const far = Math.max(20, Math.min(2500, 8 + 1.9 * Math.max(...hi.map((n, i) => n - lo[i] + 1)))), cp = Math.cos(cam.pitch);
+        // While flying the camera itself goes there, looking the way it does.
+        const back = cam.fly ? [-Math.sin(cam.yaw) * cp, Math.sin(cam.pitch), Math.cos(cam.yaw) * cp].map(n => n * far) : [0, 0, 0];
+        ['x', 'y', 'z'].forEach((c, i) => { cam[c] = (lo[i] + hi[i] + 1) / 2 + back[i]; });
+        if (!cam.fly) cam.dist = far;
+      }
+      paint();
+    }
+    // Keys move the box a block at a time; the shape in it is made again once they rest.
+    let resting = 0;
+    const settle = () => { if (!resting) return; clearTimeout(resting); resting = 0; const area = live.edit?.area?.(); if (area) act(() => live.edit.drag(...area, true)); };
+    // The page can be drawn again by what a key or a drag does, and the keyboard should stay here.
+    const act = fn => { const had = document.activeElement === cv; fn(); if (had && cv.isConnected) cv.focus({ preventScroll: true }); };
+    // Without a pointer it is the middle of the picture.
+    function rayAt(e) {
+      if (!e) return PSE.mesh.ray(cam, 0, 0, 1);
       const r = cv.getBoundingClientRect();
-      const { eye, dir } = PSE.mesh.ray(cam, (e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2, r.width / r.height);
-      return PSE.mesh.pick((x, y, z) => y >= 0 && y < 256 && (opts.ground || world).get(dim, x, y, z).id !== 0, eye, dir, cam.dist + 1300);
+      return PSE.mesh.ray(cam, (e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2, r.width / r.height);
+    }
+    function aim(e) {
+      const { eye, dir } = rayAt(e);
+      return PSE.mesh.pick((x, y, z) => y >= 0 && y < 256 && (opts.ground || world).get(dim, x, y, z).id !== 0, eye, dir, e ? cam.dist + 1300 : 300);
     }
     let queued = false, dead = false, chunks = null;
+    let counts = new Int32Array(64), offsets = new Int32Array(64), drawnAt = -1e9;
+    // Nearest first, so what is behind is thrown away before it is coloured in.
+    let sorted = [], sortedAt = { x: 1e9, y: 0, z: 0, version: -1 };
+    function nearFirst() {
+      if (sortedAt.version === res.version && Math.hypot(eye[0] - sortedAt.x, eye[1] - sortedAt.y, eye[2] - sortedAt.z) < 12) return sorted;
+      sortedAt = { x: eye[0], y: eye[1], z: eye[2], version: res.version };
+      // The order of last time is nearly right, and sorting a nearly sorted list takes far less than sorting from nothing.
+      sorted = sorted.filter(m => !m.gone);
+      for (const m of res.list) if (!m.ordered) { m.ordered = true; sorted.push(m); }
+      for (const m of sorted) m.away = (m.x * 16 + 8 - eye[0]) ** 2 + (m.z * 16 + 8 - eye[2]) ** 2;
+      return sorted.sort((a, b) => a.away - b.away);
+    }
+    // Which parts of the chunks can be seen from here, worked out again when the camera is in another cube of 16 blocks. While flying a mesh
+    // changes nearly every frame: that waits a moment, as a new mesh is drawn whole until then, unless it can bring something into sight.
+    let looked = '', lookedAt = { version: -1, opened: -1, time: 0 }, lookTimer = 0;
+    function findSeen(t) {
+      const at = eye.map(v => Math.floor(v)), cube = at.map(v => v >> 4).join();
+      // From inside a block nothing is hidden: there you look through the ground.
+      const within = at[1] >= 0 && at[1] < 256 && !!world.get && PSE.mesh.opaque[world.get(dim, ...at)?.id || 0] === 1, now = cube + within;
+      if (now === looked && res.opened === lookedAt.opened) {
+        if (res.version === lookedAt.version) return;
+        // The last change still gets its look when nothing else is being drawn.
+        if (t - lookedAt.time < 250) { lookTimer ||= setTimeout(() => { lookTimer = 0; if (!dead) paint(); }, 250); return; }
+      }
+      looked = now; lookedAt = { version: res.version, opened: res.opened, time: t };
+      const list = [];
+      for (const slots of res.byKey.values()) list.push(slots[0] || slots[1]);
+      if (within) for (const m of list) m.sight = 65535; else PSE.caves.look(list, eye);
+      for (const slots of res.byKey.values()) if (slots[0] && slots[1]) slots[1].sight = slots[0].sight;
+    }
+    // Tiles of the overview with a mesh over every chunk have nothing left to show.
+    let coveredAt = '';
+    function cover() {
+      const now = res.version + ':' + ovl.version;
+      if (now === coveredAt || !overviewState) return;
+      coveredAt = now;
+      // Counted by number, not by name: this runs for every mesh that comes or goes.
+      const n = new Map(), size = config.tile, at = (tx, tz) => tx * 1048576 + tz;
+      for (const slots of res.byKey.values()) { const m = slots[0] || slots[1], k = at(Math.floor(m.x / size), Math.floor(m.z / size)); n.set(k, (n.get(k) || 0) + 1); }
+      for (const m of ovl.list) m.covered = n.get(at(m.x / size, m.z / size)) === overviewState.tiles.get(m.key.slice(1))?.chunks.size;
+    }
     // Only what can show up is drawn: not what is behind or beside the camera, not faces turned away, not what the fog hides.
     function drawMeshes(list, planes, far, glass) {
       for (let i = 0; i < list.length; i++) {
         const m = list[i];
         if (!m.seen || (glass && !m.glass)) continue;
-        const n = PSE.mesh.ranges(m.parts, planes, view, eye, far, glass);
+        const n = PSE.mesh.ranges(m.parts, planes, view, eye, far, glass, m.sight, m.box);
         if (!n) continue;
         gl.bindVertexArray(m.vao);
         const drawn = PSE.mesh.drawn;
-        for (let r = 0; r < n; r++) gl.drawArrays(gl.TRIANGLES, drawn[r * 2], drawn[r * 2 + 1]);
-        stats.draws += n;
+        if (multi && n > 1) {
+          if (counts.length < n) { counts = new Int32Array(n * 2); offsets = new Int32Array(n * 2); }
+          for (let r = 0; r < n; r++) { offsets[r] = drawn[r * 2] * 4; counts[r] = drawn[r * 2 + 1]; }
+          multi.multiDrawElementsWEBGL(gl.TRIANGLES, counts, 0, gl.UNSIGNED_INT, offsets, 0, n);
+          stats.draws++;
+        } else {
+          for (let r = 0; r < n; r++) gl.drawElements(gl.TRIANGLES, drawn[r * 2 + 1], gl.UNSIGNED_INT, drawn[r * 2] * 4);
+          stats.draws += n;
+        }
       }
       gl.bindVertexArray(null);
     }
-    function draw() {
+    function draw(t) {
+      if (!pace.due(t, drawnAt)) { requestAnimationFrame(draw); return; }
       queued = false;
       if (dead || !ready || lost) return;
+      drawnAt = t;
       catchUp();
       const w = cv.clientWidth, ht = cv.clientHeight;
       if (!w) return;
-      if (cv.width !== w || cv.height !== ht) { cv.width = w; cv.height = ht; }
-      gl.viewport(0, 0, w, ht);
+      const [pw, ph] = pace.size(w, ht);
+      if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
+      gl.viewport(0, 0, pw, ph);
       gl.clearColor(...SKY, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
       // The camera's own directions: right is (cy, 0, sy), up is (ux, cp, uz) and back is (zx, sp, zz).
@@ -302,14 +465,15 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       gl.uniform3fv(AT.sunColor, SUN_COLOR);
       gl.uniform3fv(AT.skyLight, SKY_LIGHT);
       gl.uniform3fv(AT.sky, SKY);
-      const reach = 1300;
-      gl.uniform1f(AT.fogFrom, cam.dist + 260); gl.uniform1f(AT.fogTo, cam.dist + reach);
+      const mist = pace.fog(reachNow(), cam.dist, cam.fly);
+      gl.uniform1f(AT.fogFrom, mist.from); gl.uniform1f(AT.fogTo, mist.to);
       // What the camera can see is worked out once, for both passes.
       const planes = PSE.mesh.planes(view);
       lastPlanes = planes;
-      const list = res.list, lakes = ovl.list;
+      const list = nearFirst(), lakes = ovl.list;
+      cover(); findSeen(t);
       for (let i = 0; i < list.length; i++) list[i].seen = PSE.mesh.seen(planes, list[i].box);
-      for (let i = 0; i < lakes.length; i++) lakes[i].seen = PSE.mesh.seen(planes, lakes[i].box);
+      for (let i = 0; i < lakes.length; i++) lakes[i].seen = !lakes[i].covered && PSE.mesh.seen(planes, lakes[i].box);
       // Faces that point away from the camera are never seen, so they are not shaded.
       gl.enable(gl.CULL_FACE);
       // The overview is pushed back a little, so wherever detail exists it wins.
@@ -317,19 +481,24 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       // Chunks that gather in slices, or an edit that makes new ones, change the area the grid has to cover.
       if (!maskBox || maskBox.n !== chunks.progress().total) fitMask();
       if (!maskBox.none && maskSeen !== res.version) writeMask();
+      gl.uniform1i(AT.useMask, 0);
+      drawMeshes(list, planes, mist.to, false);
       gl.uniform1i(AT.useMask, maskBox.none ? 0 : 1);
       if (!maskBox.none) gl.uniform2i(AT.maskOrigin, maskBox.x0, maskBox.z0), gl.uniform2i(AT.maskSize, maskBox.w, maskBox.h);
       gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(2, 8);
-      drawMeshes(lakes, planes, cam.dist + reach, false);
+      drawMeshes(lakes, planes, mist.to, false);
       gl.disable(gl.POLYGON_OFFSET_FILL);
       gl.uniform1i(AT.useMask, 0);
-      drawMeshes(list, planes, cam.dist + reach, false);
       // Glass goes last and blends with what is behind it, without hiding anything itself.
       gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.depthMask(false);
-      drawMeshes(glassOrder(), planes, cam.dist + reach, true);
+      drawMeshes(glassOrder(), planes, mist.to, true);
       gl.disable(gl.BLEND); gl.depthMask(true);
+      if (aiming()) hover = aim(null);
       outline(view);
+      knobs();
       stats.frames++;
+      // How soon the screen is ready for another one tells how heavy this one was, also when nothing more has to be drawn.
+      if (distance === 'auto') requestAnimationFrame(next => { if (!dead && !document.hidden && governor.frame(next - t)) { save('view3d-step', governor.step); retune(); } });
       moved();
     }
     const paint = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
@@ -347,30 +516,29 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     const ovl = PSE.stream.residency(gl, overviewLedger, { name: slot + ':overview', rank: () => null });
     const hiddenNow = () => !cv.isConnected || el.hidden;
     // Glass blends in the order it is drawn: nearest first, as chosen when the view started. A chunk built again after a change goes behind.
-    let change = 0, glassed = [], glassAt = { x: 1e9, z: 1e9, n: -1 };
+    let change = 0, glassed = [], glassAt = -1;
     const from = opts.whole ? { x: start[0], z: start[2] } : { x: cam.x, z: cam.z };
     function glassOrder() {
-      if (glassAt.n === res.list.length && Math.hypot(cam.x - glassAt.x, cam.z - glassAt.z) < 24) return glassed;
-      glassAt = { x: cam.x, z: cam.z, n: res.list.length };
-      for (const m of res.list) m.far = Math.hypot(m.x * 16 - from.x, m.z * 16 - from.z);
-      glassed = res.list.filter(m => m.glass).sort((a, b) => a.change - b.change || a.far - b.far || a.index - b.index);
-      return glassed;
+      if (glassAt === res.version) return glassed;
+      glassAt = res.version;
+      glassed = glassed.filter(m => !m.gone);
+      const had = glassed.length;
+      for (const m of res.list) if (m.glass && !m.listed) { m.listed = true; glassed.push(m); }
+      return glassed.length === had ? glassed : glassed.sort((a, b) => a.change - b.change || a.far - b.far || a.index - b.index);
     }
     function remove(c, level) {
       const key = c.x + ',' + c.z;
       if (level == null) { res.drop(key, 0); res.drop(key, 1); } else res.drop(key, level);
-      glassAt.n = -1;
       paint();
     }
-    function show(c, { split, box }, index, level = 0) {
+    function show(c, { split, box, links }, index, level = 0) {
       const key = c.x + ',' + c.z, again = !!res.get(key, level);
       let high = 0;
       for (const t of c.tops) if (t > high) high = t;
-      res.put(key, level, split, box, { x: c.x, z: c.z, high, index, change: again ? change : 0, far: Math.hypot(c.x * 16 - from.x, c.z * 16 - from.z) });
+      res.put(key, level, split, box, { links, slices: Math.ceil(box[4] / 16), x: c.x, z: c.z, high, index, change: again ? change : 0, far: Math.hypot(c.x * 16 - from.x, c.z * 16 - from.z) });
       // Going from detail to flat colour: the flat mesh is in place, so the detailed one can go. Going the other way is done by the view.
       if (level === 1 && res.get(key, 0) && (targets.get(key) ?? 2) >= 1) { res.drop(key, 0); chunks.evicted(key, 0); }
       if (level === 0 && res.get(key, 1)) { res.drop(key, 1); chunks.evicted(key, 1); }
-      glassAt.n = -1;
       paint();
     }
     // Is this chunk still wanted at that level? An answer for a chunk the camera has left is not drawn.
@@ -392,10 +560,10 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       // Average mesh sizes so far say how many more fit in the budget.
       let n0 = 0, b0 = 0, n1 = 0, b1 = 0;
       for (const m of res.list) { if (m.level === 0) { n0++; b0 += m.bytes; } else { n1++; b1 += m.bytes; } }
-      const reach = 1300;
-      const list = PSE.stream.plan(chunks.entries(), eye, e => res.level(e.key), inView, config, e => !!res.get(e.key, 1), { reach: cam.dist + reach, avg0: n0 > 20 ? b0 / n0 : 0, avg1: n1 > 20 ? b1 / n1 : 0 });
+      const list = PSE.stream.plan(chunks.entries(), eye, e => (chunks.empty(e) ? 0 : res.level(e.key)), inView, config, e => chunks.empty(e) || !!res.get(e.key, 1), { reach: pace.fog(reachNow(), cam.dist, cam.fly).detail, size: (e, level) => e.bytes[level], avg0: n0 > 20 ? b0 / n0 : 0, avg1: n1 > 20 ? b1 / n1 : 0 });
       targets = list.levels;
       stats.wanted = list.length;
+      const before = chunks.stats().taken;
       chunks.want(list);
       progress();
       // Detail the camera has gone far from goes, once the overview or flat mesh below it is in place.
@@ -407,7 +575,8 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       progress();
       paint();
       // More is wanted than one round holds: look again soon, drawing or not.
-      if (list.length >= config.queue && !scanTimer) scanTimer = setTimeout(scan, 120);
+      const left = chunks.stats();
+      if (list.length >= config.queue && (left.queued + left.inFlight || left.taken !== before) && !scanTimer) scanTimer = setTimeout(scan, 200);
     }
     // A hidden view keeps its overview and gives the rest back. Coming back shows it again from the cache.
     function trimHidden() {
@@ -417,28 +586,53 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     const overviewReady = m => { const t = overviewState?.tileOf(m); return !t || t.have === true; };
     // The overview is built a tile at a time between frames, nearest to the camera first.
     function growOverview() {
-      tileTimer = 0;
+      clearTimeout(tileTimer); tileTimer = 0;
       if (dead || lost || !overviewState) return;
       // Not on the page yet, or hidden: look again shortly.
       if (hiddenNow()) { tileTimer = setTimeout(growOverview, 250); return; }
-      // Chunks near the camera come first: while they are being built the overview takes a small share of each moment.
+      if (!land.off) return land.pump();
+      // Without workers it is built here. Chunks near the camera come first: while they are being built the overview takes a small share of each moment.
       const busy = chunks && (chunks.stats().queued || chunks.stats().inFlight);
       const todo = overviewState.pending(eye[0], eye[2]), end = performance.now() + (busy ? 4 : 10);
       let n = 0;
       while (todo.length && (n === 0 || performance.now() < end)) {
-        const t = todo.shift(), key = 'T' + t.key, built = overviewState.build(t);
-        stats.tileBuilds++; n++;
-        ovl.drop(key, 0);
-        if (built) ovl.put(key, 0, built.split, built.box, { x: t.tx * config.tile, z: t.tz * config.tile, high: 0, step: overviewState.step });
-        // Judge by the tiles built at this size so far: if the whole would not fit the share, go coarser now, before more is built.
-        const mine = ovl.list.filter(m => m.step === overviewState.step);
-        if (mine.length >= 3 && mine.reduce((n, m) => n + m.bytes, 0) / mine.length * overviewState.tiles.size > config.overview && overviewState.coarser()) { todo.length = 0; break; }
+        const t = todo.shift();
+        n++;
+        if (settled(t, overviewState.build(t))) { todo.length = 0; break; }
       }
       paint();
-      if (todo.length || overviewState.pending(0, 0).length) { tileTimer = setTimeout(growOverview, busy ? 24 : 16); return; }
+      if (todo.length || overviewState.pending(0, 0).length) tileTimer = setTimeout(growOverview, busy ? 24 : 16);
+      else finished();
+    }
+    // Puts a tile on the card. Says whether all of them have to be made again.
+    function settled(t, built) {
+      const key = 'T' + t.key;
+      stats.tileBuilds++;
+      ovl.drop(key, 0);
+      if (built) ovl.put(key, 0, built.split, built.box, { x: t.tx * config.tile, z: t.tz * config.tile, high: 0, step: overviewState.step });
+      // Judge by the tiles built at this size so far: if the whole would not fit the share, go coarser now, before more is built.
+      const mine = ovl.list.filter(m => m.step === overviewState.step);
+      if (mine.length >= 3 && mine.reduce((n, m) => n + m.bytes, 0) / mine.length * overviewState.tiles.size > config.overview && overviewState.coarser()) return true;
+      return false;
+    }
+    function finished() {
       // Done at this size and over the overview's share of the card: go coarser and build the tiles again.
       if (ovl.bytes() > config.overview * 1.2 && overviewState.coarser()) tileTimer = setTimeout(growOverview, 16);
     }
+    // The same in the workers. A tile that is out holds the land it was made from, so an answer about land that changed since is not used.
+    const land = PSE.meshJobs.land(workers, {
+      ready: () => { if (dead || lost || !overviewState || hiddenNow()) return false; for (const t of overviewState.tiles.values()) if (t.have === null) return true; return false; },
+      next() { const [tile] = overviewState.pending(eye[0], eye[2]); if (!tile) return null; const item = { tile, land: overviewState.landOf(tile) }; tile.have = item; return item; },
+      failed(tile, item) { if (tile.have === item) tile.have = null; },
+      done(tile, split, item) {
+        if (tile.have !== item) return;
+        if (dead || lost) { tile.have = null; return; }
+        settled(tile, overviewState.finish(tile, split));
+        paint();
+        if (![...overviewState.tiles.values()].some(t => t.have !== true)) finished();
+      },
+      local: () => growOverview(),
+    });
     function startOverview() {
       if (!chunks) return;
       const count = [...chunks.entries()].length;
@@ -449,7 +643,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     function moved() {
       if (scanTimer || !chunks) return;
       const now = performance.now(), far = Math.hypot(eye[0] - lastScan.x, eye[2] - lastScan.z);
-      if (far > 4 || now - lastScan.at > 600) scanTimer = setTimeout(scan, far > 4 ? 0 : 250);
+      if (far > 32 || (far > 4 && now - lastScan.at > 250)) scanTimer = setTimeout(scan, 0); else if (now - lastScan.at > 600) scanTimer = setTimeout(scan, 250);
     }
     // Shown while chunks near the camera are still being built.
     function progress() {
@@ -462,10 +656,15 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       live.key = next; hover = null; change++;
       chunks.refresh(world);
       // Tiles whose chunks changed are built again; the old ones stay up until then.
-      if (overviewState) { overviewState.read(); clearTimeout(tileTimer); growOverview(); }
+      if (overviewState) {
+        overviewState.read(world);
+        // Ground that an undo took away must not stay up.
+        for (const k of overviewState.emptied()) ovl.drop('T' + k, 0);
+        clearTimeout(tileTimer); growOverview();
+      }
       lastScan.at = 0; scanTimer || (scanTimer = setTimeout(scan, 0));
     }
-    let drag = null, speed = 120, flying = 0;
+    let pivot = null, drag = null, speed = 120, flying = 0;
     const keys = new Set(), FLY_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'ShiftRight'];
     // Flying is the same camera with no distance to its target, so it starts and ends where you are looking from.
     function setFly(on) {
@@ -477,13 +676,17 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       keys.clear(); paint();
     }
     // Full screen is where you fly. Leaving it, by Esc or any other way, gives the normal camera back.
-    stage.addEventListener('fullscreenchange', () => {
+    const screened = () => {
       if (full() === !!cam.fly) return;
       setFly(full());
-      if (!full()) { if (document.pointerLockElement === cv) document.exitPointerLock(); return; }
-      cv.focus({ preventScroll: true });
-      cv.requestPointerLock?.()?.catch?.(() => {});
-    });
+      if (!full()) { if (held) release(false); settle(); if (locked()) document.exitPointerLock(); if (!document.fullscreenElement) live.edit?.left?.(); return; }
+      bar(); cv.focus({ preventScroll: true });
+      if (locked()) relock(); else grab();
+    };
+    stage.addEventListener('fullscreenchange', screened);
+    // A view taken off the page while it fills the screen is not told: only the document is.
+    const unscreened = () => { if (!stage.isConnected && !document.fullscreenElement) screened(); };
+    document.addEventListener('fullscreenchange', unscreened);
     function glide(t0) {
       flying = requestAnimationFrame(t1 => {
         flying = 0;
@@ -499,24 +702,80 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     };
     cv.addEventListener('mousemove', e => { if (document.pointerLockElement === cv) look(e.movementX, e.movementY, .0025); });
     cv.onkeyup = e => keys.delete(e.code);
-    cv.onblur = () => keys.clear();
+    cv.onblur = () => { keys.clear(); settle(); };
     cv.oncontextmenu = e => e.preventDefault();
     cv.ondblclick = () => { if (!full()) fullBtn.click(); };
+    // A middle button drag moves the map. Without this the page starts scrolling itself.
+    cv.onmousedown = e => { if (e.button === 1) { e.preventDefault(); cv.focus({ preventScroll: true }); } };
     cv.onpointerdown = e => {
-      if (cam.fly) {
-        cv.focus({ preventScroll: true });
-        if (document.pointerLockElement === cv) return;
-        if (e.pointerType === 'mouse') cv.requestPointerLock?.()?.catch?.(() => {});
+      // One pointer at a time, but for a second finger beside the first.
+      const first = held || drag;
+      if (first && e.pointerId !== first.id) {
+        if (e.pointerType === 'touch' && drag?.touch && !drag.two && !cam.fly) {
+          cv.setPointerCapture(e.pointerId);
+          drag.two = { id: e.pointerId, x: e.clientX, y: e.clientY }; drag.hold = null; hover = null;
+          drag.on = under({ clientX: (drag.x + e.clientX) / 2, clientY: (drag.y + e.clientY) / 2 });
+        }
+        return;
       }
+      if (cam.fly && locked()) {
+        const hit = tools && (e.button === 0 || e.button === 2) && aim(null);
+        if (hit) { settle(); act(() => live.edit.pick(hit, e.button)); }
+        return;
+      }
+      const grip = over && loose() && e.button === 0 && grabbed(e), start = grip ? lined(e, grip) : null;
+      if (start != null) {
+        settle();
+        cv.setPointerCapture(e.pointerId);
+        const r = cv.getBoundingClientRect();
+        held = { ...grip, id: e.pointerId, start, area: live.edit.area(), n: 0, x: e.clientX - r.left, y: e.clientY - r.top }; hover = null; paint();
+        return;
+      }
+      if (cam.fly) { if (e.pointerType === 'mouse') grab(); else cv.focus({ preventScroll: true }); }
       // Pressing on a teleport block picks it up instead of turning the view.
       let hold = null;
       if (live.edit && !cam.fly && e.button === 0) { const at = aim(e)?.at; hold = at && live.edit.gates().find(p => p.every((n, i) => n === at[i])); }
-      cv.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, fromX: e.clientX, fromY: e.clientY, button: e.button, pan: e.button !== 0 || e.shiftKey, hold }; };
+      cv.setPointerCapture(e.pointerId); drag = { id: e.pointerId, touch: e.pointerType === 'touch', x: e.clientX, y: e.clientY, fromX: e.clientX, fromY: e.clientY, button: e.button, pan: e.button !== 0 || e.shiftKey, hold }; };
     const pan = (dx, dy) => {
       const k = cam.dist / cv.clientHeight * 1.1, cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
       cam.x -= (dx * cy - dy * sy) * k; cam.z -= (dx * sy + dy * cy) * k;
     };
+    const release = (keep = true) => {
+      const g = held; held = null;
+      if (g) { if (!keep) live.edit.drag(...g.area, false); else if (g.n) act(() => live.edit.drag(...live.edit.area(), true)); }
+      paint();
+    };
+    // Two fingers: apart or together zooms on what is between them, and moving both moves the map.
+    const pinch = e => {
+      const two = drag.two, was = [drag.x, drag.y, two.x, two.y];
+      Object.assign(e.pointerId === two.id ? two : drag, { x: e.clientX, y: e.clientY });
+      const apart = Math.hypot(was[2] - was[0], was[3] - was[1]), now = Math.hypot(two.x - drag.x, two.y - drag.y);
+      if (apart && now) PSE.handles.zoom(cam, drag.on, apart / now);
+      pan((drag.x + two.x - was[0] - was[2]) / 2, (drag.y + two.y - was[1] - was[3]) / 2);
+      paint();
+    };
+    // The finger that stays goes on turning the view from where it is, and is not taken for a click.
+    const lift = id => {
+      if (id !== drag.id && id !== drag.two.id) return;
+      const stays = id === drag.id ? drag.two : drag;
+      drag = { id: stays.id, touch: true, x: stays.x, y: stays.y, fromX: -1e9, fromY: 0, button: 0, pan: false };
+    };
     cv.onpointermove = e => {
+      const first = held || drag;
+      if (first && e.pointerId !== first.id && e.pointerId !== drag?.two?.id) return;
+      if (drag?.two) return pinch(e);
+      if (held) {
+        const s = lined(e, held), r = cv.getBoundingClientRect(), H = PSE.handles;
+        held.x = e.clientX - r.left; held.y = e.clientY - r.top;
+        if (s != null) {
+          held.n = Math.round(s - held.start);
+          live.edit.drag(...(held.kind === 'side' ? H.resize(...held.area, held.axis, held.side, held.n) : H.shift(...held.area, held.axis, held.n)), false);
+        }
+        return paint();
+      }
+      pointed = over && !drag && loose() ? grabbed(e) : null;
+      cv.classList.toggle('grip', !!pointed);
+      if (pointed) { hover = null; return paint(); }
       // While a teleport block is held, the outline shows where it will land.
       if ((!drag || drag.hold) && live.edit && !cam.fly) { hover = aim(e); paint(); }
       if (drag?.hold) return;
@@ -525,9 +784,17 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       drag.x = e.clientX; drag.y = e.clientY;
       if (drag.pan && !cam.fly) { pan(dx, dy); paint(); } else look(dx, dy, .006);
     };
-    cv.onpointercancel = () => { drag = null; };
-    cv.onpointerleave = () => { hover = null; paint(); };
+    cv.onpointercancel = e => {
+      if (drag?.two) return lift(e.pointerId);
+      if ((held || drag)?.id !== e.pointerId) return;
+      drag = null; if (held) release(false);
+    };
+    cv.onpointerleave = () => { hover = pointed = null; paint(); };
     cv.onpointerup = e => {
+      if (drag?.two) return lift(e.pointerId);
+      const first = held || drag;
+      if (first && e.pointerId !== first.id) return;
+      if (held) return release();
       const d = drag;
       drag = null;
       // A click that did not turn or move the view chooses a block.
@@ -536,35 +803,79 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       if (moved && !d.hold) return;
       const hit = aim(e);
       if (moved) { if (hit) live.edit.move(d.hold, hit.at.map((n, i) => n + hit.face[i])); return paint(); }
-      if (hit) live.edit.pick(hit, d.button);
+      if (hit) { settle(); act(() => live.edit.pick(hit, d.button)); }
       paint();
     };
-    const faster = up => { speed = Math.max(3, Math.min(120, speed * (up ? 1.25 : .8))); speedText.textContent = Math.round(speed); };
+    const faster = steps => { speed = Math.max(3, Math.min(120, speed * 1.25 ** steps)); speedText.textContent = Math.round(speed); };
     cv.onkeydown = e => {
-      if (cam.fly && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); faster(e.key === 'ArrowUp'); return; }
-      if (e.key === 'Escape' && full()) { document.exitFullscreen(); return; }
+      if (e.key === 'Escape' && held) { e.preventDefault(); release(false); return; }
+      if (cam.fly && tools && e.code === 'KeyE' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); if (e.repeat) return; if (locked()) document.exitPointerLock(); else grab(); return; }
+      if (cam.fly && !tools && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); faster(e.key === 'ArrowUp' ? 1 : -1); return; }
+      if (e.key === 'Escape' && full()) { leave(); return; }
       if (e.code === 'KeyB' && live.toggle && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); live.toggle(); return; }
       if (cam.fly && FLY_KEYS.includes(e.code) && !e.ctrlKey && !e.metaKey) {
         e.preventDefault(); keys.add(e.code);
         if (!flying) glide(performance.now());
         return;
       }
+      if (cam.fly && !tools) return;
+      const plain = !e.ctrlKey && !e.metaKey && !e.altKey, area = live.edit?.drag && live.edit.area();
+      if (plain && !cam.fly && (e.code === 'KeyQ' || e.code === 'KeyE')) { cam.y = Math.max(0, Math.min(300, cam.y + (e.code === 'KeyE' ? 1 : -1) * Math.max(1, cam.dist * .05))); return paint(); }
+      if (live.edit?.drag && !held) {
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyZ') { e.preventDefault(); settle(); return act(live.edit.undo); }
+        if (plain && area && e.code === 'KeyF') return frame();
+        if (plain && area && !e.repeat && (e.code === 'KeyR' || e.key === 'Enter')) { e.preventDefault(); settle(); return act(e.key === 'Enter' ? live.edit.go : live.edit.turn); }
+        const way = plain && !e.shiftKey && area && ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key] || { PageUp: 1, PageDown: -1 }[e.key]);
+        if (way) {
+          e.preventDefault();
+          live.edit.drag(...PSE.handles.shift(...area, ...(Array.isArray(way) ? PSE.handles.heading(cam.yaw, ...way) : [1, way])), false);
+          clearTimeout(resting); resting = setTimeout(settle, 350);
+          return paint();
+        }
+      }
       if (cam.fly) return;
+      // Turning and zooming without a mouse.
+      const turn = plain && { KeyA: [-1, 0], KeyD: [1, 0], KeyW: [0, 1], KeyS: [0, -1] }[e.code], nearer = plain && { '+': 1, '=': 1, '-': -1 }[e.key];
+      if (turn) { e.preventDefault(); return look(...turn, .1); }
+      if (nearer) { e.preventDefault(); PSE.handles.zoom(cam, [cam.x, cam.y, cam.z], 1.15 ** -nearer); return paint(); }
       const step = { ArrowLeft: [40, 0], ArrowRight: [-40, 0], ArrowUp: [0, 40], ArrowDown: [0, -40] }[e.key];
       if (!step) return;
       e.preventDefault(); pan(...step); paint();
     };
+    // The spot a zoom keeps still: the block under the pointer, or where the ray passes the middle of the view.
+    const under = e => {
+      const { eye: from, dir } = rayAt(e), hit = aim(e), front = [cam.x, cam.y, cam.z].map((n, i) => (n - from[i]) / cam.dist);
+      const far = hit ? Math.max(1, Math.hypot(...hit.at.map((n, i) => n + .5 - from[i]))) : cam.dist / Math.max(.2, dir.reduce((t, n, i) => t + n * front[i], 0));
+      return from.map((n, i) => n + dir[i] * far);
+    };
     cv.addEventListener('wheel', e => { e.preventDefault();
-      if (cam.fly) { faster(e.deltaY < 0); return; }
-      cam.dist = Math.max(12, Math.min(2500, cam.dist * (e.deltaY < 0 ? 1 / 1.15 : 1.15))); paint(); }, { passive: false });
+      // With Shift held, as when flying down, browsers report the wheel as sideways.
+      const delta = e.deltaY || (e.shiftKey ? e.deltaX : 0);
+      if (!delta) return;
+      // A notch of a wheel is one step. A touchpad sends many small amounts, which add up to the same.
+      const steps = e.deltaMode ? Math.sign(delta) : Math.max(-1, Math.min(1, delta / 60));
+      if (cam.fly) { faster(-steps); return; }
+      if (held) return;
+      // Zooms on what is under the pointer. While the wheel keeps turning that stays the same spot.
+      const now = performance.now();
+      if (!pivot || now - pivot.at > 250 || Math.hypot(e.clientX - pivot.x, e.clientY - pivot.y) > 3) {
+        pivot = { x: e.clientX, y: e.clientY, p: under(e) };
+      }
+      pivot.at = now;
+      PSE.handles.zoom(cam, pivot.p, 1.15 ** steps); paint(); }, { passive: false });
     new ResizeObserver(paint).observe(cv);
     el.wake = () => { paint(); lastScan.at = 0; scanTimer || (scanTimer = setTimeout(scan, 0)); };
-    live = { owner, dim, key, cam, el, edit: opts.edit || null, refresh, wake() { el.wake(); }, drop() {
-        dead = true; chunks?.drop(); clearTimeout(scanTimer); clearTimeout(tileTimer); clearInterval(sweeper);
+    // The bar has the keyboard after something in it is used with Tab, and E goes back to aiming from there too.
+    tools?.addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); grab(); } });
+    live = { owner, dim, key, cam, el, bar,
+      tuned() { distanceBox.value = distance; lastScan.at = 0; paint(); }, edit: opts.edit || null, refresh, wake() { el.wake(); }, drop() {
+        dead = true; clearTimeout(lookTimer); clearTimeout(resting); document.removeEventListener('pointerlockchange', relock); document.removeEventListener('fullscreenchange', unscreened); chunks?.drop(); clearTimeout(scanTimer); clearTimeout(tileTimer); clearInterval(sweeper); land.drop();
         res.dispose(); ovl.dispose();
         gl.getExtension('WEBGL_lose_context')?.loseContext();
-      }, stats: () => ({ ...stats, resident: res.count(), residentBytes: res.bytes(), overviewTiles: ovl.count(), overviewBytes: ovl.bytes(), levels: [res.list.filter(m => m.level === 0).length, res.list.filter(m => m.level === 1).length], chunks: chunks?.stats(), lost, eye: eye.map(Math.round), hidden: hiddenNow() }) };
+      }, stats: () => ({ ...stats, reach: reachNow(), size: [cv.width, cv.height], resident: res.count(), residentBytes: res.bytes(), overviewTiles: ovl.count(), overviewBytes: ovl.bytes(), levels: [res.list.filter(m => m.level === 0).length, res.list.filter(m => m.level === 1).length], chunks: chunks?.stats(), lost, eye: eye.map(Math.round), hidden: hiddenNow() }) };
     views.set(slot, live);
+    // The camera is shared with the view this one replaces, which may have been flying.
+    if (cam.fly && !document.fullscreenElement) setFly(false);
     // Nearest first to what the view is about, so that part is there at once and the rest fills in.
     chunks = PSE.meshJobs.view(workers, {
       world, dim, sign, show, remove, progress, keep, auto: false,
@@ -581,6 +892,8 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       res.lose(); ovl.lose(); chunks.lostScreen();
     });
     cv.addEventListener('webglcontextrestored', () => {
+      // Answers that came while there was no card went nowhere.
+      res.lose(); ovl.lose(); chunks.lostScreen();
       setup(); res.restore(gl); ovl.restore(gl);
       lost = false;
       // The overview tiles are built again on the new context; level 0 and 1 come back from the cache for what the camera wants.
@@ -592,17 +905,26 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
   };
   // Two views of the same spot with one camera, so switching between them only changes the blocks.
   const pairs = new Map();
-  UI.beforeAfter = (id, world, { dim, paste, center, dist, key, jump, edit, stay }) => {
+  UI.beforeAfter = (id, world, { dim, paste, center, dist, key, jump, edit, stay, same }) => {
     let p = pairs.get(id);
     // "stay" keeps the camera where it is when the key changes, so edits do not throw the view back to the start.
-    if (p && p.world === world && p.key !== key && stay) p.key = key;
-    else if (!p || p.world !== world || p.key !== key) pairs.set(id, p = { world, key, side: p?.side || 'after', cam: { x: center[0], y: center[1], z: center[2], ...START, ...WHOLE } });
+    // Another dimension is another place, so there it starts over.
+    if (p && p.world === world && p.dim === dim && p.key !== key && stay) p.key = key;
+    else if (!p || p.world !== world || p.dim !== dim || p.key !== key) pairs.set(id, p = { world, dim, key, side: p?.side || 'after', cam: { x: center[0], y: center[1], z: center[2], ...START, ...(stay ? { dist } : WHOLE) } });
     const all = [[-1e6, -1e6], [1e6, 1e6]];
     const view = (side, o) => UI.world3d(world.preview(dim, ...all, o), dim, center, { slot: id + ':' + side, owner: world, key, cam: p.cam, dist, whole: jump, edit, compare: true,
       // A click goes to the ground, not to the building that is being placed, or it would climb on top of itself.
-      ground: paste ? world : null });
+      ground: paste || stay ? world : null });
     const els = { before: view('before', paste ? {} : { original: true }), after: view('after', paste ? { paste } : {}) };
-    const tabs = h('div', { className: 'row ba-tabs', role: 'group', 'aria-label': 'Before or after' });
+    const toggles = () => { for (const side of ['before', 'after']) { const v = views.get(id + ':' + side); if (v) v.toggle = () => p.show(p.side === 'before' ? 'after' : 'before'); } };
+    // Both views took in the change by themselves. Leaving them where they are keeps full screen on.
+    if (p.el && els.before.parentNode === p.el && els.after.parentNode === p.el) {
+      // The tabs coming or going would move the view out from under the pointer, so the page scrolls along with it.
+      const cv = p.tabs.hidden !== !!same && p.el.isConnected && !document.fullscreenElement && els[p.side].querySelector('canvas'), top = cv && cv.getBoundingClientRect().top;
+      if (cv) requestAnimationFrame(() => { if (cv.isConnected) scrollBy({ top: cv.getBoundingClientRect().top - top, behavior: 'instant' }); });
+      p.tabs.hidden = !!same; toggles(); return p.el;
+    }
+    const tabs = p.tabs = h('div', { className: 'row ba-tabs', hidden: !!same, role: 'group', 'aria-label': 'Before or after' });
     const stageOf = side => els[side].querySelector('.w3-stage');
     const show = side => {
       const old = p.side, fs = document.fullscreenElement;
@@ -611,13 +933,16 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       // In full screen the other side takes over the screen first, then the one left behind is hidden.
       const carry = fs && old !== side && fs === stageOf(old);
       const hideOthers = () => { for (const [k, el] of Object.entries(els)) el.hidden = k !== side; };
+      // A mouse that is held passes straight to the other view.
+      if (carry && document.pointerLockElement) stageOf(side).querySelector('canvas').requestPointerLock()?.catch?.(() => {});
       if (carry) stageOf(side).requestFullscreen().then(hideOthers, hideOthers); else hideOthers();
       tabs.replaceChildren(...[['before', 'Before'], ['after', 'After']].map(([k, text]) =>
         h('button', { type: 'button', className: k === side ? 'primary' : '', 'aria-pressed': String(k === side), onclick: () => show(k) }, text)));
       requestAnimationFrame(() => { const v = views.get(id + ':' + side); v?.wake(); if (carry) stageOf(side).querySelector('canvas')?.focus({ preventScroll: true }); });
     };
-    for (const side of ['before', 'after']) { const v = views.get(id + ':' + side); if (v) v.toggle = () => show(p.side === 'before' ? 'after' : 'before'); }
+    p.show = show;
+    toggles();
     show(p.side);
-    return h('div', { className: 'ba' }, tabs, els.before, els.after);
+    return (p.el = h('div', { className: 'ba' }, tabs, els.before, els.after));
   };
 })();

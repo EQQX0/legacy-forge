@@ -195,3 +195,18 @@ test('a building moved onto missing land takes its chunks along in the same undo
   assert.equal(w.count(0), had);
   assert.equal(w.get(0, 1, y, 1).id, 5);
 });
+test('a preview shows the chunks a building would have made, as placing it then makes them', async () => {
+  const w = await T.open(files()), [cx, cz] = w.missing(72)[0], reach = 72, origin = [cx * 16 + 10, 100, cz * 16 + 10];
+  const s = { w: 9, h: 2, l: 9, blocks: new Uint16Array(162).fill(57), data: new Uint8Array(162), tiles: [] };
+  const p = w.preview(0, [-1e6, -1e6], [1e6, 1e6], { paste: { origin, s, reach } });
+  const a = [cx * 16, 0, cz * 16], b = [cx * 16 + 31, 110, cz * 16 + 31], shown = p.copy(0, a, b), count = p.count();
+  const near = [...p.surfaces(0)].filter(c => c.x >= cx && c.x <= cx + 1 && c.z >= cz && c.z <= cz + 1).map(c => [c.x, c.z, Math.max(...c.tops)]);
+  assert.equal(p.get(0, origin[0], 100, origin[2]).id, 57);
+  assert.equal(w.count(0), [...w.places(0)].length, 'nothing is made by looking');
+  const signed = p.signature(0, cx - 1, cz);
+  assert.notEqual(signed, w.preview(0, [-1e6, -1e6], [1e6, 1e6]).signature(0, cx - 1, cz));
+  assert.equal(w.paste(0, origin, s, { reach }), true);
+  same(shown, w.copy(0, a, b));
+  assert.equal(count, w.count(0));
+  assert.deepEqual(near.sort(), [...w.surfaces(0)].filter(c => c.x >= cx && c.x <= cx + 1 && c.z >= cz && c.z <= cz + 1).map(c => [c.x, c.z, Math.max(...c.tops)]).sort());
+});

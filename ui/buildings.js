@@ -2,36 +2,52 @@
 (() => {
   const PSE = globalThis.PSE, UI = PSE.ui, { h } = UI, S = UI.state, B = PSE.blockInfo, F = PSE.schematic;
   const DIMS = [{ id: 0, name: 'Overworld' }, { id: -1, name: 'Nether' }, { id: 1, name: 'The End' }];
-  const M = { open3d: {}, mode: 'import', dim: 0, view: null, s: null, from: null, file: '', at: null, air: false, box: null, y: null, name: 'my-building' };
-  // A second save, opened only to take buildings out of it.
-  let owner = null, ground = new WeakMap();
+  const M = { open3d: {}, mode: 'import', dim: 0, s: null, from: null, file: '', at: null, air: false, box: null, y: null, name: 'my-building',
+    shape: 'box', hollow: false, thick: 1, dir: 'y', empty: false, preview: true, mix: [{ id: 1, data: 0, pct: 100 }], pattern: 'streaks', length: 5, along: 'x', rise: 'y', seed: 1, edge: null, edged: false };
+  const SHAPES = [['box', 'Box'], ['open', 'Open box'], ['walls', 'Walls'], ['floor', 'Floor'], ['top', 'Top'], ['inside', 'Inside'], ['sphere', 'Sphere'], ['dome', 'Dome'], ['cylinder', 'Cylinder'], ['cone', 'Cone'], ['pyramid', 'Pyramid'], ['torus', 'Ring'], ['arch', 'Arch'], ['diamond', 'Diamond']];
+  const FLAT = ['floor', 'top', 'inside'], HOLLOW = ['open', 'walls', 'arch'], TURNS = ['cylinder', 'torus', 'arch'], EDGED = ['box', 'open'];
+  const WAYS = [['y', 'Up'], ['x', 'East-west'], ['z', 'North-south']];
+  const named = list => list.map(([id, name]) => ({ id, name }));
+  // Percentages scaled to add up to a total, in whole numbers.
+  function even(mix, total = 100) {
+    const sum = mix.reduce((t, b) => t + b.pct, 0);
+    const parts = mix.map(b => (sum ? b.pct / sum : 1 / mix.length) * total);
+    mix.forEach((b, i) => { b.pct = Math.floor(parts[i]); });
+    let left = total - mix.reduce((t, b) => t + b.pct, 0);
+    for (const i of [...mix.keys()].sort((p, q) => parts[q] % 1 - parts[p] % 1)) if (left-- > 0) mix[i].pct++;
+  }
+  // The shape for a box, as a building. Made again only when something about it changes.
+  let made = { key: '' };
+  function shaped([a, b]) {
+    const size = b.map((v, i) => v - a[i] + 1), hollow = HOLLOW.includes(M.shape) || (M.hollow && !FLAT.includes(M.shape));
+    // An arch has to go through one of its sides.
+    const dir = M.shape === 'arch' && M.dir === 'y' ? 'z' : M.dir, edge = M.edged && EDGED.includes(M.shape) ? M.edge : null;
+    const key = JSON.stringify([size, M.shape, hollow, M.thick, dir, M.empty, edge, M.mix, M.pattern, M.length, M.along, M.rise, M.seed]);
+    if (made.key !== key) {
+      const mask = PSE.shapes.mask(M.shape, size, { hollow, thick: M.thick, dir, empty: hollow && M.empty, edge: !!edge });
+      const s = PSE.shapes.build(mask, size, M.mix, { pattern: M.pattern, length: M.length, axis: M.pattern === 'gradient' ? M.rise : M.along, seed: M.seed, edge });
+      made = { key, s, top: null };
+    }
+    return made;
+  }
+  // The shape seen from above, one pixel for each block.
+  function fromAbove(m) {
+    if (m.top) return m.top;
+    const { w, h: tall, l, blocks, data } = m.s, cv = h('canvas', { width: w, height: l }), g = cv.getContext('2d'), img = g.createImageData(w, l);
+    for (let i = 0; i < w * l; i++) for (let y = tall - 1; y >= 0; y--) {
+      const o = y * w * l + i;
+      if (!blocks[o]) continue;
+      img.data.set([...PSE.blockColor(blocks[o], data[o]), 255], i * 4);
+      break;
+    }
+    g.putImageData(img, 0, 0);
+    return (m.top = cv);
+  }
+  let owner = null;
   const MAX = 3e6;
   const ids = new WeakMap();
   let serial = 0;
   const idOf = s => ids.get(s) || (ids.set(s, ++serial), serial);
-  function terrain(world, dim) {
-    const key = dim + ':' + world.stamp();
-    if (ground.get(world)?.key === key) return ground.get(world).value;
-    const keep = value => { ground.set(world, { key, value }); return value; };
-    const chunks = [...world.surfaces(dim)];
-    if (!chunks.length) return keep(null);
-    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-    for (const c of chunks) { x0 = Math.min(x0, c.x); z0 = Math.min(z0, c.z); x1 = Math.max(x1, c.x); z1 = Math.max(z1, c.z); }
-    const cv = h('canvas', { width: (x1 - x0 + 1) * 16, height: (z1 - z0 + 1) * 16 });
-    const g = cv.getContext('2d'), img = g.createImageData(cv.width, cv.height), tops = new Map();
-    for (const c of chunks) {
-      tops.set(c.x + ':' + c.z, c.tops);
-      for (let i = 0; i < 256; i++) {
-        if (c.tops[i] < 0) continue;
-        const north = i >= 16 ? c.tops[i - 16] : c.tops[i], k = c.tops[i] > north ? 1.18 : c.tops[i] < north ? .78 : 1;
-        const hex = (B.colors[c.ids[i]] || '#9a8f7f').replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3'), n = parseInt(hex.slice(1), 16);
-        const p = (((c.z - z0) * 16 + (i >> 4)) * cv.width + (c.x - x0) * 16 + (i & 15)) * 4;
-        img.data[p] = (n >> 16) * k; img.data[p + 1] = ((n >> 8) & 255) * k; img.data[p + 2] = (n & 255) * k; img.data[p + 3] = 255;
-      }
-    }
-    g.putImageData(img, 0, 0);
-    return keep({ cv, x: x0 * 16, z: z0 * 16, top: (x, z) => tops.get((x >> 4) + ':' + (z >> 4))?.[(z & 15) * 16 + (x & 15)] ?? -1 });
-  }
   function counts(s) {
     const n = new Map();
     for (let i = 0; i < s.blocks.length; i++) if (s.blocks[i]) { const k = s.blocks[i]; n.set(k, (n.get(k) || 0) + 1); }
@@ -96,7 +112,7 @@
     const tabs = () => tools;
     const world = S.blocks?.world;
     if (!world) return h('div', {}, title, h('p', { className: 'note' }, 'Your zip has no .1 files, so there are no blocks to copy or place. Decrypt your .0 and .1 files together with the bot and open that zip.'));
-    if (owner !== world) { owner = world; Object.assign(M, { view: null, at: null, box: null, y: null, from: null }); }
+    if (owner !== world) { owner = world; Object.assign(M, { at: null, box: null, y: null, from: null }); }
     if (M.mode === 'picture') {
       const panel = picturePanel((s, file) => { Object.assign(M, { s, file, at: null, from: null, mode: 'import' }); UI.mapTool('import'); });
       // The converted picture, standing in 3D, when the 3D view is on.
@@ -110,17 +126,22 @@
     const T = M, src = world;
     const dims = src ? DIMS.filter(d => src.count(d.id)) : [];
     if (dims.length && !dims.some(d => d.id === T.dim)) T.dim = dims[0].id;
-    const pic = src ? terrain(src, T.dim) : null, v = (T.view ||= { x: 0, z: 0, s: 3 });
+    const pic = src ? UI.mapPicture(T.dim) : null;
+    // The same place as the players' map: both look through one view.
+    const spawn = T.dim === 0 ? PSE.world.readLevel(S.session.archive.get('level.dat')) : null;
+    const v = (shared.view ||= spawn ? { x: spawn.SpawnX, z: spawn.SpawnZ, s: 4 } : { x: pic ? pic.x + pic.cv.width / 2 : 0, z: pic ? pic.z + pic.cv.height / 2 : 0, s: 3 });
     // Where a building may go that the save has no chunks for yet: they are made when it is placed.
     const reach = importing && M.dim === 0 ? UI.reach() : 0;
     const topAt = (x, z) => { const t = pic ? pic.top(x, z) : -1; return t >= 0 || !reach || !world.canMake(0, x, z, reach) ? t : world.groundTop(); };
 
     const stage = h('canvas', { className: 'b-map', width: 640, height: 460, role: 'application', 'aria-label': 'World seen from above' });
-    // The canvas has as many pixels as it takes up on screen, so a wide window shows more of the world, sharply.
+    // The canvas has as many pixels as the screen gives it, so a wide window shows more of the world, sharply.
     new ResizeObserver(() => {
-      const w = stage.clientWidth, tall = stage.clientHeight;
+      const w = Math.round(stage.clientWidth * devicePixelRatio), tall = Math.round(stage.clientHeight * devicePixelRatio);
       if (w && tall && (w !== stage.width || tall !== stage.height)) { stage.width = w; stage.height = tall; draw(); }
     }).observe(stage);
+    // Its size on the page, which is what everything is drawn and pointed at in.
+    const size = () => (stage.clientWidth ? [stage.clientWidth, stage.clientHeight] : [640, 460]);
     const panel = h('div', { className: 'card wm-panel b-panel' }), below = h('div', { className: 'b-below' }), compare = h('div', {});
     const showCompare = () => {
       const s = M.s, at = M.at;
@@ -130,7 +151,7 @@
       if (M.placed === key + '|' + world.stamp()) return compare.replaceChildren(h('p', { className: 'note' }, 'This building is in your world now. The Export page shows your whole world before and after.'));
       if (!M.open3d.compare) return compare.replaceChildren(closed('compare', 'Your world before and after', showCompare));
       compare.replaceChildren(h('div', { className: 'card' }, h('h2', {}, 'Your world before and after'),
-        UI.beforeAfter('import', world, { dim: M.dim, jump: 'Go to the building', paste: { origin: [...at], s, air: M.air },
+        UI.beforeAfter('import', world, { dim: M.dim, jump: 'Go to the building', paste: { origin: [...at], s, air: M.air, reach: UI.reach() },
           center: [at[0] + s.w / 2, at[1] + s.h / 3, at[2] + s.l / 2], dist: Math.max(50, Math.max(s.w, s.h, s.l) * 2), key: key + '|' + world.stamp() })));
     };
     // Drawing in 3D is heavy, so nothing is drawn until it is asked for. Once asked, it stays open.
@@ -144,21 +165,33 @@
       below.replaceChildren(...(s ? [blockList(s)] : []));
     };
 
+    let again = 0;
     const draw = () => {
       const g = stage.getContext('2d');
+      const [wide, high] = size(), dots = stage.width / wide;
+      g.setTransform(dots, 0, 0, stage.height / high, 0, 0);
       g.imageSmoothingEnabled = false;
-      g.fillStyle = '#2b2b2b'; g.fillRect(0, 0, stage.width, stage.height);
-      const sx = x => stage.width / 2 + (x - v.x) * v.s, sz = z => stage.height / 2 + (z - v.z) * v.s;
+      g.fillStyle = '#2b2b2b'; g.fillRect(0, 0, wide, high);
+      const sx = x => wide / 2 + (x - v.x) * v.s, sz = z => high / 2 + (z - v.z) * v.s;
       if (reach) {
         const lo = -Math.floor(reach / 2) * 16;
         g.fillStyle = '#333333'; g.fillRect(sx(lo), sz(lo), reach * 16 * v.s, reach * 16 * v.s);
         g.strokeStyle = '#888888'; g.lineWidth = 2; g.strokeRect(sx(lo), sz(lo), reach * 16 * v.s, reach * 16 * v.s);
       }
       if (pic) g.drawImage(pic.cv, sx(pic.x), sz(pic.z), pic.cv.width * v.s, pic.cv.height * v.s);
+      g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+      if (UI.mapDetail(pic, g, v, stage.width, stage.height, v.s * dots) && !again) again = requestAnimationFrame(() => { again = 0; if (stage.isConnected) draw(); });
+      g.restore();
       const box = importing
         ? (M.s && M.at && [M.at[0], M.at[2], M.s.w, M.s.l])
         : (T.box && [Math.min(T.box[0], T.box[2]), Math.min(T.box[1], T.box[3]), Math.abs(T.box[2] - T.box[0]) + 1, Math.abs(T.box[3] - T.box[1]) + 1]);
       if (!box) return;
+      const seen = previewed();
+      if (seen) {
+        g.globalAlpha = .85; g.drawImage(fromAbove(shaped(seen)), sx(box[0]), sz(box[1]), box[2] * v.s, box[3] * v.s); g.globalAlpha = 1;
+        g.strokeStyle = '#ffc81e'; g.lineWidth = 2; g.strokeRect(sx(box[0]), sz(box[1]), box[2] * v.s, box[3] * v.s);
+        return;
+      }
       g.fillStyle = importing ? 'rgba(29,95,224,.35)' : 'rgba(255,200,30,.35)';
       g.strokeStyle = importing ? '#1d5fe0' : '#ffc81e'; g.lineWidth = 2;
       g.fillRect(sx(box[0]), sz(box[1]), box[2] * v.s, box[3] * v.s);
@@ -181,64 +214,86 @@
       g.fillStyle = '#ffe14d'; g.strokeStyle = '#000'; g.lineWidth = 2;
       g.fillRect(cx - size / 2, cz - size / 2, size, size); g.strokeRect(cx - size / 2, cz - size / 2, size, size);
     };
-    const zoom = k => { v.s = Math.max(.5, Math.min(30, v.s * k)); draw(); };
-    const blockAt = e => {
-      const r = stage.getBoundingClientRect(), k = stage.width / r.width;
-      return [Math.floor(v.x + ((e.clientX - r.left) * k - stage.width / 2) / v.s), Math.floor(v.z + ((e.clientY - r.top) * k - stage.height / 2) / v.s)];
+    const zoom = k => { UI.mapZoom(stage, v, k, null, 30); draw(); };
+    const aimed = e => {
+      const r = stage.getBoundingClientRect(), [wide, high] = size();
+      return [v.x + (e.clientX - r.left - stage.clientLeft - wide / 2) / v.s, v.z + (e.clientY - r.top - stage.clientTop - high / 2) / v.s];
+    };
+    const blockAt = e => aimed(e).map(Math.floor);
+    // The corner of the box under the pointer, as the block of the corner across from it, which stays put.
+    const grabbed = e => {
+      if (!T.box || !T.y) return null;
+      const [x0, x1] = [T.box[0], T.box[2]].sort((a, b) => a - b), [z0, z1] = [T.box[1], T.box[3]].sort((a, b) => a - b);
+      // A box this small on the screen is all corners, so a drag there starts a new one.
+      if ((x1 - x0 + 1) * v.s < 32 || (z1 - z0 + 1) * v.s < 32) return null;
+      const [x, z] = aimed(e), near = (a, b) => Math.abs(a - b) * v.s <= (e.pointerType === 'touch' ? 22 : 9);
+      const ax = near(x, x0) ? x1 : near(x, x1 + 1) ? x0 : null, az = near(z, z0) ? z1 : near(z, z1 + 1) ? z0 : null;
+      return ax == null || az == null ? null : [ax, az];
+    };
+    // Start from the lowest ground in the box and go up to the highest block, which fits most builds.
+    const heights = () => {
+      let lo = 255, hi = 0;
+      const [x0, x1] = [T.box[0], T.box[2]].sort((a, b) => a - b), [z0, z1] = [T.box[1], T.box[3]].sort((a, b) => a - b);
+      if (pic) for (let x = Math.max(x0, pic.x); x <= Math.min(x1, pic.x + pic.cv.width - 1); x++) for (let z = Math.max(z0, pic.z); z <= Math.min(z1, pic.z + pic.cv.height - 1); z++) {
+        const t = pic.top(x, z);
+        if (t >= 0) { lo = Math.min(lo, t); hi = Math.max(hi, t); }
+      }
+      // Editing starts on the lowest ground block; a building being copied starts above the ground.
+      T.y = hi >= lo ? [editing ? lo : Math.min(lo + 1, hi), hi] : [0, 0];
+    };
+    const putAt = (x, z) => {
+      const t = topAt(x, z);
+      if (t < 0) return UI.toast('That spot is outside your saved world');
+      M.at = [x, t + 1, z]; refresh();
     };
     let drag = null;
+    // Forgets a drag that was not finished, and puts back the box it was changing.
+    const drop = () => { if (drag?.select) { [T.box, T.y] = drag.was; draw(); } drag = null; };
     stage.oncontextmenu = e => e.preventDefault();
     stage.onpointerdown = e => {
       stage.setPointerCapture(e.pointerId);
       const select = !importing && e.button === 0;
       drag = { x: e.clientX, y: e.clientY, vx: v.x, vz: v.z, moved: false, select, button: e.button };
-      if (select) { const p = blockAt(e); T.box = [...p, ...p]; T.y = null; draw(); }
+      if (!select) return;
+      drag.was = [T.box && [...T.box], T.y && [...T.y]];
+      drag.anchor = grabbed(e);
+      if (!drag.anchor) { const p = blockAt(e); T.box = [...p, ...p]; T.y = null; draw(); }
     };
     stage.onpointermove = e => {
       if (!drag) return;
-      if (drag.select) { [T.box[2], T.box[3]] = blockAt(e); return draw(); }
+      if (drag.select) { T.box = [...(drag.anchor || T.box.slice(0, 2)), ...blockAt(e)]; return draw(); }
       const dx = e.clientX - drag.x, dz = e.clientY - drag.y;
       if (!drag.moved && Math.hypot(dx, dz) < 5) return;
       drag.moved = true;
-      const k = stage.width / stage.getBoundingClientRect().width;
-      v.x = drag.vx - dx * k / v.s; v.z = drag.vz - dz * k / v.s; draw();
+      v.x = drag.vx - dx / v.s; v.z = drag.vz - dz / v.s; draw();
     };
-    stage.onpointercancel = () => { drag = null; };
+    stage.onpointercancel = drop;
     stage.onpointerup = e => {
       const d = drag; drag = null;
       if (!d) return;
       if (d.select) {
-        // Start from the lowest ground in the box and go up to the highest block, which fits most builds.
-        let lo = 255, hi = 0;
-        const [x0, x1] = [T.box[0], T.box[2]].sort((a, b) => a - b), [z0, z1] = [T.box[1], T.box[3]].sort((a, b) => a - b);
-        for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) { const t = pic ? pic.top(x, z) : -1; if (t >= 0) { lo = Math.min(lo, t); hi = Math.max(hi, t); } }
-        // Editing starts on the lowest ground block; a building being copied starts above the ground.
-        T.y = hi >= lo ? [editing ? lo : Math.min(lo + 1, hi), hi] : [0, 0];
+        // A corner that was pulled keeps the heights the box had.
+        if (!d.anchor) heights();
         refresh();
-      } else if (importing && !d.moved && d.button === 0 && M.s) {
-        const [x, z] = blockAt(e), t = topAt(x, z);
-        if (t < 0) return UI.toast('That spot is outside your saved world');
-        M.at = [x, t + 1, z]; refresh();
-      }
+      } else if (importing && !d.moved && d.button === 0 && M.s) putAt(...blockAt(e));
     };
-    stage.addEventListener('wheel', e => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.2 : 1 / 1.2); }, { passive: false });
-    stage.tabIndex = 0;
-    stage.onkeydown = e => {
-      const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-      if (d) { e.preventDefault(); v.x += d[0] * 40 / v.s; v.z += d[1] * 40 / v.s; return draw(); }
-      if (e.key === 'Enter' && importing && M.s) {
-        const x = Math.floor(v.x), z = Math.floor(v.z), t = topAt(x, z);
-        if (t < 0) return UI.toast('That spot is outside your saved world');
-        M.at = [x, t + 1, z]; refresh();
-      }
-    };
+    UI.mapControls(stage, v, { max: 30, redraw: () => draw(), drop });
+    stage.addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return;
+      const x = Math.floor(v.x), z = Math.floor(v.z);
+      if (importing) { if (M.s) putAt(x, z); } else { T.box = [x, z, x, z]; heights(); refresh(); }
+    });
 
     const xyz = (value, set) => ['X', 'Y', 'Z'].map((t, k) => {
       const i = h('input', { type: 'number', step: 1, value: value[k] });
       i.onchange = () => { if (i.value !== '') set(k, Math.round(+i.value)); refresh(); };
       return UI.field(t, i);
     });
-    const after = msg => { S.blocks.pictures = {}; UI.toast(msg); UI.render(); };
+    const after = msg => {
+      S.blocks.pictures = {}; UI.toast(msg);
+      // Making the page again would end full screen, so there only this tool follows and the rest waits until it is left.
+      if (editing && in3d && document.fullscreenElement) { M.late = true; refresh(); } else UI.render();
+    };
 
     const site = () => h('a', { href: 'https://www.minecraft-schematics.com/', target: '_blank', rel: 'noopener noreferrer' }, 'minecraft-schematics.com');
     function importPanel() {
@@ -277,7 +332,7 @@
         gone.length ? h('details', {}, h('summary', {}, 'What gets replaced'), h('ul', { className: 'b-plan' }, gone.map(([id, n]) => h('li', {}, h('b', {}, num(n)), ' ' + B.name(+id))))) : null,
         p.outside ? h('p', { className: 'note' }, `${num(p.outside)} blocks would be outside your saved world. Move it, or change Y so it fits between 0 and 255.`) : null,
         h('div', { className: 'row' },
-          h('button', { type: 'button', className: 'primary', disabled: !!p.outside, onclick: () => {
+          h('button', { type: 'button', className: 'primary b-go', disabled: !!p.outside, onclick: () => {
             const from = M.from;
             // The building held here was copied from the world, so it is only good while that stays as it was.
             if (from && from.stamp !== world.stamp()) { M.from = M.s = M.at = null; refresh(); return UI.toast('The world has changed. Pick the building again.'); }
@@ -296,6 +351,7 @@
       cut = null;
       const out = [h('h2', {}, editing ? 'Edit blocks' : 'Export a building')];
       if (!T.box || !T.y) return [...out, h('p', {}, editing ? 'Hold left click on the map and drag a box around the part to change.' : 'Hold left click on the map and drag a box around the building.'), editing ? null : h('p', { className: 'dim' }, 'Right click and drag to move the map. Scroll to zoom.')];
+      if (editing && T.y[0] > T.y[1]) T.y.reverse();
       const a = [Math.min(T.box[0], T.box[2]), T.y[0], Math.min(T.box[1], T.box[3])], b = [Math.max(T.box[0], T.box[2]), T.y[1], Math.max(T.box[1], T.box[3])];
       const setA = (k, n) => { if (k === 1) T.y[0] = Math.max(0, Math.min(255, n)); else T.box = [k ? a[0] : n, k ? n : a[2], b[0], b[2]]; };
       const setB = (k, n) => { if (k === 1) T.y[1] = Math.max(0, Math.min(255, n)); else T.box = [a[0], a[2], k ? b[0] : n, k ? n : b[2]]; };
@@ -322,77 +378,145 @@
       out.push(h('div', { className: 'row' },
         h('button', { type: 'button', disabled: !total, onclick: () => hold('Building to move', { dim: T.dim, a, b, stamp: world.stamp() }) }, 'Move'),
         h('button', { type: 'button', className: 'danger', disabled: !total, onclick: () => {
-          world.fill(T.dim, a, b, 0, 0);
+          try { world.fill(T.dim, a, b, 0, 0); } catch (e) { return UI.toast(e.message); }
           S.blocks.pictures = {};
           UI.toast(`Cut ${num(total)} blocks`);
           hold('Cut building', null);
         } }, 'Cut')));
       return out;
     }
-    // Fill, replace or clear everything in the box.
+    // Builds a shape in the box out of a mix of blocks, or replaces or clears what is there in that shape.
     function editTools(a, b) {
       const value = (id, data) => (data == null ? String(id) : id + ':' + data);
       const label = (id, data) => B.list.find(x => x.id === id && (data == null || B.kind(id, x.data) === data))?.name || B.name(id);
-      const there = new Map();
+      // A box can be millions of blocks, so they are counted by number first and named once for each number.
+      const tally = new Uint32Array(2048 * 16), seen = [];
       for (let i = 0; i < cut.blocks.length; i++) {
-        const id = cut.blocks[i];
-        if (id) there.set(value(id, B.kind(id, cut.data[i])), label(id, B.kind(id, cut.data[i])));
+        const n = cut.blocks[i] * 16 + cut.data[i];
+        if (!tally[n]++) seen.push(n);
       }
-      const parts = [['all', 'Whole box'], ['walls', 'Walls'], ['floor', 'Floor'], ['top', 'Top'], ['shell', 'Outside'], ['inside', 'Inside']];
-      const part = UI.select(parts.map(([id, name]) => ({ id, name })), M.part || 'all');
-      part.onchange = () => { M.part = part.value; };
+      // How many there are of each kind, air included.
+      const there = new Map(), found = new Map();
+      for (const n of seen) {
+        const id = n >> 4, key = id ? value(id, B.kind(id, n & 15)) : '0';
+        found.set(key, (found.get(key) || 0) + tally[n]);
+        if (id && !there.has(key)) there.set(key, label(id, B.kind(id, n & 15)));
+      }
+      const group = (...kids) => h('div', { className: 'b-group' }, ...kids);
+      const button = (text, onclick, more = {}) => h('button', { type: 'button', onclick, ...more }, text);
+      const choice = (title, options, key) => {
+        const s = UI.select(named(options), M[key]);
+        s.onchange = () => { M[key] = s.value; refresh(); };
+        return UI.field(title, s);
+      };
+      const amount = (title, key, max) => {
+        const i = h('input', { type: 'number', min: 1, max, step: 1, value: M[key] });
+        i.oninput = () => { const n = Math.round(+i.value); if (n >= 1) { M[key] = Math.min(max, n); soon(); } };
+        i.onchange = () => { i.value = M[key]; };
+        return UI.field(title, i);
+      };
+      const tick = (title, key, then) => h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: M[key], onchange: e => { M[key] = e.target.checked; then(); } }), title);
+
+      const canHollow = !FLAT.includes(M.shape) && !HOLLOW.includes(M.shape), walls = HOLLOW.includes(M.shape) || (canHollow && M.hollow);
+      const style = canHollow ? UI.select([{ id: 0, name: 'Filled' }, { id: 1, name: 'Hollow' }], M.hollow ? 1 : 0) : null;
+      if (style) style.onchange = () => { M.hollow = style.value === '1'; refresh(); };
+      if (M.shape === 'arch' && M.dir === 'y') M.dir = 'z';
+      const shape = group(h('div', { className: 'b-pair' }, choice('Shape', SHAPES, 'shape'), style && UI.field('Style', style),
+        walls && amount('Thickness', 'thick', 16), TURNS.includes(M.shape) && choice('Direction', M.shape === 'arch' ? WAYS.slice(1) : WAYS, 'dir')),
+      walls && tick('Empty the inside', 'empty', soon), tick('Preview', 'preview', soon));
+
       // The first box picks the block; a second one appears for those that come in kinds.
       const groups = [{ name: 'Air', variants: [{ id: 0, data: 0, name: 'Air' }] }, ...B.families], keyOf = x => value(x.id, x.data);
-      const current = M.block || '1:0', family = groups.find(f => f.variants.some(x => keyOf(x) === current)) || groups[0];
-      const block = UI.blockPick('Block', groups.map(f => ({ id: f.name, name: f.name, tile: keyOf(f.variants[0]) })), family.name, id => {
-        const picked = groups.find(f => f.name === id);
-        M.block = picked ? keyOf(picked.variants[0]) : id; refresh();
-      }, B.list.map(x => ({ id: keyOf(x), name: x.name })), '');
-      const variant = family.variants.length > 1 ? UI.blockPick('Variant', family.variants.map(x => ({ id: keyOf(x), name: x.name })), current, k => { M.block = k; refresh(); }) : null;
+      const blockChoice = (now, title, set) => {
+        const current = keyOf(now), family = groups.find(f => f.variants.some(x => keyOf(x) === current)) || groups[0];
+        const pick = key => { const [id, data] = key.split(':').map(Number); set({ id, data }); refresh(); };
+        const block = UI.blockPick(title, groups.map(f => ({ id: f.name, name: f.name, tile: keyOf(f.variants[0]) })), family.name, id => {
+          const picked = groups.find(f => f.name === id);
+          pick(picked ? keyOf(picked.variants[0]) : id);
+        }, B.list.map(x => ({ id: keyOf(x), name: x.name })), '');
+        const variant = family.variants.length > 1 ? UI.blockPick(title + ' variant', family.variants.map(x => ({ id: keyOf(x), name: x.name })), current, pick, [], '') : null;
+        return [block.el, variant?.el];
+      };
+      const mix = M.mix, many = mix.length > 1;
+      const total = h('span', { role: 'status' }), fix = button('Make it 100%', () => { even(mix); refresh(); });
+      const sum = () => { const n = Math.round(mix.reduce((t, x) => t + x.pct, 0) * 10) / 10; total.textContent = `Total ${n}%`; fix.hidden = n === 100; };
+      const rows = mix.map((x, i) => {
+        const pct = h('input', { type: 'number', min: 0, max: 100, step: 1, value: x.pct, 'aria-label': `Block ${i + 1} percentage` });
+        pct.oninput = () => { x.pct = Math.max(0, Math.min(100, +pct.value || 0)); sum(); soon(); };
+        pct.onchange = () => { pct.value = x.pct; };
+        return h('div', { className: 'b-mix' + (many ? ' many' : '') }, blockChoice(x, `Block ${i + 1}`, to => Object.assign(x, to)),
+          many && h('span', { className: 'b-pct' }, pct, '%'),
+          many && button('×', () => { mix.splice(i, 1); even(mix); refresh(); }, { className: 'b-gone', 'aria-label': `Remove block ${i + 1}` }));
+      });
+      sum();
+      const add = () => {
+        const used = new Set(mix.map(keyOf)), next = ['4:0', '1:5', '98:0', '155:0', '169:0', '48:0'].find(k => !used.has(k)) || '1:0', share = Math.max(1, Math.round(100 / (mix.length + 1)));
+        even(mix, 100 - share);
+        const [id, data] = next.split(':').map(Number);
+        mix.push({ id, data, pct: share }); refresh();
+      };
+      const kindOf = (id, data) => { const k = B.kind(id, data), x = B.list.find(o => o.id === id && (k == null || B.kind(id, o.data) === k)); return x ? { id: x.id, data: x.data } : null; };
+      const blocks = group(h('h3', {}, 'Blocks'), h('div', { className: 'b-mixes' }, rows), many && h('div', { className: 'row b-total' }, total, fix),
+        h('div', { className: 'row' }, button('Add block', add, { disabled: mix.length >= 16 }),
+          button('Use blocks from this box', () => { M.mix = PSE.shapes.shares(cut, kindOf); refresh(); }, { disabled: !there.size })));
+      const pattern = many && group(h('div', { className: 'b-pair' }, choice('Pattern', [['streaks', 'Streaks'], ['speckle', 'Speckle'], ['patches', 'Patches'], ['gradient', 'Gradient']], 'pattern'),
+        M.pattern === 'streaks' ? amount('Length', 'length', 64) : M.pattern === 'patches' ? amount('Size', 'length', 64) : null,
+        M.pattern === 'streaks' ? choice('Direction', [WAYS[1], WAYS[2], WAYS[0]], 'along') : M.pattern === 'gradient' ? choice('Direction', WAYS, 'rise') : null),
+      h('div', { className: 'row' }, button('Shuffle', () => { M.seed = 1 + Math.floor(Math.random() * 2 ** 31); soon(); }, { className: 'b-shuffle' })));
+      const edges = EDGED.includes(M.shape) && group(tick('Edge block', 'edged', () => { M.edge ||= { id: 155, data: 0 }; refresh(); }),
+        M.edged && h('div', { className: 'b-mix' }, blockChoice(M.edge, 'Edge block', to => { M.edge = to; })));
+
       // What to replace: any number of kinds, or All.
-      const amount = new Map();
-      for (let i = 0; i < cut.blocks.length; i++) {
-        const id = cut.blocks[i], key = id ? value(id, B.kind(id, cut.data[i])) : '0';
-        amount.set(key, (amount.get(key) || 0) + 1);
-      }
       const chosen = new Set([...(M.only || [])].filter(k => k === '0' || there.has(k)));
       const search = h('input', { type: 'search', placeholder: 'Type to find', 'aria-label': 'Find a block to replace' });
-      const ticks = [['all', 'All'], ['0', 'Air'], ...[...there].sort((p, q) => amount.get(q[0]) - amount.get(p[0]))].map(([key, name]) => {
+      const ticks = [['all', 'All'], ['0', 'Air'], ...[...there].sort((p, q) => found.get(q[0]) - found.get(p[0]))].map(([key, name]) => {
         const box = h('input', { type: 'checkbox', checked: key === 'all' ? !chosen.size : chosen.has(key) });
         box.onchange = () => {
           if (key === 'all') chosen.clear(); else box.checked ? chosen.add(key) : chosen.delete(key);
           M.only = [...chosen];
           for (const t of ticks) t.box.checked = t.key === 'all' ? !chosen.size : chosen.has(t.key);
         };
-        const count = key === 'all' ? '' : num(amount.get(key) || 0);
+        const count = key === 'all' ? '' : num(found.get(key) || 0);
         return { key, name, box, row: h('label', { className: 'check' }, box, key === 'all' ? null : UI.blockTile(key), h('span', {}, name), h('span', { className: 'dim b-count' }, count)) };
       });
       search.oninput = () => { const q = search.value.trim().toLowerCase(); for (const t of ticks) t.row.hidden = !t.name.toLowerCase().includes(q); };
       const kinds = () => chosen.size ? [...chosen].map(k => { const [id, data] = k.split(':').map(Number); return { id, data: k.includes(':') ? data : null, mask: B.mask(id) }; }) : { id: null };
-      const run = (verb, id, data, only) => {
-        const n = world.fill(T.dim, a, b, id, data, only, M.part);
+      const run = (verb, id, only) => {
+        const m = shaped([a, b]);
+        let n;
+        // A chunk has only so much room, and a fill that would not fit changes nothing.
+        try { n = world.fill(T.dim, a, b, id, 0, only, m.s); } catch (e) { return UI.toast(e.message); }
         if (!n) return UI.toast('Nothing to change there');
+        // What was just filled is in the world now, so it does not have to be shown over it.
+        M.done = id == null && !only ? [m.key, a, world.stamp()].join('|') : null;
         after(`${verb} ${num(n)} blocks`);
       };
-      const pick = () => (M.block || '1:0').split(':').map(Number);
       // Alike things sit together, and every button is at the bottom.
-      const group = (...kids) => h('div', { className: 'b-group' }, ...kids);
-      const button = (text, onclick, more = {}) => h('button', { type: 'button', onclick, ...more }, text);
-      return [group(UI.field('Where', part)), group(h('h3', {}, 'Fill'), block.el, variant?.el),
+      return [shape, blocks, pattern, edges,
         group(h('h3', {}, 'Replace'), search, h('div', { className: 'b-ticks', role: 'group', 'aria-label': 'Replace' }, ticks.map(t => t.row))),
         h('div', { className: 'b-actions' },
-          button('Fill', () => run('Filled', ...pick()), { className: 'primary' }),
-          button('Replace', () => run('Replaced', ...pick(), kinds())),
-          button('Clear', () => run('Cleared', 0, 0), { className: 'danger' }),
-          button('Undo', () => { world.undo(); after('Undid the last block change'); }, { disabled: !world.edits() }))];
+          button('Fill', () => run('Filled', null), { className: 'primary b-go', title: 'Enter, in the 3D view' }),
+          button('Replace', () => run('Replaced', null, kinds())),
+          button('Clear', () => run('Cleared', 0), { className: 'danger b-clear' }),
+          button('Undo', undoLast, { disabled: !world.edits(), title: 'Ctrl+Z, in the 3D view' }))];
     }
     const in3d = !!shared.see3d;
     const corners = () => T.box && T.y && [[Math.min(T.box[0], T.box[2]), T.y[0], Math.min(T.box[1], T.box[3])], [Math.max(T.box[0], T.box[2]), T.y[1], Math.max(T.box[1], T.box[3])]];
+    // The box whose shape is shown before it is filled, if there is one.
+    function previewed() {
+      const c = editing && M.preview && corners();
+      if (!c || c[0].some((n, i) => n > c[1][i]) || c[1].reduce((t, n, i) => t * (n - c[0][i] + 1), 1) > MAX) return null;
+      return M.done === [shaped(c).key, c[0], world.stamp()].join('|') ? null : c;
+    }
+    // Typing and sliding wait a moment before the shape is made again.
+    let waiting = 0;
+    const soon = () => { clearTimeout(waiting); waiting = setTimeout(() => { if (panel.isConnected) { draw(); show3(); } }, 200); };
+    const holder = h('div', {});
+    const show3 = () => { if (!in3d || !editing) return; const el = view3(); if (holder.firstChild !== el) holder.replaceChildren(el); };
     // Left click puts one corner on the block, right click the other.
     const clicked = { from: null, to: null };
     const choose = (at, button) => {
-      const [a, b] = corners() || [at, at];
-      const p = button === 2 ? a : at, q = button === 2 ? at : b;
+      const [p, q] = T.ends = PSE.handles.click(T.ends, corners(), at, button === 2);
       T.box = [p[0], p[2], q[0], q[2]]; T.y = [Math.min(p[1], q[1]), Math.max(p[1], q[1])];
       refresh();
     };
@@ -403,34 +527,71 @@
       M.at = hit.at.map((n, i) => n + hit.face[i]); UI.render();
     };
     const footprint = () => importing ? (M.s && M.at ? [M.at, [M.at[0] + M.s.w - 1, M.at[1] + M.s.h - 1, M.at[2] + M.s.l - 1]] : null) : corners();
+    // The box, or the building being placed, was dragged in 3D. The rest of the page follows once it is let go.
+    const dragBox = (lo, hi, end) => {
+      if (importing) { M.at = [...lo]; if (end) UI.render(); return; }
+      T.box = [lo[0], lo[2], hi[0], hi[2]]; T.y = [lo[1], hi[1]];
+      Object.assign(clicked, { from: lo, to: hi });
+      if (end) refresh();
+    };
+    const undoLast = () => { if (world.edits()) { world.undo(); after('Undid the last block change'); } };
+    // What full screen has of the panel. "back" hands the keyboard to the 3D view again.
+    const bar = back => {
+      const pick = (title, options, value, set) => { const s = UI.select(options, value); s.onchange = () => { set(s.value); refresh(); back(); }; return UI.field(title, s); };
+      const button = (text, onclick, more = {}) => h('button', { type: 'button', ...more, onclick: () => { onclick(); back(); } }, text);
+      const press = name => () => panel.querySelector(name)?.click(), none = !panel.querySelector('.b-go');
+      return [pick('Shape', named(SHAPES), M.shape, k => { M.shape = k; }),
+        FLAT.includes(M.shape) || HOLLOW.includes(M.shape) ? null : pick('Style', [{ id: 0, name: 'Filled' }, { id: 1, name: 'Hollow' }], M.hollow ? 1 : 0, k => { M.hollow = k === '1'; }),
+        M.mix.length > 1 ? button('Shuffle', press('.b-shuffle'), { disabled: none }) : null,
+        button('Fill', press('.b-go'), { className: 'primary', disabled: none }), button('Clear', press('.b-clear'), { className: 'danger', disabled: none }),
+        button('Undo', undoLast, { disabled: !world.edits() })].filter(Boolean);
+    };
+    // A quarter turn: of the building, of a shape that can lie down, or else of the box around its middle.
+    const turn = () => {
+      if (importing) { M.s = F.rotate(M.s); return UI.render(); }
+      if (editing && TURNS.includes(M.shape)) { const ways = M.shape === 'arch' ? ['x', 'z'] : ['y', 'x', 'z']; M.dir = ways[(ways.indexOf(M.dir) + 1) % ways.length]; return refresh(); }
+      // Rounded one way going and the other way back, so turning again and again does not creep.
+      const [a, b] = corners(), w = b[0] - a[0], l = b[2] - a[2], near = w > l ? Math.floor : Math.ceil, x = near((a[0] + b[0] - l) / 2), z = near((a[2] + b[2] - w) / 2);
+      T.box = [x, z, x + l, z + w]; refresh();
+    };
     const view3 = () => {
-      const edit = { box: clicked, area: footprint, gates: () => [], pick: pick3 };
+      const edit = { box: clicked, area: footprint, gates: () => [], pick: pick3, sides: !importing, drag: dragBox, undo: undoLast, go: () => panel.querySelector('.b-go')?.click(), turn, bar: editing ? bar : null, left: () => { if (M.late) { M.late = false; UI.render(); } } };
       const placed = importing && M.s && M.at && !M.from;
       const center = placed ? [M.at[0] + M.s.w / 2, M.at[1] + M.s.h / 3, M.at[2] + M.s.l / 2]
-        : T.box ? [(T.box[0] + T.box[2]) / 2, T.y[0], (T.box[1] + T.box[3]) / 2] : [v.x, 64, v.z];
+        : T.box && T.y ? [(T.box[0] + T.box[2]) / 2, T.y[0], (T.box[1] + T.box[3]) / 2] : [v.x, 64, v.z];
       // Before and after: the building laid over the world, or the world as it was opened. Press B in full screen to switch.
-      if (placed) return UI.beforeAfter('import3d', world, { dim: T.dim, edit, paste: { origin: [...M.at], s: M.s, air: M.air }, center, dist: Math.max(50, Math.max(M.s.w, M.s.h, M.s.l) * 2),
+      if (placed) return UI.beforeAfter('import3d', world, { dim: T.dim, edit, paste: { origin: [...M.at], s: M.s, air: M.air, reach: UI.reach() }, center, stay: true, dist: Math.max(50, Math.max(M.s.w, M.s.h, M.s.l) * 2),
         key: [T.dim, idOf(M.s), M.at, M.air, world.stamp()].join('|') });
-      if (editing && world.edits()) return UI.beforeAfter('edit3d', world, { dim: T.dim, edit, center, dist: 60, stay: true, key: [T.dim, world.stamp()].join('|') });
+      // While editing it is always the same view, so the camera stays put: first the shape laid over the world, then the world as it was opened next to how it is now.
+      if (editing) {
+        const c = previewed(), m = c && shaped(c);
+        return UI.beforeAfter('edit3d', world, { dim: T.dim, edit, center, dist: Math.max(60, ...(c ? c[1].map((n, i) => (n - c[0][i] + 1) * 2) : [])), stay: true, same: !c && !world.edits(), paste: c ? { origin: c[0], s: m.s } : null,
+          key: [T.dim, world.stamp(), c ? m.key + c[0] : ''].join('|') });
+      }
       return UI.world3d(world, T.dim, center, { slot: 'edit', dist: 60, edit });
     };
+    const nameOf = el => el.getAttribute('aria-label') || el.closest('label')?.textContent || el.textContent;
     function refresh() {
+      const had = panel.contains(document.activeElement) ? nameOf(document.activeElement) : null;
       panel.replaceChildren(...(importing ? importPanel() : exportPanel()).filter(Boolean));
-      const [a, b] = corners() || [];
+      // The panel is made again, so the control that was in use gets the keyboard back.
+      if (had) [...panel.querySelectorAll('button,input,select')].find(el => nameOf(el) === had)?.focus({ preventScroll: true });
+      // The blue and red marks stay on the blocks that were clicked.
+      const c = corners(), [a, b] = (PSE.handles.spans(T.ends, c) ? T.ends : c) || [];
       Object.assign(clicked, { from: a || null, to: b || null });
       showBlocks(in3d ? null : importing ? M.s : cut);
       showCompare();
-      draw();
+      draw(); show3();
     }
     const dim = UI.select(dims, T.dim);
-    dim.onchange = () => { Object.assign(T, { dim: +dim.value, view: null, box: null, y: null }); if (T === M) { M.at = null; shared.dim = T.dim; } UI.render(); };
+    dim.onchange = () => { Object.assign(T, { dim: +dim.value, box: null, y: null }); shared.view = null; if (T === M) { M.at = null; shared.dim = T.dim; } UI.render(); };
     refresh();
     return h('div', {}, title,
       tabs(),
       dims.length ? h('div', { className: 'row' }, UI.field('World', dim)) : null,
       h('div', { className: 'wm' },
         h('div', {},
-          in3d ? view3() : stage,
+          in3d ? (editing ? holder : view3()) : stage,
           h('div', { className: 'row wm-zoom' },
             in3d ? null : [h('button', { type: 'button', 'aria-label': 'Zoom in', onclick: () => zoom(1.5) }, '+'),
               h('button', { type: 'button', 'aria-label': 'Zoom out', onclick: () => zoom(1 / 1.5) }, '−')],

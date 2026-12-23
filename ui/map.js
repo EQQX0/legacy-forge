@@ -17,29 +17,106 @@
     if (/pig|cow|sheep|chicken|horse|donkey|mule|wolf|ocelot|cat|rabbit|llama|parrot|bat|squid|polar|mooshroom|cod|salmon|fish|turtle|dolphin|panda|fox|bee|golem|snowman/.test(s)) return 'animal';
     return 'other';
   };
-  // The terrain picture for one dimension: one pixel per block, lighter where the ground is higher.
-  function picture(dim) {
+  // The block textures the map draws close up, the same strip the 3D view uses.
+  if (PSE.blockTextures && globalThis.Image) {
+    const img = new Image();
+    img.onload = () => {
+      const g = h('canvas', { width: 16, height: img.height }).getContext('2d', { willReadFrequently: true });
+      g.drawImage(img, 0, 0);
+      PSE.mappaint.textures(g.getImageData(0, 0, 16, img.height).data);
+    };
+    img.src = 'data:image/png;base64,' + PSE.blockTextures.png;
+  }
+  // The terrain picture for one dimension, one pixel per block. Both flat maps draw it, and it is made again only when the blocks have changed.
+  UI.mapPicture = dim => {
     const b = S.blocks;
     if (!b || !b.world.count(dim)) return null;
-    if (b.pictures[dim]) return b.pictures[dim];
-    const chunks = [...b.world.surfaces(dim)], made = new Set([...b.world.places(dim)].filter(p => p[2]).map(p => p[0] + ',' + p[1]));
-    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-    for (const c of chunks) { x0 = Math.min(x0, c.x); z0 = Math.min(z0, c.z); x1 = Math.max(x1, c.x); z1 = Math.max(z1, c.z); }
-    const cv = h('canvas', { className: 'wm-terrain', width: (x1 - x0 + 1) * 16, height: (z1 - z0 + 1) * 16 });
-    const g = cv.getContext('2d'), img = g.createImageData(cv.width, cv.height), rgb = {};
-    const col = id => (rgb[id] ||= (PSE.blockInfo.colors[id] || '#9a8f7f').replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3').match(/[0-9a-f]{2}/gi).map(x => parseInt(x, 16)));
-    for (const c of chunks) for (let i = 0; i < 256; i++) {
-      if (c.tops[i] < 0) continue;
-      const north = i >= 16 ? c.tops[i - 16] : c.tops[i], k = c.tops[i] > north ? 1.18 : c.tops[i] < north ? .78 : 1;
-      // Chunks this site generated are tinted green, so they are not mistaken for the save's own.
-      let [r, gg, bb] = col(c.ids[i]);
-      if (made.has(c.x + ',' + c.z)) [r, gg, bb] = [r * .25 + 34 * .75, gg * .25 + 197 * .75, bb * .25 + 94 * .75];
-      const p = (((c.z - z0) * 16 + (i >> 4)) * cv.width + (c.x - x0) * 16 + (i & 15)) * 4;
-      img.data[p] = r * k; img.data[p + 1] = gg * k; img.data[p + 2] = bb * k; img.data[p + 3] = 255;
+    const stamp = b.world.stamp() + ':' + PSE.mappaint.version();
+    if (b.pictures[dim]?.stamp === stamp) return b.pictures[dim];
+    const map = PSE.mappaint.paint([...b.world.columns(dim, PSE.mappaint.hides)]), { x, z, w, tops } = map;
+    const cv = h('canvas', { className: 'wm-terrain', width: w, height: map.h });
+    cv.getContext('2d').putImageData(new ImageData(map.pixels, w, map.h), 0, 0);
+    map.pixels = null; // the canvas holds them now
+    // The height of the highest block in a column, or -1 where there is none.
+    const top = (px, pz) => (px >= x && pz >= z && px < x + w && pz < z + map.h ? tops[(pz - z) * w + px - x] : -1);
+    return (b.pictures[dim] = { stamp, dim, cv, x, z, map, top, made: [...b.world.places(dim)].filter(p => p[2]).length, tiles: new Map() });
+  };
+  // Close up, the chunks in view are drawn with their textures over the plain picture, a few at a time so that moving stays smooth.
+  // g is a canvas of the given size, with "scale" of its pixels to a block and the block v.x, v.z in its middle. Says whether some are still to be made.
+  UI.mapDetail = (pic, g, v, wide, high, scale) => {
+    if (!pic || !PSE.blockTextures || !PSE.mappaint.version() || scale < 10 || v.s < 6) return false;
+    const sx = x => Math.round(wide / 2 + (x - v.x) * scale), sz = z => Math.round(high / 2 + (z - v.z) * scale), from = performance.now();
+    const x0 = Math.floor((v.x - wide / 2 / scale) / 16), x1 = Math.floor((v.x + wide / 2 / scale) / 16), z0 = Math.floor((v.z - high / 2 / scale) / 16), z1 = Math.floor((v.z + high / 2 / scale) / 16);
+    g.imageSmoothingEnabled = scale < 16;
+    let waiting = false, made = 0;
+    for (let cz = z0; cz <= z1; cz++) for (let cx = x0; cx <= x1; cx++) {
+      const key = cx + ',' + cz;
+      if (!pic.map.at.has(key)) continue;
+      let tile = pic.tiles.get(key);
+      if (!tile) {
+        if (made && performance.now() - from > 12) { waiting = true; continue; }
+        const pixels = PSE.mappaint.detail(pic.map, cx, cz, (x, y, z) => S.blocks.world.get(pic.dim, x, y, z));
+        tile = h('canvas', { width: 256, height: 256 });
+        tile.getContext('2d').putImageData(new ImageData(pixels, 256, 256), 0, 0);
+        made++;
+      }
+      // The ones drawn longest ago go first when there are too many.
+      pic.tiles.delete(key); pic.tiles.set(key, tile);
+      g.drawImage(tile, sx(cx * 16), sz(cz * 16), sx(cx * 16 + 16) - sx(cx * 16), sz(cz * 16 + 16) - sz(cz * 16));
     }
-    g.putImageData(img, 0, 0);
-    return (b.pictures[dim] = { cv, x: x0 * 16, z: z0 * 16, made: made.size });
-  }
+    for (const key of pic.tiles.keys()) { if (pic.tiles.size <= Math.max(200, (x1 - x0 + 1) * (z1 - z0 + 1))) break; pic.tiles.delete(key); }
+    return waiting;
+  };
+  // How far the pointer is from the middle of a map.
+  const fromMiddle = (el, e) => { const r = el.getBoundingClientRect(); return [e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2]; };
+  // Closer or farther, keeping the block under the pointer (e) where it is. Without a pointer the middle stays.
+  UI.mapZoom = (stage, v, k, e, max = 40) => {
+    const s = Math.max(.15, Math.min(max, v.s * k));
+    if (e) { const [x, z] = fromMiddle(stage, e); v.x += x / v.s - x / s; v.z += z / v.s - z / s; }
+    v.s = s;
+  };
+  // The wheel, two fingers and the keyboard, the same on both flat maps. drop() forgets a one finger drag when a second finger lands.
+  UI.mapControls = (stage, v, { max, redraw, drop }) => {
+    const zoom = (k, e) => { UI.mapZoom(stage, v, k, e, max); redraw(); };
+    stage.addEventListener('wheel', e => {
+      e.preventDefault();
+      // A notch of a mouse wheel is 100; a pinch on a touchpad comes as many small steps with Ctrl.
+      const d = e.deltaY * (e.deltaMode ? 33 : 1) * (e.ctrlKey ? 5 : 1);
+      if (d) zoom(1.2 ** (-Math.max(-300, Math.min(300, d)) / 100), e);
+    }, { passive: false });
+    const fingers = new Map();
+    let two = false;
+    const both = () => { const [a, b] = [...fingers.values()]; return { clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2, gap: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) }; };
+    // Caught on the way in, so that nothing on the map takes two fingers for a drag of its own.
+    stage.addEventListener('pointerdown', e => {
+      if (e.pointerType !== 'touch') return;
+      if (e.isPrimary) { fingers.clear(); two = false; }
+      fingers.set(e.pointerId, e);
+      if (fingers.size < 2) return;
+      if (!two) { two = true; drop(); }
+      e.stopImmediatePropagation();
+    }, true);
+    stage.addEventListener('pointermove', e => {
+      if (!fingers.has(e.pointerId)) return;
+      const was = fingers.size > 1 && both();
+      fingers.set(e.pointerId, e);
+      if (!two) return;
+      e.stopImmediatePropagation();
+      if (!was) return;
+      const now = both();
+      v.x -= (now.clientX - was.clientX) / v.s; v.z -= (now.clientY - was.clientY) / v.s;
+      zoom(now.gap / (was.gap || 1), now);
+    }, true);
+    for (const type of ['pointerup', 'pointercancel']) stage.addEventListener(type, e => { if (fingers.delete(e.pointerId) && two) e.stopImmediatePropagation(); }, true);
+    stage.tabIndex = 0;
+    stage.addEventListener('keydown', e => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (d) { e.preventDefault(); v.x += d[0] * 40 / v.s; v.z += d[1] * 40 / v.s; redraw(); }
+      else if (e.key === '+' || e.key === '=') zoom(1.5);
+      else if (e.key === '-') zoom(1 / 1.5);
+    });
+  };
   const round = n => Math.round(n * 10) / 10;
   // Where the world ends, in blocks: [west, north, east, south]. The End has no size in the save, so its saved chunks are used.
   function edges(dim, L) {
@@ -238,16 +315,21 @@
     const all = things(d), L = W.readLevel(A().get('level.dat'));
     if (!all.some(t => t.key === M.sel)) M.sel = null;
 
-    const fit = () => {
+    const pic = UI.mapPicture(d.id);
+    // Everything there is to see: the ground and whoever stands on it.
+    const fit = (wide = 380, tall = 380) => {
       const xs = all.map(t => t.pos[0]), zs = all.map(t => t.pos[2]);
+      if (pic) { xs.push(pic.x, pic.x + pic.cv.width); zs.push(pic.z, pic.z + pic.cv.height); }
       if (!xs.length) return { x: 0, z: 0, s: 4 };
-      const [a, b, c, e] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
-      return { x: (a + b) / 2, z: (c + e) / 2, s: Math.max(1, Math.min(12, 380 / Math.max(b - a + 16, e - c + 16))) };
+      // A spread of thousands of entities is too long to hand to Math.min in one go.
+      const lo = list => list.reduce((a, b) => Math.min(a, b)), hi = list => list.reduce((a, b) => Math.max(a, b));
+      const [a, b, c, e] = [lo(xs), hi(xs), lo(zs), hi(zs)];
+      return { x: (a + b) / 2, z: (c + e) / 2, s: Math.max(.15, Math.min(12, wide / (b - a + 16), tall / (e - c + 16))) };
     };
     const v = (M.view ||= d.id === 0 ? { x: L.SpawnX, z: L.SpawnZ, s: 4 } : fit());
     const world = h('div', { className: 'wm-world' });
-    const pic = picture(d.id);
-    if (pic) world.append(pic.cv);
+    const close = h('canvas', { className: 'wm-detail', 'aria-hidden': 'true' });
+    if (pic) world.append(pic.cv, close);
     const hasBlocks = !!S.blocks?.world.count(d.id);
     const tool = hasBlocks ? M.tool : 'move';
     const edge = edges(d.id, L), border = edge && h('span', { className: 'wm-edge' }, h('b', {}, 'End of the map'));
@@ -258,8 +340,8 @@
     world.append(cursor);
     let over = null;
     const topAt = (x, z) => {
-      for (let y = 255; y >= 0; y--) { const k = S.blocks.world.get(d.id, x, y, z); if (k.id) return { y, id: k.id }; }
-      return null;
+      const y = pic ? pic.top(x, z) : -1;
+      return y < 0 ? null : { y, id: S.blocks.world.get(d.id, x, y, z).id };
     };
     const aimed = e => {
       const r = stage.getBoundingClientRect();
@@ -296,11 +378,24 @@
       }
       if (spot) pin.style.width = pin.style.height = `${Math.max(10, v.s)}px`;
       const g = 16 * v.s;
+      stage.style.backgroundImage = g < 6 ? 'none' : ''; // lines this close together are only noise
       stage.style.backgroundSize = `${g}px ${g}px`;
       stage.style.backgroundPosition = `calc(50% + ${g / 2 - v.x * v.s}px) calc(50% + ${g / 2 - v.z * v.s}px)`;
       outline();
+      textured();
     };
-    const zoom = k => { v.s = Math.max(.5, Math.min(40, v.s * k)); draw(); };
+    let again = 0;
+    const textured = () => {
+      const wide = Math.round(stage.clientWidth * devicePixelRatio), high = Math.round(stage.clientHeight * devicePixelRatio);
+      if (!pic || !wide || !high) return;
+      if (close.width !== wide || close.height !== high) { close.width = wide; close.height = high; }
+      const g = close.getContext('2d');
+      g.clearRect(0, 0, wide, high);
+      if (UI.mapDetail(pic, g, v, wide, high, v.s * devicePixelRatio) && !again) again = requestAnimationFrame(() => { again = 0; if (stage.isConnected) textured(); });
+    };
+    // The page is put together after this runs, and can change size at any time.
+    new ResizeObserver(textured).observe(stage);
+    const zoom = k => { UI.mapZoom(stage, v, k); draw(); };
 
     let spot = null;
     const pin = h('span', { className: 'wm-pin', hidden: true });
@@ -394,7 +489,7 @@
       b.dataset.key = t.key;
       marks.set(b, t.pos);
       let from = null;
-      b.onpointerdown = e => { e.stopPropagation(); b.setPointerCapture(e.pointerId); from = { x: e.clientX, y: e.clientY, moved: false }; };
+      b.onpointerdown = e => { e.stopPropagation(); if (e.button !== 0) return; b.setPointerCapture(e.pointerId); from = { x: e.clientX, y: e.clientY, moved: false }; };
       b.onpointermove = e => {
         if (!from) return;
         const dx = e.clientX - from.x, dz = e.clientY - from.y;
@@ -476,20 +571,22 @@
       draw();
     };
     stage.onpointercancel = () => { pan = null; };
+    // A click on the map, or Enter for the middle of it: a mob's spot, or an end of a teleport.
+    const press = (at, button) => {
+      if (tool === 'blocks') {
+        const p = at.map(Math.floor), top = topAt(...p);
+        if (!top) UI.toast('That spot is outside your saved world');
+        else choose(d, box, [p[0], top.y, p[1]], [p[0], top.y + 1, p[1]], button);
+        draw(); show();
+      } else { spot = at.map(round); M.sel = null; show(); }
+    };
     stage.onpointerup = e => {
-      if (pan && !pan.moved && (e.button === 0 || (e.button === 2 && tool === 'blocks'))) {
-        const at = aimed(e);
-        if (tool === 'blocks') {
-          const p = at.map(Math.floor), top = topAt(...p);
-          if (!top) UI.toast('That spot is outside your saved world');
-          else choose(d, box, [p[0], top.y, p[1]], [p[0], top.y + 1, p[1]], e.button);
-          draw(); show();
-        } else { spot = at.map(round); M.sel = null; show(); }
-      }
+      if (pan && !pan.moved && (e.button === 0 || (e.button === 2 && tool === 'blocks'))) press(aimed(e), e.button);
       pan = null;
     };
     stage.oncontextmenu = e => { if (tool === 'blocks') e.preventDefault(); };
-    stage.addEventListener('wheel', e => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.2 : 1 / 1.2); }, { passive: false });
+    UI.mapControls(stage, v, { redraw: draw, drop: () => { pan = null; draw(); } });
+    stage.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target === stage) press([v.x, v.z], e.shiftKey ? 2 : 0); });
 
     const dim = UI.select(dims, d.id);
     dim.onchange = () => { M.dim = +dim.value; M.view = null; M.sel = null; UI.render(); };
@@ -512,8 +609,11 @@
       const side = h('div', { className: 'card wm-panel' });
       let view = null;
       const list = () => side.replaceChildren(...blockPanel(d, box, () => view.wake?.()));
+      // Both views stay on the same spot: the 3D view opens where the flat map was, and the flat map comes back where the 3D view was.
+      const to = M.look3, top = to && topAt(Math.floor(to[0]), Math.floor(to[1])); M.look3 = null;
       view = UI.world3d(S.blocks.world, d.id, d.id === 0 ? [L.SpawnX, L.SpawnY, L.SpawnZ] : [0, 64, 0], {
-        extra: h('button', { type: 'button', onclick: () => UI.mapTool(M.back || 'move') }, 'Top view'),
+        look: to && [to[0], top ? top.y + 1 : 64, to[1]],
+        extra: h('button', { type: 'button', onclick: () => { const at = UI.place3d(); if (at) { v.x = at[0]; v.z = at[1]; } UI.mapTool(M.back || 'move'); } }, 'Top view'),
         edit: { box, pick: (hit, button) => { choose(d, box, hit.at, hit.at.map((n, i) => n + hit.face[i]), button); list(); },
           gates: () => S.blocks.world.gateways(d.id).map(g => g.pos), move: moveGate },
       });
@@ -534,8 +634,8 @@
           h('div', { className: 'row wm-zoom' },
             h('button', { type: 'button', 'aria-label': 'Zoom in', onclick: () => zoom(1.5) }, '+'),
             h('button', { type: 'button', 'aria-label': 'Zoom out', onclick: () => zoom(1 / 1.5) }, '−'),
-            h('button', { type: 'button', onclick: () => { Object.assign(v, fit()); draw(); } }, 'Show everything'),
-            hasBlocks ? h('button', { type: 'button', onclick: () => { M.back = tool; UI.mapTool('3d'); } }, '3D view') : null),
+            h('button', { type: 'button', onclick: () => { Object.assign(v, fit(stage.clientWidth, stage.clientHeight)); draw(); } }, 'Show everything'),
+            hasBlocks ? h('button', { type: 'button', onclick: () => { M.back = tool; M.look3 = [v.x, v.z]; UI.mapTool('3d'); } }, '3D view') : null),
           where,
           pic?.made ? h('ul', { className: 'gen-key' }, h('li', {}, h('i', { style: 'background:#22C55E' }), 'Generated by Legacy Forge')) : null),
         panel), below);

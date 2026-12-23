@@ -3,8 +3,9 @@ const assert = require('node:assert');
 globalThis.window = globalThis;
 require('../src/nbt.js');
 require('../src/mesh.js');
+require('../data/blocktex.js');
 const N = PSE.nbt, M = PSE.mesh;
-const tex = { map: { 1: [99, 99, 99] }, chests: { 130: [40, 41, 42] } }, color = () => [1, 2, 3];
+const tex = { map: { 1: [99, 99, 99] }, chests: { 130: [40, 41, 42] }, models: PSE.blockTextures.models }, color = () => [1, 2, 3];
 // Vertices of a small scene, as {x, y, z, tile}, in sixteenths of a block from the middle block's corner.
 function scene(cells, tiles = []) {
   const W = 7, s = { w: W, h: 7, l: W, blocks: new Uint16Array(W * 7 * W), data: new Uint8Array(W * 7 * W), tiles };
@@ -78,7 +79,8 @@ for (const [data, face, where] of [[2, 'north', v => v.z === 1], [3, 'south', v 
 }
 test('a lantern on the floor is a body with a smaller cap', () => {
   const vs = scene([[3, 3, 3, 349, 0]]);
-  assert.deepEqual(range(vs, 'y'), [0, 9]);
+  // The handle stands on the cap, as in the game's model.
+  assert.deepEqual(range(vs, 'y'), [0, 11]);
   assert.ok(vs.some(v => v.y === 7 && v.x === 5) && vs.some(v => v.y === 9 && v.x === 6));
 });
 test('a hanging lantern reaches the block above on its chain', () => {
@@ -126,11 +128,12 @@ test('head and foot halves use their own tops', () => {
   assert.ok(bed(2).some(v => v.tile === 200 + 14 * 8 + 1));
   assert.ok(!bed(2).some(v => v.tile === 200 + 14 * 8));
 });
-tex.rod = { rod: 70, base: 71 };
 for (const [data, way, axis, plate] of [[0, 'down', 'y', [15, 16]], [1, 'up', 'y', [0, 1]], [2, 'north', 'z', [15, 16]], [3, 'south', 'z', [0, 1]], [4, 'west', 'x', [15, 16]], [5, 'east', 'x', [0, 1]]]) {
   test(`an end rod pointing ${way} has its plate at the other end`, () => {
     const vs = scene([[3, 3, 3, 198, data]]);
-    assert.deepEqual(range(vs.filter(v => v.tile === 71), axis), plate);
+    // The plate is the part four sixteenths wide; the rod is two.
+    const across = axis === 'x' ? 'z' : 'x';
+    assert.deepEqual(range(vs.filter(v => v[across] === 6 || v[across] === 10), axis), plate);
     assert.deepEqual(range(vs, axis), [0, 16]);
   });
 }
@@ -224,4 +227,36 @@ test('an observer has its face and its output on opposite sides', () => {
   const vs = scene([[3, 3, 3, 218, 3]]);
   assert.deepEqual(range(vs.filter(v => v.tile === 660), 'z'), [16, 16]);
   assert.deepEqual(range(vs.filter(v => v.tile === 662), 'z'), [0, 0]);
+});
+// 90 is the rings, 91 the bark. The quartz pillar has its own numbers for lying down.
+Object.assign(tex.map, { 17: [90, 91, 90], '17:12': [91, 91, 91], 155: [90, 91, 90], 5: [90, 91, 90] });
+// For each way a face can point: its texture, and whether the grain (the texture's up and down) runs along x, y or z.
+function sides(id, d, n = 1) {
+  const W = 7, s = { w: W, h: 7, l: W, blocks: new Uint16Array(343), data: new Uint8Array(343), tiles: [] };
+  for (let k = 0; k < n; k++) { const i = (3 * W + 3) * W + 3 + k; s.blocks[i] = id; s.data[i] = d; }
+  const { bytes, count } = M.build(s, { origin: [0, 0, 0], tex, color }), p = new Int16Array(bytes.buffer), u = new Uint16Array(bytes.buffer), out = {};
+  for (let i = 0; i < count; i += 6) {
+    const v = [0, 1, 2, 3, 4, 5].map(k => { const o = (i + k) * 8; return { at: [p[o], p[o + 1], p[o + 2]], tile: u[o + 3], v: bytes[o * 2 + 9] }; });
+    const flat = [0, 1, 2].find(a => v.every(q => q.at[a] === v[0].at[a])), high = v[0].at[flat] > 56;
+    const grain = [0, 1, 2].find(a => a !== flat && v.every(q => v.every(r => (q.at[a] === r.at[a]) === (q.v === r.v))));
+    out['xyz'[flat] + (high ? '+' : '-')] = v[0].tile === 90 ? 'rings' : 'bark along ' + 'xyz'[grain];
+  }
+  return out;
+}
+for (const [name, id, data] of [['log', 17, { y: 0, x: 4, z: 8 }], ['quartz pillar', 155, { y: 2, x: 3, z: 4 }]]) for (const way of ['x', 'y', 'z']) {
+  test(`a ${name} along ${way} has its rings at those two ends and its grain running that way`, () => {
+    const got = sides(id, data[way]);
+    for (const a of ['x', 'y', 'z']) for (const e of ['+', '-']) assert.equal(got[a + e], a === way ? 'rings' : 'bark along ' + way, a + e);
+  });
+}
+test('a row of lying logs joined into one face still has its grain along it', () => {
+  const got = sides(17, 4, 3);
+  assert.equal(got['y+'], 'bark along x'); assert.equal(got['x+'], 'rings');
+});
+test('a log that is bark all round, and a block that only looks like one, stay as they were', () => {
+  assert.equal(sides(17, 12)['y+'], 'bark along z'); assert.equal(sides(17, 12)['x+'], 'bark along y');
+  assert.equal(sides(5, 4)['y+'], 'rings');
+});
+test('from far away a lying log has the color of its bark on top', () => {
+  assert.equal(M.lying(17, 6), 0); assert.equal(M.lying(17, 10), 2); assert.equal(M.lying(17, 2), -1); assert.equal(M.lying(1, 4), -1);
 });

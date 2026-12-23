@@ -35,10 +35,13 @@
   const u16 = (c, i) => c[i] | (c[i + 1] << 8);
   // A layer stored as a short list of blocks and, for each of the 64 places, which one of them is there.
   function readLayer(c, at, bits, start, out) {
-    for (let i = 0; i < 64; i++) {
-      let k = 0;
-      for (let b = 0; b < bits; b++) k |= ((c[start + b * 8 + (i >> 3)] >> (7 - (i & 7))) & 1) << b;
-      out[i] = u16(c, at + k * 2);
+    // Eight places at a time: their bits lie in one byte for each plane.
+    for (let j = 0; j < 8; j++) {
+      const p = c[start + j], q = bits > 1 ? c[start + 8 + j] : 0, r = bits > 2 ? c[start + 16 + j] : 0, t = bits > 3 ? c[start + 24 + j] : 0;
+      for (let n = 0, i = j * 8; n < 8; n++, i++) {
+        const s = 7 - n, k = ((p >> s) & 1) | (((q >> s) & 1) << 1) | (((r >> s) & 1) << 2) | (((t >> s) & 1) << 3);
+        out[i] = c[at + k * 2] | (c[at + k * 2 + 1] << 8);
+      }
     }
   }
   // The blocks of one grid, written into "out", so that reading many grids makes no arrays.
@@ -66,9 +69,19 @@
     const len = f === 14 ? 128 : f === 15 ? 256 : (2 << bits) + bits * 8 * (f & 1 ? 2 : 1);
     return { f, data: c.subarray(at, at + len) };
   }
-  function encodeGrid({ blocks, liquid }) {
+  function encodeGrid({ blocks, liquid }, tight) {
     const wet = liquid && liquid.some(v => v);
     if (!wet && blocks[0] < 0x1000 && blocks.every(v => v === blocks[0])) return { f: 0, b0: blocks[0] & 255, b1: blocks[0] >> 8, data: null };
+    if (tight && !wet) {
+      // The way the game packs them: the kinds in the order they turn up, the places left over as ffff, then a bit of every block's number at a time.
+      const kinds = [...new Set(blocks)], bits = [1, 2, 3, 4].find(b => kinds.length <= 1 << b);
+      if (bits) {
+        const data = new Uint8Array((2 << bits) + bits * 8).fill(255, 0, 2 << bits);
+        kinds.forEach((v, k) => { data[k * 2] = v & 255; data[k * 2 + 1] = v >> 8; });
+        for (let i = 0; i < 64; i++) { const k = kinds.indexOf(blocks[i]); for (let b = 0; b < bits; b++) if (k >> b & 1) data[(2 << bits) + b * 8 + (i >> 3)] |= 128 >> (i & 7); }
+        return { f: bits * 2, data };
+      }
+    }
     const data = new Uint8Array(wet ? 256 : 128);
     for (let i = 0; i < 64; i++) {
       data[i * 2] = blocks[i] & 255; data[i * 2 + 1] = blocks[i] >> 8;
@@ -77,7 +90,8 @@
     return { f: wet ? 15 : 14, data };
   }
   // Rebuilds a chunk with some grids replaced. changed: Map of section*64+grid -> {blocks, liquid}. Everything after the blocks is kept as is.
-  function rebuild(c, changed) {
+  // tight: packs the new grids small, for a chunk that would not fit otherwise.
+  function rebuild(c, changed, tight = false) {
     const oldSize = ((c[0x1c] << 8) | c[0x1d]) << 8, parts = [], head = c.slice(0, HEAD);
     let addr = 0;
     for (let s = 0; s < 16; s++) {
@@ -89,7 +103,7 @@
       let size = 128;
       for (let g = 0; g < 64; g++) {
         const ch = changed.get(s * 64 + g);
-        const e = ch ? encodeGrid(ch) : base < 0 ? { f: 0, b0: 0, b1: 0, data: null } : gridBytes(c, base, g);
+        const e = ch ? encodeGrid(ch, tight) : base < 0 ? { f: 0, b0: 0, b1: 0, data: null } : gridBytes(c, base, g);
         grids.push(e);
         if (e.data) size += e.data.length;
       }
@@ -103,6 +117,7 @@
       head[0x3e + s] = sec.length >> 8;
       parts.push(sec); addr += sec.length;
     }
+    if (addr > 0xff00 && !tight) return rebuild(c, changed, true);
     if (addr > 0xff00) throw new Error('That is too many different blocks in one spot. Try a smaller area.');
     head[0x1c] = 0; head[0x1d] = addr >> 8;
     const rest = c.subarray(HEAD + oldSize), out = new Uint8Array(HEAD + addr + rest.length);
@@ -137,23 +152,78 @@
     out.set(c.subarray(0, e.at)); out.set(tail, e.at);
     return out;
   }
+  // The top block of every column. Read from the top down, and a part of 4 by 4 columns is done as soon as each of them has its block.
+  const cells = new Uint16Array(64);
+  const isWater = id => id === 8 || id === 9;
   function surface(c, x, z) {
-    const out = { x, z, ids: new Uint16Array(256), tops: new Int16Array(256).fill(-1) };
-    for (let s = 0; s < 16; s++) {
+    const out = { x, z, ids: new Uint16Array(256), datas: new Uint8Array(256), tops: new Int16Array(256).fill(-1) }, { ids, datas, tops } = out, left = new Uint8Array(16).fill(16);
+    let parts = 16;
+    for (let s = 15; s >= 0 && parts; s--) {
       const base = section(c, s);
       if (base < 0) continue;
-      for (let g = 0; g < 64; g++) {
-        if (!c[base + g * 2] && !c[base + g * 2 + 1]) continue;
-        const { blocks } = readGrid(c, base, g);
-        for (let i = 0; i < 64; i++) {
-          const v = blocks[i], id = (v >> 4) & 0x7ff;
-          if (!id || v === 0xffff) continue;
-          const col = (((g >> 2) & 3) * 4 + ((i >> 2) & 3)) * 16 + (g >> 4) * 4 + (i >> 4), y = s * 16 + (g & 3) * 4 + (i & 3);
-          if (y > out.tops[col]) { out.tops[col] = y; out.ids[col] = id; }
+      for (let q = 0; q < 16; q++) for (let gy = 3; gy >= 0 && left[q]; gy--) {
+        const g = q * 4 + gy, b0 = c[base + g * 2], b1 = c[base + g * 2 + 1];
+        if (!b0 && !b1) continue;
+        readBlocks(c, base, g, cells);
+        const col = (q & 3) * 64 + (q >> 2) * 4;
+        for (let k = 0; k < 16; k++) {
+          const o = col + (k & 3) * 16 + (k >> 2);
+          if (tops[o] >= 0) continue;
+          for (let y = 3; y >= 0; y--) {
+            const v = cells[k * 4 + y], id = (v >> 4) & 0x7ff;
+            if (!id || v === 0xffff) continue;
+            tops[o] = s * 16 + gy * 4 + y; ids[o] = id; datas[o] = v & 15;
+            if (!--left[q]) parts--;
+            break;
+          }
         }
       }
     }
+    // The upper half of a tall plant saves only that it is the upper half: its kind, which colors it, is in the block below.
+    for (let o = 0; o < 256; o++) {
+      if (ids[o] !== 175 || !(datas[o] & 8) || tops[o] < 1) continue;
+      const y = tops[o] - 1, base = section(c, y >> 4);
+      if (base < 0) continue;
+      readBlocks(c, base, (o & 15) >> 2 << 4 | (o >> 6) << 2 | (y & 15) >> 2, cells);
+      const low = cells[(o & 3) * 16 + ((o >> 4) & 3) * 4 + (y & 3)];
+      if (((low >> 4) & 0x7ff) === 175) datas[o] = 8 | (low & 7);
+    }
+    // Under water, how far down it goes, up to 7 blocks: the far land shades it the way the near chunks do.
+    let last = -1;
+    for (let o = 0; o < 256; o++) {
+      if (!isWater(ids[o])) continue;
+      const deep = out.deep ||= new Uint8Array(256);
+      let n = 1;
+      for (let y = tops[o] - 1; y >= 0 && n < 7; y--, n++) {
+        const base = section(c, y >> 4);
+        if (base < 0) break;
+        const g = (o & 15) >> 2 << 4 | (o >> 6) << 2 | (y & 15) >> 2, at = base + g * 2;
+        if (at !== last) { last = at; if (c[at] || c[at + 1]) readBlocks(c, base, g, cells); else cells.fill(0); }
+        if (!isWater((cells[(o & 3) * 16 + ((o >> 4) & 3) * 4 + (y & 3)] >> 4) & 0x7ff)) break;
+      }
+      deep[o] = n;
+    }
     return out;
+  }
+  // For the flat map: under each column whose top block does not hide the ground, the first block that does (its height in
+  // "at", id * 16 + data in "beds"), and the height of any water on the way.
+  function under(c, { ids, tops }, hides) {
+    const beds = new Uint16Array(256), water = new Int16Array(256).fill(-1), at = new Int16Array(256).fill(-1), grids = new Map();
+    for (let i = 0; i < 256; i++) {
+      if (tops[i] < 0 || hides(ids[i])) continue;
+      const x = i & 15, z = i >> 4;
+      for (let y = tops[i]; y >= 0; y--) {
+        const s = y >> 4, base = section(c, s), g = (x >> 2) * 16 + (z >> 2) * 4 + ((y & 15) >> 2);
+        if (base < 0) { y = s * 16; continue; }
+        let cells = grids.get(s * 64 + g);
+        if (!cells) { grids.set(s * 64 + g, cells = new Uint16Array(64)); readBlocks(c, base, g, cells); }
+        const v = cells[(x & 3) * 16 + (z & 3) * 4 + (y & 3)], id = (v >> 4) & 0x7ff;
+        if (!id || v === 0xffff) continue;
+        if (id === 8 || id === 9) { if (water[i] < 0) water[i] = y; continue; }
+        if (hides(id)) { beds[i] = id * 16 + (v & 15); at[i] = y; break; }
+      }
+    }
+    return { beds, water, at };
   }
   // The PS4 has blocks above 255 (the ocean update), so only ids far outside its range are refused.
   const known = id => id > 0 && id < 512;
@@ -212,7 +282,7 @@
     };
     // Each step knows when it was made, so one Undo can cover these and the edits to players and settings in the order they happened.
     const record = step => { step.at = Date.now(); history.push(step); };
-    let undos = 0, runs = 0, flat;
+    let undos = 0, runs = 0, flat, turn = performance.now();
     for (const f of files) {
       const dim = dimOf(f.name);
       if (dim === undefined) continue;
@@ -225,12 +295,19 @@
         const head = d.getUint32(p, true), stored = bytes.subarray(p, Math.min(bytes.length, p + (entry & 255) * 4096));
         const k = { e, stored, raw: null, original: null, region };
         region.chunks.push(k);
-        jobs.push(pipe(bytes.subarray(p + 8, p + 8 + (head & 0xffffff)), new DecompressionStream('deflate')).then(raw => {
+        const packed = bytes.subarray(p + 8, p + 8 + (head & 0xffffff)), size = d.getUint32(p + 4, true);
+        const place = raw => {
           if (raw.length < HEAD || raw[1] < 12) return;
           const v = new DataView(raw.buffer, raw.byteOffset);
           k.raw = k.original = raw; k.x = v.getInt32(4); k.z = v.getInt32(8); k.dim = dim;
           chunks.set(`${dim}:${k.x}:${k.z}`, k);
-        }, () => { /* an unreadable chunk is kept untouched and left off the map */ }));
+        };
+        // Unpacked here and now. What that does not take is left for the browser to judge.
+        const raw = size && size < 1 << 22 ? PSE.inflate?.(packed, size) : null;
+        if (raw) place(raw);
+        else jobs.push(pipe(packed, new DecompressionStream('deflate')).then(place, () => { /* an unreadable chunk is kept untouched and left off the map */ }));
+        // The page gets a turn now and then.
+        if (performance.now() - turn > 40) { await new Promise(go => setTimeout(go, 0)); turn = performance.now(); }
       }
       await Promise.all(jobs);
     }
@@ -248,7 +325,7 @@
     const add = (x, z, base, stored, ground, time) => {
       const region = regionFor(regionName(x, z));
       const k = { e: slotOf(x, z), stored, raw: base, original: null, base, dim: 0, x, z, time, region,
-        surface: { x, z, ids: ground.ids, tops: ground.tops } };
+        surface: { x, z, ids: ground.ids, datas: ground.datas, tops: ground.tops } };
       region.chunks.push(k);
       chunks.set(`0:${x}:${z}`, k);
       return k;
@@ -358,15 +435,27 @@
       // Every chunk, as [x, z, made by this site].
       *places(dim) { for (const k of chunks.values()) if (k.dim === dim) yield [k.x, k.z, !!k.base]; },
       *surfaces(dim) { for (const k of chunks.values()) if (k.dim === dim) yield (k.surface ||= surface(k.raw, k.x, k.z)); },
+      // Everything the flat map draws a chunk from. What is under the surface is only worked out here, and kept with the chunk's bytes.
+      *columns(dim, hides) {
+        for (const k of chunks.values()) {
+          if (k.dim !== dim) continue;
+          const top = (k.surface ||= surface(k.raw, k.x, k.z));
+          if (k.underOf !== k.raw) { k.underOf = k.raw; k.below = under(k.raw, top, hides); }
+          yield { ...top, ...k.below, x: k.x, z: k.z, made: !!k.base, biomes: PSE.biomes?.read(k.raw) || null };
+        }
+      },
       get(dim, x, y, z) {
         return blockIn(at(dim, x, z)?.raw, x, y, z);
       },
-      // With only = { id, data? }, just the blocks of that kind change.
+      // With only = { id, data? }, just the blocks of that kind change. "part" is a side of the box, or something from
+      // shapes.build that fits it: then only its cells change, and an id of null takes each block from there.
       fill(dim, a, b, id, data, only, part) {
         const lo = a.map((v, i) => Math.min(v, b[i])), hi = a.map((v, i) => Math.max(v, b[i]));
         lo[1] = Math.max(0, lo[1]); hi[1] = Math.min(255, hi[1]);
-        const per = new Map(), kinds = only && [].concat(only), inPart = part && part !== 'all';
-        const written = only || inPart ? new Set() : null;
+        const per = new Map(), kinds = only && [].concat(only), shape = part?.mask ? part : null, inPart = !shape && part && part !== 'all';
+        const w = hi[0] - lo[0] + 1, l = hi[2] - lo[2] + 1, low = Math.min(a[1], b[1]);
+        const cell = (x, y, z) => ((y - low) * l + z - lo[2]) * w + x - lo[0];
+        const written = only || inPart || shape ? new Uint8Array(Math.max(0, w * l * (hi[1] - low + 1))) : null;
         // An id of null stands for every block, and air is not one.
         const wanted = v => { const id = (v >> 4) & 0x7ff; return kinds.some(o => o.id == null ? id : id === o.id && (o.data == null || (v & (o.mask ?? 15)) === o.data)); };
         let n = 0;
@@ -377,6 +466,9 @@
           let fresh = !changed;
           if (!changed) changed = new Map();
           for (let y = lo[1]; y <= hi[1]; y++) {
+            const c = cell(x, y, z);
+            // The space inside a shape is only emptied by a fill, not by a replace.
+            if (shape && (!shape.mask[c] || (only && shape.mask[c] === 3))) continue;
             const [key, i] = gridOf(x, y, z);
             let g = changed.get(key);
             if (!g) { const base = section(k.raw, key >> 6); changed.set(key, g = base < 0 ? { blocks: new Uint16Array(64), liquid: null } : readGrid(k.raw, base, key & 63)); }
@@ -385,15 +477,15 @@
               if (!{ walls: wall, floor: y === lo[1], top: y === hi[1], shell, inside: !shell }[part]) continue;
             }
             if (only && !wanted(g.blocks[i] === 0xffff ? 0 : g.blocks[i])) continue;
-            written?.add(x + ',' + y + ',' + z);
-            g.blocks[i] = (id << 4) | data;
+            if (written) written[c] = 1;
+            g.blocks[i] = id == null ? (shape.blocks[c] << 4) | shape.data[c] : (id << 4) | data;
             if (g.liquid) g.liquid[i] = 0;
             n++;
             if (fresh) { per.set(k, changed); fresh = false; }
           }
         }
         if (!n) return 0;
-        const inside = t => written ? written.has([t.v.x.v, t.v.y.v, t.v.z.v].join()) : [t.v.x.v, t.v.y.v, t.v.z.v].every((v, i) => v >= lo[i] && v <= hi[i]);
+        const inside = t => { const p = [t.v.x.v, t.v.y.v, t.v.z.v]; return p.every((v, i) => v >= lo[i] && v <= hi[i]) && (!written || !!written[cell(...p)]); };
         const next = [...per].map(([k, changed]) => [k, withExtras(rebuild(k.raw, changed), list => {
           const keep = list.v.filter(t => !inside(t)), removed = keep.length !== list.v.length;
           list.v = keep;
@@ -404,12 +496,15 @@
         return n;
       },
       // A box of the world as a building: ids, data and the chests and signs inside it, all relative to the low corner.
-      copy(dim, a, b, field = 'raw') {
+      // "extra" holds chunks to read where the world has none.
+      copy(dim, a, b, field = 'raw', extra = null) {
         const lo = a.map((v, i) => Math.floor(Math.min(v, b[i]))), hi = a.map((v, i) => Math.floor(Math.max(v, b[i])));
         const [w, h, l] = hi.map((v, i) => v - lo[i] + 1), blocks = new Uint16Array(w * h * l), data = new Uint8Array(w * h * l), tiles = [];
         const bottom = Math.max(0, lo[1]), top = Math.min(255, hi[1]), cells = new Uint16Array(64);
+        // Blocks that stand in water, kept beside them in the save.
+        let wet = null;
         for (let cx = lo[0] >> 4; cx <= hi[0] >> 4; cx++) for (let cz = lo[2] >> 4; cz <= hi[2] >> 4; cz++) {
-          const k = chunks.get(`${dim}:${cx}:${cz}`);
+          const k = chunks.get(`${dim}:${cx}:${cz}`) || extra?.get(`${dim}:${cx}:${cz}`);
           if (!k) continue;
           const c = k[field];
           if (!c) continue;
@@ -423,11 +518,15 @@
               const g = gx * 16 + gz * 4 + gy;
               if (!c[base + g * 2] && !c[base + g * 2 + 1]) continue; // nothing but air
               readBlocks(c, base, g, cells);
-              for (let x = Math.max(x0, gx * 4); x <= Math.min(x1, gx * 4 + 3); x++) for (let z = Math.max(z0, gz * 4); z <= Math.min(z1, gz * 4 + 3); z++) {
-                for (let y = Math.max(y0, gy * 4); y <= Math.min(y1, gy * 4 + 3); y++) {
-                  const v = cells[(x & 3) * 16 + (z & 3) * 4 + (y & 3)];
+              const format = c[base + g * 2 + 1] >> 4, liquid = format === 15 || (BITS[format] && format & 1) ? readGrid(c, base, g).liquid : null;
+              // The ends of each run are worked out once, not at every step.
+              const xa = Math.max(x0, gx * 4), xb = Math.min(x1, gx * 4 + 3), za = Math.max(z0, gz * 4), zb = Math.min(z1, gz * 4 + 3), ya = Math.max(y0, gy * 4), yb = Math.min(y1, gy * 4 + 3);
+              for (let x = xa; x <= xb; x++) for (let z = za; z <= zb; z++) {
+                let o = ((s * 16 + ya - lo[1]) * l + (cz * 16 + z - lo[2])) * w + (cx * 16 + x - lo[0]);
+                for (let y = ya; y <= yb; y++, o += l * w) {
+                  const q = (x & 3) * 16 + (z & 3) * 4 + (y & 3), v = cells[q];
                   if (!v || v === 0xffff) continue;
-                  const o = ((s * 16 + y - lo[1]) * l + (cz * 16 + z - lo[2])) * w + (cx * 16 + x - lo[0]);
+                  if (liquid && isWater((liquid[q] >> 4) & 0x7ff)) (wet ||= new Uint8Array(w * h * l))[o] = 1;
                   blocks[o] = (v >> 4) & 0x7ff; data[o] = v & 15;
                 }
               }
@@ -441,8 +540,10 @@
             tiles.push(copied);
           }
         }
-        return { w, h, l, blocks, data, tiles };
+        return wet ? { w, h, l, blocks, data, tiles, wet } : { w, h, l, blocks, data, tiles };
       },
+      // The biome of each column of a chunk, z * 16 + x, or null.
+      biomes(dim, x, z, field = 'raw') { const c = chunks.get(`${dim}:${x}:${z}`)?.[field]; return c ? PSE.biomes?.read(c) || null : null; },
       // What a chunk looks like depends on its own bytes and on those of the chunks around it.
       signature(dim, x, z, field = 'raw') {
         // Generated chunks share their bytes, so the place is part of the name too.
@@ -454,46 +555,74 @@
       preview(dim, lo, hi, { original = false, paste = null } = {}) {
         const world = this, field = original ? 'original' : 'raw';
         const mine = [...chunks.values()].filter(k => k.dim === dim && k.x >= lo[0] >> 4 && k.x <= hi[0] >> 4 && k.z >= lo[1] >> 4 && k.z <= hi[1] >> 4);
+        // The chunks a building would have made for it, from the ground of the world, so they show before it is placed.
+        const extra = new Map(), here = (x, z) => at(dim, x, z) || extra.get(`${dim}:${x >> 4}:${z >> 4}`);
+        if (paste?.reach && !original) {
+          const { origin, s, air, reach } = paste, can = maker(this, reach);
+          for (let z = 0; z < s.l; z++) for (let x = 0; x < s.w; x++) {
+            const px = origin[0] + x, pz = origin[2] + z;
+            if (here(px, pz) || !can(dim, px, pz)) continue;
+            for (let y = 0; y < s.h; y++) {
+              if ((!air && !known(s.blocks[(y * s.l + z) * s.w + x])) || origin[1] + y < 0 || origin[1] + y > 255) continue;
+              const ground = this.superflat(), cx = px >> 4, cz = pz >> 4;
+              const k = { dim, x: cx, z: cz, raw: ground.base, surface: { x: cx, z: cz, ids: ground.ground.ids, datas: ground.ground.datas, tops: ground.ground.tops } };
+              extra.set(`${dim}:${cx}:${cz}`, k);
+              mine.push(k);
+              break;
+            }
+          }
+        }
         return {
           count: () => mine.length,
           signature(d, x, z) {
-            const s = world.signature(dim, x, z, field);
+            let s = world.signature(dim, x, z, field);
             if (!paste) return s;
+            for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (extra.has(`${dim}:${x + i}:${z + j}`)) s += `+${i},${j}`;
             // Only chunks the building reaches, or touches, look different with it.
             const { origin, s: b, air } = paste, near = (v, from, len) => v * 16 + 16 >= from && v * 16 - 1 <= from + len - 1;
             return near(x, origin[0], b.w) && near(z, origin[2], b.l) ? `${s}${number(b)}@${origin}${air ? 'air' : ''}` : s;
           },
+          biomes: (d, x, z) => world.biomes(dim, x, z, field),
           edits: () => 0,
           stamp: () => '',
           // The block under the pointer is asked for here, just as in the world itself.
           get(d, x, y, z) {
             if (paste) {
               const { origin, s, air } = paste, p = [x - origin[0], y - origin[1], z - origin[2]];
-              if (p[0] >= 0 && p[1] >= 0 && p[2] >= 0 && p[0] < s.w && p[1] < s.h && p[2] < s.l && at(dim, x, z)) {
+              if (p[0] >= 0 && p[1] >= 0 && p[2] >= 0 && p[0] < s.w && p[1] < s.h && p[2] < s.l && here(x, z)) {
                 const o = (p[1] * s.l + p[2]) * s.w + p[0], id = known(s.blocks[o]) ? s.blocks[o] : 0;
-                if (id || air) return { id, data: id ? s.data[o] : 0 };
+                if (id || air || s.mask?.[o]) return { id, data: id ? s.data[o] : 0 };
               }
             }
-            return blockIn(at(dim, x, z)?.[field], x, y, z);
+            return blockIn(here(x, z)?.[field], x, y, z);
           },
           *surfaces() {
             for (const k of mine) {
               if (original && !k.original) continue;
               // A whole world is thousands of chunks, so their surfaces are kept and only copied when a building changes them.
               const kept = original ? (k.originalSurface ||= surface(k.original, k.x, k.z)) : (k.surface ||= surface(k.raw, k.x, k.z));
-              const out = paste ? { ...kept, tops: kept.tops.slice() } : kept;
-              if (paste) {
-                const { origin, s } = paste, top = Math.min(255, origin[1] + s.h - 1);
-                for (let i = 0; i < 256; i++) {
-                  const x = k.x * 16 + (i & 15) - origin[0], z = k.z * 16 + (i >> 4) - origin[2];
-                  if (x >= 0 && x < s.w && z >= 0 && z < s.l && top > out.tops[i]) out.tops[i] = top;
+              if (!paste || !k.raw || k.x * 16 + 15 < paste.origin[0] || k.z * 16 + 15 < paste.origin[2] || k.x * 16 >= paste.origin[0] + paste.s.w || k.z * 16 >= paste.origin[2] + paste.s.l) { yield kept; continue; }
+              const out = { ...kept, tops: kept.tops.slice(), ids: kept.ids.slice(), datas: kept.datas.slice() }, { origin, s, air } = paste, raw = k[field];
+              for (let i = 0; i < 256; i++) {
+                const wx = k.x * 16 + (i & 15), wz = k.z * 16 + (i >> 4), x = wx - origin[0], z = wz - origin[2], was = kept.tops[i];
+                if (x < 0 || x >= s.w || z < 0 || z >= s.l || was >= origin[1] + s.h) continue;
+                // Down from the top of the building: the first block of it, or of the world where the building leaves the world alone.
+                let y = Math.min(255, origin[1] + s.h - 1), id = 0, data = 0;
+                for (; y >= 0; y--) {
+                  const o = y < origin[1] ? -1 : ((y - origin[1]) * s.l + z) * s.w + x;
+                  id = o >= 0 && known(s.blocks[o]) ? s.blocks[o] : 0;
+                  data = id && s.data ? s.data[o] : 0;
+                  if (!id && y <= was && !(o >= 0 && (air || s.mask?.[o]))) ({ id, data } = y === was ? { id: kept.ids[i], data: kept.datas[i] } : blockIn(raw, wx, y, wz));
+                  if (id) break;
                 }
+                out.tops[i] = y; out.ids[i] = id;
+                out.datas[i] = id === 175 && data & 8 && y > origin[1] && s.blocks[((y - 1 - origin[1]) * s.l + z) * s.w + x] === 175 ? 8 | (s.data[((y - 1 - origin[1]) * s.l + z) * s.w + x] & 7) : id ? data : 0;
               }
               yield out;
             }
           },
           copy(d, a, b) {
-            const out = world.copy(dim, a, b, field);
+            const out = world.copy(dim, a, b, field, extra);
             if (!paste) return out;
             const { origin, s, air } = paste, from = a.map((v, i) => Math.min(v, b[i]));
             const shift = (t, i) => t.v['xyz'[i]].v + origin[i] - from[i];
@@ -506,9 +635,9 @@
             for (let y = 0; y < s.h; y++) for (let z = 0; z < s.l; z++) for (let x = 0; x < s.w; x++) {
               const p = [origin[0] + x - from[0], origin[1] + y - from[1], origin[2] + z - from[2]];
               if (p[0] < 0 || p[1] < 0 || p[2] < 0 || p[0] >= out.w || p[1] >= out.h || p[2] >= out.l) continue;
-              if (origin[1] + y < 0 || origin[1] + y > 255 || !at(dim, origin[0] + x, origin[2] + z)) continue;
+              if (origin[1] + y < 0 || origin[1] + y > 255 || !here(origin[0] + x, origin[2] + z)) continue;
               const o = (y * s.l + z) * s.w + x, id = known(s.blocks[o]) ? s.blocks[o] : 0, q = (p[1] * out.l + p[2]) * out.w + p[0];
-              if (!id && !air) continue;
+              if (!id && !air && !s.mask?.[o]) continue;
               out.blocks[q] = id; out.data[q] = id ? s.data[o] : 0;
             }
             return out;
