@@ -173,7 +173,7 @@
     ['Nature', '2:0', inTab('Grass, Dirt, Leaves, Sapling, Sand, Gravel, Clay, Ice, Snow, Sponge, Tall grass, Flower, Tall flower, Mushroom, Water, Lava, Coral block, Coral, Coral fan, Coral wall fan, Gold ore, Iron ore, Coal ore, Lapis ore, Diamond ore, Redstone ore, Lit redstone ore, Emerald ore, Quartz ore, Cobweb, Dead bush, Wheat, Farmland, Cactus, Sugar cane, Pumpkin, Uncarved pumpkin, Netherrack, Soul sand, Melon, Pumpkin stem, Melon stem, Vines, Mycelium, Lily pad, Nether wart, Cocoa, Carrots, Potatoes, Chorus plant, Chorus flower, Beetroot, Grass path, Kelp, Seagrass, Sea pickle, Bubble column, Turtle egg, Bamboo, Bamboo sapling, Sweet berry bush, Fire')],
     ['Decoration', '58:0', null],
     ['Redstone', '152:0', inTab('Fence gate, Door, Trapdoor, Pressure plate, Button, Rail, Dispenser, Note block, Sticky piston, Piston, TNT, Redstone wire, Lever, Repeater, Powered repeater, Redstone lamp, Lit redstone lamp, Tripwire hook, Tripwire, Trapped chest, Comparator, Powered comparator, Daylight sensor, Inverted daylight sensor, Redstone block, Hopper, Dropper, Slime block, Observer, Lectern')],
-    ['Other', '137:0', inTab('Command block, Repeating command block, Chain command block, Barrier, Barrier (invisible), Structure block, Monster spawner')],
+    ['Other', '137:0', inTab('Command block, Repeating command block, Chain command block, Barrier, Barrier (invisible), Structure block, Monster spawner, Teleport block')],
   ];
   const tabOf = f => { const i = tabs.findIndex(t => t[2]?.has(f.name)); return i < 0 ? 3 : i; };
   PSE.blockInfo = { colors, list, families, tabs, tabOf, kind, mask: id => mask[id], colorOf, find, name: id => names[id] || (id ? `Block ${id}` : 'Air') };

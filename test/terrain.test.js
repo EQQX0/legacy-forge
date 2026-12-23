@@ -481,3 +481,13 @@ test('the height to look under a roof is found for a hollow Nether and a natural
   layer(96, 122, 87); layer(40, 95, 87, 2); 
   assert.equal(w.under(dim), 95, 'natural');
 });
+test('changing where a teleport block sends leaves one destination, and one undo brings the old one back', async () => {
+  const w = await T.open(files());
+  w.teleport(0, [5, 14, 7], [1, 2, 3]);
+  assert.equal(w.teleport(0, [5, 14, 7], [40, 50, 60]), true);
+  assert.deepEqual(w.gateways(0), [{ pos: [5, 14, 7], to: [40, 50, 60] }]);
+  w.undo();
+  assert.deepEqual(w.destination(0, 5, 14, 7), [1, 2, 3]);
+  w.redo();
+  assert.deepEqual(w.destination(0, 5, 14, 7), [40, 50, 60]);
+});

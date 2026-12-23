@@ -240,12 +240,12 @@
     const at = tagSpot(p), e = A().has(d.file) && E.list(E.read(A().get(d.file))).find(e => e.id === 'minecraft:area_effect_cloud' && e.pos.every((n, i) => Math.abs(n - at[i]) < .01));
     return e ? UI.plain(e.name) : '';
   };
-  function gateTag(d, p, text, to) {
+  function gateTag(d, p, text, to, change = edit) {
     if (!A().has(d.file)) return;
     const at = tagSpot(p), end = to && tagSpot(to);
     const found = c => E.list(c).find(e => e.id === 'minecraft:area_effect_cloud' && e.pos.every((n, i) => Math.abs(n - at[i]) < .01));
     if (!text && !E.list(E.read(A().get(d.file))).some(e => e.id === 'minecraft:area_effect_cloud' && e.pos.every((n, i) => Math.abs(n - at[i]) < .01))) return;
-    edit(end ? `Moved the comment above the teleport block to ${to.join(' ')}` : text ? `Comment above the teleport block at ${p.join(' ')}` : `Removed the comment above the teleport block at ${p.join(' ')}`, a => {
+    change(end ? `Moved the comment above the teleport block to ${to.join(' ')}` : text ? `Comment above the teleport block at ${p.join(' ')}` : `Removed the comment above the teleport block at ${p.join(' ')}`, a => {
       const c = E.read(a.get(d.file)), old = found(c);
       if (end) { if (old) E.move(c, old.ref, end); }
       else {
@@ -255,6 +255,12 @@
       a.set(d.file, E.write(c));
     });
   }
+  // The same for the full screen editor, which follows a change by itself: making the page again would end full screen.
+  UI.gateTag = {
+    can: dim => A().has(DIMS.find(d => d.id === dim).file),
+    text: (dim, p) => gateTagText(DIMS.find(d => d.id === dim), p),
+    set: (dim, p, text) => gateTag(DIMS.find(d => d.id === dim), p, text, null, (label, fn) => S.session.edit(label, fn)),
+  };
   function blockPanel(d, box, redraw) {
     const b = S.blocks, w = b.world, B = PSE.blockInfo;
     // What is typed or clicked lives in box, so a click on the map does not wipe the other point.

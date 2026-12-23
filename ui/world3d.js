@@ -776,7 +776,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       if (cam.fly && locked()) {
         if (tools && e.button === 1) { const on = aim(null); if (on) { settle(); act(() => live.edit.sample?.(on.at)); } return; }
         const hit = tools && (e.button === 0 || e.button === 2) && aim(null);
-        if (hit && e.button === 2) { settle(); if (live.edit.open?.(hit.at, regrab)) { resume = true; document.exitPointerLock(); return; } }
+        if (hit) { settle(); if (live.edit.open?.(hit, e.button, regrab)) { resume = true; document.exitPointerLock(); return; } }
         if (hit) { settle(); act(() => live.edit.hit(met(hit), e.button)); }
         return;
       }
