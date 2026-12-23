@@ -61,5 +61,37 @@
     for (let y = 1; y < lo; y++) if (some([x0, y, z0], [x1, y, z1])) return y;
     return lo;
   }
-  PSE.handles = { along, resize, shift, zoom, list, heading, spans, click, start };
+  // The lowest block of each column of a building, z * w + x, or -1.
+  function lowest(s) {
+    const low = new Int16Array(s.w * s.l).fill(-1);
+    for (let c = 0; c < low.length; c++) for (let y = 0, o = c; y < s.h; y++, o += low.length) if (s.blocks[o]) { low[c] = y; break; }
+    return low;
+  }
+  // How high a building put at "at" is. solid: whether the world has a block at x, y, z. top: the highest one of a column, or -1.
+  // ground: the height most of the land under it has. high: how many blocks of air there are between that and its lowest block, below 0 when it is sunk in.
+  // near: the least air there is under any part of it. Null when there is nothing under it. step: looks at one column in so many each way.
+  function above(solid, top, { w, l }, low, at, step = 1) {
+    const seen = new Map();
+    let floor = 256, near = 256;
+    for (let z = 0; z < l; z += step) for (let x = 0; x < w; x += step) {
+      const under = low[z * w + x];
+      if (under < 0) continue;
+      const X = at[0] + x, Z = at[2] + z, y = at[1] + under;
+      floor = Math.min(floor, y);
+      let g = top(X, Z);
+      if (g >= y) {
+        // Something is as high as the building here: it is in the land, or that is a roof over it.
+        let b = Math.min(y, 255);
+        while (b >= 0 && !solid(X, b, Z)) b--;
+        if (b < y) g = b;
+      }
+      if (g < 0) continue;
+      near = Math.min(near, Math.max(0, y - 1 - g));
+      seen.set(g, (seen.get(g) || 0) + 1);
+    }
+    if (!seen.size) return null;
+    const ground = [...seen].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0][0];
+    return { ground, high: floor - 1 - ground, near };
+  }
+  PSE.handles = { along, resize, shift, zoom, list, heading, spans, click, start, lowest, above };
 })();

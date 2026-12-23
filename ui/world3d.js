@@ -344,6 +344,9 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       if (area) {
         const [lo, hi] = area, size = hi.map((n, i) => n - lo[i] + 1);
         for (const grow of [1, 1.004]) cube(lo.map((n, i) => n + (size[i] - 1) / 2), [1, .8, .1], grow, size);
+        // From the bottom of a building in the air down to the ground, with its outline there.
+        const up = edit.high?.();
+        if (up?.high > 0) for (const grow of [1, 1.004]) cube([lo[0] + (size[0] - 1) / 2, up.ground + 1 + (lo[1] - up.ground - 1) / 2 - .5, lo[2] + (size[2] - 1) / 2], [1, 1, 1], grow, [size[0], lo[1] - up.ground - 1, size[2]]);
       }
       for (const [point, ink] of [[edit.box.from, [.15, .45, 1]], [edit.box.to, [1, .15, .15]]])
         if (point && point.every(v => v != null)) for (const grow of [1, 1.05, 1.1]) cube(point, ink, grow);
@@ -421,6 +424,12 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
         if (q.kind === 'side') { parts.push(svg('rect', { class: name, x: p[0] - 7, y: p[1] - 7, width: 14, height: 14 })); continue; }
         const a = Math.atan2(p[1] - from[1], p[0] - from[0]), at = (r, t) => `${p[0] + Math.cos(a + t) * r},${p[1] + Math.sin(a + t) * r}`;
         parts.push(svg('line', { class: name, x1: from[0], y1: from[1], x2: p[0], y2: p[1] }), svg('polygon', { class: name, points: [at(13, 0), at(11, 2.4), at(11, -2.4)].join(' ') }));
+      }
+      const up = area && live.edit.high?.();
+      if (up?.high > 0) {
+        // Beside the line down that is nearest on the screen.
+        const [lo, hi] = area, q = [[lo[0], lo[2]], [hi[0] + 1, lo[2]], [lo[0], hi[2] + 1], [hi[0] + 1, hi[2] + 1]].map(([x, z]) => spot([x, (lo[1] + up.ground + 1) / 2, z], w, ht)).filter(Boolean).sort((a, b) => b[1] - a[1])[0];
+        if (q) { const t = svg('text', { x: Math.min(w - 190, Math.max(8, q[0] + 10)), y: Math.max(24, Math.min(ht - 10, q[1] + 6)) }); t.textContent = `${up.high} above the ground`; parts.push(t); }
       }
       if (held && area) {
         const [lo, hi] = area, t = svg('text', { x: Math.min(w - 150, Math.max(8, held.x + 18)), y: Math.max(24, held.y - 14) });
@@ -540,12 +549,13 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     }
     // What is not built yet: it is drawn see-through over the world, and is no part of it. Its meshes start at 0, 0, 0, so moving it needs no new ones.
     const ghost = { s: null, key: '', set: null, todo: [], timer: 0, drawn: false }, ghostView = new Array(16), ghostEye = [0, 0, 0];
-    function drawGhost(far) {
+    function drawGhost(mist) {
+      let far = mist.to;
       const now = live?.edit?.ghost?.() || null;
       ghost.drawn = !!now;
       if (!now) { if (ghost.s) { clearTimeout(ghost.timer); ghost.s = null; ghost.key = ''; ghost.todo = []; clearGhost(); } return; }
       const { s, at } = now, key = at + '|' + live.key;
-      if (s !== ghost.s) { ghost.s = s; ghost.key = key; clearGhost(); layGhost(at); }
+      if (s !== ghost.s) { ghost.s = s; ghost.key = key; layGhost(at); }
       // Moved, or something was built: what is in the world already is left out of it, once things rest.
       else if (key !== ghost.key) { ghost.key = key; ghost.todo = []; clearTimeout(ghost.timer); ghost.timer = setTimeout(() => layGhost(at), 200); }
       if (!ghost.set?.list.length) return;
@@ -556,7 +566,9 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       for (const m of list) m.seen = PSE.mesh.seen(planes, m.box);
       gl.useProgram(main);
       gl.uniformMatrix4fv(AT.cam, false, ghostView);
-      gl.uniform1i(AT.zoneCount, 0); gl.uniform1i(AT.useMask, 0); gl.uniform1f(AT.ghost, now.clear ? .55 : 1);
+      gl.uniform1i(AT.zoneCount, 0); gl.uniform1i(AT.useMask, 0); gl.uniform1f(AT.ghost, now.clear ? (now.strong ? .85 : .55) : 1);
+      // The fog that hides land far off does not hide this: it has to be seen to be put in its place.
+      far = 1e5; gl.uniform1f(AT.fogFrom, far); gl.uniform1f(AT.fogTo, far * 2);
       gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2);
       // First only how near it is, so that just the front of it is seen, and not the inside.
       gl.colorMask(false, false, false, false); drawMeshes(list, planes, far, false, ghostView, ghostEye); gl.colorMask(true, true, true, true);
@@ -566,7 +578,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       drawMeshes(list, planes, far, true, ghostView, ghostEye);
       gl.disable(gl.BLEND); gl.depthMask(true); gl.depthFunc(gl.LESS);
       gl.disable(gl.POLYGON_OFFSET_FILL);
-      gl.uniform1f(AT.ghost, 0); gl.uniformMatrix4fv(AT.cam, false, view);
+      gl.uniform1f(AT.ghost, 0); gl.uniformMatrix4fv(AT.cam, false, view); gl.uniform1f(AT.fogFrom, mist.from); gl.uniform1f(AT.fogTo, mist.to);
     }
     const clearGhost = () => { for (const m of [...ghost.set?.list || []]) ghost.set.drop(m.key, 0); };
     // Built in columns of 16 by 16 between frames, as a building can be millions of blocks.
@@ -576,7 +588,9 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       for (let x = 0; x < s.w; x += 16) for (let z = 0; z < s.l; z += 16) ghost.todo.push([x, z]);
       const pump = () => {
         if (dead || lost || ghost.s !== s) return;
-        for (const end = performance.now() + 12; ghost.todo.length && performance.now() < end;) layColumn(s, at, ...ghost.todo.shift());
+        for (const end = performance.now() + 30; ghost.todo.length && performance.now() < end;) layColumn(s, at, ...ghost.todo.shift());
+        // The one that was there stays until each part of it has been made anew, so a turned building is never gone for a moment.
+        if (!ghost.todo.length) for (const m of [...ghost.set?.list || []]) { const [x, z] = m.key.split(',').map(Number); if (x >= s.w || z >= s.l) ghost.set.drop(m.key, 0); }
         paint();
         if (ghost.todo.length) ghost.timer = setTimeout(pump, 0);
       };
@@ -662,7 +676,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.depthMask(false);
       drawMeshes(glassOrder(), planes, mist.to, true);
       gl.disable(gl.BLEND); gl.depthMask(true);
-      drawGhost(mist.to);
+      drawGhost(mist);
       outline(view);
       knobs();
       writeNames();

@@ -77,3 +77,19 @@ test('a drawn box starts above the ground, but keeps the floor of a build that f
   assert.equal(start(world((x, y, z) => (z > 42 ? y <= 3 : y >= 76 && y <= 96)), 0, [0, 0, 40, 40], 96, 120), 76, 'flat land next to a build that floats');
   assert.equal(start(world((x, y) => y > 20 && y <= 40), 1, box, 40, 50), 41, 'on an island in the End');
 });
+test('how high a building is above the ground', () => {
+  const H = PSE.handles, s = { w: 3, h: 3, l: 2, blocks: new Uint16Array(18) };
+  for (let i = 0; i < 6; i++) s.blocks[6 + i] = 1; // a floor one up, with one post under it
+  s.blocks[0] = 1;
+  const low = H.lowest(s);
+  assert.deepEqual([...low], [0, 1, 1, 1, 1, 1]);
+  const at = (has, y, step) => H.above((x, b, z) => has(x, b, z), (x, z) => { for (let b = 255; b >= 0; b--) if (has(x, b, z)) return b; return -1; }, s, low, [10, y, 20], step);
+  const flat = (x, y) => y <= 40;
+  assert.deepEqual(at(flat, 41), { ground: 40, high: 0, near: 0 });
+  assert.deepEqual(at(flat, 81), { ground: 40, high: 40, near: 40 });
+  assert.deepEqual(at(flat, 81, 2), { ground: 40, high: 40, near: 40 });
+  assert.equal(at(flat, 36).high, -5, 'sunk in');
+  assert.deepEqual(at((x, y) => y <= 40 || x === 12 && y <= 70, 81), { ground: 40, high: 40, near: 11 }, 'a tower under a corner');
+  assert.deepEqual(at((x, y) => y <= 40 || y === 200, 81), { ground: 40, high: 40, near: 40 }, 'under a roof');
+  assert.equal(at(() => false, 81), null, 'nothing under it');
+});

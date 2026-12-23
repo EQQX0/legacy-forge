@@ -90,7 +90,7 @@
   // Every building that was brought in stays at hand, and one of them is the one being placed. from: it is moved, not copied.
   const SLOTS = 18;
   const useBuild = i => { const b = M.builds[i] || {}; Object.assign(M, { build: i, s: b.s || null, file: b.file || '', from: b.from || null }); if (!b.s) M.at = null; };
-  const addBuild = (s, file, from = null) => { if (M.builds.length >= SLOTS) { UI.toast(`There is room for ${SLOTS} buildings. Delete one first.`); return false; } M.builds.push({ s, file, from }); M.at = null; useBuild(M.builds.length - 1); return true; };
+  const addBuild = (s, file, from = null) => { if (M.builds.length >= SLOTS) { UI.toast(`There is room for ${SLOTS} buildings. Delete one first.`); return false; } M.builds.push({ s, file, from }); M.at = null; M.fresh = true; useBuild(M.builds.length - 1); return true; };
   UI.addBuild = addBuild;
   const dropBuild = () => { M.builds.splice(M.build, 1); useBuild(Math.max(0, Math.min(M.build, M.builds.length - 1))); };
   const turnBuild = n => { while (n--) M.s = F.rotate(M.s); M.builds[M.build].s = M.s; };
@@ -268,10 +268,25 @@
       // Editing starts on the lowest ground block; a building being copied starts above the ground, or at its own floor when it floats.
       T.y = hi >= lo ? [editing ? lo : PSE.handles.start(world, T.dim, [x0, z0, x1, z1], lo, hi), hi] : [0, 0];
     };
+    // Where a building goes for its middle to be on a block, the same one that is marked on the map.
+    const middle = ([x, y, z]) => [x - Math.floor((M.s.w - 1) / 2), y, z - Math.floor((M.s.l - 1) / 2)];
+    // How high the building being placed is, worked out once for each place. quick: from fewer columns, while it is dragged.
+    let height = { key: '' };
+    const highUp = quick => {
+      if (!importing || !M.s || !M.at) return null;
+      const step = quick ? Math.max(1, Math.ceil(Math.sqrt(M.s.w * M.s.l / 2500))) : 1, key = [M.at, M.dim, world.lastEdit(), step].join();
+      if (height.s !== M.s) height = { s: M.s, low: PSE.handles.lowest(M.s), key: '' };
+      // A building that is moved leaves its old place, so what is there now is not under it.
+      const f = M.from?.dim === M.dim && M.from, own = (x, y, z) => f && x >= f.a[0] && x <= f.b[0] && y >= f.a[1] && y <= f.b[1] && z >= f.a[2] && z <= f.b[2];
+      const solid = (x, y, z) => !own(x, y, z) && world.get(M.dim, x, y, z).id !== 0;
+      const top = (x, z) => { let t = topAt(x, z); if (own(x, t, z)) while (t >= 0 && !solid(x, t, z)) t--; return t; };
+      if (height.key !== key) Object.assign(height, { key, is: PSE.handles.above(solid, top, M.s, height.low, M.at, step) });
+      return height.is;
+    };
     const putAt = (x, z) => {
       const t = topAt(x, z);
       if (t < 0) return UI.toast('That spot is outside your saved world');
-      M.at = [x, t + 1, z]; refresh();
+      M.at = middle([x, t + 1, z]); refresh();
     };
     // Whether the pointer is on the building being placed.
     const onBuild = e => { if (!importing || !M.s || !M.at) return false; const [x, z] = blockAt(e); return x >= M.at[0] && z >= M.at[2] && x < M.at[0] + M.s.w && z < M.at[2] + M.s.l; };
@@ -333,6 +348,8 @@
     };
 
     const site = () => h('a', { href: 'https://www.minecraft-schematics.com/', target: '_blank', rel: 'noopener noreferrer' }, 'minecraft-schematics.com');
+    const highLine = up => up && h('li', {}, ...(up.high < 0 ? [h('b', {}, num(-up.high)), ' blocks into the ground'] : up.high ? [h('b', {}, num(up.high)), ' blocks above the ground'] : ['On the ground']),
+      up.high > 0 && up.near < up.high ? [', ', h('b', {}, num(up.near)), ' above the closest block'] : null);
     function importPanel() {
       const pickFile = h('input', { type: 'file', accept: '.schematic,.schem,.litematic', multiple: true, hidden: true });
       pickFile.onchange = async () => {
@@ -366,6 +383,7 @@
       const bad = counts(M.s).filter(([id]) => !onPs4(id)).reduce((t, r) => t + r[1], 0);
       out.push(h('h3', {}, 'What will happen'),
         h('ul', { className: 'b-plan' },
+          highLine(highUp()),
           h('li', {}, h('b', {}, num(p.placed)), ' blocks placed'),
           h('li', {}, h('b', {}, num(lost)), ' blocks already there get replaced'),
           p.newChunks ? h('li', {}, h('b', {}, num(p.newChunks)), p.newChunks === 1 ? ' new chunk is made for it' : ' new chunks are made for it') : null,
@@ -557,7 +575,7 @@
     // The building that is being placed, seen from above.
     let above = null;
     const ghost = () => {
-      if (importing) return M.s && M.at ? { s: M.s, at: M.at, clear: M.clear } : null;
+      if (importing) return M.s && M.at ? { s: M.s, at: M.at, clear: M.clear, strong: true } : null;
       const c = shown && corners();
       return c ? { s: shown.s, at: c[1].every((n, i) => n - c[0][i] === shown.size[i]) ? c[0] : shown.at, clear: M.clear } : null;
     };
@@ -573,8 +591,10 @@
     const pick3 = (hit, button) => {
       if (!importing) return choose(hit.at, button);
       if (!M.s) return UI.toast('Choose a building file first');
-      M.at = hit.at.map((n, i) => n + hit.face[i]); UI.render();
+      M.at = middle(hit.at.map((n, i) => n + hit.face[i])); reveal(); UI.render();
     };
+    // The 3D view turns to a building too big to be in the picture from where the camera is. In full screen you fly there yourself.
+    const reveal = () => { if (in3d && !UI.full3d() && Math.max(M.s.w, M.s.h, M.s.l) > 32) shared.look3 = spot3(); };
     const footprint = () => importing ? (M.s && M.at ? [M.at, [M.at[0] + M.s.w - 1, M.at[1] + M.s.h - 1, M.at[2] + M.s.l - 1]] : null) : corners();
     // The box, or the building being placed, was dragged in 3D. The rest of the page follows once it is let go.
     const dragBox = (lo, hi, end) => {
@@ -833,11 +853,21 @@
       import: 'E: add buildings   Right click: put it there   Wheel, 1-9: change building   Enter: place   Backspace: take back\n' + BOX.replace('size or move', 'move'),
       export: 'R: first corner   F: second corner   X: remove corners   Enter: export\n' + BOX };
     const label = importing ? 'Add a building' : 'Copy a building';
-    const view3 = () => UI.view3(T.dim, { box: clicked, area: footprint, gates: () => (editing ? world.gateways(T.dim).map(g => g.pos) : []), pick: pick3, sides: !importing, drag: dragBox, undo: undoLast, redo: redoLast, reset: () => { if (footprint()) { unplace(); refresh(); } }, go: () => panel.querySelector('.b-go')?.click(), turn, zones, names, onName, ghost,
+    const view3 = () => UI.view3(T.dim, { box: clicked, area: footprint, gates: () => (editing ? world.gateways(T.dim).map(g => g.pos) : []), pick: pick3, sides: !importing, drag: dragBox, undo: undoLast, redo: redoLast, reset: () => { if (footprint()) { unplace(); refresh(); } }, high: () => highUp(true), go: () => panel.querySelector('.b-go')?.click(), turn, zones, names, onName, ghost,
       bar: editing ? hotbar : importing ? buildBar : () => [h('p', { className: 'w3-now' }, label)], modes: UI.mapModes(M.mode), panel, keys: KEYS[M.mode], ...(editing ? { clear: () => panel.querySelector('.b-clear')?.click(), sample, hold, open, hit } : importing ? { hit: pick3, hold: holdBuild, stock: () => panel.querySelector('input[type=file]').click(), clear: () => { M.at = null; refresh(); } } : { hit: pick3 }),
       left: () => { picking = null; if (panel.parentNode !== wm) wm.append(panel); } });
     // Where the 3D view opens: at what is being worked on, or where the flat map was.
     const spot3 = () => { const f = footprint(); if (!f) return [v.x, Math.max(0, topAt(Math.floor(v.x), Math.floor(v.z))) + 1, v.z, 60]; const [a, b] = f; return [...a.map((n, i) => (n + b[i] + 1) / 2), Math.max(50, ...b.map((n, i) => (n - a[i] + 1) * 2))]; };
+    // A building that was just added shows at once, in the middle of what is on the screen. One that is moved starts where it is.
+    if (importing && M.fresh && M.s && !M.at) {
+      const p = in3d && UI.place3d() || [v.x, v.z], x = Math.floor(p[0]), z = Math.floor(p[1]), t = topAt(x, z);
+      if (M.from?.dim === M.dim) M.at = [...M.from.a]; else if (t >= 0) M.at = middle([x, t + 1, z]);
+      // On the land there, not on top of what happens to stand in the middle.
+      const up = !M.from && highUp();
+      if (up) M.at[1] = up.ground + 1;
+      if (M.at) reveal();
+    }
+    if (importing) M.fresh = false;
     const nameOf = el => el.getAttribute('aria-label') || el.closest('label')?.textContent || el.textContent;
     function refresh() {
       const had = panel.contains(document.activeElement) ? nameOf(document.activeElement) : null;
