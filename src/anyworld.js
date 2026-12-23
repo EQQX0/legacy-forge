@@ -14,9 +14,11 @@
   const levelOf = files => {
     try { return PSE.world.readLevel(files.get('level.dat')); } catch { return {}; }
   };
+  // The layers of a flat console world, or null.
+  const landOf = level => { try { const d = PSE.nbt.read(level).tag; return PSE.flatworld?.ofConsole((d.v.Data || d).v) || null; } catch { return null; } };
   const fromLevel = files => {
     const L = levelOf(files);
-    return { name: L.LevelName || '', spawn: [L.SpawnX | 0, L.SpawnY || 64, L.SpawnZ | 0], seed: L.RandomSeed || '0', size: L.XZSize || 54, hell: L.HellScale || 3, flat: L.generatorName === 'flat',
+    return { name: L.LevelName || '', spawn: [L.SpawnX | 0, L.SpawnY || 64, L.SpawnZ | 0], seed: L.RandomSeed || '0', size: L.XZSize || 54, hell: L.HellScale || 3, flat: landOf(files.get('level.dat')),
       play: { mode: L.GameType ?? 1, difficulty: L.Difficulty ?? 2, time: L.Time ?? 0, day: L.DayTime ?? 1000 } };
   };
   async function openPS4(main, blocks) {
@@ -47,7 +49,7 @@
     }
     const bedrock = source.files.some(f => /(^|\/)db\/[^/]+$/.test(f.path));
     const world = await (bedrock ? PSE.bedrockworld : PSE.javaworld).open(source);
-    return { kind: bedrock ? 'bedrock' : 'java', world, files: new Map(), name: world.name, spawn: world.spawn, seed: world.seed || '0', version: world.version, play: world.play };
+    return { kind: bedrock ? 'bedrock' : 'java', world, files: new Map(), name: world.name, spawn: world.spawn, seed: world.seed || '0', version: world.version, play: world.play, flat: world.flat || null };
   }
   // file: a File or Blob. A zip is looked into; anything else has to be a console's own save file.
   async function open(file) {
@@ -99,7 +101,7 @@
       else if (!roomy) { const s = classic ? PSE.world.sizes[0] : await fit(src.world); size = s.chunks; hell = s.nether; }
       const r = await PSE.javaconvert.convert(src.world, { ...opts, size, hellScale: hell, keepRaw: true, stay: roomy });
       const maps = PSE.wallmaps[src.kind === 'bedrock' ? 'bedrockMaps' : 'javaMaps'](src.world.maps || []).map(m => { const [x, z] = r.moved(m.dim); return { ...m, x: m.x + x, z: m.z + z }; });
-      return { chunks: r.raws, unknown: r.unknown, spawn: r.spawn, size, hell, left: r.left, maps, frames: r.frames, mobs: r.mobs, strays: r.strays };
+      return { chunks: r.raws, unknown: r.unknown, spawn: r.spawn, size, hell, left: r.left, lift: r.lift, maps, frames: r.frames, mobs: r.mobs, strays: r.strays };
     }
     const size = Math.min(src.size, room ? room.size : classic ? 54 : src.size), hell = room ? room.hell : size === src.size ? src.hell : 3;
     let chunks;
@@ -120,25 +122,28 @@
 
   // ---- Writing ----
   // A level.dat for a console world that never was a save.
-  function level({ name = 'World', spawn = [0, 64, 0], seed = '0', size = 54, hell = 3, play = {} }) {
+  function level({ name = 'World', spawn = [0, 64, 0], seed = '0', size = 54, hell = 3, play = {}, flat = null, layers = true }) {
     const { mode = 0, difficulty = 2, time = 0, day = 1000 } = play;
     const N = PSE.nbt;
     const s = N.seed(seed);
     const zero = Object.fromEntries('StrongholdX StrongholdY StrongholdZ StrongholdEndPortalX StrongholdEndPortalZ BiomeCentreXChunk BiomeCentreZChunk BiomeScale ClassicMoat SmallMoat MediumMoat clearWeatherTime'.split(' ').map(k => [k, N.I(0)]));
-    return N.write('', N.C({ Data: N.C({
+    const data = N.C({
       DataVersion: N.I(1024), version: N.I(19132), initialized: N.B(1), LevelName: N.Str(name || 'World'),
-      generatorName: N.Str('default'), generatorVersion: N.I(1), RandomSeed: N.L(s), MapFeatures: N.B(1), spawnBonusChest: N.B(0),
+      RandomSeed: N.L(s), MapFeatures: N.B(1), spawnBonusChest: N.B(0),
       SpawnX: N.I(spawn[0]), SpawnY: N.I(spawn[1]), SpawnZ: N.I(spawn[2]), XZSize: N.I(size), HellScale: N.I(hell),
       GameType: N.I(mode), Difficulty: N.B(difficulty), DifficultyLocked: N.B(0), hardcore: N.B(0), allowCommands: N.B(1), hasBeenInCreative: N.B(mode === 1 ? 1 : 0),
       Time: N.L(time), DayTime: N.L(day), LastPlayed: N.L(0), SizeOnDisk: N.L(0),
       raining: N.B(0), rainTime: N.I(100000), thundering: N.B(0), thunderTime: N.I(100000),
       hasStronghold: N.B(0), hasStrongholdEndPortal: N.B(0), newSeaLevel: N.B(1), ModernEnd: N.B(1), ...zero,
-    }) }));
+    });
+    PSE.flatworld.apply(data.v, flat, layers);
+    return N.write('', N.C({ Data: data }));
   }
   // What goes beside the chunks in a console save: the source's own files, or the few a new world needs.
-  function rest(src, r) {
+  // The way PS3 and Wii U write down the layers is not known, so there a flat world gets the usual ones.
+  function rest(src, r, to) {
     const files = new Map([...src.files].filter(([n]) => !REGION.test(n)));
-    if (!files.has('level.dat')) files.set('level.dat', level({ ...src, ...r }));
+    if (!files.has('level.dat')) files.set('level.dat', level({ ...src, ...r, layers: BIG.has(to) }));
     else if (r.size !== src.size) files.set('level.dat', PSE.world.setLevel(files.get('level.dat'), { XZSize: r.size, HellScale: r.hell }));
     for (const n of ['entities.dat', 'DIM-1entities.dat', 'DIM1/entities.dat']) if (!files.has(n)) files.set(n, new Uint8Array(4));
     return files;
@@ -176,6 +181,8 @@
     const [x, y, z] = p.pos || [0, -1, 0], ok = y >= 1 && y < 256 && chunks[p.dim]?.some(c => c.x === Math.floor(x) >> 4 && c.z === Math.floor(z) >> 4);
     return ok ? p : { ...p, pos: null };
   };
+  // Someone in a world that had to come up comes up with it.
+  const raised = (p, up) => (up && p.pos && p.dim === 0 ? { ...p, pos: [p.pos[0], p.pos[1] + up, p.pos[2]] } : p);
   // Leaves a player's items in chests at the spawn of a console world.
   function leave(p, r, all) {
     const n = p ? PSE.carry.chests(p, r.chunks[0], r.spawn) : 0;
@@ -196,7 +203,7 @@
     const passing = !src.world && !JAVA[to] && to !== 'bedrock';
     let missed = 0;
     const onStray = n => { r.strays.set(n, (r.strays.get(n) || 0) + 1); if (PSE.mobs.isMob({ id: n })) missed++; };
-    const p = host(src), count2 = people(src).length, there = p && standing(p, r.chunks);
+    const p = host(src), count2 = people(src).length, there = p && standing(raised(p, r.lift), r.chunks);
     let gone = { carried: null, others: 0 }, crowded = 0;
     const world = { chunks: r.chunks, spawn: r.spawn, name: src.name || 'World', seed: src.seed, maps: r.maps, frames: r.frames, mobs: r.mobs, onStray, pets: src.kind === 'java', onLost: () => { crowded++; }, onProgress: step };
     if (JAVA[to]) {
@@ -204,7 +211,7 @@
       if (src.shell?.name) world.name = src.shell.name;
       world.play = src.play; world.flat = src.flat;
       // From Java to Java everyone else has an id that still means them.
-      const others = src.kind === 'java' ? src.world.people.map(o => ({ id: o.id, tag: PSE.carry.toJava(standing(PSE.carry.fromJava(o.tag, o.id), r.chunks), JAVA[to], r.spawn, lost) })) : [];
+      const others = src.kind === 'java' ? src.world.people.map(o => ({ id: o.id, tag: PSE.carry.toJava(standing(raised(PSE.carry.fromJava(o.tag, o.id), r.lift), r.chunks), JAVA[to], r.spawn, lost) })) : [];
       if (there) { world.player = PSE.carry.toJava(there, JAVA[to], r.spawn, lost); gone.carried = { name: p.name, chests: 0 }; }
       world.others = others;
       gone.others = src.kind === 'java' ? 0 : count2 - (p ? 1 : 0);
@@ -218,7 +225,7 @@
     }
     if (JAVA[to]) return done(`My-java-${JAVA[to]}-world.zip`, PSE.zip.make(await PSE.javawrite.build({ ...world, version: JAVA[to], lost })), 'Java');
     if (to === 'bedrock') return done('My-bedrock-world.mcworld', PSE.zip.make(await PSE.bedrockwrite.build(world)), 'Bedrock');
-    const files = rest(src, r);
+    const files = rest(src, r, to);
     // From one console to another the maps, frames and mobs pass with the rest of the save.
     if (src.world) {
       const by = Object.fromEntries([0, -1, 1].map(d => [d, PSE.mobs.byChunk(r.mobs[d])]));
@@ -232,7 +239,7 @@
     const out = await PSE.consolewrite.build(to, { chunks: r.chunks, files, onProgress: step });
     return done(out.name, out.bytes, out.platform);
   }
-  // The region files that put src into a save of the given size: { files, chunks, unknown, spawn, left }.
+  // The region files that put src into a save of the given size: { files, chunks, unknown, spawn, left, flat, seed }.
   async function into(src, room, opts = {}) {
     const r = await read(src, 'ps4', opts, room), files = [], J = PSE.javaconvert;
     r.spawn = grounded(r.spawn, r.chunks);
@@ -245,7 +252,14 @@
       files.push(...J.regionFiles(dim, stored));
     }
     if (!chunks) throw new Error('That world has no chunks that can be converted.');
-    return { files, chunks, unknown: r.unknown, spawn: r.spawn, left: r.left, ...gone };
+    return { files, chunks, unknown: r.unknown, spawn: r.spawn, left: r.left, flat: src.flat, seed: src.seed, ...gone };
   }
-  PSE.anyworld = { people, open, openFiles, openSession, convert, into, level, fit, JAVA, NAMES };
+  // The level.dat of a save after "into": where people start, and what the game makes where the new world ends.
+  const settle = (level, r) => PSE.players.patch(level, top => {
+    const N = PSE.nbt, v = (top.Data || { v: top }).v;
+    ['SpawnX', 'SpawnY', 'SpawnZ'].forEach((k, i) => { v[k] = N.I(r.spawn[i]); });
+    v.RandomSeed = N.L(N.seed(r.seed));
+    PSE.flatworld.apply(v, r.flat);
+  });
+  PSE.anyworld = { people, open, openFiles, openSession, convert, into, settle, level, fit, JAVA, NAMES };
 })();

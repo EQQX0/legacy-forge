@@ -93,7 +93,7 @@
         UI.drop3d();
         S.blocks = { world, pictures: {} };
         Object.assign(S.map, { dim: 0, sel: null, view: null, box: null });
-        S.session.edit('Converted a world', a => a.set('level.dat', W.setLevel(a.get('level.dat'), { SpawnX: r.spawn[0], SpawnY: r.spawn[1], SpawnZ: r.spawn[2] })));
+        S.session.edit('Converted a world', a => a.set('level.dat', A.settle(a.get('level.dat'), r)));
         UI.screen('success', 'World converted', { text: summary(r) + carried(r), actions: [['OK']] });
       } else {
         r = await A.convert(src, to, { ...opts, shell: to !== 'ps4' || src.kind === 'ps4' ? null : picked.game === 'other' ? picked.shell : PSE.ps4save.blank(picked.game) });

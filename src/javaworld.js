@@ -129,9 +129,9 @@
       try { people.push({ id: m[1], tag: nbt(await pipe(await f.read(), 'gzip')) }); } catch { /* a damaged player is left out */ }
     }
     // Since 26.1 the seed has a file of its own.
-    let seed = null;
+    let seed = null, gen = null;
     const made = source.files.find(f => f.path === base + 'data/minecraft/world_gen_settings.dat');
-    if (made) try { const s = nbt(await pipe(await made.read(), 'gzip')).data?.seed; if (s !== undefined) seed = String(s); } catch { /* a world without its seed still opens */ }
+    if (made) try { gen = nbt(await pipe(await made.read(), 'gzip')).data; const s = gen?.seed; if (s !== undefined) seed = String(s); } catch { /* a world without its seed still opens */ }
     const own = root.singleplayer_uuid && [...root.singleplayer_uuid].map(n => (n >>> 0).toString(16).padStart(8, '0')).join('');
     const alone = root.Player || (people.find(p => own && p.id.replace(/-/g, '') === own) || (people.length === 1 ? people[0] : null))?.tag || null;
     // How it is played. Since 26.1 the difficulty and the clock sit elsewhere.
@@ -145,6 +145,8 @@
       version: root.Version?.Name || null,
       spawn: root.spawn?.pos ? [...root.spawn.pos] : [root.SpawnX | 0, root.SpawnY | 0, root.SpawnZ | 0],
       seed: root.RandomSeed !== undefined ? String(root.RandomSeed) : root.WorldGenSettings?.seed !== undefined ? String(root.WorldGenSettings.seed) : seed,
+      // The layers of a Superflat world, or null.
+      flat: PSE.flatworld?.ofJava(root, gen) || null,
       time: long(root.Time) || 0,
       dims,
       // The files of one dimension, as { rx, rz } for region files or { cx, cz } for single chunks.

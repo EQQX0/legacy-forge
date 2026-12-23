@@ -90,9 +90,9 @@
   }
   // The world's folder is named after it, so it never lands in another world, or in the one it came from.
   const folderOf = name => [...name.replace(/§./g, '').replace(/[\u0000-\u001f<>:"/\\|?*]/g, '')].slice(0, 60).join('').replace(/^[ .]+|[ .]+$/g, '').replace(/^(con|prn|aux|nul|com\d|lpt\d)$/i, '$1 world') || 'World';
-  // play: { mode, difficulty, time, day } to keep. flat: new land around it is flat.
+  // play: { mode, difficulty, time, day } to keep. flat: the layers new land around it is made of, or null for normal land.
   // chunks: { 0: [{ x, z, raw }], '-1': [...], 1: [...] }. Returns the zip's files: { name, bytes }.
-  async function build({ chunks, spawn = [0, 64, 0], name = 'World', seed = '0', version = '1.12', lost = null, player = null, others = [], maps = [], frames = {}, mobs = {}, onStray = () => {}, pets = false, play = {}, flat = false, onProgress = () => {} }) {
+  async function build({ chunks, spawn = [0, 64, 0], name = 'World', seed = '0', version = '1.12', lost = null, player = null, others = [], maps = [], frames = {}, mobs = {}, onStray = () => {}, pets = false, play = {}, flat = null, onProgress = () => {} }) {
     const N = PSE.nbt, out = [], groups = new Map(), root = folderOf(name) + ' converted/';
     const { mode = 1, difficulty = 2, time = 0, day = 1000 } = play;
     for (const dim of [0, -1, 1]) for (const c of chunks[dim] || []) {
@@ -114,7 +114,7 @@
     // The one who plays is in the world's own mode.
     if (player?.v.playerGameType) player.v.playerGameType = N.I(mode);
     const level = N.C({ Data: N.C({
-      version: N.I(19133), initialized: N.B(1), LevelName: N.Str(name), generatorName: N.Str(flat ? 'flat' : 'default'), generatorVersion: N.I(1), generatorOptions: N.Str(''),
+      version: N.I(19133), initialized: N.B(1), LevelName: N.Str(name), generatorName: N.Str(flat ? 'flat' : 'default'), generatorVersion: N.I(flat ? 0 : 1), generatorOptions: N.Str(flat?.layers ? PSE.flatworld.toJava(flat) : ''),
       RandomSeed: N.L(N.seed(seed)), MapFeatures: N.B(1), LastPlayed: N.L(now), SizeOnDisk: N.L(0), allowCommands: N.B(1), hardcore: N.B(0), GameType: N.I(mode), Difficulty: N.B(difficulty),
       Time: N.L(BigInt(time)), DayTime: N.L(BigInt(day)), SpawnX: N.I(spawn[0]), SpawnY: N.I(spawn[1]), SpawnZ: N.I(spawn[2]),
       ...(player ? { Player: player } : {}),
