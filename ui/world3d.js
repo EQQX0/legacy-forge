@@ -147,12 +147,14 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     // Full screen has everything there is to build with: what to do with the view, the panel of the page, and the blocks in use.
     const button = (text, onclick) => h('button', { type: 'button', onclick }, text);
     const side = tools && h('div', { className: 'w3-side' }), menu = tools && h('div', { className: 'w3-menu' },
-      button('Build', () => grab()), button('Before / after', () => live.toggle?.()), button('Leave full screen', () => leave()));
+      button('Build', () => grab()));
     const stage = h('div', { className: 'w3-stage' }, cv, h('i', { className: 'w3-cross', 'aria-hidden': 'true' }), menu, side, h('div', { className: 'w3-foot' }, tools, tools
-      ? h('p', { className: 'w3-keys' }, 'E: all settings   Left click: first corner   Right click: second corner   Middle click: pick block   1-9: blocks\nEnter: fill   Ctrl+Z: undo   Arrows, Page Up, Page Down: move the box   R: turn   B: before / after   Wheel: speed ', speedText, '   Esc: leave')
+      ? h('p', { className: 'w3-keys' }, 'E: all settings   Left click: first corner   Right click: second corner   Middle click: pick block   1-9: blocks\nEnter: fill   Ctrl+Z: undo   Arrows, Page Up, Page Down: move the box   R: turn   Wheel: speed ', speedText, '   Esc: leave')
       : h('p', { className: 'w3-keys' }, 'W A S D to move   Mouse to look   Space up   Shift down   Arrows ↑ ↓ speed: ', speedText, opts.compare ? '   B before / after' : '', '   Esc to leave')));
     const full = () => document.fullscreenElement === stage;
     const fullBtn = h('button', { type: 'button', onclick: () => {
+      // Building is done in the world as it is now, not as it was.
+      if (tools && live.now) return live.now();
       // Some browsers have no full screen for a part of a page.
       if (!stage.requestFullscreen) return UI.toast('Your browser would not open full screen');
       // The mouse is taken before going full screen: a browser gives it only right after a click, and opening full screen uses that click up.
@@ -831,7 +833,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       if (cam.fly && tools && /^Digit[1-9]$/.test(e.code) && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); if (e.repeat) return; if (locked()) document.exitPointerLock(); tools.querySelectorAll('.slot')[e.code[5] - 1]?.click(); return; }
       if (cam.fly && !tools && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); faster(e.key === 'ArrowUp' ? 1 : -1); return; }
       if (e.key === 'Escape' && full()) { leave(); return; }
-      if (e.code === 'KeyB' && live.toggle && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); live.toggle(); return; }
+      if (e.code === 'KeyB' && live.toggle && !(tools && cam.fly) && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); live.toggle(); return; }
       if (cam.fly && FLY_KEYS.includes(e.code) && !e.ctrlKey && !e.metaKey) {
         e.preventDefault(); keys.add(e.code);
         if (!flying) glide(performance.now());
@@ -891,7 +893,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       // In a box to type in, E is a letter.
       else if (e.code === 'KeyE' && !e.target.matches('input:not([type=checkbox])')) { e.preventDefault(); grab(); }
     });
-    live = { owner, dim, key, cam, el, bar,
+    live = { owner, dim, key, cam, el, bar, full: () => fullBtn.click(),
       tuned() { distanceBox.value = distance; lastScan.at = 0; paint(); }, edit: opts.edit || null, refresh, wake() { el.wake(); }, drop() {
         dead = true; clearTimeout(lookTimer); clearTimeout(resting); document.removeEventListener('pointerlockchange', relock); document.removeEventListener('fullscreenchange', unscreened); chunks?.drop(); clearTimeout(scanTimer); clearTimeout(tileTimer); clearInterval(sweeper); land.drop();
         res.dispose(); ovl.dispose();
@@ -941,7 +943,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       // A click goes to the ground, not to the building that is being placed, or it would climb on top of itself.
       ground: paste || stay ? (max < 255 ? world.preview(dim, ...ALL, { max }) : world) : null });
     const els = { before: view('before', paste ? {} : { original: true }), after: view('after', paste ? { paste } : {}) };
-    const toggles = () => { for (const side of ['before', 'after']) { const v = views.get(id + ':' + side); if (v) v.toggle = () => p.show(p.side === 'before' ? 'after' : 'before'); } };
+    const toggles = () => { for (const side of ['before', 'after']) { const v = views.get(id + ':' + side); if (v) v.toggle = () => p.show(p.side === 'before' ? 'after' : 'before'); if (v && side === 'before') v.now = () => { p.show('after'); views.get(id + ':after').full(); }; } };
     // Both views took in the change by themselves. Leaving them where they are keeps full screen on.
     if (p.el && els.before.parentNode === p.el && els.after.parentNode === p.el) {
       // The tabs coming or going would move the view out from under the pointer, so the page scrolls along with it.
