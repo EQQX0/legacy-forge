@@ -350,7 +350,7 @@
     function exportPanel() {
       cut = null;
       const out = [h('h2', {}, editing ? 'Edit blocks' : 'Export a building')];
-      if (editing && (!T.box || !T.y)) return [...out, h('p', {}, in3d ? 'Left click one corner and right click the other. In full screen they are Z and X.' : 'Hold left click on the map and drag a box around the part to change.'), ...editTools()];
+      if (editing && (!T.box || !T.y)) return [...out, h('p', {}, in3d ? 'Left click one corner and right click the other. In full screen they are R and F.' : 'Hold left click on the map and drag a box around the part to change.'), ...editTools()];
       if (!T.box || !T.y) return [...out, h('p', {}, 'Hold left click on the map and drag a box around the building.'), h('p', { className: 'dim' }, 'Right click and drag to move the map. Scroll to zoom.')];
       if (editing && T.y[0] > T.y[1]) T.y.reverse();
       const a = [Math.min(T.box[0], T.box[2]), T.y[0], Math.min(T.box[1], T.box[3])], b = [Math.max(T.box[0], T.box[2]), T.y[1], Math.max(T.box[1], T.box[3])];

@@ -149,7 +149,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     const side = tools && h('div', { className: 'w3-side' }), menu = tools && h('div', { className: 'w3-menu' },
       button('Build', () => grab()));
     const stage = h('div', { className: 'w3-stage' }, cv, h('i', { className: 'w3-cross', 'aria-hidden': 'true' }), menu, side, h('div', { className: 'w3-foot' }, tools, tools
-      ? h('p', { className: 'w3-keys' }, 'E: blocks   Tab: all settings   Left click: break   Right click: place   Middle click: pick block   Wheel, 1-9: change block   Ctrl: fly fast\nZ, X: corners of the box   Enter: fill   Ctrl+Z: undo   Ctrl+Y: redo   Arrows, Page Up, Page Down: move the box   R: turn   Esc: leave')
+      ? h('p', { className: 'w3-keys' }, 'E: blocks   Tab: all settings   Left click: break   Right click: place   Middle click: pick block   Wheel, 1-9: change block\nSpace: fly up   Shift: fly down   Ctrl: fly fast   R: first corner   F: second corner   Enter: fill\nCtrl+Z: undo   Ctrl+Y: redo   Arrows, Page Up, Page Down: move the box   T: turn   G: go to the box   Esc: leave')
       : h('p', { className: 'w3-keys' }, 'W A S D to move   Mouse to look   Space up   Shift down   Arrows ↑ ↓ speed: ', speedText, opts.compare ? '   B before / after' : '', '   Esc to leave')));
     const full = () => document.fullscreenElement === stage;
     const fullBtn = h('button', { type: 'button', onclick: () => {
@@ -703,7 +703,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       if (!full()) { if (held) release(false); settle(); if (locked()) document.exitPointerLock(); if (!document.fullscreenElement) live.edit?.left?.(); return; }
       bar(); cv.focus({ preventScroll: true });
       // Esc then closes an open window first, and Ctrl with W, which flies fast, does not close the page. Browsers that cannot do this leave full screen instead.
-      if (tools) navigator.keyboard?.lock?.(['Escape', ...[...'WASDEYZ'].map(k => 'Key' + k), ...[...'123456789'].map(k => 'Digit' + k)])?.catch?.(() => {});
+      if (tools) navigator.keyboard?.lock?.(['Escape', ...[...'WASDEYZRFTG'].map(k => 'Key' + k), ...[...'123456789'].map(k => 'Digit' + k)])?.catch?.(() => {});
       if (locked()) relock(); else grab();
     };
     stage.addEventListener('fullscreenchange', screened);
@@ -839,8 +839,9 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       if (cam.fly && tools && !e.ctrlKey && !e.metaKey && !e.altKey) {
         if (e.code === 'KeyE') { e.preventDefault(); if (!e.repeat) inventory(); return; }
         if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); if (e.repeat) return; if (locked()) document.exitPointerLock(); else grab(); return; }
-        if (e.code === 'KeyZ' || e.code === 'KeyX') { e.preventDefault(); const at = !e.repeat && locked() && aim(null); if (at) { settle(); act(() => live.edit.pick(at, e.code === 'KeyZ' ? 0 : 2)); } return; }
       }
+      // The corners of the box. Also with Ctrl held to fly fast, where the browser would load the page again or search in it.
+      if (cam.fly && tools && (e.code === 'KeyR' || e.code === 'KeyF') && !e.metaKey && !e.altKey) { e.preventDefault(); const at = !e.repeat && locked() && aim(null); if (at) { settle(); act(() => live.edit.pick(at, e.code === 'KeyR' ? 0 : 2)); } return; }
       if (cam.fly && tools && /^Digit[1-9]$/.test(e.code) && !e.metaKey && !e.altKey) { e.preventDefault(); live.edit.hold(e.code[5] - 1); return bar(); }
       if (cam.fly && !tools && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); faster(e.key === 'ArrowUp' ? 1 : -1); return; }
       if (e.key === 'Escape' && full()) { leave(); return; }
@@ -859,8 +860,10 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       if (live.edit?.drag && !held) {
         const step = stepOf(e);
         if (step) { e.preventDefault(); settle(); return act(live.edit[step]); }
-        if (plain && area && e.code === 'KeyF') return frame();
-        if (plain && area && !e.repeat && (e.code === 'KeyR' || e.key === 'Enter')) { e.preventDefault(); settle(); return act(e.key === 'Enter' ? live.edit.go : live.edit.turn); }
+        // In full screen R and F are the corners, so there these two are on the keys beside them.
+        const [turnKey, goKey] = cam.fly ? ['KeyT', 'KeyG'] : ['KeyR', 'KeyF'];
+        if (plain && area && e.code === goKey) return frame();
+        if (plain && area && !e.repeat && (e.code === turnKey || e.key === 'Enter')) { e.preventDefault(); settle(); return act(e.key === 'Enter' ? live.edit.go : live.edit.turn); }
         const way = plain && !e.shiftKey && area && ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key] || { PageUp: 1, PageDown: -1 }[e.key]);
         if (way) {
           e.preventDefault();
