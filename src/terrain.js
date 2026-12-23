@@ -154,14 +154,24 @@
   }
   // The top block of every column. Read from the top down, and a part of 4 by 4 columns is done as soon as each of them has its block.
   const cells = new Uint16Array(64);
+  // A chunk's surface with nothing above max, kept until its bytes or the height change.
+  function lowered(k, field, max) {
+    const raw = k[field], kept = (k.lowered ||= {})[field];
+    if (kept?.raw === raw && kept.max === max) return kept.top;
+    const top = surface(raw, k.x, k.z, max);
+    k.lowered[field] = { raw, max, top };
+    return top;
+  }
   const isWater = id => id === 8 || id === 9;
-  function surface(c, x, z) {
+  // Blocks above max are passed over, which is how the maps look under a roof.
+  function surface(c, x, z, max = 255) {
     const out = { x, z, ids: new Uint16Array(256), datas: new Uint8Array(256), tops: new Int16Array(256).fill(-1) }, { ids, datas, tops } = out, left = new Uint8Array(16).fill(16);
     let parts = 16;
-    for (let s = 15; s >= 0 && parts; s--) {
+    for (let s = max >> 4; s >= 0 && parts; s--) {
       const base = section(c, s);
       if (base < 0) continue;
       for (let q = 0; q < 16; q++) for (let gy = 3; gy >= 0 && left[q]; gy--) {
+        if (s * 16 + gy * 4 > max) continue;
         const g = q * 4 + gy, b0 = c[base + g * 2], b1 = c[base + g * 2 + 1];
         if (!b0 && !b1) continue;
         readBlocks(c, base, g, cells);
@@ -171,7 +181,7 @@
           if (tops[o] >= 0) continue;
           for (let y = 3; y >= 0; y--) {
             const v = cells[k * 4 + y], id = (v >> 4) & 0x7ff;
-            if (!id || v === 0xffff) continue;
+            if (!id || v === 0xffff || s * 16 + gy * 4 + y > max) continue;
             tops[o] = s * 16 + gy * 4 + y; ids[o] = id; datas[o] = v & 15;
             if (!--left[q]) parts--;
             break;
@@ -436,9 +446,14 @@
       *places(dim) { for (const k of chunks.values()) if (k.dim === dim) yield [k.x, k.z, !!k.base]; },
       *surfaces(dim) { for (const k of chunks.values()) if (k.dim === dim) yield (k.surface ||= surface(k.raw, k.x, k.z)); },
       // Everything the flat map draws a chunk from. What is under the surface is only worked out here, and kept with the chunk's bytes.
-      *columns(dim, hides) {
+      *columns(dim, hides, max = 255) {
         for (const k of chunks.values()) {
           if (k.dim !== dim) continue;
+          if (max < 255) {
+            const top = lowered(k, 'raw', max);
+            yield { ...top, ...(top.below ||= under(k.raw, top, hides)), x: k.x, z: k.z, made: !!k.base, biomes: PSE.biomes?.read(k.raw) || null };
+            continue;
+          }
           const top = (k.surface ||= surface(k.raw, k.x, k.z));
           if (k.underOf !== k.raw) { k.underOf = k.raw; k.below = under(k.raw, top, hides); }
           yield { ...top, ...k.below, x: k.x, z: k.z, made: !!k.base, biomes: PSE.biomes?.read(k.raw) || null };
@@ -446,6 +461,21 @@
       },
       get(dim, x, y, z) {
         return blockIn(at(dim, x, z)?.raw, x, y, z);
+      },
+      // The highest height that shows what is under a roof of bedrock: below the bedrock, where at least a third of the layer is
+      // open. 255 when there is no roof. Some chunks from all over stand for the rest.
+      under(dim) {
+        const all = [...chunks.values()].filter(k => k.dim === dim), some = all.filter((k, i) => i % Math.ceil(all.length / 48) === 0);
+        const open = new Uint32Array(128), rock = new Uint32Array(128), n = some.length * 256;
+        for (const k of some) {
+          const { blocks } = this.copy(dim, [k.x * 16, 0, k.z * 16], [k.x * 16 + 15, 127, k.z * 16 + 15]);
+          for (let i = 0; i < blocks.length; i++) if (!blocks[i]) open[i >> 8]++; else if (blocks[i] === 7) rock[i >> 8]++;
+        }
+        if (!n || !rock.subarray(120).some(v => v > n * .9)) return 255;
+        let y = 127;
+        while (y > 64 && rock[y] > n * .05) y--; // less than that is the walls around the edge
+        for (let q = y; q > 40; q--) if (open[q] * 3 >= n) return q;
+        return y;
       },
       // With only = { id, data? }, just the blocks of that kind change. "part" is a side of the box, or something from
       // shapes.build that fits it: then only its cells change, and an id of null takes each block from there.
@@ -552,7 +582,8 @@
         return s;
       },
       // Part of the world for the 3D view, as it is, as it was opened, or with a building laid over it. Nothing is written.
-      preview(dim, lo, hi, { original = false, paste = null } = {}) {
+      // Blocks above "max" are left out, as if they were air.
+      preview(dim, lo, hi, { original = false, paste = null, max = 255 } = {}) {
         const world = this, field = original ? 'original' : 'raw';
         const mine = [...chunks.values()].filter(k => k.dim === dim && k.x >= lo[0] >> 4 && k.x <= hi[0] >> 4 && k.z >= lo[1] >> 4 && k.z <= hi[1] >> 4);
         // The chunks a building would have made for it, from the ground of the world, so they show before it is placed.
@@ -572,10 +603,18 @@
             }
           }
         }
+        // Takes out of a copy that starts at height "from" everything that is above max.
+        const lid = (s, from) => {
+          const keep = Math.max(0, max + 1 - from);
+          if (keep >= s.h) return s;
+          for (const a of [s.blocks, s.data, s.wet]) a?.fill(0, keep * s.w * s.l);
+          s.tiles = s.tiles.filter(t => t.v.y.v < keep);
+          return s;
+        };
         return {
           count: () => mine.length,
           signature(d, x, z) {
-            let s = world.signature(dim, x, z, field);
+            let s = world.signature(dim, x, z, field) + (max < 255 ? '^' + max : '');
             if (!paste) return s;
             for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (extra.has(`${dim}:${x + i}:${z + j}`)) s += `+${i},${j}`;
             // Only chunks the building reaches, or touches, look different with it.
@@ -587,6 +626,7 @@
           stamp: () => '',
           // The block under the pointer is asked for here, just as in the world itself.
           get(d, x, y, z) {
+            if (y > max) return { id: 0, data: 0 };
             if (paste) {
               const { origin, s, air } = paste, p = [x - origin[0], y - origin[1], z - origin[2]];
               if (p[0] >= 0 && p[1] >= 0 && p[2] >= 0 && p[0] < s.w && p[1] < s.h && p[2] < s.l && here(x, z)) {
@@ -600,14 +640,14 @@
             for (const k of mine) {
               if (original && !k.original) continue;
               // A whole world is thousands of chunks, so their surfaces are kept and only copied when a building changes them.
-              const kept = original ? (k.originalSurface ||= surface(k.original, k.x, k.z)) : (k.surface ||= surface(k.raw, k.x, k.z));
+              const kept = max < 255 ? lowered(k, field, max) : original ? (k.originalSurface ||= surface(k.original, k.x, k.z)) : (k.surface ||= surface(k.raw, k.x, k.z));
               if (!paste || !k.raw || k.x * 16 + 15 < paste.origin[0] || k.z * 16 + 15 < paste.origin[2] || k.x * 16 >= paste.origin[0] + paste.s.w || k.z * 16 >= paste.origin[2] + paste.s.l) { yield kept; continue; }
               const out = { ...kept, tops: kept.tops.slice(), ids: kept.ids.slice(), datas: kept.datas.slice() }, { origin, s, air } = paste, raw = k[field];
               for (let i = 0; i < 256; i++) {
                 const wx = k.x * 16 + (i & 15), wz = k.z * 16 + (i >> 4), x = wx - origin[0], z = wz - origin[2], was = kept.tops[i];
                 if (x < 0 || x >= s.w || z < 0 || z >= s.l || was >= origin[1] + s.h) continue;
                 // Down from the top of the building: the first block of it, or of the world where the building leaves the world alone.
-                let y = Math.min(255, origin[1] + s.h - 1), id = 0, data = 0;
+                let y = Math.min(max, origin[1] + s.h - 1), id = 0, data = 0;
                 for (; y >= 0; y--) {
                   const o = y < origin[1] ? -1 : ((y - origin[1]) * s.l + z) * s.w + x;
                   id = o >= 0 && known(s.blocks[o]) ? s.blocks[o] : 0;
@@ -622,7 +662,7 @@
             }
           },
           copy(d, a, b) {
-            const out = world.copy(dim, a, b, field, extra);
+            const out = lid(world.copy(dim, a, b, field, extra), Math.min(a[1], b[1]));
             if (!paste) return out;
             const { origin, s, air } = paste, from = a.map((v, i) => Math.min(v, b[i]));
             const shift = (t, i) => t.v['xyz'[i]].v + origin[i] - from[i];
@@ -630,12 +670,12 @@
             for (const t of s.tiles || []) {
               const c = structuredClone(t);
               [0, 1, 2].forEach(i => { c.v['xyz'[i]] = PSE.nbt.I(shift(t, i)); });
-              out.tiles.push(c);
+              if (c.v.y.v + from[1] <= max) out.tiles.push(c);
             }
             for (let y = 0; y < s.h; y++) for (let z = 0; z < s.l; z++) for (let x = 0; x < s.w; x++) {
               const p = [origin[0] + x - from[0], origin[1] + y - from[1], origin[2] + z - from[2]];
               if (p[0] < 0 || p[1] < 0 || p[2] < 0 || p[0] >= out.w || p[1] >= out.h || p[2] >= out.l) continue;
-              if (origin[1] + y < 0 || origin[1] + y > 255 || !here(origin[0] + x, origin[2] + z)) continue;
+              if (origin[1] + y < 0 || origin[1] + y > max || !here(origin[0] + x, origin[2] + z)) continue;
               const o = (y * s.l + z) * s.w + x, id = known(s.blocks[o]) ? s.blocks[o] : 0, q = (p[1] * out.l + p[2]) * out.w + p[0];
               if (!id && !air && !s.mask?.[o]) continue;
               out.blocks[q] = id; out.data[q] = id ? s.data[o] : 0;

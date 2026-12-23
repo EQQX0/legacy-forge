@@ -442,3 +442,42 @@ test('the top of a tall plant is read as the kind of the half under it', async (
   const c = [...w.surfaces(0)].find(c => c.x === 0 && c.z === 0), i = 5 * 16 + 3;
   assert.deepEqual([c.tops[i], c.ids[i], c.datas[i]], [101, 175, 10]);
 });
+test('a roof of bedrock can be looked under, and stays in the save', async () => {
+  const w = await T.open(files()), dim = 0, all = [[-1e6, -1e6], [1e6, 1e6]];
+  assert.equal(w.under(dim), 255, 'no roof');
+  const [x, z] = w.places(dim).next().value, X = x * 16, Z = z * 16;
+  // Only one chunk gets the roof, so only that one is asked about.
+  w.fill(dim, [X, 100, Z], [X + 15, 127, Z + 15], 0, 0);
+  w.fill(dim, [X, 123, Z], [X + 15, 127, Z + 15], 7, 0);
+  w.fill(dim, [X, 110, Z], [X + 15, 122, Z + 15], 87, 0);
+  w.fill(dim, [X + 2, 105, Z + 2], [X + 2, 105, Z + 2], 89, 0);
+  const seen = max => [...w.preview(dim, ...all, { max }).surfaces()].find(c => c.x === x && c.z === z), o = 2 * 16 + 2;
+  assert.equal(seen(255).tops[o], 127);
+  assert.equal(seen(122).tops[o], 122); assert.equal(seen(122).ids[o], 87);
+  assert.equal(seen(109).tops[o], 105); assert.equal(seen(109).ids[o], 89);
+  const flat = [...w.columns(dim, () => true, 109)].find(c => c.x === x && c.z === z);
+  assert.equal(flat.tops[o], 105); assert.equal(flat.ids[o], 89);
+  const v = w.preview(dim, ...all, { max: 109 });
+  assert.equal(v.get(dim, X + 2, 123, Z + 2).id, 0); assert.equal(v.get(dim, X + 2, 105, Z + 2).id, 89);
+  const c = v.copy(dim, [X, 100, Z], [X + 15, 127, Z + 15]);
+  assert.ok(c.blocks.subarray(10 * 256).every(b => b === 0)); assert.equal(c.blocks[5 * 256 + 2 * 16 + 2], 89);
+  assert.notEqual(v.signature(dim, x, z), w.preview(dim, ...all, { max: 90 }).signature(dim, x, z));
+  // The world itself is as it was.
+  assert.equal(w.get(dim, X + 2, 123, Z + 2).id, 7);
+  assert.equal([...w.surfaces(dim)].find(k => k.x === x && k.z === z).tops[o], 127);
+  // A building above the limit is not shown, one across it is cut.
+  const s = { w: 1, h: 4, l: 1, blocks: new Uint16Array(4).fill(1), data: new Uint8Array(4), tiles: [] };
+  const p = w.preview(dim, ...all, { max: 109, paste: { origin: [X + 2, 108, Z + 2], s } });
+  assert.equal([...p.surfaces()].find(k => k.x === x && k.z === z).tops[o], 109);
+  assert.deepEqual([108, 109, 110].map(y => p.get(dim, X + 2, y, Z + 2).id), [1, 1, 0]);
+  assert.deepEqual([...p.copy(dim, [X + 2, 107, Z + 2], [X + 2, 111, Z + 2]).blocks], [0, 1, 1, 0, 0]);
+});
+test('the height to look under a roof is found for a hollow Nether and a natural one', async () => {
+  const w = await T.open(files()), dim = 0, spots = [...w.places(dim)];
+  const layer = (lo, hi, id, every = 1) => { for (const [x, z] of spots) for (let i = 0; i < 16; i += every) w.fill(dim, [x * 16 + i, lo, z * 16], [x * 16 + i, hi, z * 16 + 15], id, 0); };
+  layer(5, 127, 0); layer(123, 127, 7);
+  assert.equal(w.under(dim), 122, 'hollow');
+  // Bedrock down one side in every sixteen is a wall; rock under the roof, half open from 95 down, is what a natural one has.
+  layer(96, 122, 87); layer(40, 95, 87, 2); 
+  assert.equal(w.under(dim), 95, 'natural');
+});

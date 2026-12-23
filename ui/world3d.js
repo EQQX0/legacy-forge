@@ -122,7 +122,12 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
   // opts, for anything other than the Map tab: slot names the view, owner and key say when it has to be rebuilt, cam and dist place the camera.
   // The spot a view is looking at, as [x, z], or null when it is not up.
   UI.place3d = (slot = 'map') => { const c = views.get(slot)?.cam; return c ? [c.x, c.z] : null; };
+  const ALL = [[-1e6, -1e6], [1e6, 1e6]];
+  // How high the blocks of this world are shown (see UI.lid). Only the opened save has a limit, not a building on its own.
+  const lidOf = (world, dim) => (world && world === PSE.ui.state?.blocks?.world ? UI.lid(dim) : 255);
   UI.world3d = (world, dim, start, opts = {}) => {
+    const max = lidOf(world, dim);
+    if (max < 255) { opts = { ...opts, owner: world, key: world.stamp() + '^' + max }; world = world.preview(dim, ...ALL, { max }); }
     const slot = opts.slot || 'map', owner = opts.owner || world, home = { ...START, dist: opts.dist || START.dist };
     const key = dim + ':' + (opts.key ?? world.stamp());
     let live = views.get(slot);
@@ -139,7 +144,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     const speedText = h('span', {}, '120');
     // With a bar, blocks can be edited in full screen: the mouse aims with a cross in the middle, or is let go to use the bar and the handles.
     const tools = opts.edit?.bar ? h('div', { className: 'w3-tools', role: 'group', 'aria-label': 'Edit blocks' }) : null;
-    const stage = h('div', { className: 'w3-stage' }, cv, tools ? h('i', { className: 'w3-cross', 'aria-hidden': 'true' }) : null, h('div', { className: 'w3-foot' }, tools, tools
+    const stage = h('div', { className: 'w3-stage' }, cv, h('i', { className: 'w3-cross', 'aria-hidden': 'true' }), h('div', { className: 'w3-foot' }, tools, tools
       ? h('p', { className: 'w3-keys' }, 'Left click: first corner   Right click: second corner   E: free the mouse   Enter: fill   Ctrl+Z: undo   Wheel: speed ', speedText, '   B: before / after   Esc: leave')
       : h('p', { className: 'w3-keys' }, 'W A S D to move   Mouse to look   Space up   Shift down   Arrows ↑ ↓ speed: ', speedText, opts.compare ? '   B before / after' : '', '   Esc to leave')));
     const full = () => document.fullscreenElement === stage;
@@ -911,10 +916,11 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     // Another dimension is another place, so there it starts over.
     if (p && p.world === world && p.dim === dim && p.key !== key && stay) p.key = key;
     else if (!p || p.world !== world || p.dim !== dim || p.key !== key) pairs.set(id, p = { world, dim, key, side: p?.side || 'after', cam: { x: center[0], y: center[1], z: center[2], ...START, ...(stay ? { dist } : WHOLE) } });
-    const all = [[-1e6, -1e6], [1e6, 1e6]];
-    const view = (side, o) => UI.world3d(world.preview(dim, ...all, o), dim, center, { slot: id + ':' + side, owner: world, key, cam: p.cam, dist, whole: jump, edit, compare: true,
+    const max = lidOf(world, dim);
+    key += '^' + max;
+    const view = (side, o) => UI.world3d(world.preview(dim, ...ALL, { ...o, max }), dim, center, { slot: id + ':' + side, owner: world, key, cam: p.cam, dist, whole: jump, edit, compare: true,
       // A click goes to the ground, not to the building that is being placed, or it would climb on top of itself.
-      ground: paste || stay ? world : null });
+      ground: paste || stay ? (max < 255 ? world.preview(dim, ...ALL, { max }) : world) : null });
     const els = { before: view('before', paste ? {} : { original: true }), after: view('after', paste ? { paste } : {}) };
     const toggles = () => { for (const side of ['before', 'after']) { const v = views.get(id + ':' + side); if (v) v.toggle = () => p.show(p.side === 'before' ? 'after' : 'before'); } };
     // Both views took in the change by themselves. Leaving them where they are keeps full screen on.
