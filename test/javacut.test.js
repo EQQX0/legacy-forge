@@ -103,4 +103,27 @@ test('chunks from two versions get the names and signs of the newest', async () 
   assert.equal(name(c, 1, 0, 0), 'minecraft:dirt_path'); assert.equal(c.dropped, 1);
   assert.equal(c.tiles[0].v.front_text.v.messages.v[0].v, 'Hi'); assert.ok(!c.tiles[0].v.Text1); assert.ok(!c.tiles[1].v.Items);
 });
+test('a 1.12 world is named as 1.13 has it, with joins over the edge of a chunk', async () => {
+  const w = await world([numbered({ '15,5,0': [85], '0,5,0': [35, 14], '1,5,0': [54, 3] }, [{ id: N.Str('minecraft:chest'), ...xyz(1, 5, 0), Items: N.List(10, [N.C({ Slot: N.B(0), id: N.Str('minecraft:wool'), Damage: N.S(1), Count: N.B(9) })]) }]), numbered({ '16,5,0': [85] }, [], 1)], 1343);
+  const c = await J.cut(w, { a: [0, 5, 0], b: [16, 5, 0] });
+  assert.equal(c.version, 1631); assert.equal(name(c, 0, 0, 0), 'minecraft:red_wool');
+  assert.match(name(c, 15, 0, 0), /^minecraft:oak_fence\[east=true/); assert.match(name(c, 16, 0, 0), /west=true/);
+  assert.equal(c.tiles[0].v.Items.v[0].v.id.v, 'minecraft:orange_wool'); assert.equal(c.count, 4);
+});
+test('an Alpha or Beta chunk, 128 high', async () => {
+  const ids = new Uint8Array(32768); ids[(2 * 16 + 3) * 128 + 10] = 4;
+  const w = await world([{ x: 0, z: 0, tag: N.C({ Level: N.C({ xPos: N.I(0), zPos: N.I(0), Blocks: { t: 7, v: ids }, Data: { t: 7, v: new Uint8Array(16384) } }) }) }], 0);
+  const c = await J.cut(w, { a: [2, 10, 3], b: [2, 200, 3] });
+  assert.equal(name(c, 0, 0, 0), 'minecraft:cobblestone'); assert.equal(c.count, 1);
+});
+test('the preview has each block where the world has it, however far out and at any height', async () => {
+  const X = 100007, Z = -99990, w = await world(chunks({ [`${X},70,${Z}`]: 'red_wool', [`${X},-60,${Z}`]: 'gold_block', [`${X},300,${Z}`]: 'stone', [`${X + 5000},70,${Z}`]: 'stone' },
+    [{ id: N.Str('minecraft:sign'), ...xyz(X, 70, Z), Text1: N.Str('"Hi"') }]));
+  for (const [base, y, id] of [[0, 70, 35], [-64, -60, 41], [64, 300, 1]]) {
+    const v = await J.area(w, { x: X, z: Z, size: 256, base }), at = [X, y, Z].map((n, i) => n - v.offset[i]);
+    assert.equal(v.world.get(0, ...at).id, id); assert.equal(v.chunks, 1); assert.deepEqual([v.low, v.high], [-64, 303]);
+    if (!base) assert.deepEqual(v.world.copy(0, at, at).tiles.map(t => t.v.Text1.v), ['Hi']);
+  }
+  assert.equal((await J.area(w, { x: 0, z: 0, size: 256 })).chunks, 0);
+});
 module.exports = { chunks, world, numbered, name, xyz };

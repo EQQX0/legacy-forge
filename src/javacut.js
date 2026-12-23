@@ -125,7 +125,14 @@
     if (!newest) throw new Error('There are no blocks in that box.');
     if (old) {
       const state = PSE.flatten.states(old, [w, h, l], oldTiles);
-      for (let o = 0; o < total; o++) if (old[o]) cells[o] = number(...state(o), FLAT);
+      // Most blocks share one array for their kind, so its name is spelled once.
+      const seen = new Map();
+      for (let o = 0; o < total; o++) if (old[o]) {
+        const k = state(o);
+        let n = seen.get(k);
+        if (n === undefined) { n = number(...k, FLAT); if (k === PSE.flatten.state(old[o] - 1 >> 4, old[o] - 1 & 15)) seen.set(k, n); }
+        cells[o] = n;
+      }
     }
     // Two versions can have had their own name for what is one block now.
     const used = new Uint8Array(kinds.length);
@@ -155,6 +162,47 @@
     return { w, h, l, palette, cells, tiles, version: newest, count, dropped };
   }
 
+  // ---- The preview ----
+  // The land around a place as a world the map and the 3D view can draw, in PS4 blocks. x, z: the middle, size: how many blocks across,
+  // base: the height that is shown as 0, a multiple of 16. The view shows 256 blocks up from there.
+  // It lies near 0, 0 of its own: a place in the world is the place in the view plus offset.
+  // Returns { world, offset, chunks, low, high }, low and high being the lowest and highest height with blocks, to 16 blocks.
+  async function area(world, { dim = 0, x, z, size = 512, base = 0, onProgress = () => {}, cancelled = () => false }) {
+    const N = PSE.nbt, C = PSE.javachunk, L = PSE.legacychunk, R = PSE.javaconvert;
+    const offset = [Math.round(x / 256) * 256, base, Math.round(z / 256) * 256], [ox, oz] = [offset[0] >> 4, offset[2] >> 4], up = base >> 4;
+    const x0 = (x - size / 2) >> 4, z0 = (z - size / 2) >> 4, x1 = x0 + (size >> 4) - 1, z1 = z0 + (size >> 4) - 1;
+    const files = touching(world, dim, x0, z0, x1, z1), out = [];
+    let done = 0, low = Infinity, high = -Infinity;
+    for (const e of files) {
+      let turn = performance.now();
+      onProgress(done++, files.length);
+      await idle();
+      for (const { x: cx, z: cz, tag } of await world.chunks(e, (x, z) => x >= x0 && x <= x1 && z >= z0 && z <= z1)) {
+        if (cancelled()) throw cancel();
+        if (performance.now() - turn > 40) { await idle(); turn = performance.now(); }
+        const level = tag.Level || tag, sections = tag.sections || level.Sections, tiles = tag.block_entities || level.TileEntities || level.tile_entities || [];
+        for (const s of sections || []) {
+          const pal = s.block_states?.palette || s.Palette;
+          if (pal ? pal.length === 1 && /(^|:)air$/.test(pal[0].id ?? pal[0].Name ?? pal[0]) : !s.Blocks) continue;
+          low = Math.min(low, s.Y * 16); high = Math.max(high, s.Y * 16 + 15);
+        }
+        if (!sections && level.Blocks) { low = Math.min(low, 0); high = Math.max(high, 127); }
+        // The heights are moved before the chunk is read, since only 0 to 255 of it is.
+        const moved = sections ? sections.filter(s => s.Y >= up).map(s => ({ ...s, Y: s.Y - up })) : null, at = tiles.map(t => ({ ...t, y: t.y - base }));
+        const lifted = !sections ? tag : tag.Level ? { ...tag, Level: { ...level, Sections: moved, TileEntities: at } } : { ...tag, sections: moved, block_entities: at };
+        let c;
+        try { c = C.decode(lifted, { dim }); } catch { continue; }
+        if (!c || !c.any) continue;
+        for (const t of c.tiles) { t.v.x = N.I(t.v.x.v - offset[0]); t.v.z = N.I(t.v.z.v - offset[2]); }
+        const lit = L.light(c.blocks, c.liquid);
+        const raw = L.encode({ x: cx - ox, z: cz - oz, blocks: c.blocks, liquid: c.liquid, sky: lit.sky, light: lit.light, heights: L.heights(c.blocks), biomes: c.biomes, tiles: c.tiles, time: 0n });
+        out.push({ x: cx - ox, z: cz - oz, time: 0, bytes: await R.stored(raw) });
+      }
+    }
+    onProgress(files.length, files.length);
+    return { world: await PSE.terrain.open(R.regionFiles(dim, out)), offset, chunks: out.length, low, high };
+  }
+
   // ---- Writing ----
   function write(c) {
     const N = PSE.nbt, wide = c.palette.length > 128, one = c.cells;
@@ -172,5 +220,5 @@
       PaletteMax: N.I(c.palette.length), Palette: N.C(Object.fromEntries(c.palette.map((k, i) => [k, N.I(i)]))), BlockData: { t: 7, v: data }, BlockEntities: N.List(10, c.tiles),
     })));
   }
-  PSE.javacut = { cut, write, renamed, spell, touching, MAX };
+  PSE.javacut = { cut, area, write, renamed, spell, touching, MAX };
 })();
