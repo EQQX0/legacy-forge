@@ -390,8 +390,9 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
         let el = tags.get(key);
         if (!el) { tags.set(key, el = h('span', {}, x.icon ? UI.icon(x.icon) : null, UI.colored(x.name))); floating.append(el); }
         el.classList.toggle('chosen', !!x.chosen);
-        const size = Math.max(9, Math.min(120, zoom * .25 / far));
-        el.style.fontSize = size + 'px'; el.style.transform = `translate(-50%,-50%) translate(${p[0]}px,${p[1]}px)`; el.style.zIndex = String(1000 - Math.round(far));
+        // The name of a player or mob is a label and stays small up close. A hologram grows as it does in the game.
+        const size = Math.round(Math.max(x.icon ? 12 : 9, Math.min(x.icon ? 24 : 120, zoom * .25 / far)));
+        if (el.size !== size) el.style.fontSize = (el.size = size) + 'px'; el.style.transform = `translate(-50%,-50%) translate(${p[0]}px,${p[1]}px)`; el.style.zIndex = String(1000 - Math.round(far));
         used.add(key); labels.push({ x, el, far, spot: p, size });
       }
       for (const [key, el] of tags) if (!used.has(key)) { el.remove(); tags.delete(key); }
@@ -889,7 +890,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       const first = held || drag;
       if (first && e.pointerId !== first.id) {
         if (e.pointerType === 'touch' && drag?.touch && !drag.two && !cam.fly) {
-          cv.setPointerCapture(e.pointerId);
+          try { cv.setPointerCapture(e.pointerId); } catch { /* the button is already up */ }
           drag.two = { id: e.pointerId, x: e.clientX, y: e.clientY }; hover = null;
           drag.on = under({ clientX: (drag.x + e.clientX) / 2, clientY: (drag.y + e.clientY) / 2 });
         }
@@ -914,14 +915,14 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       const grip = over && loose() && e.button === 0 && grabbed(e), start = grip ? lined(e, grip) : null;
       if (start != null) {
         settle();
-        cv.setPointerCapture(e.pointerId);
+        try { cv.setPointerCapture(e.pointerId); } catch { /* the button is already up */ }
         const r = cv.getBoundingClientRect();
         held = { ...grip, id: e.pointerId, start, area: live.edit.area(), n: 0, x: e.clientX - r.left, y: e.clientY - r.top }; hover = null; paint();
         return;
       }
       if (cam.fly) { if (e.pointerType === 'mouse') grab(); else cv.focus({ preventScroll: true }); }
       // Pressing on a teleport block picks it up instead of turning the view.
-      cv.setPointerCapture(e.pointerId); drag = { id: e.pointerId, touch: e.pointerType === 'touch', x: e.clientX, y: e.clientY, fromX: e.clientX, fromY: e.clientY, button: e.button, pan: e.button !== 0 || e.shiftKey }; };
+      try { cv.setPointerCapture(e.pointerId); } catch { /* the button is already up */ } drag = { id: e.pointerId, touch: e.pointerType === 'touch', x: e.clientX, y: e.clientY, fromX: e.clientX, fromY: e.clientY, button: e.button, pan: e.button !== 0 || e.shiftKey }; };
     const pan = (dx, dy) => {
       const k = cam.dist / cv.clientHeight * 1.1, cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
       cam.x -= (dx * cy - dy * sy) * k; cam.z -= (dx * sy + dy * cy) * k;
