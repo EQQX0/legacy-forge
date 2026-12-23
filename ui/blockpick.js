@@ -32,8 +32,10 @@
     }
     return shaded.get(key);
   }
-  function draw(g, key) {
-    const T = PSE.blockTextures.map, t = T[key] || T[key.split(':')[0]], boxes = form.get(key);
+  function draw(g, name) {
+    const T = PSE.blockTextures.map, [key, look] = name.split('/'), own = T[key] || T[key.split(':')[0]];
+    // look: the block it is made of when that is not its own number, or 'top' for the top on every side.
+    const t = look === 'top' ? [own[0], own[0]] : look ? T[look] : own, boxes = form.get(key) || form.get(key.split(':')[0] + ':0');
     g.imageSmoothingEnabled = false;
     if (!t) return;
     if (!boxes) return g.drawImage(tile(t[1], 0), 4, 4, 56, 56);
@@ -48,10 +50,10 @@
   }
   // A block as its item looks. Flat things use the item's own picture where there is one.
   UI.blockIcon = b => {
-    const key = keyOf(b), item = b.name.toLowerCase().replace(/ \(.*/, '').replace(/ /g, '_'), T = PSE.blockTextures.map;
+    const key = b.look ? keyOf(b) + '/' + b.look : keyOf(b), item = b.name.toLowerCase().replace(/ \(.*/, '').replace(/ /g, '_'), T = PSE.blockTextures.map;
     if (!b.id) return h('i', { className: 'bp-air', 'aria-hidden': 'true' });
-    if (!form.get(key) && PSE.textures.icons[item]) return UI.icon(item);
-    if (!T[key] && !T[b.id]) return h('span', { className: 'noicon', 'aria-hidden': 'true' }, b.name.replace(/ \(.*/, ''));
+    if (!form.get(keyOf(b)) && PSE.textures.icons[item]) return UI.icon(item);
+    if (!T[keyOf(b)] && !T[b.id]) return h('span', { className: 'noicon', 'aria-hidden': 'true' }, b.name.replace(/ \(.*/, ''));
     const cv = h('canvas', { width: 64, height: 64, 'aria-hidden': 'true' });
     load().then(() => {
       if (!pictures.has(key)) { const p = h('canvas', { width: 64, height: 64 }); draw(p.getContext('2d'), key); pictures.set(key, p); }
@@ -170,19 +172,19 @@
   };
 
   // --- Items ---
-  const L = PSE.itemList, V = PSE.variants, itemKey = x => x.id + ':' + x.damage, small = id => String(id).replace('minecraft:', '');
+  const L = PSE.itemList, V = PSE.variants, itemKey = x => x.id + ':' + x.damage + ':' + (x.brew || x.mob || ''), small = id => String(id).replace('minecraft:', '');
   let itemTab = 0;
-  const itemIcon = x => UI.icon(x.id, x.damage);
-  UI.itemName = (id, damage = 0) => L.find(id, V.of(id)?.max ? 0 : damage)?.name || UI.short(id);
+  const itemIcon = x => UI.icon(x.id, x.damage, x);
+  UI.itemName = (id, damage = 0, of = null) => L.find(id, V.of(id)?.max ? 0 : damage, of)?.name || UI.short(id);
   // Resolves to { picked, amount }: picked is one { id, damage, name }, a list of them with many, or null.
   UI.chooseItem = (label, now, { many = null, amount = null, tab = null } = {}) => {
-    const all = L.all(), current = now?.id ? L.find(now.id, V.of(now.id)?.max ? 0 : now.damage) : null;
+    const all = L.all(), current = now?.id ? L.find(now.id, V.of(now.id)?.max ? 0 : now.damage, now) : null;
     for (const x of all) x.say ||= small(x.id).replace(/_/g, ' ');
-    return UI.slotWindow({ label, tabs: L.TABS.map(([text, id]) => ({ text, icon: () => UI.icon(id) })), icon: itemIcon, tabOf: x => x.tab, all, current,
+    return UI.slotWindow({ label, tabs: L.TABS.map(([text, id]) => ({ text, icon: () => (id.includes(' ') ? h('span', { className: 'bp-two' }, id.split(' ').map(n => UI.icon(n))) : UI.icon(id, 0, { brew: 'water' })) })), icon: itemIcon, tabOf: x => x.tab, all, current,
       at: current?.tab ?? tab ?? itemTab, key: itemKey, opened: t => { if (tab == null) itemTab = t; } }, many, amount);
   };
   // An item with nothing special about it. Tools and armor come one to a slot.
-  UI.plainItem = (x, count = 1) => ({ id: x.id, damage: x.damage, count: V.of(x.id)?.max ? 1 : count, name: '', lore: [], ench: [], unbreakable: false, potion: [], attrs: [], inside: [] });
+  UI.plainItem = (x, count = 1) => ({ id: x.id, damage: x.damage, count: V.of(x.id)?.max ? 1 : count, name: '', lore: [], ench: [], unbreakable: false, potion: [], attrs: [], inside: [], ...(x.brew && { brew: x.brew }), ...(x.mob && { mob: x.mob }) });
   // These mean little until more is said about them, so their own window opens next.
-  UI.needsMore = x => /^(minecraft:)?(filled_map|enchanted_book)$/.test(x.id) || V.isPotion(x.id);
+  UI.needsMore = x => /^(minecraft:)?(filled_map|enchanted_book)$/.test(x.id) || (V.isPotion(x.id) && !x.brew);
 })();

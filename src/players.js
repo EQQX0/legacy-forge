@@ -45,12 +45,14 @@
       inside: (tag.BlockEntityTag?.v.Items?.v || []).map(itemFromTag),
       // A mob spawner block item remembers which mob it makes.
       spawns: tag.BlockEntityTag?.v.SpawnData?.v.id?.v || '',
+      // What is in a bottle or on an arrow, and the mob in a spawn egg.
+      brew: tag.Potion?.v || '', mob: tag.EntityTag?.v.id?.v || '',
       raw: c,
     };
   }
   function itemToTag(it, withSlot = true) {
     const old = it.raw ? itemFromTag(it.raw) : null;
-    const full = { slot: 0, count: 1, damage: 0, name: '', lore: [], ench: [], unbreakable: false, potion: [], attrs: [], inside: [], spawns: '', ...it };
+    const full = { slot: 0, count: 1, damage: 0, name: '', lore: [], ench: [], unbreakable: false, potion: [], attrs: [], inside: [], spawns: '', brew: '', mob: '', ...it };
     const c = it.raw ? structuredClone(it.raw) : N.C({});
     const changed = k => !old || !same(old[k], full[k]);
     if (withSlot && changed('slot')) c.v.Slot = N.B(full.slot);
@@ -69,6 +71,10 @@
     // An item that already deals damage keeps it: its own value goes back in beside the attributes that were added.
     const withBase = list => (list.length && !list.some(a => a.base) ? [...list, ...baseAttrs(full.id)] : list);
     if (changed('attrs') || tag.v.AttributeModifiers?.v.some(a => !a.v.ID)) { const list = withBase(full.attrs); put(tag, 'AttributeModifiers', list.length, () => N.List(10, list.map(attrToTag))); }
+    if (!/(potion|tipped_arrow)$/.test(full.id)) full.brew = '';
+    if (!/spawn_egg$/.test(full.id)) full.mob = '';
+    if (changed('brew')) put(tag, 'Potion', full.brew, () => N.Str(full.brew));
+    if (changed('mob')) { const e = tag.v.EntityTag || N.C({}); if (full.mob) e.v.id = N.Str(full.mob); put(tag, 'EntityTag', full.mob, () => e); }
     if (changed('inside') || changed('spawns')) {
       const be = tag.v.BlockEntityTag || N.C({});
       if (changed('inside')) put(be, 'Items', full.inside.length, () => N.List(10, full.inside.map(i => itemToTag(i))));

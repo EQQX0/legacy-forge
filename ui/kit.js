@@ -25,8 +25,38 @@
   // Items that only differ by their damage number are often missing from the catalog, so the search would not find them.
   for (const k of PSE.variants.ids) if (!PSE.catalog.items.includes('minecraft:' + k)) PSE.catalog.items.push('minecraft:' + k);
   // Color and wood variants share an id and differ by damage value; tools use damage for wear, so fall back to the plain id.
-  UI.icon = (id, damage = 0) => {
+  // The color of what is in a bottle, as the game mixes it.
+  const LIQUID = { water: 0x385dc6, awkward: 0x385dc6, mundane: 0x385dc6, thick: 0x385dc6, night_vision: 0x1f1fa1, invisibility: 0x7f8392, leaping: 0x22ff4c, fire_resistance: 0xe49a3a, swiftness: 0x7cafc6, slowness: 0x5a6c81, water_breathing: 0x2e5299,
+    healing: 0xf82423, harming: 0x430a09, poison: 0x4e9331, regeneration: 0xcd5cab, strength: 0x932423, weakness: 0x484d48, luck: 0x339900, wither: 0x352a27, turtle_master: 0x755a6c, slow_falling: 0xf7e6c8 };
+  const picture = new Map();
+  const loaded = data => { if (!picture.has(data)) picture.set(data, new Promise(done => { const i = new Image(); i.onload = () => done(i); i.src = 'data:image/png;base64,' + data; })); return picture.get(data); };
+  // A bottle with its liquid in the color of the potion.
+  const bottle = (data, color) => {
+    const c = h('canvas', { width: 32, height: 32, 'aria-hidden': 'true' });
+    loaded(data).then(i => {
+      c.width = i.width; c.height = i.height;
+      const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(i, 0, 0);
+      const px = g.getImageData(0, 0, c.width, c.height), p = px.data;
+      for (let n = 0; n < p.length; n += 4) if (p[n] > p[n + 1] * 1.25 && p[n + 2] > p[n + 1] * 1.25) { const light = Math.max(p[n], p[n + 2]) / 230; for (let k = 0; k < 3; k++) p[n + k] = Math.min(255, (color >> (16 - 8 * k) & 255) * light); }
+      g.putImageData(px, 0, 0);
+    });
+    return c;
+  };
+  // A spawn egg with the face of its mob in the corner.
+  const egg = (data, face) => {
+    const c = h('canvas', { width: 64, height: 64, 'aria-hidden': 'true' });
+    Promise.all([loaded(data), loaded(face)]).then(([a, b]) => { const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(a, 0, 0, 52, 52); g.fillStyle = '#000'; g.fillRect(28, 28, 36, 36); g.drawImage(b, 30, 30, 32, 32); });
+    return c;
+  };
+  // of: the item itself, for the brew in a bottle and the mob in an egg.
+  UI.icon = (id, damage = 0, of = null) => {
     const key = String(id).replace('minecraft:', ''), pic = PSE.itemList.picture(key, damage), data = T.icons[pic];
+    const b = !data && PSE.itemList.block(key, damage);
+    if (b && UI.blockIcon) return UI.blockIcon(b);
+    const liquid = data && of?.brew && /potion$/.test(key) ? LIQUID[of.brew.replace('minecraft:', '').replace(/^(long|strong)_/, '')] : null;
+    if (liquid != null) return bottle(data, liquid);
+    const face = data && of?.mob && key === 'spawn_egg' && T.icons['mob/' + of.mob.replace('minecraft:', '')];
+    if (face) return egg(data, face);
     if (!data) return h('span', { className: 'noicon', 'aria-hidden': 'true' }, UI.short(id));
     // Plants that take their green from the biome have grey pictures.
     return h('img', { src: 'data:image/png;base64,' + data, alt: '', draggable: false, className: /^(tall_grass|fern|double_grass|double_fern|vine|waterlily)$/.test(pic) ? 'leafy' : '' });
@@ -217,11 +247,11 @@
     const unb = h('input', { type: 'checkbox', checked: it.unbreakable });
     const unbRow = h('label', { className: 'check' }, unb, 'Unbreakable');
     const what = h('button', { type: 'button', className: 'b-pick', 'aria-haspopup': 'dialog', onclick: async () => {
-      const { picked } = await UI.chooseItem('Item', { id: id.value, damage: +damage.value });
-      if (picked && (picked.id !== 'minecraft:' + key() || !PSE.variants.of(picked.id)?.max && !/filled_map$/.test(picked.id))) { id.value = picked.id; changed(); damage.value = picked.damage; showWhat(); }
+      const { picked } = await UI.chooseItem('Item', { ...it, id: id.value, damage: +damage.value });
+      if (picked && (picked.id !== 'minecraft:' + key() || !PSE.variants.of(picked.id)?.max && !/filled_map$/.test(picked.id))) { id.value = picked.id; changed(); damage.value = picked.damage; it.brew = picked.brew || ''; it.mob = picked.mob || ''; showWhat(); }
       what.focus();
     } });
-    const showWhat = () => what.replaceChildren(UI.icon(id.value, +damage.value), h('span', {}, UI.itemName(id.value, +damage.value)));
+    const showWhat = () => what.replaceChildren(UI.icon(id.value, +damage.value, it), h('span', {}, UI.itemName(id.value, +damage.value, it)));
     // A map's number is its damage value. When the item is a map, the save's maps are shown to pick from.
     const mapPick = h('div', { className: 'f', hidden: true });
     const syncMaps = () => {
@@ -262,6 +292,7 @@
     const changed = () => {
       // A red wool's 14 means nothing on a sword, so the number starts over when the item changes.
       if (key() !== was && (PSE.variants.of(was) || PSE.variants.of(key()))) damage.value = 0;
+      if (key() !== was) it.brew = it.mob = '';
       was = key();
       damage.oninput = null;
       syncMaps(); syncKind(); syncInside(); syncPotion(); showWhat();
@@ -404,7 +435,7 @@
     const cell = (slot, hint) => {
       const it = items.find(i => i.slot === slot);
       const wear = it && PSE.variants.wear(it);
-      const label = it ? (UI.plain(it.name) || UI.itemName(it.id, it.damage)) + (it.count > 1 ? ', ' + it.count : '') + (wear ? `, ${wear.left} of ${wear.max} uses left` : '') : 'Empty ' + (hint || 'slot ' + (slot + 1));
+      const label = it ? (UI.plain(it.name) || UI.itemName(it.id, it.damage, it)) + (it.count > 1 ? ', ' + it.count : '') + (wear ? `, ${wear.left} of ${wear.max} uses left` : '') : 'Empty ' + (hint || 'slot ' + (slot + 1));
       const b = h('button', { type: 'button', className: 'slot' + (it?.ench?.length ? ' ench' : ''), title: it ? '' : label, 'aria-label': label,
         onclick: async () => {
           hideTip();
@@ -422,7 +453,7 @@
           const r = await UI.itemDialog(it, slot);
           if (!r) return;
           const rest = items.filter(i => i !== it);
-          onChange(r.remove ? rest : [...rest, r], r.remove ? 'Removed ' + UI.itemName(it.id, it.damage) : (it ? 'Edited ' : 'Added ') + UI.itemName(r.id, r.damage));
+          onChange(r.remove ? rest : [...rest, r], r.remove ? 'Removed ' + UI.itemName(it.id, it.damage, it) : (it ? 'Edited ' : 'Added ') + UI.itemName(r.id, r.damage, r));
         } });
       // Drop on an empty slot to move the item there, or on a full one to swap the two.
       b.ondragover = e => { if (drag?.items === items && drag.slot !== slot) { e.preventDefault(); b.classList.add('over'); } };
@@ -431,19 +462,19 @@
         b.classList.remove('over');
         if (drag?.items !== items || drag.slot === slot) return;
         e.preventDefault();
-        const from = items.find(i => i.slot === drag.slot), name = x => UI.itemName(x.id, x.damage);
+        const from = items.find(i => i.slot === drag.slot), name = x => UI.itemName(x.id, x.damage, x);
         if (!from) return;
         onChange(items.map(i => (i === from ? { ...i, slot } : i === it ? { ...i, slot: drag.slot } : i)), it ? `Swapped ${name(from)} and ${name(it)}` : `Moved ${name(from)}`);
       };
       if (it) {
         b.draggable = true;
         // Right-click deletes the item. Undo brings it back.
-        b.oncontextmenu = e => { e.preventDefault(); hideTip(); onChange(items.filter(i => i !== it), 'Removed ' + UI.itemName(it.id, it.damage)); };
+        b.oncontextmenu = e => { e.preventDefault(); hideTip(); onChange(items.filter(i => i !== it), 'Removed ' + UI.itemName(it.id, it.damage, it)); };
         b.ondragstart = e => { hideTip(); drag = { items, slot }; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(slot)); };
         b.ondragend = () => { drag = null; };
         b.onpointerenter = b.onfocus = () => showTip(b, it);
         b.onpointerleave = b.onblur = hideTip;
-        b.append(UI.icon(it.id, it.damage)); if (it.count > 1) b.append(h('span', { className: 'n' }, String(it.count)));
+        b.append(UI.icon(it.id, it.damage, it)); if (it.count > 1) b.append(h('span', { className: 'n' }, String(it.count)));
         if (wear) {
           const fill = h('i', {}), part = wear.left / wear.max;
           fill.style.width = part * 100 + '%';
