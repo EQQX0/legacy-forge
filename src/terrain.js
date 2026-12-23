@@ -69,7 +69,8 @@
     const len = f === 14 ? 128 : f === 15 ? 256 : (2 << bits) + bits * 8 * (f & 1 ? 2 : 1);
     return { f, data: c.subarray(at, at + len) };
   }
-  function encodeGrid({ blocks, liquid }, tight) {
+  function encodeGrid({ blocks, liquid, packed }, tight) {
+    if (packed && !tight) return packed;
     const wet = liquid && liquid.some(v => v);
     if (!wet && blocks[0] < 0x1000 && blocks.every(v => v === blocks[0])) return { f: 0, b0: blocks[0] & 255, b1: blocks[0] >> 8, data: null };
     if (tight && !wet) {
@@ -532,14 +533,16 @@
         // An id of null stands for every block, and air is not one.
         const wanted = v => { const id = (v >> 4) & 0x7ff; return kinds.some(o => o.id == null ? id : id === o.id && (o.data == null || (v & (o.mask ?? 15)) === o.data)); };
         let n = 0;
-        // All of a box in one block: a part of 4 by 4 by 4 that is wholly inside is not looked into.
+        // All of a box in one block: a part of 4 by 4 by 4 that is wholly inside is not looked into, and they all share one.
+        const v = (id << 4) | data, full = { blocks: new Uint16Array(64).fill(v), liquid: null };
+        full.packed = encodeGrid(full);
         if (!written) eachChunk(lo, hi, (cx, cz, grids) => {
           const k = chunks.get(`${dim}:${cx}:${cz}`), changed = new Map();
           if (!k) return;
           grids((key, x0, x1, y0, y1, z0, z1) => {
-            const cells = (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1), v = (id << 4) | data;
+            const cells = (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1);
             n += cells;
-            if (cells === 64) { changed.set(key, { blocks: new Uint16Array(64).fill(v), liquid: null }); return; }
+            if (cells === 64) { changed.set(key, full); return; }
             const g = gridFrom(k.raw, key);
             for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++) {
               const i = (x & 3) * 16 + (z & 3) * 4 + (y & 3);

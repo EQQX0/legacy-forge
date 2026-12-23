@@ -36,11 +36,16 @@
   function fromAbove(m) {
     if (m.top) return m.top;
     const { w, h: tall, l, blocks, data } = m.s, cv = h('canvas', { width: w, height: l }), g = cv.getContext('2d'), img = g.createImageData(w, l);
-    for (let i = 0; i < w * l; i++) for (let y = tall - 1; y >= 0; y--) {
-      const o = y * w * l + i;
-      if (!blocks[o]) continue;
-      img.data.set([...PSE.blockColor(blocks[o], data[o]), 255], i * 4);
-      break;
+    // Layer by layer from the top, and only the columns that have no block yet.
+    const open = Uint32Array.from({ length: w * l }, (_, i) => i);
+    for (let y = tall - 1, left = open.length; y >= 0 && left; y--) {
+      const from = y * w * l;
+      let still = 0;
+      for (let k = 0; k < left; k++) {
+        const i = open[k], o = from + i;
+        if (blocks[o]) img.data.set([...PSE.blockColor(blocks[o], data[o]), 255], i * 4); else open[still++] = i;
+      }
+      left = still;
     }
     g.putImageData(img, 0, 0);
     return (m.top = cv);
@@ -82,11 +87,14 @@
   let pairs = [], unpaired = [];
   let owner = null;
   const MAX = PSE.schematic.MAX;
+  const counted = new WeakMap();
   function counts(s) {
+    if (counted.has(s)) return counted.get(s);
     const n = new Uint32Array(65536), { blocks } = s, out = [];
     for (let i = 0; i < blocks.length; i++) n[blocks[i]]++;
     for (let id = 1; id < n.length; id++) if (n[id]) out.push([id, n[id]]);
-    return out.sort((a, b) => b[1] - a[1]);
+    counted.set(s, out.sort((a, b) => b[1] - a[1]));
+    return out;
   }
   // Every building that was brought in stays at hand, and one of them is the one being placed. from: it is moved, not copied.
   const SLOTS = 18;

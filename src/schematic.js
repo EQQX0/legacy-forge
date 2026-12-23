@@ -110,15 +110,23 @@
       },
     };
   }
-  const DOORS = new Set([64, 71, 193, 194, 195, 196, 197]);
+  const DOORS = new Uint8Array(65536);
+  for (const id of [64, 71, 193, 194, 195, 196, 197]) DOORS[id] = 1;
+  const fronts = new WeakMap();
   // Which way a building looks: the side its doors are closest to. An outside door counts for more than one deep inside.
+  // The map asks each time it is drawn, so the answer is kept with the building.
   function front(s) {
+    if (!fronts.has(s)) fronts.set(s, look(s));
+    return fronts.get(s);
+  }
+  function look(s) {
     const votes = { south: 0, north: 0, west: 0, east: 0 };
     let door = false;
-    for (let y = 0; y < s.h; y++) for (let z = 0; z < s.l; z++) for (let x = 0; x < s.w; x++) {
-      const i = (y * s.l + z) * s.w + x;
+    const { w, l, blocks, data } = s;
+    for (let i = 0; i < blocks.length; i++) {
       // Only the bottom half, so a door counts once.
-      if (!DOORS.has(s.blocks[i]) || s.data[i] & 8) continue;
+      if (!DOORS[blocks[i]] || data[i] & 8) continue;
+      const x = i % w, z = Math.floor(i / w) % l;
       const [side, far] = [['south', s.l - 1 - z], ['north', z], ['west', x], ['east', s.w - 1 - x]].sort((a, b) => a[1] - b[1])[0];
       votes[side] += 1 / (1 + far) ** 2;
       door = true;

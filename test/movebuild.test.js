@@ -59,3 +59,16 @@ test('a building over chunk borders changes its own blocks and nothing around it
   assert.ok(w.copy(0, ...box).blocks.every(b => !b));
   assert.equal(w.get(0, at[0] - 1, at[1], at[2]).id, before.blocks[(6 * before.l + 6) * before.w + 5]);
 });
+test('a whole chunk filled with a newer block still fits, and a build knows its front after it is turned', async () => {
+  const fs = require('fs'), path = require('path'), dir = path.join(__dirname, 'fixtures', 'regions');
+  const w = await PSE.terrain.open([{ name: 'GAMEDATA_0000ffff', bytes: new Uint8Array(fs.readFileSync(path.join(dir, 'GAMEDATA_0000ffff'))) }]);
+  require('../src/schematic.js');
+  const a = [-48, 0, -48], b = [-17, 255, -17];
+  assert.equal(w.fill(0, a, b, 300, 2), 32 * 256 * 32);
+  const got = w.copy(0, a, b);
+  assert.ok(got.blocks.every(v => v === 300) && got.data.every(v => v === 2));
+  const s = { w: 5, h: 3, l: 7, blocks: new Uint16Array(105), data: new Uint8Array(105), tiles: [] };
+  s.blocks[(1 * 7 + 0) * 5 + 2] = 64;
+  assert.deepEqual(PSE.schematic.front(s), { side: 'north', door: true });
+  assert.deepEqual(PSE.schematic.front(PSE.schematic.rotate(s)), { side: 'east', door: true });
+});
