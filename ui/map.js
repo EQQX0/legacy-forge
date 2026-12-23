@@ -241,26 +241,22 @@
     const at = tagSpot(p), e = A().has(d.file) && E.list(E.read(A().get(d.file))).find(e => e.id === 'minecraft:area_effect_cloud' && e.pos.every((n, i) => Math.abs(n - at[i]) < .01));
     return e ? UI.plain(e.name) : '';
   };
-  function gateTag(d, p, text, to, change = edit) {
+  function gateTag(d, p, text) {
     if (!A().has(d.file)) return;
-    const at = tagSpot(p), end = to && tagSpot(to);
-    const found = c => E.list(c).find(e => e.id === 'minecraft:area_effect_cloud' && e.pos.every((n, i) => Math.abs(n - at[i]) < .01));
-    if (!text && !E.list(E.read(A().get(d.file))).some(e => e.id === 'minecraft:area_effect_cloud' && e.pos.every((n, i) => Math.abs(n - at[i]) < .01))) return;
-    change(end ? `Moved the comment above the teleport block to ${to.join(' ')}` : text ? `Comment above the teleport block at ${p.join(' ')}` : `Removed the comment above the teleport block at ${p.join(' ')}`, a => {
+    const at = tagSpot(p), found = c => E.list(c).find(e => e.id === 'minecraft:area_effect_cloud' && e.pos.every((n, i) => Math.abs(n - at[i]) < .01));
+    if (!text && !found(E.read(A().get(d.file)))) return;
+    S.session.edit(text ? `Comment above the teleport block at ${p.join(' ')}` : `Removed the comment above the teleport block at ${p.join(' ')}`, a => {
       const c = E.read(a.get(d.file)), old = found(c);
-      if (end) { if (old) E.move(c, old.ref, end); }
-      else {
-        if (old) E.remove(c, old.ref);
-        if (text) E.add(c, { id: 'minecraft:area_effect_cloud', pos: at, name: '§f' + text, hologram: true });
-      }
+      if (old) E.remove(c, old.ref);
+      if (text) E.add(c, { id: 'minecraft:area_effect_cloud', pos: at, name: '§f' + text, hologram: true });
       a.set(d.file, E.write(c));
     });
   }
-  // The same for the full screen editor, which follows a change by itself: making the page again would end full screen.
+  // For the building tools, which follow a change by themselves.
   UI.gateTag = {
     can: dim => A().has(DIMS.find(d => d.id === dim).file),
     text: (dim, p) => gateTagText(DIMS.find(d => d.id === dim), p),
-    set: (dim, p, text) => gateTag(DIMS.find(d => d.id === dim), p, text, null, (label, fn) => S.session.edit(label, fn)),
+    set: (dim, p, text) => gateTag(DIMS.find(d => d.id === dim), p, text),
   };
   // The colors a hologram can have, for a dropdown.
   const TEXT_COLORS = 'Black,Dark blue,Dark green,Dark aqua,Dark red,Purple,Gold,Gray,Dark gray,Blue,Green,Aqua,Red,Pink,Yellow,White'.split(',').map((name, i) => ({ id: PSE.catalog.colorCodes[i].code, name }));
@@ -278,63 +274,6 @@
       S.session.edit(`${!was ? 'Added' : now ? 'Changed' : 'Removed'} hologram "${text}"`, a => { const c = E.read(a.get(file)); E.setHologram(c, was, now); a.set(file, E.write(c)); });
     },
   };
-  function blockPanel(d, box, redraw) {
-    const b = S.blocks, w = b.world, B = PSE.blockInfo;
-    // What is typed or clicked lives in box, so a click on the map does not wipe the other point.
-    const fields = key => [0, 1, 2].map(k => {
-      const i = h('input', { type: 'number', step: 1, min: k === 1 ? 0 : -2560, max: k === 1 ? 255 : 2560, value: box[key]?.[k] ?? '' });
-      i.oninput = () => { (box[key] ||= [null, null, null])[k] = i.value === '' ? null : Math.round(+i.value); redraw(); };
-      return i;
-    });
-    const at = fields('from'), to = fields('to');
-    const on = !!box.from && box.from.every(v => v != null) && w.get(d.id, ...box.from).id === 209;
-    const comment = h('input', { placeholder: 'Shown above the block', maxLength: 60, value: on ? gateTagText(d, box.from) : box.comment || '' });
-    comment.oninput = () => { if (!on) box.comment = comment.value; };
-    // A block that is already placed saves its comment as soon as you leave the box. Empty removes it.
-    if (on) comment.onchange = () => gateTag(d, box.from, comment.value.trim());
-    const read = list => (list.some(i => i.value === '') ? null : list.map(i => Math.round(+i.value)));
-    const done = msg => { b.pictures = {}; UI.toast(msg); UI.render(); };
-    const place = () => {
-      const p = read(at), q = read(to);
-      if (!p) return UI.toast('Click the map where the teleport block goes');
-      if (!q) return UI.toast('Type where it should send you: X, Y and Z');
-      const here = w.get(d.id, ...p).id;
-      if (here && here !== 209) return UI.toast(`There is ${B.name(here).toLowerCase()} there already. Try one block higher.`);
-      try {
-        if (!w.teleport(d.id, p, q)) return UI.toast('That spot is outside your saved world');
-      } catch (e) { return UI.toast(e.message); }
-      gateTag(d, p, comment.value.trim());
-      done(`Teleport block placed. It sends you to ${q.join(' ')}`);
-    };
-    const remove = () => {
-      const p = read(at);
-      if (!p || w.get(d.id, ...p).id !== 209) return UI.toast('There is no teleport block at those coordinates');
-      try { w.fill(d.id, p, p, 0, 0); } catch (e) { return UI.toast(e.message); }
-      gateTag(d, p, '');
-      done('Teleport block removed');
-    };
-    const dest = on ? w.destination(d.id, ...box.from) : null;
-    return [h('h2', {}, 'Teleport blocks'),
-      h('p', {}, on ? `There is a teleport block here${dest ? `. It sends players to ${dest.join(' ')}` : ''}.` : !box.from ? 'Left click the map for the start (blue).' : !box.to ? 'Now right click where it should send players (red).' : 'Both points are set. Press Place teleport block.'),
-      h('ul', { className: 'wm-keys' }, h('li', {}, h('i', { className: 'wm-dot wm-dot-a' }), 'Left click: start'), h('li', {}, h('i', { className: 'wm-dot wm-dot-b' }), 'Right click: end')),
-      h('h3', {}, 'Teleport block at'),
-      h('div', { className: 'wm-xyz' }, UI.field('X', at[0]), UI.field('Y', at[1]), UI.field('Z', at[2])),
-      h('h3', {}, 'Sends players to'),
-      h('div', { className: 'wm-xyz' }, UI.field('X', to[0]), UI.field('Y', to[1]), UI.field('Z', to[2])),
-      UI.field('Comment (optional)', comment),
-      h('div', { className: 'row wm-tp-actions' },
-        on ? null : h('button', { type: 'button', className: 'primary', onclick: place }, 'Place teleport block'),
-        h('button', { type: 'button', className: 'danger', onclick: remove }, 'Remove teleport block'),
-        h('button', { type: 'button', disabled: !w.edits(), onclick: () => { w.undo(); done('Undid the last change'); } }, 'Undo'))];
-  }
-
-  // Left click is the start, right click the end. p is the block clicked, next is the empty spot beside it.
-  function choose(d, box, p, next, button) {
-    const w = S.blocks.world;
-    if (button === 2) box.to = next;
-    else if (w.get(d.id, ...p).id === 209) { box.from = p; box.to = w.destination(d.id, ...p); }
-    else box.from = next;
-  }
 
   // Health, size and gear for a mob that is about to be added. Returns the form and a reader for its values.
   function mobExtras() {
@@ -356,17 +295,21 @@
   }
 
   // Buildings are worked on from this page too: the same row of tools switches to them.
-  const TOOLS = [['move', 'Players and mobs'], ['blocks', 'Teleport blocks'], ['edit', 'Edit blocks'], ['import', 'Add a building'], ['export', 'Copy a building'], ['picture', 'Image converter']];
+  const TOOLS = [['move', 'Players and mobs'], ['edit', 'Edit blocks'], ['import', 'Add a building'], ['export', 'Copy a building'], ['picture', 'Image converter']];
   const BUILD = new Set(['edit', 'import', 'export', 'picture']);
   UI.mapTool = k => { M.tool = k; M.sel = null; UI.render(); };
-  // The 3D view stays on while you change tools. Players and mobs have no 3D view, so that one goes back to the flat map.
+  // One 3D view of the world for all tools, which stays on while you change them. look says where it opens, as X, Y, Z and how far from it.
+  UI.solidMap = look => { M.look3 = look; M.see3d = true; UI.render(); };
+  UI.flatMap = () => { const at = UI.place3d(); if (at && M.view) { M.view.x = at[0]; M.view.z = at[1]; } M.see3d = false; UI.render(); };
+  UI.view3 = (dim, edit) => {
+    const look = M.look3, L = W.readLevel(A().get('level.dat')); M.look3 = null;
+    return UI.world3d(S.blocks.world, dim, dim === 0 ? [L.SpawnX, L.SpawnY, L.SpawnZ] : [0, 64, 0], { look, edit });
+  };
+  // The same tools in full screen, above the settings. The image converter has no use for the world.
+  UI.mapModes = tool => h('div', { className: 'card w3-modes', role: 'group', 'aria-label': 'Tool' }, TOOLS.filter(([k]) => k !== 'picture').map(([k, text]) =>
+    h('button', { type: 'button', className: tool === k ? 'primary' : '', 'aria-pressed': String(tool === k), onclick: () => UI.mapTool(k) }, text)));
   const toolRow = tool => h('div', { className: 'row wm-tools', role: 'group', 'aria-label': 'Tool' }, TOOLS.map(([k, text]) =>
-    h('button', { type: 'button', className: tool === k ? 'primary' : '', 'aria-pressed': String(tool === k), onclick: () => {
-      const in3d = M.tool === '3d' || (BUILD.has(M.tool) && M.see3d);
-      M.see3d = in3d && BUILD.has(k);
-      if (in3d && k === 'blocks') { M.back = 'blocks'; return UI.mapTool('3d'); }
-      UI.mapTool(k);
-    } }, text)));
+    h('button', { type: 'button', className: tool === k ? 'primary' : '', 'aria-pressed': String(tool === k), onclick: () => UI.mapTool(k) }, text)));
   function page() {
     if (BUILD.has(M.tool) && S.blocks?.world) return UI.buildPage(M.tool, toolRow(M.tool), M);
     const dims = DIMS.filter(d => d.id === 0 || A().has(d.file));
@@ -390,11 +333,9 @@
     const close = h('canvas', { className: 'wm-detail', 'aria-hidden': 'true' });
     if (pic) world.append(pic.cv, close);
     const hasBlocks = !!S.blocks?.world.count(d.id);
-    const tool = hasBlocks ? M.tool : 'move';
+    const tool = hasBlocks ? M.tool : 'move', in3d = hasBlocks && !!M.see3d;
     const edge = edges(d.id, L), border = edge && h('span', { className: 'wm-edge' }, h('b', {}, 'End of the map'));
     if (border) world.append(border);
-    const box = ((M.box ||= {})[d.id] ||= {}), ends = { from: h('span', { className: 'wm-end wm-end-a', hidden: true }, h('b', {}, 'Start')), to: h('span', { className: 'wm-end wm-end-b', hidden: true }, h('b', {}, 'End')) };
-    world.append(ends.from, ends.to);
     const cursor = h('span', { className: 'wm-cursor', hidden: true });
     world.append(cursor);
     // The chunk under the pointer, and what Locate found.
@@ -453,7 +394,7 @@
     };
     for (const i of [lx, lz]) i.addEventListener('keydown', e => { if (e.key === 'Enter') locate(); });
     const finder = h('div', { className: 'row wm-locate', role: 'group', 'aria-label': 'Locate' }, UI.field('Locate', kind), UI.field('X', lx), UI.field('Z', lz), h('button', { type: 'button', onclick: locate }, 'Go'));
-    const where = h('p', { className: 'dim wm-where' }, tool === 'blocks' ? 'North is up. Left click for the start, right click for where it sends players.' : 'North is up. Drag a head to move it. Tap an empty spot to add a mob there.');
+    const where = h('p', { className: 'dim wm-where' }, 'North is up. Drag a head to move it. Tap an empty spot to add a mob there.');
     const marks = new Map();
     const place = (el, x, z) => {
       el.style.left = `calc(50% + ${(x - v.x) * v.s}px)`;
@@ -462,18 +403,12 @@
     const draw = () => {
       for (const [el, pos] of marks) {
         place(el, pos[0], pos[2]);
-        if (el.className === 'wm-gate') el.style.width = el.style.height = `${Math.max(12, v.s)}px`;
       }
       if (pic) { pic.cv.style.left = `calc(50% + ${(pic.x - v.x) * v.s}px)`; pic.cv.style.top = `calc(50% + ${(pic.z - v.z) * v.s}px)`; pic.cv.style.width = `${pic.cv.width * v.s}px`; }
       if (border) {
         place(border, edge[0], edge[1]);
         border.style.width = `${(edge[2] - edge[0]) * v.s}px`;
         border.style.height = `${(edge[3] - edge[1]) * v.s}px`;
-      }
-      for (const [k, el] of Object.entries(ends)) {
-        const q = box[k];
-        el.hidden = tool !== 'blocks' || !q || q[0] == null || q[2] == null;
-        if (!el.hidden) { place(el, q[0] + .5, q[2] + .5); el.style.width = el.style.height = `${Math.max(10, v.s)}px`; }
       }
       if (spot) pin.style.width = pin.style.height = `${Math.max(10, v.s)}px`;
       const g = 16 * v.s;
@@ -509,11 +444,9 @@
     const show = () => {
       for (const b of world.querySelectorAll('.wm-mark')) b.classList.toggle('on', b.dataset.key === M.sel);
       const t = all.find(t => t.key === M.sel);
-      pin.hidden = !spot || !!t || tool === 'blocks';
-      below.replaceChildren(...(t?.villager && tool !== 'blocks' ? [UI.villagers.editor(d, t)] : []));
-      if (tool === 'blocks') {
-        panel.replaceChildren(...blockPanel(d, box, draw));
-      } else if (t) {
+      pin.hidden = !spot || !!t;
+      below.replaceChildren(...(t?.villager ? [UI.villagers.editor(d, t)] : []));
+      if (t) {
         const [x, y, z] = [num(t.pos[0], 'X'), num(t.pos[1], 'Y'), num(t.pos[2], 'Z')];
         const to = pos => () => move(d, t, pos());
         for (const f of [x, y, z]) f.onchange = () => setTimeout(to(() => [+x.value, +y.value, +z.value]));
@@ -536,7 +469,7 @@
         marks.set(pin, [mid[0], 0, mid[1]]);
         const type = UI.select(PSE.catalog.mobs.map(m => ({ id: m, name: UI.short(m) })), 'minecraft:villager');
         type.setAttribute('aria-label', 'Mob');
-        const x = num(spot[0], 'X'), y = num(L.SpawnY, 'Y'), z = num(spot[1], 'Z'), name = h('input', { placeholder: 'Optional' });
+        const x = num(spot[0], 'X'), y = num(spot[2] ?? L.SpawnY, 'Y'), z = num(spot[1], 'Z'), name = h('input', { placeholder: 'Optional' });
         const more = mobExtras();
         const baby = h('input', { type: 'checkbox', role: 'switch' }), babyField = h('label', { className: 'check' }, baby, 'Baby');
         type.onchange = () => {
@@ -548,7 +481,7 @@
         const words = h('input', { placeholder: 'Text to show', maxLength: 60 });
         const color = UI.select(TEXT_COLORS, '§f');
         const ground = hasBlocks && topAt(Math.floor(spot[0]), Math.floor(spot[1]));
-        const height = num(ground ? ground.y + 1 : L.SpawnY, 'Height');
+        const height = num(spot[2] ?? (ground ? ground.y + 1 : L.SpawnY), 'Height');
         const addTag = () => {
           const text = words.value.trim();
           if (!text) return UI.toast('Type the text for the hologram first');
@@ -583,7 +516,7 @@
       }
     };
 
-    for (const t of tool === 'blocks' ? [] : all) {
+    for (const t of all) {
       const b = h('button', { type: 'button', className: `wm-mark wm-k-${t.player ? 'player' : kindOf(t.id)}` + (t.player ? ' wm-player' : ''), title: t.title, 'aria-label': t.title }, UI.icon(t.icon), t.player ? h('span', {}, t.title) : null);
       b.dataset.key = t.key;
       marks.set(b, t.pos);
@@ -610,51 +543,6 @@
       world.append(b);
     }
 
-    // Moves a teleport block, keeping where it sends players.
-    const moveGate = (from, to) => {
-      if (to.every((n, i) => n === from[i])) return;
-      try {
-        if (!S.blocks.world.moveTeleport(d.id, from, to)) return UI.toast('It cannot go there. Pick an empty spot inside your world.');
-      } catch (e) { return UI.toast(e.message); }
-      gateTag(d, from, null, to);
-      if (box.from?.every((n, i) => n === from[i])) box.from = to;
-      S.blocks.pictures = {};
-      UI.toast(`Teleport block moved to ${to.join(' ')}`);
-      UI.render();
-    };
-    for (const g of tool === 'blocks' ? S.blocks.world.gateways(d.id) : []) {
-      const tip = `Teleport block at ${g.pos.join(' ')}, sends to ${g.to.join(' ')}. Hold and drag to move it.`;
-      const el = h('button', { type: 'button', className: 'wm-gate', title: tip, 'aria-label': tip });
-      const mid = [g.pos[0] + .5, 0, g.pos[2] + .5];
-      marks.set(el, mid);
-      const select = () => { box.from = [...g.pos]; box.to = [...g.to]; draw(); show(); };
-      let from = null;
-      el.onpointerdown = e => { e.stopPropagation(); if (e.button !== 0) return; el.setPointerCapture(e.pointerId); from = { x: e.clientX, y: e.clientY, moved: false }; };
-      el.onpointermove = e => {
-        if (!from) return;
-        const dx = e.clientX - from.x, dz = e.clientY - from.y;
-        if (!from.moved && Math.hypot(dx, dz) < 5) return;
-        from.moved = true;
-        const x = Math.floor(mid[0] + dx / v.s), z = Math.floor(mid[2] + dz / v.s);
-        place(el, x + .5, z + .5);
-        where.textContent = `Teleport block to X ${x}, Z ${z}`;
-      };
-      el.onpointercancel = () => { from = null; draw(); };
-      el.onpointerup = e => {
-        e.stopPropagation();
-        const f = from; from = null;
-        if (!f) return;
-        if (!f.moved) return select();
-        const x = Math.floor(mid[0] + (e.clientX - f.x) / v.s), z = Math.floor(mid[2] + (e.clientY - f.y) / v.s), top = topAt(x, z);
-        if (!top) UI.toast('That spot is outside your saved world');
-        // On its own column it stays at its own height; anywhere else it sits on top of the ground there.
-        else moveGate(g.pos, [x, x === g.pos[0] && z === g.pos[2] ? g.pos[1] : top.y + 1, z]);
-        draw();
-      };
-      el.onclick = e => { if (e.detail === 0) select(); };
-      world.append(el);
-    }
-
     let pan = null;
     stage.onpointerdown = e => { stage.setPointerCapture(e.pointerId); pan = { x: e.clientX, y: e.clientY, vx: v.x, vz: v.z, moved: false }; };
     stage.onpointerleave = () => { over = null; tip.hidden = true; outline(); };
@@ -669,20 +557,12 @@
       draw();
     };
     stage.onpointercancel = () => { pan = null; };
-    // A click on the map, or Enter for the middle of it: a mob's spot, or an end of a teleport.
-    const press = (at, button) => {
-      if (tool === 'blocks') {
-        const p = at.map(Math.floor), top = topAt(...p);
-        if (!top) UI.toast('That spot is outside your saved world');
-        else choose(d, box, [p[0], top.y, p[1]], [p[0], top.y + 1, p[1]], button);
-        draw(); show();
-      } else { spot = at.map(round); M.sel = null; show(); }
-    };
+    // A click on the map, or Enter for the middle of it, is a mob's spot.
+    const press = at => { spot = at.map(round); M.sel = null; show(); };
     stage.onpointerup = e => {
-      if (pan && !pan.moved && (e.button === 0 || (e.button === 2 && tool === 'blocks'))) press(aimed(e), e.button);
+      if (pan && !pan.moved && e.button === 0) press(aimed(e));
       pan = null;
     };
-    stage.oncontextmenu = e => { if (tool === 'blocks') e.preventDefault(); };
     UI.mapControls(stage, v, { redraw: draw, drop: () => { pan = null; draw(); } });
     stage.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target === stage) press([v.x, v.z], e.shiftKey ? 2 : 0); });
 
@@ -692,40 +572,37 @@
     pick.onchange = () => {
       const t = all.find(t => t.key === pick.value);
       M.sel = t ? t.key : null; spot = null;
-      if (t) { v.x = t.pos[0]; v.z = t.pos[2]; draw(); }
+      if (t) { v.x = t.pos[0]; v.z = t.pos[2]; draw(); if (in3d) { M.look3 = [...t.pos, 30]; return UI.render(); } }
       show();
     };
     const filters = h('div', { className: 'wm-filters', role: 'group', 'aria-label': 'Show on the map' }, KINDS.map(([k, text]) =>
       h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: !M.hide.has(k), onchange: e => { e.target.checked ? M.hide.delete(k) : M.hide.add(k); UI.render(); } }), h('i', { className: `wm-swatch wm-k-${k}` }), text)));
     const tools = hasBlocks
-      ? toolRow(tool === '3d' ? M.back || 'blocks' : tool)
+      ? toolRow(tool)
       : h('div', { className: 'note wm-need' },
         h('p', {}, S.blocks ? 'Your save has no blocks for this dimension.' : 'Your zip has no .1 files, so there are no buildings to show. Decrypt your .0 and .1 files together with the bot and open that zip.'));
     draw(); show();
-    if (tool === '3d') {
-      // Reached from under the map, and goes back to whichever tool it was opened from.
-      const side = h('div', { className: 'card wm-panel' });
-      let view = null;
-      const list = () => side.replaceChildren(...blockPanel(d, box, () => view.wake?.()));
-      // Both views stay on the same spot: the 3D view opens where the flat map was, and the flat map comes back where the 3D view was.
-      const to = M.look3, top = to && topAt(Math.floor(to[0]), Math.floor(to[1])); M.look3 = null;
-      view = UI.world3d(S.blocks.world, d.id, d.id === 0 ? [L.SpawnX, L.SpawnY, L.SpawnZ] : [0, 64, 0], {
-        look: to && [to[0], top ? top.y + 1 : 64, to[1]],
-        extra: h('button', { type: 'button', onclick: () => { const at = UI.place3d(); if (at) { v.x = at[0]; v.z = at[1]; } UI.mapTool(M.back || 'move'); } }, 'Top view'),
-        edit: { box, pick: (hit, button) => { choose(d, box, hit.at, hit.at.map((n, i) => n + hit.face[i]), button); list(); },
-          gates: () => S.blocks.world.gateways(d.id).map(g => g.pos), move: moveGate },
-      });
-      list();
-      return h('div', {},
-        h('h1', {}, 'Map'), h('div', { className: 'row' }, UI.field('World', dim), UI.lidField(d.id)), tools,
-        h('p', { className: 'dim' }, 'Point at a block to outline it. Left click beside it for the start, right click for the end.'),
-        h('div', { className: 'wm' }, h('div', {}, view), side));
+    let solid = null;
+    if (in3d) {
+      const press = id => () => document.getElementById(id).click();
+      const picks = hit => { const next = hit.at.map((n, i) => n + hit.face[i]); spot = [next[0] + .5, next[2] + .5, next[1]]; M.sel = null; show(); UI.wake3d(); };
+      const pickMob = x => { M.sel = x.key; spot = null; show(); UI.wake3d(); return true; };
+      const edit = { panel, modes: UI.mapModes(tool), undo: press('undo'), redo: press('redo'), left: () => { if (panel.parentNode !== wm) wm.append(panel); },
+        bar: () => [h('p', { className: 'w3-now' }, 'Players and mobs')], keys: 'Left click: choose a player or mob   Right click: add one there   Backspace: delete',
+        clear: () => { const t = all.find(t => t.key === M.sel); if (t && !t.player) remove(d, t); },
+        box: { get from() { return spot && M.sel == null ? [Math.floor(spot[0]), spot[2], Math.floor(spot[1])] : null; }, to: null }, pick: picks, hit: () => {}, gates: () => [],
+        names: () => all.map(t => ({ name: t.title, icon: t.icon, pos: t.pos, key: t.key, chosen: t.key === M.sel, far: 128 })),
+        // A left click in full screen is for who stands there, a right click for the spot. Their settings open beside it.
+        choose: pickMob, onName: (x, button) => (button === 0 ? pickMob(x) : null), open: (hit, button) => { if (button !== 2) return false; picks(hit); return true; } };
+      const wm = { append: el => solid.parentNode?.append(el) };
+      solid = h('div', {}, UI.view3(d.id, edit));
     }
     return h('div', {},
       h('h1', {}, 'Map'),
       h('datalist', { id: 'items' }, PSE.catalog.items.map(v => h('option', { value: v }))),
-      h('div', { className: 'row' }, UI.field('World', dim), hasBlocks ? UI.lidField(d.id) : null, tool === 'blocks' ? null : UI.field('Find', pick)),
-      tool === 'blocks' ? null : filters, tools,
+      h('div', { className: 'row' }, UI.field('World', dim), hasBlocks ? UI.lidField(d.id) : null, UI.field('Find', pick)),
+      filters, tools,
+      in3d ? [h('div', { className: 'wm' }, solid, panel), below] : [
       h('div', { className: 'wm' },
         h('div', {},
           stage,
@@ -733,10 +610,10 @@
             h('button', { type: 'button', 'aria-label': 'Zoom in', onclick: () => zoom(1.5) }, '+'),
             h('button', { type: 'button', 'aria-label': 'Zoom out', onclick: () => zoom(1 / 1.5) }, '−'),
             h('button', { type: 'button', onclick: () => { Object.assign(v, fit(stage.clientWidth, stage.clientHeight)); draw(); } }, 'Show everything'),
-            hasBlocks ? h('button', { type: 'button', onclick: () => { M.back = tool; M.look3 = [v.x, v.z]; UI.mapTool('3d'); } }, '3D view') : null),
+            hasBlocks ? h('button', { type: 'button', onclick: () => { const top = topAt(Math.floor(v.x), Math.floor(v.z)); UI.solidMap([v.x, top ? top.y + 1 : 64, v.z, 60]); } }, '3D view') : null),
           finder, where,
           pic?.made ? h('ul', { className: 'gen-key' }, h('li', {}, h('i', { style: 'background:#22C55E' }), 'Generated by Legacy Forge')) : null),
-        panel), below);
+        panel), below]);
   }
   const { players, ...rest } = UI.pages;
   UI.pages = { players, map: ['World map', page], ...rest };

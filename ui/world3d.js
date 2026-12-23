@@ -45,6 +45,8 @@ uniform sampler2DArray tex, signs; uniform sampler2D mask; uniform int useMask; 
 uniform vec3 sun, sunColor, skyLight, sky; uniform float fogFrom, fogTo;
 // Where generators work: the middle of each ball and how far it reaches.
 uniform vec4 zones[8]; uniform int zoneCount;
+// Above 0 this is not built yet: how solid it looks.
+uniform float ghost;
 out vec4 frag;
 const vec3 N[7] = vec3[7](vec3(0,1,0), vec3(1,0,0), vec3(-1,0,0), vec3(0,0,1), vec3(0,0,-1), vec3(0,-1,0), vec3(0,1,0));
 const float SIDE[7] = float[7](1., .8, .8, .7, .7, .55, .95);
@@ -83,6 +85,7 @@ void main(){
     if (d < 0.) inside = max(inside, d > -.15 - vdepth * .002 ? .9 : .38);
   }
   c = mix(c, vec3(.95, .08, .08), inside);
+  if (ghost > 0.) { c = mix(c, vec3(.75, .9, 1.), .25); solid = min(solid, .9) * ghost; }
   frag = vec4(mix(c, sky, smoothstep(fogFrom, fogTo, vdepth)), solid);
 }`;
   // The wire cube that shows which block is meant.
@@ -94,10 +97,11 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
   const SIDES = [0, 1, 2].flatMap(axis => [0, 1].flatMap(end => [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]].flatMap(p => { const v = [...p]; v.splice(axis, 0, end); return v; })));
   const RINGS = [0, 1, 2].flatMap(axis => Array.from({ length: 64 }, (_, i) => [i, i + 1]).flat().flatMap(i => { const a = i / 32 * Math.PI, v = [.5 + Math.cos(a) / 2, .5 + Math.sin(a) / 2]; v.splice(axis, 0, .5); return v; }));
   const START = { yaw: .7, pitch: .65, dist: 150 };
-  const SHORTCUTS = [['F', 'Go to the box'], ['Arrows', 'Move the box'], ['Page Up, Page Down', 'Move the box up, down'], ['R', 'Turn'], ['Enter', 'Fill or place'], ['Ctrl+Z', 'Undo'], ['Ctrl+Y', 'Redo'],
-    ['Q, E', 'Camera down, up'], ['Shift+Arrows', 'Move the camera'], ['W, A, S, D', 'Turn the camera'], ['+, −', 'Zoom'], ['B', 'Before / after']];
+  const SHORTCUTS = [['F', 'Go to the box'], ['Arrows', 'Move the box'], ['Page Up, Page Down', 'Move the box up, down'], ['R', 'Turn'], ['Enter', 'Fill or place'], ['Backspace', 'Clear'], ['X', 'Remove the corners'], ['Ctrl+Z', 'Undo'], ['Ctrl+Y', 'Redo'],
+    ['Q, E', 'Camera down, up'], ['Shift+Arrows', 'Move the camera'], ['W, A, S, D', 'Turn the camera'], ['+, −', 'Zoom']];
+  // The keys that do the same whatever is being worked on.
+  const KEYS = '\nTab: all settings   Space: fly up   Shift: fly down   Ctrl or W twice: run to the crosshair   Ctrl+Z: undo   Ctrl+Y: redo   Esc: leave';
   const svg = (tag, attrs) => { const el = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); return el; };
-  const WHOLE = { x: 0, z: 0, pitch: 1, dist: 900 };
   // One fixed late-morning sun.
   const SUN = (v => v.map(x => x / Math.hypot(...v)))([.5, .866, .45]);
   const SKY = [.53, .72, .92], SUN_COLOR = [.52, .5, .44], SKY_LIGHT = [.62, .65, .7];
@@ -128,10 +132,13 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
   // A closed world takes its views, their workers and its built chunks with it.
   UI.drop3d = () => {
     for (const v of views.values()) v.drop();
-    views.clear(); pairs.clear(); PSE.mesh.forget();
+    views.clear(); PSE.mesh.forget();
   };
   // opts, for anything other than the Map tab: slot names the view, owner and key say when it has to be rebuilt, cam and dist place the camera.
   // The spot a view is looking at, as [x, z], or null when it is not up.
+  // Whether the one 3D view of the world fills the screen.
+  UI.wake3d = () => { const v = views.get('map'); v?.bar(); v?.wake(); };
+  UI.full3d = () => { const v = views.get('map'); return !!v && document.fullscreenElement === v.stage; };
   UI.place3d = (slot = 'map') => { const c = views.get(slot)?.cam; return c ? [c.x, c.z] : null; };
   const ALL = [[-1e6, -1e6], [1e6, 1e6]];
   // How high the blocks of this world are shown (see UI.lid). Only the opened save has a limit, not a building on its own.
@@ -142,11 +149,16 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     const slot = opts.slot || 'map', owner = opts.owner || world, home = { ...START, dist: opts.dist || START.dist };
     const key = dim + ':' + (opts.key ?? world.stamp());
     let live = views.get(slot);
-    // look: the place to turn to, when another map was moved there since this view was last up.
-    const turn = c => { if (opts.look && Math.hypot(c.x - opts.look[0], c.z - opts.look[2]) > 1) Object.assign(c, { fly: false, x: opts.look[0], y: opts.look[1], z: opts.look[2] }); return c; };
+    // look: the place to turn to, and from how far, when another map was moved there since this view was last up.
+    const turn = c => { const k = opts.look; if (k && (k[3] || Math.hypot(c.x - k[0], c.z - k[2]) > 1)) Object.assign(c, { fly: false, x: k[0], y: k[1], z: k[2] }, k[3] ? { dist: k[3] } : {}); return c; };
     // A view stays up when blocks change and only rebuilds the chunks that did.
     if (live && live.owner === owner && live.dim === dim && live.key !== key) live.refresh(key, world, opts.cam);
-    if (live && live.owner === owner && live.key === key) { if (opts.edit) { live.edit = opts.edit; live.bar(); } turn(live.cam); live.wake(); return live.el; }
+    if (live && live.owner === owner && live.key === key) {
+      if (opts.edit) { live.edit = opts.edit; live.bar(); }
+      turn(live.cam); live.wake();
+      // Taken out of the page it would stop filling the screen, so a page made meanwhile gets it only once it is left.
+      return document.fullscreenElement && live.stage === document.fullscreenElement ? h('div') : live.el;
+    }
     const same = live && live.owner === owner && live.dim === dim;
     let cam = opts.cam || turn(same ? live.cam : { x: start[0], y: start[1], z: start[2], ...home });
     live?.drop();
@@ -154,18 +166,17 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     const status = h('span', { className: 'dim', role: 'status' });
     const speedText = h('span', {}, '120');
     // With a bar, blocks can be edited in full screen: the mouse aims with a cross in the middle, or is let go to use the bar and the handles.
-    const tools = opts.edit?.bar ? h('div', { className: 'w3-tools', role: 'group', 'aria-label': 'Edit blocks' }) : null;
+    const tools = opts.edit?.bar ? h('div', { className: 'w3-tools', role: 'group', 'aria-label': 'Tools' }) : null;
     // Full screen has everything there is to build with: what to do with the view, the panel of the page, and the blocks in use.
     const button = (text, onclick) => h('button', { type: 'button', onclick }, text);
+    const keyText = h('p', { className: 'w3-keys' });
     const side = tools && h('div', { className: 'w3-side' }), menu = tools && h('div', { className: 'w3-menu' },
-      button('Build', () => grab()));
+      button('Continue', () => grab()));
     const stage = h('div', { className: 'w3-stage' }, cv, h('i', { className: 'w3-cross', 'aria-hidden': 'true' }), menu, side, h('div', { className: 'w3-foot' }, tools, tools
-      ? h('p', { className: 'w3-keys' }, 'E: blocks   Tab: all settings   Left click: break   Right click: place   Middle click: pick block   Wheel, 1-9: change block\nSpace: fly up   Shift: fly down   Ctrl: fly fast   R: first corner   F: second corner   Enter: fill\nCtrl+Z: undo   Ctrl+Y: redo   Arrows, Page Up, Page Down: move the box   T: turn   G: go to the box   Esc: leave')
-      : h('p', { className: 'w3-keys' }, 'W A S D to move   Mouse to look   Space up   Shift down   Arrows ↑ ↓ speed: ', speedText, opts.compare ? '   B before / after' : '', '   Esc to leave')));
+      ? keyText
+      : h('p', { className: 'w3-keys' }, 'W A S D to move   Mouse to look   Space up   Shift down   Arrows ↑ ↓ speed: ', speedText, '   Esc to leave')));
     const full = () => document.fullscreenElement === stage;
     const fullBtn = h('button', { type: 'button', onclick: () => {
-      // Building is done in the world as it is now, not as it was.
-      if (tools && live.now) return live.now();
       // Some browsers have no full screen for a part of a page.
       if (!stage.requestFullscreen) return UI.toast('Your browser would not open full screen');
       // The mouse is taken before going full screen: a browser gives it only right after a click, and opening full screen uses that click up.
@@ -177,18 +188,14 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     distanceBox.onchange = () => { distance = distanceBox.value; save('view3d-distance', distance); retune(); };
     const el = h('div', { className: 'w3' }, stage,
       h('div', { className: 'row w3-bar' }, fullBtn,
-        h('button', { type: 'button', onclick: () => { cam.fly = false; Object.assign(cam, { x: start[0], y: start[1], z: start[2], ...home }); paint(); } }, opts.whole || (opts.slot ? 'Reset view' : 'Back to spawn')),
-        opts.slot && !opts.whole ? null : h('button', { type: 'button', onclick: () => { cam.fly = false; Object.assign(cam, WHOLE); paint(); } }, 'See the whole map'),
-        opts.edit?.drag ? [['From above', 0, 1.5], ['From the front', 0, .08], ['From the side', Math.PI / 2, .08]].map(([text, yaw, pitch]) =>
-          h('button', { type: 'button', onclick: () => { cam.fly = false; Object.assign(cam, { yaw, pitch }); frame(); } }, text)) : null,
-        opts.extra || null, status),
+        h('button', { type: 'button', onclick: () => UI.flatMap() }, 'Top view'), status),
       h('div', { className: 'row w3-tune' }, UI.field('Render distance', distanceBox)),
-      opts.edit?.drag ? h('details', { className: 'w3-help' }, h('summary', {}, 'Shortcuts'), h('dl', {}, SHORTCUTS.flatMap(([key, text]) => [h('dt', {}, key), h('dd', {}, text)]))) : null);
+      tools ? h('details', { className: 'w3-help' }, h('summary', {}, 'Shortcuts'), h('dl', {}, SHORTCUTS.flatMap(([key, text]) => [h('dt', {}, key), h('dd', {}, text)]))) : null);
     // The knobs and arrows on the box, drawn over the picture.
-    const over = opts.edit?.drag ? svg('svg', { class: 'w3-handles', 'aria-hidden': 'true' }) : null;
+    const over = tools ? svg('svg', { class: 'w3-handles', 'aria-hidden': 'true' }) : null;
     if (over) stage.append(over);
     // What the holograms say, written over the picture where they float.
-    const floating = opts.edit?.names ? h('div', { className: 'w3-names', 'aria-hidden': 'true' }) : null;
+    const floating = tools ? h('div', { className: 'w3-names', 'aria-hidden': 'true' }) : null;
     if (floating) stage.append(floating);
     const gl = cv.getContext('webgl2', { antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
     if (!gl) { el.replaceChildren(h('p', { className: 'note' }, 'Your browser has 3D turned off, so this view cannot open. Try Chrome or Edge.')); return el; }
@@ -221,7 +228,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       multi = gl.getExtension('WEBGL_multi_draw');
       main = program(VS, FS); U = n => gl.getUniformLocation(main, n);
       // Asked for once: each asking makes a new object.
-      AT = Object.fromEntries(['tex', 'signs', 'mask', 'useMask', 'maskOrigin', 'maskSize', 'cam', 'sun', 'sunColor', 'skyLight', 'sky', 'fogFrom', 'fogTo', 'zones', 'zoneCount'].map(n => [n, U(n)]));
+      AT = Object.fromEntries(['tex', 'signs', 'mask', 'useMask', 'maskOrigin', 'maskSize', 'cam', 'sun', 'sunColor', 'skyLight', 'sky', 'fogFrom', 'fogTo', 'zones', 'zoneCount', 'ghost'].map(n => [n, U(n)]));
       gl.enable(gl.DEPTH_TEST);
       atlas = gl.createTexture();
       ready = false;
@@ -313,7 +320,10 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       gl.useProgram(line); gl.bindVertexArray(lines);
       gl.uniformMatrix4fv(L('cam'), false, view);
       const cube = (at, ink, grow, size = [1, 1, 1]) => { gl.uniform3fv(L('at'), at); gl.uniform3fv(L('ink'), ink); gl.uniform3fv(L('grow'), size.map(n => n * grow)); gl.drawArrays(gl.LINES, 0, CUBE.length / 3); };
+      // A shape that is not built yet can lie over the block pointed at, which is then seen through it.
+      if (ghost.drawn) gl.disable(gl.DEPTH_TEST);
       if (hover && (!cam.fly || aiming())) { cube(hover.at, [0, 0, 0], 1.008); cube(hover.at, [1, 1, 1], 1.03); }
+      gl.enable(gl.DEPTH_TEST);
       // A generator: red rings around where it works, and the block its items drop in filled in green, through walls as well.
       for (const z of zones) { gl.uniform3fv(L('at'), z.center.map(n => n - .5)); gl.uniform3fv(L('ink'), [1, .15, .15]); gl.uniform3fv(L('grow'), [z.range * 2, z.range * 2, z.range * 2]); gl.drawArrays(gl.LINES, (CUBE.length + SIDES.length) / 3, RINGS.length / 3); }
       gl.disable(gl.DEPTH_TEST);
@@ -340,7 +350,6 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       gl.bindVertexArray(null);
     }
     // The handles of the box: where they are in the world, and where that is on the screen.
-    // Switching between before and after in full screen leaves one full screen under the other, and leaving means both.
     const leave = async () => { try { while (document.fullscreenElement) await document.exitFullscreen(); } catch { /* already out */ } };
     const locked = () => document.pointerLockElement === cv;
     const aiming = () => !!(cam.fly && tools && locked());
@@ -351,13 +360,16 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     let resume = false, sprint = 0, tapped = 0;
     // After a window closes the mouse goes back to looking around, if that is what it did before.
     const regrab = () => { cv.focus({ preventScroll: true }); if (resume) { resume = false; grab(); } };
-    const inventory = () => { resume = locked(); if (resume) document.exitPointerLock(); tools.querySelector('.slot[aria-current=true]')?.click(); };
+    const inventory = () => { if (live.edit.stock) return live.edit.stock(); const slot = tools.querySelector('.slot[aria-current=true]'); if (!slot) return; resume = locked(); if (resume) document.exitPointerLock(); slot.click(); };
     const bar = () => {
       if (!tools || !full()) return;
       tools.replaceChildren(...live.edit.bar(regrab));
-      if (live.edit.panel && live.edit.panel.parentNode !== side) side.replaceChildren(live.edit.panel);
+      keyText.textContent = (live.edit.keys || '') + KEYS;
+      if (live.edit.panel && live.edit.panel.parentNode !== side) side.replaceChildren(live.edit.modes, live.edit.panel);
+      // The button that was in use may be gone, and the keys have to go on working.
+      if (!stage.contains(document.activeElement) && !document.querySelector('dialog[open]')) cv.focus({ preventScroll: true });
     };
-    const relock = () => { stage.classList.toggle('aiming', aiming()); keys.clear(); sprint = 0; hover = pointed = null; paint(); };
+    const relock = () => { if (held?.aim) release(false); stage.classList.toggle('aiming', aiming()); calm(); keys.clear(); sprint = 0; hover = pointed = null; paint(); };
     document.addEventListener('pointerlockchange', relock);
     let handles = [], held = null, pointed = null;
     const spot = (p, w, ht) => {
@@ -372,11 +384,12 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       const w = cv.clientWidth, ht = cv.clientHeight, zoom = Math.hypot(view[1], view[5], view[9]) * ht / 2, used = new Set();
       labels = [];
       for (const x of live?.edit?.names?.() || []) {
-        const at = [x.pos[0], x.pos[1] + 1.1, x.pos[2]], far = Math.hypot(...at.map((n, i) => n - eye[i])), p = far < Math.max(64, cam.fly ? 0 : cam.dist * 1.5) && spot(at, w, ht);
+        const at = [x.pos[0], x.pos[1] + 1.1, x.pos[2]], far = Math.hypot(...at.map((n, i) => n - eye[i])), p = far < Math.max(x.far || 64, cam.fly ? 0 : cam.dist * 1.5) && spot(at, w, ht);
         if (!p || p[0] < -400 || p[0] > w + 400 || p[1] < -50 || p[1] > ht + 50) continue;
         const key = x.name + '|' + x.pos.join();
         let el = tags.get(key);
-        if (!el) { tags.set(key, el = h('span', {}, UI.colored(x.name))); floating.append(el); }
+        if (!el) { tags.set(key, el = h('span', {}, x.icon ? UI.icon(x.icon) : null, UI.colored(x.name))); floating.append(el); }
+        el.classList.toggle('chosen', !!x.chosen);
         const size = Math.max(9, Math.min(120, zoom * .25 / far));
         el.style.fontSize = size + 'px'; el.style.transform = `translate(-50%,-50%) translate(${p[0]}px,${p[1]}px)`; el.style.zIndex = String(1000 - Math.round(far));
         used.add(key); labels.push({ x, el, far, spot: p, size });
@@ -386,17 +399,20 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       for (const q of labels) q.el.classList.toggle('on', q === on);
     }
     // The hologram in the middle of the picture, unless a block is in front of it.
-    const named = () => {
-      const x = cv.clientWidth / 2, y = cv.clientHeight / 2, { eye: from } = rayAt(null), wall = hover ? Math.hypot(...hover.at.map((n, i) => n + .5 - from[i])) - .9 : Infinity;
+    const named = e => {
+      const r = e && cv.getBoundingClientRect(), x = e ? e.clientX - r.left : cv.clientWidth / 2, y = e ? e.clientY - r.top : cv.clientHeight / 2, { eye: from } = rayAt(e), wall = hover ? Math.hypot(...hover.at.map((n, i) => n + .5 - from[i])) - .9 : Infinity;
       return labels.filter(q => q.far < wall && Math.abs(q.spot[1] - y) < q.size * .8 && Math.abs(q.spot[0] - x) < q.el.offsetWidth / 2 + 4).sort((a, b) => a.far - b.far)[0] || null;
     };
     function knobs() {
       if (!over) return;
-      const area = loose() && live.edit?.drag && live.edit.area(), w = cv.clientWidth, ht = cv.clientHeight;
+      const area = (loose() || aiming()) && live.edit?.drag && live.edit.area(), w = cv.clientWidth, ht = cv.clientHeight;
       handles = area ? PSE.handles.list(...area, cam.fly ? Math.max(12, Math.hypot(...eye.map((n, i) => n - (area[0][i] + area[1][i] + 1) / 2))) : cam.dist, live.edit.sides) : [];
+      // While the mouse looks around, the handle in the middle of the picture is the one a left click takes hold of.
+      for (const q of handles) q.spot = spot(q.at, w, ht);
+      if (aiming() && !held) { pointed = handles.length ? grabbed(null) : null; if (pointed) hover = null; }
       const parts = [], same = q => q && q.kind === held?.kind && q.axis === held.axis && q.side === held.side;
       for (const q of handles) {
-        const p = q.spot = spot(q.at, w, ht), from = q.from && spot(q.from, w, ht);
+        const p = q.spot, from = q.from && spot(q.from, w, ht);
         if (!p || (q.from && !from)) { q.spot = null; continue; }
         const name = `${q.kind} a${q.axis}${same(q) || (!held && pointed && q.kind === pointed.kind && q.axis === pointed.axis && q.side === pointed.side) ? ' on' : ''}`;
         if (q.kind === 'side') { parts.push(svg('rect', { class: name, x: p[0] - 7, y: p[1] - 7, width: 14, height: 14 })); continue; }
@@ -411,12 +427,19 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       over.replaceChildren(...parts);
     }
     const grabbed = e => {
-      const r = cv.getBoundingClientRect(), reach = e.pointerType === 'touch' ? 24 : 15;
+      const r = cv.getBoundingClientRect(), reach = !e ? 22 : e.pointerType === 'touch' ? 24 : 15, x = e ? e.clientX - r.left : r.width / 2, y = e ? e.clientY - r.top : r.height / 2;
       let best = null, d = reach;
-      for (const q of handles) { const n = q.spot ? Math.hypot(q.spot[0] - (e.clientX - r.left), q.spot[1] - (e.clientY - r.top)) : d; if (n < d) { d = n; best = q; } }
+      for (const q of handles) { const n = q.spot ? Math.hypot(q.spot[0] - x, q.spot[1] - y) : d; if (n < d) { d = n; best = q; } }
       return best;
     };
     const lined = (e, q) => { const { eye, dir } = rayAt(e); return PSE.handles.along(eye, dir, q.at, q.axis); };
+    // Takes the side or the box that is held along to where the pointer, or the middle of the picture, is.
+    function pull(e = null) {
+      const s = lined(e, held), H = PSE.handles;
+      if (s == null) return;
+      held.n = Math.round(s - held.start);
+      live.edit.drag(...(held.kind === 'side' ? H.resize(...held.area, held.axis, held.side, held.n) : H.shift(...held.area, held.axis, held.n)), false);
+    }
     // Puts the box in the middle of the view, big enough to work on.
     function frame() {
       const area = live.edit?.area?.();
@@ -441,7 +464,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     }
     function aim(e) {
       const { eye, dir } = rayAt(e);
-      return PSE.mesh.pick((x, y, z) => y >= 0 && y < 256 && (opts.ground || world).get(dim, x, y, z).id !== 0, eye, dir, e ? cam.dist + 1300 : 300);
+      return PSE.mesh.pick((x, y, z) => y >= 0 && y < 256 && world.get(dim, x, y, z).id !== 0, eye, dir, e ? cam.dist + 1300 : 300);
     }
     // What a placed block needs to turn the right way: where you look, and how far up the side of the block that is, 0 to 1.
     const met = hit => {
@@ -492,11 +515,11 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       for (const m of ovl.list) m.covered = n.get(at(m.x / size, m.z / size)) === overviewState.tiles.get(m.key.slice(1))?.chunks.size;
     }
     // Only what can show up is drawn: not what is behind or beside the camera, not faces turned away, not what the fog hides.
-    function drawMeshes(list, planes, far, glass) {
+    function drawMeshes(list, planes, far, glass, cam = view, from = eye) {
       for (let i = 0; i < list.length; i++) {
         const m = list[i];
         if (!m.seen || (glass && !m.glass)) continue;
-        const n = PSE.mesh.ranges(m.parts, planes, view, eye, far, glass, m.sight, m.box);
+        const n = PSE.mesh.ranges(m.parts, planes, cam, from, far, glass, m.sight, m.box);
         if (!n) continue;
         gl.bindVertexArray(m.vao);
         const drawn = PSE.mesh.drawn;
@@ -511,6 +534,69 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
         }
       }
       gl.bindVertexArray(null);
+    }
+    // What is not built yet: it is drawn see-through over the world, and is no part of it. Its meshes start at 0, 0, 0, so moving it needs no new ones.
+    const ghost = { s: null, key: '', set: null, todo: [], timer: 0, drawn: false }, ghostView = new Array(16), ghostEye = [0, 0, 0];
+    function drawGhost(far) {
+      const now = live?.edit?.ghost?.() || null;
+      ghost.drawn = !!now;
+      if (!now) { if (ghost.s) { clearTimeout(ghost.timer); ghost.s = null; ghost.key = ''; ghost.todo = []; clearGhost(); } return; }
+      const { s, at } = now, key = at + '|' + live.key;
+      if (s !== ghost.s) { ghost.s = s; ghost.key = key; clearGhost(); layGhost(at); }
+      // Moved, or something was built: what is in the world already is left out of it, once things rest.
+      else if (key !== ghost.key) { ghost.key = key; ghost.todo = []; clearTimeout(ghost.timer); ghost.timer = setTimeout(() => layGhost(at), 200); }
+      if (!ghost.set?.list.length) return;
+      for (let i = 0; i < 12; i++) ghostView[i] = view[i];
+      for (let i = 0; i < 4; i++) ghostView[12 + i] = view[i] * at[0] + view[4 + i] * at[1] + view[8 + i] * at[2] + view[12 + i];
+      for (let i = 0; i < 3; i++) ghostEye[i] = eye[i] - at[i];
+      const planes = PSE.mesh.planes(ghostView), list = ghost.set.list;
+      for (const m of list) m.seen = PSE.mesh.seen(planes, m.box);
+      gl.useProgram(main);
+      gl.uniformMatrix4fv(AT.cam, false, ghostView);
+      gl.uniform1i(AT.zoneCount, 0); gl.uniform1i(AT.useMask, 0); gl.uniform1f(AT.ghost, .55);
+      gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2);
+      // First only how near it is, so that just the front of it is seen, and not the inside.
+      gl.colorMask(false, false, false, false); drawMeshes(list, planes, far, false, ghostView, ghostEye); gl.colorMask(true, true, true, true);
+      gl.depthFunc(gl.LEQUAL); gl.depthMask(false);
+      gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+      drawMeshes(list, planes, far, false, ghostView, ghostEye);
+      drawMeshes(list, planes, far, true, ghostView, ghostEye);
+      gl.disable(gl.BLEND); gl.depthMask(true); gl.depthFunc(gl.LESS);
+      gl.disable(gl.POLYGON_OFFSET_FILL);
+      gl.uniform1f(AT.ghost, 0); gl.uniformMatrix4fv(AT.cam, false, view);
+    }
+    const clearGhost = () => { for (const m of [...ghost.set?.list || []]) ghost.set.drop(m.key, 0); };
+    // Built in columns of 16 by 16 between frames, as a building can be millions of blocks.
+    function layGhost(at) {
+      const { s } = ghost;
+      ghost.todo = [];
+      for (let x = 0; x < s.w; x += 16) for (let z = 0; z < s.l; z += 16) ghost.todo.push([x, z]);
+      const pump = () => {
+        if (dead || lost || ghost.s !== s) return;
+        for (const end = performance.now() + 12; ghost.todo.length && performance.now() < end;) layColumn(s, at, ...ghost.todo.shift());
+        paint();
+        if (ghost.todo.length) ghost.timer = setTimeout(pump, 0);
+      };
+      clearTimeout(ghost.timer); pump();
+    }
+    function layColumn(s, at, x0, z0) {
+      const w = 18, l = 18, blocks = new Uint16Array(w * s.h * l), data = new Uint8Array(w * s.h * l), y0 = Math.max(0, -at[1]), y1 = Math.min(s.h, 256 - at[1]);
+      const there = y1 > y0 && world.copy(dim, [at[0] + x0 - 1, at[1] + y0, at[2] + z0 - 1], [at[0] + x0 + 16, at[1] + y1 - 1, at[2] + z0 + 16]);
+      for (let y = y0; y < y1; y++) for (let z = 0; z < l; z++) {
+        const sz = z0 + z - 1;
+        if (sz < 0 || sz >= s.l) continue;
+        for (let x = 0; x < w; x++) {
+          const sx = x0 + x - 1;
+          if (sx < 0 || sx >= s.w) continue;
+          const o = (y * s.l + sz) * s.w + sx, id = s.blocks[o], q = ((y - y0) * l + z) * w + x;
+          if (!id || id > 511 || (there.blocks[q] === id && there.data[q] === s.data[o])) continue;
+          blocks[(y * l + z) * w + x] = id; data[(y * l + z) * w + x] = s.data[o];
+        }
+      }
+      const tiles = (s.tiles || []).filter(t => { const x = t.v.x?.v, z = t.v.z?.v; return x >= x0 - 1 && x <= x0 + 16 && z >= z0 - 1 && z <= z0 + 16; }).map(t => PSE.nbt.C({ ...t.v, x: PSE.nbt.I(t.v.x.v - x0 + 1), z: PSE.nbt.I(t.v.z.v - z0 + 1) }));
+      const m = PSE.mesh.build({ w, h: s.h, l, blocks, data, tiles }, { origin: [x0 - 1, 0, z0 - 1], tex: PSE.blockTextures, color: PSE.blockColor, sign }), key = x0 + ',' + z0;
+      ghost.set ||= PSE.stream.residency(gl, new PSE.stream.Ledger(1e12), { name: slot + ':ghost', rank: () => null });
+      if (m.count) ghost.set.put(key, 0, PSE.mesh.split(m.bytes), [x0, 0, z0, x0 + 16, s.h + 1, z0 + 16]); else ghost.set.drop(key, 0);
     }
     function draw(t) {
       if (!pace.due(t, drawnAt)) { requestAnimationFrame(draw); return; }
@@ -543,7 +629,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       gl.uniform3fv(AT.sky, SKY);
       const mist = pace.fog(reachNow(), cam.dist, cam.fly);
       gl.uniform1f(AT.fogFrom, mist.from); gl.uniform1f(AT.fogTo, mist.to);
-      if (aiming()) hover = aim(null);
+      if (aiming()) { if (held) pull(); hover = held ? null : aim(null); }
       zones = live?.edit?.zones?.(hover, aiming(), eye) || [];
       gl.uniform1i(AT.zoneCount, zones.length);
       if (zones.length) gl.uniform4fv(AT.zones, zones.flatMap(z => [...z.center, z.range]));
@@ -573,6 +659,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.depthMask(false);
       drawMeshes(glassOrder(), planes, mist.to, true);
       gl.disable(gl.BLEND); gl.depthMask(true);
+      drawGhost(mist.to);
       outline(view);
       knobs();
       writeNames();
@@ -597,7 +684,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     const hiddenNow = () => !cv.isConnected || el.hidden;
     // Glass blends in the order it is drawn: nearest first, as chosen when the view started. A chunk built again after a change goes behind.
     let change = 0, glassed = [], glassAt = -1;
-    const from = opts.whole ? { x: start[0], z: start[2] } : { x: cam.x, z: cam.z };
+    const from = { x: cam.x, z: cam.z };
     function glassOrder() {
       if (glassAt === res.version) return glassed;
       glassAt = res.version;
@@ -745,8 +832,12 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       lastScan.at = 0; scanTimer || (scanTimer = setTimeout(scan, 0));
     }
     let pivot = null, drag = null, speed = 120, flying = 0;
-    // As fast as in creative mode: 11 blocks a second, twice that after two quick taps of W, and 120 with Ctrl held.
-    const flySpeed = () => (keys.has('ControlLeft') || keys.has('ControlRight') ? 120 : sprint ? 22 : 11);
+    // As fast as in creative mode: 11 blocks a second, and 120 with Ctrl held or after two quick taps of W.
+    const flySpeed = () => (keys.has('Rush') || sprint ? 120 : 11);
+    // Ctrl is also the start of Ctrl+Z, so on its own it has to be held for a moment before it flies.
+    let rushing = 0;
+    const rush = () => { clearTimeout(rushing); if (!cam.fly || dead || !cv.isConnected) return; keys.add('Rush'); if (!flying) glide(performance.now()); };
+    const calm = () => { clearTimeout(rushing); keys.delete('Rush'); };
     const keys = new Set(), FLY_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'ShiftRight'];
     // Flying is the same camera with no distance to its target, so it starts and ends where you are looking from.
     function setFly(on) {
@@ -757,15 +848,16 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       if (!on) cam.pitch = Math.max(.08, cam.pitch);
       keys.clear(); paint();
     }
+    // What changed in full screen shows on the page once it is left.
+    const gone = () => { live.edit?.left?.(); if (UI.late) { UI.late = false; UI.render(); } };
     // Full screen is where you fly. Leaving it, by Esc or any other way, gives the normal camera back.
     const screened = () => {
-      // Before and after share the camera, so the one that takes over is flying already and only needs the panel.
-      if (full() === !!cam.fly) { if (!document.fullscreenElement) live.edit?.left?.(); return bar(); }
+      if (full() === !!cam.fly) { if (!document.fullscreenElement) gone(); return bar(); }
       setFly(full());
-      if (!full()) { if (held) release(false); settle(); if (locked()) document.exitPointerLock(); if (!document.fullscreenElement) live.edit?.left?.(); return; }
+      if (!full()) { if (held) release(false); settle(); if (locked()) document.exitPointerLock(); if (!document.fullscreenElement) gone(); return; }
       bar(); cv.focus({ preventScroll: true });
-      // Esc then closes an open window first, and Ctrl with W, which flies fast, does not close the page. Browsers that cannot do this leave full screen instead.
-      if (tools) navigator.keyboard?.lock?.(['Escape', ...[...'WASDEYZRFTG'].map(k => 'Key' + k), ...[...'123456789'].map(k => 'Digit' + k)])?.catch?.(() => {});
+      // Esc then closes an open window first, and Ctrl with W does not close the page. Browsers that cannot do this leave full screen instead.
+      if (tools) navigator.keyboard?.lock?.(['Escape', ...[...'WASDEXYZRFT'].map(k => 'Key' + k), ...[...'123456789'].map(k => 'Digit' + k)])?.catch?.(() => {});
       if (locked()) relock(); else grab();
     };
     stage.addEventListener('fullscreenchange', screened);
@@ -776,7 +868,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       flying = requestAnimationFrame(t1 => {
         flying = 0;
         if (dead || !cam.fly || !keys.size || !cv.isConnected) return;
-        PSE.mesh.fly(cam, keys, Math.min(.1, (t1 - t0) / 1000), tools ? flySpeed() : speed);
+        PSE.mesh.fly(cam, keys, Math.min(.1, (t1 - t0) / 1000), tools ? flySpeed() : speed, !!tools && (keys.has('Rush') || !!sprint));
         paint(); glide(t1);
       });
     }
@@ -786,8 +878,8 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       paint();
     };
     cv.addEventListener('mousemove', e => { if (document.pointerLockElement === cv) look(e.movementX, e.movementY, .0025); });
-    cv.onkeyup = e => { keys.delete(e.code); if (e.code === 'KeyW') sprint = 0; };
-    cv.onblur = () => { keys.clear(); settle(); };
+    cv.onkeyup = e => { if (/^Control/.test(e.code)) calm(); keys.delete(e.code); if (e.code === 'KeyW') sprint = 0; };
+    cv.onblur = () => { calm(); keys.clear(); settle(); };
     cv.oncontextmenu = e => e.preventDefault();
     cv.ondblclick = () => { if (!full()) fullBtn.click(); };
     // A middle button drag moves the map. Without this the page starts scrolling itself.
@@ -798,16 +890,23 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       if (first && e.pointerId !== first.id) {
         if (e.pointerType === 'touch' && drag?.touch && !drag.two && !cam.fly) {
           cv.setPointerCapture(e.pointerId);
-          drag.two = { id: e.pointerId, x: e.clientX, y: e.clientY }; drag.hold = null; hover = null;
+          drag.two = { id: e.pointerId, x: e.clientX, y: e.clientY }; hover = null;
           drag.on = under({ clientX: (drag.x + e.clientX) / 2, clientY: (drag.y + e.clientY) / 2 });
         }
         return;
       }
       if (cam.fly && locked()) {
+        // Held by the middle of the picture, a handle follows where you look and fly.
+        if (tools && e.button === 0 && !held && pointed) {
+          settle();
+          const start = lined(null, pointed);
+          if (start != null) { held = { ...pointed, aim: true, id: e.pointerId, start, area: live.edit.area(), n: 0, x: cv.clientWidth / 2, y: cv.clientHeight / 2 }; paint(); }
+          return;
+        }
         if (tools && e.button === 1) { const on = aim(null); if (on) { settle(); act(() => live.edit.sample?.(on.at)); } return; }
         const hit = tools && (e.button === 0 || e.button === 2) && aim(null);
         const tag = e.button !== 1 && named();
-        if (tag) { settle(); const opened = live.edit.onName(tag.x, e.button, regrab); if (opened) { resume = true; document.exitPointerLock(); } if (opened !== null) return; }
+        if (tag) { settle(); const opened = live.edit.onName?.(tag.x, e.button, regrab); if (opened) { resume = true; document.exitPointerLock(); } if (opened !== null) return; }
         if (hit) { settle(); if (live.edit.open?.(hit, e.button, regrab)) { resume = true; document.exitPointerLock(); return; } }
         if (hit) { settle(); act(() => live.edit.hit(met(hit), e.button)); }
         return;
@@ -822,9 +921,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       }
       if (cam.fly) { if (e.pointerType === 'mouse') grab(); else cv.focus({ preventScroll: true }); }
       // Pressing on a teleport block picks it up instead of turning the view.
-      let hold = null;
-      if (live.edit && !cam.fly && e.button === 0) { const at = aim(e)?.at; hold = at && live.edit.gates().find(p => p.every((n, i) => n === at[i])); }
-      cv.setPointerCapture(e.pointerId); drag = { id: e.pointerId, touch: e.pointerType === 'touch', x: e.clientX, y: e.clientY, fromX: e.clientX, fromY: e.clientY, button: e.button, pan: e.button !== 0 || e.shiftKey, hold }; };
+      cv.setPointerCapture(e.pointerId); drag = { id: e.pointerId, touch: e.pointerType === 'touch', x: e.clientX, y: e.clientY, fromX: e.clientX, fromY: e.clientY, button: e.button, pan: e.button !== 0 || e.shiftKey }; };
     const pan = (dx, dy) => {
       const k = cam.dist / cv.clientHeight * 1.1, cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
       cam.x -= (dx * cy - dy * sy) * k; cam.z -= (dx * sy + dy * cy) * k;
@@ -853,21 +950,17 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       const first = held || drag;
       if (first && e.pointerId !== first.id && e.pointerId !== drag?.two?.id) return;
       if (drag?.two) return pinch(e);
+      if (held?.aim) return;
       if (held) {
-        const s = lined(e, held), r = cv.getBoundingClientRect(), H = PSE.handles;
+        const r = cv.getBoundingClientRect();
         held.x = e.clientX - r.left; held.y = e.clientY - r.top;
-        if (s != null) {
-          held.n = Math.round(s - held.start);
-          live.edit.drag(...(held.kind === 'side' ? H.resize(...held.area, held.axis, held.side, held.n) : H.shift(...held.area, held.axis, held.n)), false);
-        }
+        pull(e);
         return paint();
       }
       pointed = over && !drag && loose() ? grabbed(e) : null;
       cv.classList.toggle('grip', !!pointed);
       if (pointed) { hover = null; return paint(); }
-      // While a teleport block is held, the outline shows where it will land.
-      if ((!drag || drag.hold) && live.edit && !cam.fly) { hover = aim(e); paint(); }
-      if (drag?.hold) return;
+      if (!drag && live.edit && !cam.fly) { hover = aim(e); paint(); }
       if (!drag || document.pointerLockElement === cv) return;
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       drag.x = e.clientX; drag.y = e.clientY;
@@ -888,10 +981,10 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       drag = null;
       // A click that did not turn or move the view chooses a block.
       if (!d || !live.edit || cam.fly || (d.button !== 0 && d.button !== 2)) return;
-      const moved = Math.hypot(e.clientX - d.fromX, e.clientY - d.fromY) > 4;
-      if (moved && !d.hold) return;
+      if (Math.hypot(e.clientX - d.fromX, e.clientY - d.fromY) > 4) return;
+      const tag = d.button === 0 && live.edit.choose && named(e);
+      if (tag) { act(() => live.edit.choose(tag.x)); return paint(); }
       const hit = aim(e);
-      if (moved) { if (hit) live.edit.move(d.hold, hit.at.map((n, i) => n + hit.face[i])); return paint(); }
       if (hit) { settle(); act(() => live.edit.pick(hit, d.button)); }
       paint();
     };
@@ -905,15 +998,16 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
         if (e.code === 'KeyE') { e.preventDefault(); if (!e.repeat) inventory(); return; }
         if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); if (e.repeat) return; if (locked()) document.exitPointerLock(); else grab(); return; }
       }
-      // The corners of the box. Also with Ctrl held to fly fast, where the browser would load the page again or search in it.
+      // The corners of the box. Also with Ctrl held, where the browser would load the page again or search in it.
       if (cam.fly && tools && (e.code === 'KeyR' || e.code === 'KeyF') && !e.metaKey && !e.altKey) { e.preventDefault(); const at = !e.repeat && locked() && aim(null); if (at) { settle(); act(() => live.edit.pick(at, e.code === 'KeyR' ? 0 : 2)); } return; }
-      if (cam.fly && tools && /^Digit[1-9]$/.test(e.code) && !e.metaKey && !e.altKey) { e.preventDefault(); live.edit.hold(e.code[5] - 1); return bar(); }
+      if (cam.fly && tools && /^Digit[1-9]$/.test(e.code) && !e.metaKey && !e.altKey) { e.preventDefault(); live.edit.hold?.(e.code[5] - 1); return bar(); }
       if (cam.fly && !tools && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); faster(e.key === 'ArrowUp' ? 1 : -1); return; }
       if (e.key === 'Escape' && full()) { leave(); return; }
-      if (e.code === 'KeyB' && live.toggle && !(tools && cam.fly) && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); live.toggle(); return; }
-      if (cam.fly && tools && /^Control/.test(e.code)) { keys.add(e.code); return; }
+      if (cam.fly && tools && /^Control/.test(e.code)) { if (!e.repeat) { clearTimeout(rushing); if (keys.size) rush(); else rushing = setTimeout(rush, 200); } return; }
+      if (cam.fly && tools && stepOf(e)) calm();
       if (cam.fly && FLY_KEYS.includes(e.code) && (tools || !e.ctrlKey) && !e.metaKey) {
         e.preventDefault(); keys.add(e.code);
+        if (tools && e.ctrlKey && !e.repeat) rush();
         // Two quick taps of W sprint, as in the game.
         if (e.code === 'KeyW' && !e.repeat) { if (e.timeStamp - tapped < 300) sprint = 1; tapped = e.timeStamp; }
         if (!flying) glide(performance.now());
@@ -922,12 +1016,15 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       if (cam.fly && !tools) return;
       const plain = !e.ctrlKey && !e.metaKey && !e.altKey, area = live.edit?.drag && live.edit.area();
       if (plain && !cam.fly && (e.code === 'KeyQ' || e.code === 'KeyE')) { cam.y = Math.max(0, Math.min(300, cam.y + (e.code === 'KeyE' ? 1 : -1) * Math.max(1, cam.dist * .05))); return paint(); }
+      const back = !held && live.edit && stepOf(e);
+      if (back && live.edit[back]) { e.preventDefault(); settle(); return act(live.edit[back]); }
+      if (live.edit?.clear && !held && plain && !e.repeat && e.key === 'Backspace') { e.preventDefault(); settle(); return act(live.edit.clear); }
+      if (live.edit?.reset && !held && plain && !e.repeat && e.code === 'KeyX') { e.preventDefault(); clearTimeout(resting); resting = 0; return act(live.edit.reset); }
+      if (live.edit?.go && !live.edit.drag && plain && !e.repeat && e.key === 'Enter') { e.preventDefault(); return act(live.edit.go); }
       if (live.edit?.drag && !held) {
-        const step = stepOf(e);
-        if (step) { e.preventDefault(); settle(); return act(live.edit[step]); }
-        // In full screen R and F are the corners, so there these two are on the keys beside them.
-        const [turnKey, goKey] = cam.fly ? ['KeyT', 'KeyG'] : ['KeyR', 'KeyF'];
-        if (plain && area && e.code === goKey) return frame();
+        if (plain && !cam.fly && area && e.code === 'KeyF') return frame();
+        // In full screen R is a corner, so there turning is on the key beside it.
+        const turnKey = cam.fly ? 'KeyT' : 'KeyR';
         if (plain && area && !e.repeat && (e.code === turnKey || e.key === 'Enter')) { e.preventDefault(); settle(); return act(e.key === 'Enter' ? live.edit.go : live.edit.turn); }
         const way = plain && !e.shiftKey && area && ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key] || { PageUp: 1, PageDown: -1 }[e.key]);
         if (way) {
@@ -958,7 +1055,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       if (!delta) return;
       // A notch of a wheel is one step. A touchpad sends many small amounts, which add up to the same.
       const steps = e.deltaMode ? Math.sign(delta) : Math.max(-1, Math.min(1, delta / 60));
-      if (cam.fly && tools) { notch += steps; if (Math.abs(notch) >= 1) { live.edit.hold(null, Math.sign(notch)); notch = 0; bar(); } return; }
+      if (cam.fly && tools) { notch += steps; if (Math.abs(notch) >= 1) { live.edit.hold?.(null, Math.sign(notch)); notch = 0; bar(); } return; }
       if (cam.fly) { faster(-steps); return; }
       if (held) return;
       // Zooms on what is under the pointer. While the wheel keeps turning that stays the same spot.
@@ -979,13 +1076,15 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       if (e.key === 'Escape') { e.preventDefault(); leave(); }
       // In a box to type in, E is a letter and Tab goes on to the next box. With Shift held Tab goes through everything.
       else if (e.target.matches('input:not([type=checkbox])')) return;
+      else if (e.code === 'KeyX') { e.preventDefault(); if (!e.repeat) live.edit.reset?.(); }
+      else if (e.key === 'Backspace') { e.preventDefault(); if (!e.repeat) live.edit.clear?.(); }
       else if (e.code === 'KeyE') { e.preventDefault(); inventory(); }
       else if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); grab(); }
     });
-    live = { owner, dim, key, cam, el, bar, full: () => fullBtn.click(),
+    live = { owner, dim, key, cam, el, stage, bar,
       tuned() { distanceBox.value = distance; lastScan.at = 0; paint(); }, edit: opts.edit || null, refresh, wake() { el.wake(); }, drop() {
-        dead = true; clearTimeout(lookTimer); clearTimeout(resting); document.removeEventListener('pointerlockchange', relock); document.removeEventListener('fullscreenchange', unscreened); chunks?.drop(); clearTimeout(scanTimer); clearTimeout(tileTimer); clearInterval(sweeper); land.drop();
-        res.dispose(); ovl.dispose();
+        dead = true; clearTimeout(lookTimer); clearTimeout(resting); clearTimeout(ghost.timer); document.removeEventListener('pointerlockchange', relock); document.removeEventListener('fullscreenchange', unscreened); chunks?.drop(); clearTimeout(scanTimer); clearTimeout(tileTimer); clearInterval(sweeper); land.drop();
+        res.dispose(); ovl.dispose(); ghost.set?.dispose();
         gl.getExtension('WEBGL_lose_context')?.loseContext();
       }, stats: () => ({ ...stats, reach: reachNow(), size: [cv.width, cv.height], resident: res.count(), residentBytes: res.bytes(), overviewTiles: ovl.count(), overviewBytes: ovl.bytes(), levels: [res.list.filter(m => m.level === 0).length, res.list.filter(m => m.level === 1).length], chunks: chunks?.stats(), lost, eye: eye.map(Math.round), hidden: hiddenNow() }) };
     views.set(slot, live);
@@ -1004,12 +1103,12 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     // The browser can take the graphics context away. Nothing on the card is valid then, and everything is made again when it is given back.
     cv.addEventListener('webglcontextlost', e => {
       e.preventDefault(); lost = true; stats.lostContext++;
-      res.lose(); ovl.lose(); chunks.lostScreen();
+      res.lose(); ovl.lose(); chunks.lostScreen(); ghost.set?.lose(); ghost.s = null;
     });
     cv.addEventListener('webglcontextrestored', () => {
       // Answers that came while there was no card went nowhere.
       res.lose(); ovl.lose(); chunks.lostScreen();
-      setup(); res.restore(gl); ovl.restore(gl);
+      setup(); res.restore(gl); ovl.restore(gl); ghost.set = null;
       lost = false;
       // The overview tiles are built again on the new context; level 0 and 1 come back from the cache for what the camera wants.
       for (const t of overviewState.tiles.values()) t.have = null;
@@ -1017,48 +1116,5 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       growOverview(); scan(); paint();
     });
     return el;
-  };
-  // Two views of the same spot with one camera, so switching between them only changes the blocks.
-  const pairs = new Map();
-  UI.beforeAfter = (id, world, { dim, paste, center, dist, key, jump, edit, stay, same }) => {
-    let p = pairs.get(id);
-    // "stay" keeps the camera where it is when the key changes, so edits do not throw the view back to the start.
-    // Another dimension is another place, so there it starts over.
-    if (p && p.world === world && p.dim === dim && p.key !== key && stay) p.key = key;
-    else if (!p || p.world !== world || p.dim !== dim || p.key !== key) pairs.set(id, p = { world, dim, key, side: p?.side || 'after', cam: { x: center[0], y: center[1], z: center[2], ...START, ...(stay ? { dist } : WHOLE) } });
-    const max = lidOf(world, dim);
-    key += '^' + max;
-    const view = (side, o) => UI.world3d(world.preview(dim, ...ALL, { ...o, max }), dim, center, { slot: id + ':' + side, owner: world, key, cam: p.cam, dist, whole: jump, edit, compare: true,
-      // A click goes to the ground, not to the building that is being placed, or it would climb on top of itself.
-      ground: paste || stay ? (max < 255 ? world.preview(dim, ...ALL, { max }) : world) : null });
-    const els = { before: view('before', paste ? {} : { original: true }), after: view('after', paste ? { paste } : {}) };
-    const toggles = () => { for (const side of ['before', 'after']) { const v = views.get(id + ':' + side); if (v) v.toggle = () => p.show(p.side === 'before' ? 'after' : 'before'); if (v && side === 'before') v.now = () => { p.show('after'); views.get(id + ':after').full(); }; } };
-    // Both views took in the change by themselves. Leaving them where they are keeps full screen on.
-    if (p.el && els.before.parentNode === p.el && els.after.parentNode === p.el) {
-      // The tabs coming or going would move the view out from under the pointer, so the page scrolls along with it.
-      const cv = p.tabs.hidden !== !!same && p.el.isConnected && !document.fullscreenElement && els[p.side].querySelector('canvas'), top = cv && cv.getBoundingClientRect().top;
-      if (cv) requestAnimationFrame(() => { if (cv.isConnected) scrollBy({ top: cv.getBoundingClientRect().top - top, behavior: 'instant' }); });
-      p.tabs.hidden = !!same; toggles(); return p.el;
-    }
-    const tabs = p.tabs = h('div', { className: 'row ba-tabs', hidden: !!same, role: 'group', 'aria-label': 'Before or after' });
-    const stageOf = side => els[side].querySelector('.w3-stage');
-    const show = side => {
-      const old = p.side, fs = document.fullscreenElement;
-      p.side = side;
-      els[side].hidden = false;
-      // In full screen the other side takes over the screen first, then the one left behind is hidden.
-      const carry = fs && old !== side && fs === stageOf(old);
-      const hideOthers = () => { for (const [k, el] of Object.entries(els)) el.hidden = k !== side; };
-      // A mouse that is held passes straight to the other view.
-      if (carry && document.pointerLockElement) stageOf(side).querySelector('canvas').requestPointerLock()?.catch?.(() => {});
-      if (carry) stageOf(side).requestFullscreen().then(hideOthers, hideOthers); else hideOthers();
-      tabs.replaceChildren(...[['before', 'Before'], ['after', 'After']].map(([k, text]) =>
-        h('button', { type: 'button', className: k === side ? 'primary' : '', 'aria-pressed': String(k === side), onclick: () => show(k) }, text)));
-      requestAnimationFrame(() => { const v = views.get(id + ':' + side); v?.wake(); if (carry) stageOf(side).querySelector('canvas')?.focus({ preventScroll: true }); });
-    };
-    p.show = show;
-    toggles();
-    show(p.side);
-    return (p.el = h('div', { className: 'ba' }, tabs, els.before, els.after));
   };
 })();

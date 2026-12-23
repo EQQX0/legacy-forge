@@ -2,7 +2,7 @@
 (() => {
   const PSE = globalThis.PSE, UI = PSE.ui, { h } = UI, S = UI.state, B = PSE.blockInfo, F = PSE.schematic;
   const DIMS = [{ id: 0, name: 'Overworld' }, { id: -1, name: 'Nether' }, { id: 1, name: 'The End' }];
-  const M = { open3d: {}, mode: 'import', dim: 0, s: null, from: null, file: '', at: null, air: false, box: null, y: null, name: 'my-building',
+  const M = { mode: 'import', builds: [], build: 0, dim: 0, s: null, from: null, file: '', at: null, air: false, box: null, y: null, name: 'my-building',
     slot: 0, shape: 'box', hollow: false, thick: 1, dir: 'y', empty: false, preview: true, mix: [{ id: 1, data: 0, pct: 100 }], pattern: 'streaks', length: 5, along: 'x', rise: 'y', seed: 1, edge: null, edged: false };
   const SHAPES = [['box', 'Box'], ['sphere', 'Sphere'], ['dome', 'Dome'], ['cylinder', 'Cylinder'], ['cone', 'Cone'], ['pyramid', 'Pyramid']];
   const WAYS = [['y', 'Up'], ['x', 'East-west'], ['z', 'North-south']];
@@ -45,6 +45,23 @@
     g.putImageData(img, 0, 0);
     return (m.top = cv);
   }
+  // A building seen from a corner, for its place in the bar. Big ones are drawn with only some of their blocks.
+  function fromCorner({ w, h: tall, l, blocks, data }) {
+    const k = Math.ceil(Math.max(w, tall, l) / 48), [a, b, c] = [w, tall, l].map(n => Math.ceil(n / k)), wide = (a + c) * 2, high = a + c + b * 2 + 1;
+    const cv = h('canvas', { width: wide, height: high }), g = cv.getContext('2d'), img = g.createImageData(wide, high);
+    // From the back to the front and from the bottom up, so what is nearer covers what is behind it.
+    for (let y = 0; y < b; y++) for (let z = 0; z < c; z++) for (let x = 0; x < a; x++) {
+      const o = (y * k * l + z * k) * w + x * k;
+      if (!blocks[o] || blocks[o] > 511) continue;
+      const rgb = PSE.blockColor(blocks[o], data[o]), left = (x - z + c - 1) * 2, top = x + z + (b - 1 - y) * 2;
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+        const light = j < 2 ? 1 : i < 2 ? .8 : .6, q = ((top + j) * wide + left + i) * 4;
+        if (top + j < high) { for (let n = 0; n < 3; n++) img.data[q + n] = rgb[n] * light; img.data[q + 3] = 255; }
+      }
+    }
+    g.putImageData(img, 0, 0);
+    return cv;
+  }
   // What a generator gives, how often, how close a player has to be and where it drops. set gets the new settings, and true while a number is still being typed.
   function generatorFields(get, set) {
     const L = GN.LIMITS, flat = [-L.side, L.side], put = (patch, late) => set(GN.clean({ ...get(), ...patch }), late);
@@ -65,14 +82,17 @@
   let pairs = [], unpaired = [];
   let owner = null;
   const MAX = 3e6;
-  const ids = new WeakMap();
-  let serial = 0;
-  const idOf = s => ids.get(s) || (ids.set(s, ++serial), serial);
   function counts(s) {
     const n = new Map();
     for (let i = 0; i < s.blocks.length; i++) if (s.blocks[i]) { const k = s.blocks[i]; n.set(k, (n.get(k) || 0) + 1); }
     return [...n].sort((a, b) => b[1] - a[1]);
   }
+  // Every building that was brought in stays at hand, and one of them is the one being placed. from: it is moved, not copied.
+  const SLOTS = 18;
+  const useBuild = i => { const b = M.builds[i] || {}; Object.assign(M, { build: i, s: b.s || null, file: b.file || '', from: b.from || null }); if (!b.s) M.at = null; };
+  const addBuild = (s, file, from = null) => { if (M.builds.length >= SLOTS) { UI.toast(`There is room for ${SLOTS} buildings. Delete one first.`); return false; } M.builds.push({ s, file, from }); M.at = null; useBuild(M.builds.length - 1); return true; };
+  const dropBuild = () => { M.builds.splice(M.build, 1); useBuild(Math.max(0, Math.min(M.build, M.builds.length - 1))); };
+  const turnBuild = n => { while (n--) M.s = F.rotate(M.s); M.builds[M.build].s = M.s; };
   const num = v => v.toLocaleString('en-US');
   const art = { bmp: null, name: '', size: 64, standing: true, s: null, v: 0 };
   function picturePanel(done) {
@@ -132,15 +152,14 @@
     const tabs = () => tools;
     const world = S.blocks?.world;
     if (!world) return h('div', {}, title, h('p', { className: 'note' }, 'Your zip has no .1 files, so there are no blocks to copy or place. Decrypt your .0 and .1 files together with the bot and open that zip.'));
-    if (owner !== world) { owner = world; Object.assign(M, { at: null, box: null, y: null, from: null }); }
+    if (owner !== world) { owner = world; M.builds = M.builds.filter(b => !b.from); useBuild(Math.min(M.build, Math.max(0, M.builds.length - 1))); Object.assign(M, { at: null, box: null, y: null }); }
     if (M.mode === 'picture') {
-      const panel = picturePanel((s, file) => { Object.assign(M, { s, file, at: null, from: null, mode: 'import' }); UI.mapTool('import'); });
+      const panel = picturePanel((s, file) => { if (addBuild(s, file)) UI.mapTool('import'); });
       // The converted picture, standing in 3D, when the 3D view is on.
       if (!shared.see3d || !art.s) return h('div', {}, title, tabs(), panel, art.s ? h('div', { className: 'row' }, h('button', { type: 'button', onclick: () => { shared.see3d = true; UI.render(); } }, '3D view')) : null);
       const s = art.s;
       return h('div', {}, title, tabs(), h('div', { className: 'wm' }, h('div', {}, UI.world3d(PSE.schematic.asWorld(s), 0, [s.w / 2, 1 + s.h / 3, s.l / 2],
-        { slot: 'building', owner: s, key: art.v, dist: Math.max(30, Math.max(s.w, s.h, s.l) * 1.9) }),
-        h('div', { className: 'row wm-zoom' }, h('button', { type: 'button', onclick: () => { shared.see3d = false; UI.render(); } }, 'Top view'))), panel));
+        { slot: 'building', owner: s, key: art.v, dist: Math.max(30, Math.max(s.w, s.h, s.l) * 1.9) })), panel));
     }
     const importing = M.mode === 'import', editing = M.mode === 'edit';
     const T = M, src = world;
@@ -162,21 +181,7 @@
     }).observe(stage);
     // Its size on the page, which is what everything is drawn and pointed at in.
     const size = () => (stage.clientWidth ? [stage.clientWidth, stage.clientHeight] : [640, 460]);
-    const panel = h('div', { className: 'card wm-panel b-panel' }), below = h('div', { className: 'b-below' }), compare = h('div', {});
-    const showCompare = () => {
-      const s = M.s, at = M.at;
-      // The before and after view lays a building over the world as it is, which would still show a moved one in its old place.
-      if (!importing || !s || !at || M.from || shared.see3d) return compare.replaceChildren();
-      const key = [M.dim, idOf(s), at, M.air].join('|');
-      if (M.placed === key + '|' + world.stamp()) return compare.replaceChildren(h('p', { className: 'note' }, 'This building is in your world now. The Export page shows your whole world before and after.'));
-      if (!M.open3d.compare) return compare.replaceChildren(closed('compare', 'Your world before and after', showCompare));
-      compare.replaceChildren(h('div', { className: 'card' }, h('h2', {}, 'Your world before and after'),
-        UI.beforeAfter('import', world, { dim: M.dim, jump: 'Go to the building', paste: { origin: [...at], s, air: M.air, reach: UI.reach() },
-          center: [at[0] + s.w / 2, at[1] + s.h / 3, at[2] + s.l / 2], dist: Math.max(50, Math.max(s.w, s.h, s.l) * 2), key: key + '|' + world.stamp() })));
-    };
-    // Drawing in 3D is heavy, so nothing is drawn until it is asked for. Once asked, it stays open.
-    const closed = (key, title, open) => h('div', { className: 'card' }, h('h2', {}, title),
-      h('button', { type: 'button', onclick: () => { M.open3d[key] = true; open(); } }, 'Show in 3D'));
+    const panel = h('div', { className: 'card wm-panel b-panel' }), below = h('div', { className: 'b-below' });
     // Under the map: what the building is made of. The 3D view lives on the map itself.
     let model = null;
     const showBlocks = s => {
@@ -311,29 +316,31 @@
     });
     const after = msg => {
       S.blocks.pictures = {}; if (msg) UI.toast(msg);
-      // Making the page again would end full screen, so there only this tool follows and the rest waits until it is left.
-      if (editing && in3d && document.fullscreenElement) { M.late = true; refresh(); } else UI.render();
+      // In full screen only this tool has to follow, and the page waits until it is left.
+      if (editing && UI.full3d()) { UI.late = true; refresh(); } else UI.render();
     };
 
     const site = () => h('a', { href: 'https://www.minecraft-schematics.com/', target: '_blank', rel: 'noopener noreferrer' }, 'minecraft-schematics.com');
     function importPanel() {
-      const pickFile = h('input', { type: 'file', accept: '.schematic,.schem,.litematic', hidden: true });
+      const pickFile = h('input', { type: 'file', accept: '.schematic,.schem,.litematic', multiple: true, hidden: true });
       pickFile.onchange = async () => {
-        const f = pickFile.files[0];
-        if (!f) return;
-        try {
+        let got = 0;
+        for (const f of pickFile.files) try {
           const s = await F.read(new Uint8Array(await f.arrayBuffer()));
           if (s.blocks.length > MAX) throw new Error(`That build is ${num(s.blocks.length)} blocks. The most this page takes is ${num(MAX)}.`);
-          M.s = s; M.file = f.name; M.from = null; refresh();
+          if (!addBuild(s, f.name)) break;
+          got++;
         } catch (e) { UI.toast(e.message); }
+        if (got) UI.render();
       };
       const out = [h('h2', {}, 'Import a building'),
-        h('button', { type: 'button', className: M.s ? '' : 'primary', onclick: () => pickFile.click() }, M.s ? 'Choose another file' : 'Choose a building file'), pickFile];
+        h('button', { type: 'button', className: M.s ? '' : 'primary', onclick: () => pickFile.click() }, M.s ? 'Add more buildings' : 'Choose building files'), pickFile,
+        M.builds.length > 1 ? h('div', { className: 'w3-hotbar b-builds' }, buildSlots(M.builds.length, null)) : null];
       if (!M.s) return [...out, h('p', {}, 'Use a building you exported here, or download one from ', site(), '.'), h('p', { className: 'dim' }, '.schematic, .schem and .litematic work. A .schem or .litematic is converted for the PS4 by itself, and scaled down if it is too big.'), h('p', { className: 'dim' }, 'Nothing changes in your world until you press Place.')];
       out.push(h('p', { className: 'b-file' }, M.file),
-        h('div', { className: 'row' }, h('button', { type: 'button', onclick: () => { M.s = F.rotate(M.s); refresh(); } }, 'Turn right'),
-          h('button', { type: 'button', onclick: () => { M.s = F.rotate(F.rotate(F.rotate(M.s))); refresh(); } }, 'Turn left'),
-          h('button', { type: 'button', className: 'danger', onclick: () => { M.s = null; M.at = null; M.from = null; refresh(); } }, M.from ? 'Cancel' : 'Delete')));
+        h('div', { className: 'row' }, h('button', { type: 'button', onclick: () => { turnBuild(1); refresh(); } }, 'Turn right'),
+          h('button', { type: 'button', onclick: () => { turnBuild(3); refresh(); } }, 'Turn left'),
+          h('button', { type: 'button', className: 'danger', onclick: () => { dropBuild(); refresh(); } }, M.from ? 'Cancel' : 'Delete')));
       const odd = M.s.converted?.unknown || [];
       if (odd.length) out.push(h('p', { className: 'note', role: 'status' }, `These blocks are not on the PS4, so they became stone: ${odd.slice(0, 8).join(', ')}${odd.length > 8 ? `, and ${odd.length - 8} more` : ''}.`));
       if (!M.at) return [...out, h('p', { className: 'note' }, M.from ? 'Now click the map where it should move to.' : 'Now click the map where it should go.')];
@@ -355,13 +362,13 @@
           h('button', { type: 'button', className: 'primary b-go', disabled: !!p.outside, onclick: () => {
             const from = M.from;
             // The building held here was copied from the world, so it is only good while that stays as it was.
-            if (from && from.stamp !== world.stamp()) { M.from = M.s = M.at = null; refresh(); return UI.toast('The world has changed. Pick the building again.'); }
+            if (from && from.stamp !== world.stamp()) { dropBuild(); M.at = null; refresh(); return UI.toast('The world has changed. Pick the building again.'); }
             try {
               const options = { air: M.air, reach: UI.reach() };
               if (from ? !world.move(from.dim, from.a, from.b, M.dim, M.at, M.s, options) : !world.paste(M.dim, M.at, M.s, options)) return UI.toast('Nothing to place there');
             } catch (e) { return UI.toast(e.message); }
-            if (from) { M.from = M.s = M.at = null; return after(`Building moved: ${num(p.placed)} blocks`); }
-            M.placed = [M.dim, idOf(M.s), M.at, M.air].join('|') + '|' + world.stamp();
+            if (from) { M.at = null; dropBuild(); return after(`Building moved: ${num(p.placed)} blocks`); }
+            built();
             after(`Building placed: ${num(p.placed)} blocks`);
           } }, M.from ? 'Move building' : 'Place building')));
       return out;
@@ -390,15 +397,16 @@
       const name = h('input', { value: M.name });
       name.oninput = () => { M.name = name.value; };
       out.push(UI.field('File name', name),
-        h('button', { type: 'button', className: 'primary', disabled: !total, onclick: async () => {
+        h('button', { type: 'button', className: 'primary b-go', disabled: !total, onclick: async () => {
           UI.download(await F.write(cut), (M.name.trim().replace(/[\\/:*?"<>|]+/g, '-') || 'building') + '.schematic');
           UI.toast('Building downloaded');
         } }, 'Export building'));
       // Move takes it out when it is put down. Cut takes it out now and holds on to it.
-      const hold = (file, from) => { Object.assign(M, { s: cut, file, at: null, from, mode: 'import' }); UI.mapTool('import'); };
+      const hold = (file, from) => { if (addBuild(cut, file, from)) UI.mapTool('import'); };
       out.push(h('div', { className: 'row' },
         h('button', { type: 'button', disabled: !total, onclick: () => hold('Building to move', { dim: T.dim, a, b, stamp: world.stamp() }) }, 'Move'),
         h('button', { type: 'button', className: 'danger', disabled: !total, onclick: () => {
+          if (M.builds.length >= SLOTS) return UI.toast(`There is room for ${SLOTS} buildings. Delete one first.`);
           try { world.fill(T.dim, a, b, 0, 0); } catch (e) { return UI.toast(e.message); }
           S.blocks.pictures = {};
           UI.toast(`Cut ${num(total)} blocks`);
@@ -470,7 +478,7 @@
       });
       sum();
       const blocks = group(h('h3', {}, 'Blocks'), h('div', { className: 'b-mixes' }, rows), many && h('div', { className: 'row b-total' }, total, fix),
-        h('div', { className: 'row' }, button('Add blocks', () => UI.chooseBlocks(whole)),
+        h('div', { className: 'b-same' }, button('Add blocks', () => UI.chooseBlocks(whole)),
           button('Use blocks from this box', () => { const got = PSE.shapes.shares(cut, kindOf).filter(x => !lone(x)); if (got.length) even(got); M.mix = [...got, ...mix.filter(lone)]; refresh(); }, { disabled: !there.size })));
       // The settings of the generator in hand, or else of the first one there is.
       const gen = mix[M.slot]?.gen ? mix[M.slot] : mix.find(x => x.gen);
@@ -504,8 +512,7 @@
         // A chunk has only so much room, and a fill that would not fit changes nothing.
         try { n = world.fill(T.dim, a, b, id, 0, only, m.s); } catch (e) { return UI.toast(e.message); }
         if (!n) return UI.toast('Nothing to change there');
-        // What was just filled is in the world now, so it does not have to be shown over it.
-        M.done = id == null && !only ? [m.key, a, world.stamp()].join('|') : null;
+        if (id == null) built();
         after(`${verb} ${num(n)} blocks`);
       };
       // Alike things sit together, and every button is at the bottom.
@@ -516,7 +523,7 @@
           button('Replace', () => run('Replaced', null, kinds()), { disabled: !cut }),
           button('Undo', undoLast, { disabled: !world.edits() && !mine(), title: 'Ctrl+Z, in the 3D view' }),
           button('Redo', redoLast, { disabled: !world.redos() && !mineBack(), title: 'Ctrl+Y, in the 3D view' }),
-          button('Clear', () => run('Cleared', 0), { className: 'danger b-clear', disabled: !cut }))];
+          button('Clear', () => run('Cleared', 0), { className: 'danger b-clear', disabled: !cut, title: 'Backspace, in the 3D view' }))];
     }
     const in3d = !!shared.see3d, wm = h('div', { className: 'wm' });
     const corners = () => T.box && T.y && [[Math.min(T.box[0], T.box[2]), T.y[0], Math.min(T.box[1], T.box[3])], [Math.max(T.box[0], T.box[2]), T.y[1], Math.max(T.box[1], T.box[3])]];
@@ -524,13 +531,20 @@
     function previewed() {
       const c = editing && M.preview && solids().length && corners();
       if (!c || c[0].some((n, i) => n > c[1][i]) || c[1].reduce((t, n, i) => t * (n - c[0][i] + 1), 1) > MAX) return null;
-      return M.done === [shaped(c).key, c[0], world.stamp()].join('|') ? null : c;
+      return c;
     }
     // Typing and sliding wait a moment before the shape is made again.
     let waiting = 0;
     const soon = () => { clearTimeout(waiting); waiting = setTimeout(() => { if (panel.isConnected) { draw(); show3(); } }, 200); };
     const holder = h('div', {});
-    const show3 = () => { if (!in3d || !editing) return; const el = view3(); if (holder.firstChild !== el) holder.replaceChildren(el); };
+    // The shape that is not in the world yet. It goes along with the box while that is moved.
+    let shown = null;
+    const ghost = () => {
+      if (importing) return M.s && M.at ? { s: M.s, at: M.at } : null;
+      const c = shown && corners();
+      return c ? { s: shown.s, at: c[1].every((n, i) => n - c[0][i] === shown.size[i]) ? c[0] : shown.at } : null;
+    };
+    const show3 = () => { if (!in3d) return; const c = previewed(); shown = c && { s: shaped(c).s, at: c[0], size: c[1].map((n, i) => n - c[0][i]) }; const el = view3(); if (holder.firstChild !== el && !(holder.firstChild && UI.full3d())) holder.replaceChildren(el); };
     // Left click puts one corner on the block, right click the other.
     const clicked = { from: null, to: null };
     const choose = (at, button) => {
@@ -553,22 +567,27 @@
       if (end) refresh();
     };
     const paired = (list, a, b) => list.some(([x, y]) => x === a && y === b);
+    // What is built needs its box no more, so the corners go. Undoing it brings them back, to try again.
+    const PLACE = ['box', 'y', 'ends', 'at'], unplace = () => { for (const k of PLACE) M[k] = null; };
+    const built = () => { M.last = { time: world.lastEdit(), spot: PLACE.map(k => M[k]) }; unplace(); };
     // Whether the last thing done, or the last thing undone, is a hologram.
     const mine = () => paired(pairs, null, S.session.lastEdit()) && S.session.lastEdit() >= world.lastEdit();
     const mineBack = () => paired(unpaired, null, S.session.lastUndo()) && (!world.redos() || S.session.lastUndo() > world.lastUndo());
     const undoLast = () => {
       if (mine()) { const label = S.session.undo(); unpaired.push([null, S.session.lastUndo()]); return after('Undid: ' + label); }
       if (!world.edits()) return;
-      const two = paired(pairs, world.lastEdit(), S.session.lastEdit());
+      const two = paired(pairs, world.lastEdit(), S.session.lastEdit()), last = M.last?.time === world.lastEdit() && !M.box && !M.at && M.last;
       world.undo();
+      if (last) { PLACE.forEach((k, i) => { M[k] = last.spot[i]; }); last.undone = world.lastUndo(); }
       if (two) { S.session.undo(); unpaired.push([world.lastUndo(), S.session.lastUndo()]); }
       after('Undid the last block change');
     };
     const redoLast = () => {
       if (mineBack()) { const label = S.session.redo(); pairs.push([null, S.session.lastEdit()]); return after('Redid: ' + label); }
       if (!world.redos()) return;
-      const two = paired(unpaired, world.lastUndo(), S.session.lastUndo());
+      const two = paired(unpaired, world.lastUndo(), S.session.lastUndo()), again = M.last?.undone && M.last.undone === world.lastUndo();
       world.redo();
+      if (again) { M.last.time = world.lastEdit(); unplace(); }
       if (two) { S.session.redo(); pairs.push([world.lastEdit(), S.session.lastEdit()]); }
       after('Redid the last block change');
     };
@@ -601,6 +620,22 @@
       else { const w = wholeMix(); M.slot = M.mix.length; return w.set([...w.blocks, { ...got }]); }
       refresh();
     };
+    // The buildings at hand. An empty place brings in more of them.
+    const buildSlots = (n, back) => Array.from({ length: n }, (_, i) => {
+      const b = M.builds[i], el = h('button', { type: 'button', className: 'slot', 'aria-current': String(!!b && i === M.build), 'aria-label': b ? `Building ${i + 1}: ${b.file}` : 'Add a building', onclick: () => {
+        if (!b) return panel.querySelector('input[type=file]').click();
+        useBuild(i); refresh(); UI.wake3d(); back?.();
+      } });
+      if (b) {
+        if (b.look?.s !== b.s) b.look = { s: b.s, cv: fromCorner(b.s) };
+        const top = b.look.cv, k = 40 / Math.max(top.width, top.height), cv = h('canvas', { width: 40, height: 40 }), g = cv.getContext('2d');
+        g.imageSmoothingEnabled = k < 1; g.drawImage(top, (40 - top.width * k) / 2, (40 - top.height * k) / 2, top.width * k, top.height * k); el.append(cv);
+      }
+      UI.nameTip(el, b?.file || 'Add a building');
+      return el;
+    });
+    const buildBar = back => [h('p', { className: 'w3-now', role: 'status' }, M.s ? `${M.file}  ${[M.s.w, M.s.h, M.s.l].join(' x ')}` : label), h('div', { className: 'w3-hotbar' }, buildSlots(Math.max(9, Math.min(SLOTS, M.builds.length + 1)), back))];
+    const holdBuild = (to, by) => { const n = M.builds.length, i = by ? (M.build + by + n) % (n || 1) : to; if (n && i < n && i !== M.build) { useBuild(i); refresh(); } };
     const slotCount = () => Math.max(9, Math.min(18, M.mix.length + 1));
     // The wheel goes round the hotbar, and a number goes to its slot.
     const hold = (to, by) => { const was = M.mix[M.slot]?.gen; M.slot = by ? (M.slot + by + slotCount()) % slotCount() : to; if (was !== M.mix[M.slot]?.gen) refresh(); };
@@ -621,11 +656,9 @@
       if (id === 144) return world.tileBlock(T.dim, p, now, d, 'minecraft:skull', { SkullType: N.B(kind), Rot: N.B(d === 1 ? PSE.placing.headTurn(at.look) : 0), ExtraType: N.Str('') });
       return world.tileBlock(T.dim, p, now, d, 'minecraft:banner', { Base: N.I(kind), Type: N.I(0), Patterns: N.List(0, []) });
     };
-    // Changes the block at p by hand. The shape waiting in the box would cover what was just done, so it is shown again only once it changes.
+    // Changes the block at p by hand.
     const byHand = (p, change) => {
-      const c = corners(), was = c && previewed(), inside = c && p.every((n, i) => n >= c[0][i] && n <= c[1][i]);
       try { if (!change()) { UI.toast('That spot is outside your saved world'); return false; } } catch (e) { UI.toast(e.message); return false; }
-      if (c && (inside || !was) && c[1].reduce((t, n, i) => t * (n - c[0][i] + 1), 1) <= MAX) M.done = [shaped(c).key, c[0], world.stamp()].join('|');
       return true;
     };
     // Puts the comment above the teleport block that was just changed. Empty takes it away.
@@ -747,7 +780,7 @@
     };
     // A quarter turn: of the building, of a shape that can lie down, or else of the box around its middle.
     const turn = () => {
-      if (importing) { M.s = F.rotate(M.s); return UI.render(); }
+      if (importing) { turnBuild(1); return refresh(); }
       if (editing && M.shape === 'cylinder') { const ways = ['y', 'x', 'z']; M.dir = ways[(ways.indexOf(M.dir) + 1) % ways.length]; return refresh(); }
       // Rounded one way going and the other way back, so turning again and again does not creep.
       const [a, b] = corners(), w = b[0] - a[0], l = b[2] - a[2], near = w > l ? Math.floor : Math.ceil, x = near((a[0] + b[0] - l) / 2), z = near((a[2] + b[2] - w) / 2);
@@ -770,22 +803,16 @@
       const spot = placing && on && !known.list.some(g => g.pos.every((n, i) => n === on.at[i])) && on.at.map((n, i) => n + on.face[i]);
       return spot ? [GN.reach(gen, spot), ...near] : near;
     };
-    const view3 = () => {
-      const edit = { box: clicked, area: footprint, gates: () => [], pick: pick3, sides: !importing, drag: dragBox, undo: undoLast, redo: redoLast, go: () => panel.querySelector('.b-go')?.click(), turn, zones, names, onName, bar: editing ? hotbar : null, panel, sample, hold, hit, open, left: () => { picking = null; if (panel.parentNode !== wm) wm.append(panel); if (M.late) { M.late = false; UI.render(); } } };
-      const placed = importing && M.s && M.at && !M.from;
-      const center = placed ? [M.at[0] + M.s.w / 2, M.at[1] + M.s.h / 3, M.at[2] + M.s.l / 2]
-        : T.box && T.y ? [(T.box[0] + T.box[2]) / 2, T.y[0], (T.box[1] + T.box[3]) / 2] : [v.x, 64, v.z];
-      // Before and after: the building laid over the world, or the world as it was opened. Press B in full screen to switch.
-      if (placed) return UI.beforeAfter('import3d', world, { dim: T.dim, edit, paste: { origin: [...M.at], s: M.s, air: M.air, reach: UI.reach() }, center, stay: true, dist: Math.max(50, Math.max(M.s.w, M.s.h, M.s.l) * 2),
-        key: [T.dim, idOf(M.s), M.at, M.air, world.stamp()].join('|') });
-      // While editing it is always the same view, so the camera stays put: first the shape laid over the world, then the world as it was opened next to how it is now.
-      if (editing) {
-        const c = previewed(), m = c && shaped(c);
-        return UI.beforeAfter('edit3d', world, { dim: T.dim, edit, center, dist: Math.max(60, ...(c ? c[1].map((n, i) => (n - c[0][i] + 1) * 2) : [])), stay: true, same: !c && !world.edits(), paste: c ? { origin: c[0], s: m.s } : null,
-          key: [T.dim, world.stamp(), c ? m.key + c[0] : ''].join('|') });
-      }
-      return UI.world3d(world, T.dim, center, { slot: 'edit', dist: 60, edit });
-    };
+    const BOX = 'Hold left click on a handle: size or move   Arrows, Page Up, Page Down: move   T: turn';
+    const KEYS = { edit: 'E: blocks   Left click: break   Right click: place   Middle click: pick block   Wheel, 1-9: change block\nR: first corner   F: second corner   X: remove corners   Enter: fill   Backspace: clear\n' + BOX,
+      import: 'E: add buildings   Right click: put it there   Wheel, 1-9: change building   Enter: place   Backspace: take back\n' + BOX.replace('size or move', 'move'),
+      export: 'R: first corner   F: second corner   X: remove corners   Enter: export\n' + BOX };
+    const label = importing ? 'Add a building' : 'Copy a building';
+    const view3 = () => UI.view3(T.dim, { box: clicked, area: footprint, gates: () => (editing ? world.gateways(T.dim).map(g => g.pos) : []), pick: pick3, sides: !importing, drag: dragBox, undo: undoLast, redo: redoLast, reset: () => { if (footprint()) { unplace(); refresh(); } }, go: () => panel.querySelector('.b-go')?.click(), turn, zones, names, onName, ghost,
+      bar: editing ? hotbar : importing ? buildBar : () => [h('p', { className: 'w3-now' }, label)], modes: UI.mapModes(M.mode), panel, keys: KEYS[M.mode], ...(editing ? { clear: () => panel.querySelector('.b-clear')?.click(), sample, hold, open, hit } : importing ? { hit: pick3, hold: holdBuild, stock: () => panel.querySelector('input[type=file]').click(), clear: () => { M.at = null; refresh(); } } : { hit: pick3 }),
+      left: () => { picking = null; if (panel.parentNode !== wm) wm.append(panel); } });
+    // Where the 3D view opens: at what is being worked on, or where the flat map was.
+    const spot3 = () => { const f = footprint(); if (!f) return [v.x, Math.max(0, topAt(Math.floor(v.x), Math.floor(v.z))) + 1, v.z, 60]; const [a, b] = f; return [...a.map((n, i) => (n + b[i] + 1) / 2), Math.max(50, ...b.map((n, i) => (n - a[i] + 1) * 2))]; };
     const nameOf = el => el.getAttribute('aria-label') || el.closest('label')?.textContent || el.textContent;
     function refresh() {
       const had = panel.contains(document.activeElement) ? nameOf(document.activeElement) : null;
@@ -796,7 +823,6 @@
       const c = corners(), [a, b] = (PSE.handles.spans(T.ends, c) ? T.ends : c) || [];
       Object.assign(clicked, { from: a || null, to: b || null });
       showBlocks(in3d ? null : importing ? M.s : cut);
-      showCompare();
       draw(); show3();
     }
     const dim = UI.select(dims, T.dim);
@@ -804,15 +830,15 @@
     refresh();
     wm.append(
         h('div', {},
-          in3d ? (editing ? holder : view3()) : stage,
-          h('div', { className: 'row wm-zoom' },
-            in3d ? null : [h('button', { type: 'button', 'aria-label': 'Zoom in', onclick: () => zoom(1.5) }, '+'),
-              h('button', { type: 'button', 'aria-label': 'Zoom out', onclick: () => zoom(1 / 1.5) }, '−')],
-            h('button', { type: 'button', onclick: () => { shared.see3d = !shared.see3d; UI.render(); } }, in3d ? 'Top view' : '3D view'))),
+          in3d ? holder : stage,
+          in3d ? null : h('div', { className: 'row wm-zoom' },
+            h('button', { type: 'button', 'aria-label': 'Zoom in', onclick: () => zoom(1.5) }, '+'),
+              h('button', { type: 'button', 'aria-label': 'Zoom out', onclick: () => zoom(1 / 1.5) }, '−'),
+            h('button', { type: 'button', onclick: () => UI.solidMap(spot3()) }, '3D view'))),
         panel);
     return h('div', {}, title,
       tabs(),
       dims.length ? h('div', { className: 'row' }, UI.field('World', dim), UI.lidField(T.dim)) : null,
-      wm, compare, below);
+      wm, below);
   }
 })();
