@@ -514,7 +514,7 @@
         // A chunk has only so much room, and a fill that would not fit changes nothing.
         try { n = world.fill(T.dim, a, b, id, 0, only, m.s); } catch (e) { return UI.toast(e.message); }
         if (!n) return UI.toast('Nothing to change there');
-        if (id == null) built();
+        built();
         after(`${verb} ${num(n)} blocks`);
       };
       // Alike things sit together, and every button is at the bottom.
