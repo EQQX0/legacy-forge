@@ -68,10 +68,10 @@ test('W flies the way you look, S back, A and D to the sides', () => {
   assert.deepEqual(fly(0, ['KeyD']), [10, 50, 0]);
   assert.deepEqual(fly(Math.PI / 2, ['KeyW']), [10, 50, 0]);
 });
-test('running goes to where the camera looks, ahead without a key for it', () => {
+test('running goes to where the camera looks', () => {
   const run = (pitch, keys) => { const c = { x: 0, y: 50, z: 0, yaw: 0, pitch }; PSE.mesh.fly(c, new Set(keys), 1, 10, true); return [c.x, c.y, c.z].map(n => Math.round(n) + 0); };
-  assert.deepEqual(run(0, []), [0, 50, -10]);
-  assert.deepEqual(run(Math.PI / 2, []), [0, 40, 0], 'looking straight down');
+  assert.deepEqual(run(0, ['KeyW']), [0, 50, -10]);
+  assert.deepEqual(run(Math.PI / 2, ['KeyW']), [0, 40, 0], 'looking straight down');
   assert.deepEqual(run(-Math.PI / 6, ['KeyW']), [0, 55, -9], 'looking up');
   assert.deepEqual(run(-Math.PI / 6, ['KeyS']), [0, 45, 9]);
   assert.deepEqual(run(.5, ['KeyD']), [10, 50, 0], 'to the side it stays level');

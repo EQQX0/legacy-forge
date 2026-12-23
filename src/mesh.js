@@ -853,11 +853,11 @@
   }
   const visible = (m, box) => seen(planes(m, new Float64Array(24)), box);
   // Moves a flying camera for dt seconds, by the keys that are held: WASD along the ground, Space up, Shift down.
-  // Running goes to where the camera looks, up and down as well, and ahead without a key for it.
+  // Running goes to where the camera looks, up and down as well.
   function fly(cam, keys, dt, speed, run = false) {
     const on = k => (keys.has(k) ? 1 : 0), s = Math.sin(cam.yaw), c = Math.cos(cam.yaw);
     let ahead = on('KeyW') - on('KeyS'), rise = 0; const side = on('KeyD') - on('KeyA'), up = on('Space') - (on('ShiftLeft') || on('ShiftRight'));
-    if (run) { if (!ahead && !side && !up) ahead = 1; rise = -ahead * Math.sin(cam.pitch); ahead *= Math.cos(cam.pitch); }
+    if (run) { rise = -ahead * Math.sin(cam.pitch); ahead *= Math.cos(cam.pitch); }
     cam.x += (ahead * s + side * c) * speed * dt;
     cam.z += (side * s - ahead * c) * speed * dt;
     cam.y += (up + rise) * speed * dt;

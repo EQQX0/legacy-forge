@@ -100,7 +100,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
   const SHORTCUTS = [['F', 'Go to the box'], ['Arrows', 'Move the box'], ['Page Up, Page Down', 'Move the box up, down'], ['R', 'Turn'], ['Enter', 'Fill or place'], ['Backspace', 'Clear'], ['X', 'Remove the corners'], ['Ctrl+Z', 'Undo'], ['Ctrl+Y', 'Redo'],
     ['Q, E', 'Camera down, up'], ['Shift+Arrows', 'Move the camera'], ['W, A, S, D', 'Turn the camera'], ['+, −', 'Zoom']];
   // The keys that do the same whatever is being worked on.
-  const KEYS = '\nTab: all settings   Space: fly up   Shift: fly down   Ctrl or W twice: run to the crosshair   Ctrl+Z: undo   Ctrl+Y: redo   Esc: leave';
+  const KEYS = '\nTab: all settings   Space: fly up   Shift: fly down   Ctrl+W or W twice: sprint   Ctrl+Z: undo   Ctrl+Y: redo   Esc: leave';
   const svg = (tag, attrs) => { const el = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); return el; };
   // One fixed late-morning sun.
   const SUN = (v => v.map(x => x / Math.hypot(...v)))([.5, .866, .45]);
@@ -371,7 +371,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       // The button that was in use may be gone, and the keys have to go on working.
       if (!stage.contains(document.activeElement) && !document.querySelector('dialog[open]')) cv.focus({ preventScroll: true });
     };
-    const relock = () => { if (held?.aim) release(false); stage.classList.toggle('aiming', aiming()); calm(); keys.clear(); sprint = 0; hover = pointed = null; paint(); };
+    const relock = () => { if (held?.aim) release(false); stage.classList.toggle('aiming', aiming()); ctrl = false; keys.clear(); sprint = 0; hover = pointed = null; paint(); };
     document.addEventListener('pointerlockchange', relock);
     let handles = [], held = null, pointed = null;
     const spot = (p, w, ht) => {
@@ -835,12 +835,9 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       lastScan.at = 0; scanTimer || (scanTimer = setTimeout(scan, 0));
     }
     let pivot = null, drag = null, speed = 120, flying = 0;
-    // As fast as in creative mode: 11 blocks a second, and 120 with Ctrl held or after two quick taps of W.
-    const flySpeed = () => (keys.has('Rush') || sprint ? 120 : 11);
-    // Ctrl is also the start of Ctrl+Z, so on its own it has to be held for a moment before it flies.
-    let rushing = 0;
-    const rush = () => { clearTimeout(rushing); if (!cam.fly || dead || !cv.isConnected) return; keys.add('Rush'); if (!flying) glide(performance.now()); };
-    const calm = () => { clearTimeout(rushing); keys.delete('Rush'); };
+    // As fast as in creative mode: 11 blocks a second, and 120 with Ctrl and W held or after two quick taps of W. Ctrl on its own does nothing: it is also the start of Ctrl+Z.
+    let ctrl = false;
+    const sprinting = () => keys.has('KeyW') && (ctrl || !!sprint);
     const keys = new Set(), FLY_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'ShiftRight'];
     // Flying is the same camera with no distance to its target, so it starts and ends where you are looking from.
     function setFly(on) {
@@ -849,7 +846,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       cam.x += dir[0] * d; cam.y += dir[1] * d; cam.z += dir[2] * d;
       cam.dist = on ? 0 : 40; cam.fly = on;
       if (!on) cam.pitch = Math.max(.08, cam.pitch);
-      keys.clear(); paint();
+      ctrl = false; keys.clear(); paint();
     }
     // What changed in full screen shows on the page once it is left.
     const gone = () => { live.edit?.left?.(); if (UI.late) { UI.late = false; UI.render(); } };
@@ -871,7 +868,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       flying = requestAnimationFrame(t1 => {
         flying = 0;
         if (dead || !cam.fly || !keys.size || !cv.isConnected) return;
-        PSE.mesh.fly(cam, keys, Math.min(.1, (t1 - t0) / 1000), tools ? flySpeed() : speed, !!tools && (keys.has('Rush') || !!sprint));
+        PSE.mesh.fly(cam, keys, Math.min(.1, (t1 - t0) / 1000), tools ? (sprinting() ? 120 : 11) : speed, !!tools && sprinting());
         paint(); glide(t1);
       });
     }
@@ -881,8 +878,8 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       paint();
     };
     cv.addEventListener('mousemove', e => { if (document.pointerLockElement === cv) look(e.movementX, e.movementY, .0025); });
-    cv.onkeyup = e => { if (/^Control/.test(e.code)) calm(); keys.delete(e.code); if (e.code === 'KeyW') sprint = 0; };
-    cv.onblur = () => { calm(); keys.clear(); settle(); };
+    cv.onkeyup = e => { if (/^Control/.test(e.code)) ctrl = false; keys.delete(e.code); if (e.code === 'KeyW') sprint = 0; };
+    cv.onblur = () => { ctrl = false; keys.clear(); settle(); };
     cv.oncontextmenu = e => e.preventDefault();
     // A right click here can open a window, and then the button comes up over that window: the browser's own menu has to stay away there too, until the next press.
     const noMenu = () => {
@@ -1013,11 +1010,10 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       if (cam.fly && tools && /^Digit[1-9]$/.test(e.code) && !e.metaKey && !e.altKey) { e.preventDefault(); live.edit.hold?.(e.code[5] - 1); return bar(); }
       if (cam.fly && !tools && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); faster(e.key === 'ArrowUp' ? 1 : -1); return; }
       if (e.key === 'Escape' && full()) { leave(); return; }
-      if (cam.fly && tools && /^Control/.test(e.code)) { if (!e.repeat) { clearTimeout(rushing); if (keys.size) rush(); else rushing = setTimeout(rush, 200); } return; }
-      if (cam.fly && tools && stepOf(e)) calm();
+      if (cam.fly && tools && /^Control/.test(e.code)) { ctrl = true; return; }
       if (cam.fly && FLY_KEYS.includes(e.code) && (tools || !e.ctrlKey) && !e.metaKey) {
         e.preventDefault(); keys.add(e.code);
-        if (tools && e.ctrlKey && !e.repeat) rush();
+        ctrl = e.ctrlKey;
         // Two quick taps of W sprint, as in the game.
         if (e.code === 'KeyW' && !e.repeat) { if (e.timeStamp - tapped < 300) sprint = 1; tapped = e.timeStamp; }
         if (!flying) glide(performance.now());
