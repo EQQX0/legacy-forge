@@ -274,3 +274,65 @@ test('the far land goes to the workers one tile at a time, and is made on the pa
   assert.deepEqual([tiles, local, land.off, posted.length], [[2, 3], [2], true, 2]);
   land.drop();
 });
+// A building of w by h by l with a shell of stone, a door and a sign in it.
+function hut(w = 37, h = 9, l = 21) {
+  const N = PSE.nbt, s = { w, h, l, blocks: new Uint16Array(w * h * l), data: new Uint8Array(w * h * l), tiles: [] }, at = (x, y, z) => (y * l + z) * w + x;
+  for (let y = 0; y < h; y++) for (let z = 0; z < l; z++) for (let x = 0; x < w; x++) if (!x || !y || !z || x === w - 1 || z === l - 1) s.blocks[at(x, y, z)] = (x + z) % 5 ? 1 : 98;
+  s.blocks[at(17, 1, 5)] = 63; s.data[at(17, 1, 5)] = 4;
+  s.tiles.push(N.C({ id: N.Str('minecraft:sign'), x: N.I(17), y: N.I(1), z: N.I(5), Text1: N.Str('hello') }));
+  s.tiles.push(N.C({ id: N.Str('minecraft:chest'), x: N.I(3), y: N.I(1), z: N.I(5) }));
+  return s;
+}
+const spots = s => { const out = []; for (let x = 0; x < s.w; x += 16) for (let z = 0; z < s.l; z += 16) out.push([x, z]); return out; };
+function holding(pool, world, s, at) {
+  const shown = new Map(), log = { finished: 0 };
+  const p = J.pieces(pool, { take: ([x, z]) => J.piece(world, 0, s.now || s, at, x, z, sign), show: ([x, z], split) => { if (split) shown.set(x + ',' + z, Buffer.from(split.bytes).toString('base64')); else shown.delete(x + ',' + z); }, finished: () => log.finished++ });
+  return { p, shown, log };
+}
+const nothing = { copy: (dim, a, b) => { const [w, h, l] = [0, 1, 2].map(i => b[i] - a[i] + 1); return { w, h, l, blocks: new Uint16Array(w * h * l), data: new Uint8Array(w * h * l) }; } };
+
+test('a held building looks the same from the workers as from the page', async () => {
+  const s = hut(), f = fakes(), a = holding(f.pool, nothing, s, [3, 20, -7]);
+  a.p.start(spots(s)); f.finish(true);
+  const b = holding(J.pool({ spawn: null }), nothing, s, [3, 20, -7]);
+  b.p.start(spots(s));
+  while (!b.log.finished) await new Promise(r => setTimeout(r, 5));
+  assert.equal(a.shown.size, 6);
+  assert.deepEqual([...a.shown].sort(), [...b.shown].sort());
+  assert.equal(a.log.finished, 1);
+  // The chest's contents stay here; what is drawn from a tag goes along.
+  assert.deepEqual(J.piece(nothing, 0, s, [0, 0, 0], 16, 0, sign).s.tiles.map(t => t.v.id.v), ['minecraft:sign']);
+  a.p.drop(); b.p.drop();
+});
+test('what the world has already, and what is outside its height, is left out of a held building', () => {
+  const s = hut(), same = { copy: (dim, a, b) => { const out = nothing.copy(dim, a, b); for (let y = 0; y < out.h; y++) for (let z = 0; z < out.l; z++) for (let x = 0; x < out.w; x++) {
+    const p = [a[0] + x, a[1] + y - 250, a[2] + z], i = (y * out.l + z) * out.w + x, q = (p[1] * s.l + p[2]) * s.w + p[0];
+    if (p[0] >= 0 && p[1] >= 0 && p[2] >= 0 && p[0] < s.w && p[1] < s.h && p[2] < s.l) { out.blocks[i] = s.blocks[q]; out.data[i] = s.data[q]; } } return out; } };
+  for (const [x, z] of spots(s)) assert.equal(J.piece(same, 0, s, [0, 250, 0], x, z, sign), null);
+  const cut = J.piece(nothing, 0, s, [0, 250, 0], 0, 0, sign).s, low = J.piece(nothing, 0, s, [0, -3, 0], 0, 0, sign).s, layer = 18 * 18;
+  assert.ok(cut.blocks.subarray(0, 6 * layer).some(b => b) && !cut.blocks.subarray(6 * layer).some(b => b));
+  assert.ok(!low.blocks.subarray(0, 3 * layer).some(b => b) && low.blocks.subarray(3 * layer).some(b => b));
+  assert.equal(J.piece(nothing, 0, s, [0, 300, 0], 0, 0, sign), null);
+});
+test('a building turned or let go while it is being drawn shows nothing of the old one', () => {
+  const one = hut(), two = hut(21, 9, 37), s = { now: one }, f = fakes(), a = holding(f.pool, nothing, s, [0, 5, 0]);
+  a.p.start(spots(one)); f.made[0].answer();
+  s.now = two; a.shown.clear(); a.p.start(spots(two)); f.finish(true);
+  const b = holding(fakes().pool, nothing, two, [0, 5, 0]);
+  assert.equal(a.log.finished, 1); assert.equal(a.shown.size, 6);
+  a.p.start(spots(two)); a.shown.clear(); a.p.start([]); f.finish();
+  assert.equal(a.shown.size, 0);
+  a.p.drop(); b.p.drop();
+});
+test('a held building is finished when a worker breaks, and when all of them do', async () => {
+  for (const breaks of [1, 2]) {
+    const s = hut(), f = fakes(), a = holding(f.pool, nothing, s, [0, 5, 0]);
+    f.made.forEach(w => w.ready());
+    a.p.start(spots(s));
+    for (let n = 0; n < breaks; n++) { const w = f.live()[0]; w.ready(); w.onerror({}); }
+    f.finish();
+    for (let n = 0; n < 100 && !a.log.finished; n++) await new Promise(r => setTimeout(r, 5));
+    assert.equal(a.shown.size, 6); assert.equal(a.log.finished, 1);
+    a.p.drop();
+  }
+});

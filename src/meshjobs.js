@@ -32,16 +32,38 @@
     const signs = level ? [] : PSE.mesh.signsIn(s).map(lines => [lines.join('\n'), sign(lines)]);
     return { s, origin: [x0 - 1, 0, z0 - 1], signs, box: [x0, 0, z0, x0 + 16, top + 1, z0 + 16] };
   }
-  // The build itself, the same code in a worker and in the fallback.
-  function run({ s, origin, signs, level = 0, land = null }) {
+  // 16 by 16 columns of a building that is not in the world yet, from x0, z0 of it, with one more column around them. What the world has already
+  // at that spot is left out. Null when there is nothing to draw. at is where the building's low corner would be.
+  function piece(world, dim, s, at, x0, z0, sign) {
+    const w = 18, l = 18, blocks = new Uint16Array(w * s.h * l), data = new Uint8Array(w * s.h * l), y0 = Math.max(0, -at[1]), y1 = Math.min(s.h, 256 - at[1]);
+    if (y1 <= y0) return null;
+    const there = world.copy(dim, [at[0] + x0 - 1, at[1] + y0, at[2] + z0 - 1], [at[0] + x0 + 16, at[1] + y1 - 1, at[2] + z0 + 16]);
+    const xa = Math.max(0, 1 - x0), xb = Math.min(w, s.w - x0 + 1), za = Math.max(0, 1 - z0), zb = Math.min(l, s.l - z0 + 1), from = s.blocks, kinds = s.data;
+    let any = false;
+    for (let y = y0; y < y1; y++) for (let z = za; z < zb; z++) {
+      let o = (y * s.l + z0 + z - 1) * s.w + x0 + xa - 1, to = (y * l + z) * w + xa, q = to - y0 * l * w;
+      for (let x = xa; x < xb; x++, o++, to++, q++) {
+        const id = from[o];
+        if (!id || id > 511 || (there.blocks[q] === id && there.data[q] === kinds[o])) continue;
+        blocks[to] = id; data[to] = kinds[o]; any = true;
+      }
+    }
+    if (!any) return null;
+    const I = PSE.nbt.I, tiles = (s.tiles || []).filter(({ v }) => KEPT.test(v.id?.v || '') && v.x?.v >= x0 - 1 && v.x.v <= x0 + 16 && v.z?.v >= z0 - 1 && v.z.v <= z0 + 16)
+      .map(t => PSE.nbt.C({ ...t.v, x: I(t.v.x.v - x0 + 1), z: I(t.v.z.v - z0 + 1) }));
+    const part = { w, h: s.h, l, blocks, data, tiles };
+    return { s: part, origin: [x0 - 1, 0, z0 - 1], signs: PSE.mesh.signsIn(part).map(lines => [lines.join('\n'), sign(lines)]), loose: true };
+  }
+  // The build itself, the same code in a worker and in the fallback. loose: not part of the world, so nothing is under it and no cave is looked for.
+  function run({ s, origin, signs, level = 0, land = null, loose = false }) {
     if (land) { const m = PSE.lod.ground({ ...land, color: PSE.lod.faceColor }); return { split: m.count ? PSE.mesh.split(m.bytes) : null, count: m.count }; }
-    const links = PSE.caves ? PSE.caves.links(s) : undefined;
+    const links = PSE.caves && !loose ? PSE.caves.links(s) : undefined;
     if (level === 1) {
       const m = PSE.lod.blocks(s, { origin, color: PSE.lod.faceColor });
       return { split: m.count ? PSE.mesh.split(m.bytes) : null, count: m.count, links };
     }
     const layers = new Map(signs);
-    const m = PSE.mesh.build(s, { origin, tex: PSE.blockTextures, color: PSE.blockColor, ground: true, sign: lines => layers.get(lines.join('\n')) ?? -1 });
+    const m = PSE.mesh.build(s, { origin, tex: PSE.blockTextures, color: PSE.blockColor, ground: !loose, sign: lines => layers.get(lines.join('\n')) ?? -1 });
     return { split: m.count ? PSE.mesh.split(m.bytes) : null, count: m.count, links };
   }
 
@@ -370,5 +392,47 @@
     pool.add(client);
     return { pump: () => pool.pump(), get off() { return pool.off || broken; }, drop() { alive = false; pool.remove(client); } };
   }
-  PSE.meshJobs = { snapshot, run, pool, view, land };
+  // The pieces of a building being held, ahead of all else: it is what the user is looking at. take(item) gives what piece() gives,
+  // show(item, split) gets the mesh, or null when there is nothing to show, and finished() is called when the last one is there.
+  function pieces(pool, { take, show, finished }) {
+    let todo = [], out = 0, round = 0, alive = true, timer = 0;
+    const end = () => { if (!todo.length && !out) finished(); };
+    const here = (item, job) => { const { split } = run(job); show(item, split); };
+    const client = {
+      visible: () => 3,
+      waiting: () => (alive ? todo.length : 0),
+      take(until) {
+        while (todo.length) {
+          if (performance.now() >= until) return LATER;
+          const item = todo.shift(), job = take(item);
+          if (!job) { show(item, null); end(); continue; }
+          out++;
+          const id = pool.id(), { s } = job;
+          return { id, client, item, round, message: { id, ...job }, transfer: [s.blocks.buffer, s.data.buffer] };
+        }
+        return null;
+      },
+      done(job, reply) {
+        if (!alive || job.round !== round) return;
+        out--;
+        if (reply.error) { console.warn('A worker could not build a part of the building: ' + reply.error); const again = take(job.item); if (again) here(job.item, again); else show(job.item, null); } else show(job.item, reply.split);
+        end();
+      },
+      lost(job) { if (alive && job.round === round) { out--; todo.unshift(job.item); } },
+      // Without workers: short bursts with the page in between.
+      local() {
+        clearTimeout(timer);
+        if (!alive || !todo.length) return;
+        for (const until = performance.now() + 30; todo.length && performance.now() < until;) { const item = todo.shift(), job = take(item); if (job) here(item, job); else show(item, null); }
+        if (todo.length) timer = setTimeout(client.local, 0); else end();
+      },
+    };
+    pool.add(client);
+    return {
+      // Starts over with these: answers about the ones before are thrown away.
+      start(items) { round++; out = 0; todo = items; clearTimeout(timer); if (pool.off) client.local(); else pool.pump(); },
+      drop() { alive = false; todo = []; clearTimeout(timer); pool.remove(client); },
+    };
+  }
+  PSE.meshJobs = { snapshot, run, pool, view, land, piece, pieces };
 })();

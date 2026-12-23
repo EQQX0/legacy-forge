@@ -124,8 +124,8 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
   // One set of workers for all views. A page opened from a file cannot start them, and then the chunks are built here.
   const workers = PSE.meshJobs.pool({
     spawn: typeof Worker === 'function' && (() => new Worker('src/meshworker.js')),
-    // A third and fourth hardly load a world sooner, and each costs memory.
-    size: Math.max(1, Math.min(2, (navigator.hardwareConcurrency || 2) - 1)),
+    // A third and fourth draw a change about a quarter sooner. Each costs memory while it runs, so only a strong computer gets them.
+    size: navigator.hardwareConcurrency >= 8 ? 4 : Math.max(1, Math.min(2, (navigator.hardwareConcurrency || 2) - 1)),
     hidden: () => document.hidden,
   });
   document.addEventListener('visibilitychange', () => workers.rearm());
@@ -548,16 +548,16 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       gl.bindVertexArray(null);
     }
     // What is not built yet: it is drawn see-through over the world, and is no part of it. Its meshes start at 0, 0, 0, so moving it needs no new ones.
-    const ghost = { s: null, key: '', set: null, todo: [], timer: 0, drawn: false }, ghostView = new Array(16), ghostEye = [0, 0, 0];
+    const ghost = { s: null, at: null, key: '', set: null, timer: 0, drawn: false }, ghostView = new Array(16), ghostEye = [0, 0, 0];
     function drawGhost(mist) {
       let far = mist.to;
       const now = live?.edit?.ghost?.() || null;
       ghost.drawn = !!now;
-      if (!now) { if (ghost.s) { clearTimeout(ghost.timer); ghost.s = null; ghost.key = ''; ghost.todo = []; clearGhost(); } return; }
+      if (!now) { if (ghost.s) { clearTimeout(ghost.timer); laying.start([]); ghost.s = null; ghost.key = ''; clearGhost(); } return; }
       const { s, at } = now, key = at + '|' + live.key;
       if (s !== ghost.s) { ghost.s = s; ghost.key = key; layGhost(at); }
       // Moved, or something was built: what is in the world already is left out of it, once things rest.
-      else if (key !== ghost.key) { ghost.key = key; ghost.todo = []; clearTimeout(ghost.timer); ghost.timer = setTimeout(() => layGhost(at), 200); }
+      else if (key !== ghost.key) { ghost.key = key; clearTimeout(ghost.timer); ghost.timer = setTimeout(() => layGhost(at), 200); }
       if (!ghost.set?.list.length) return;
       for (let i = 0; i < 12; i++) ghostView[i] = view[i];
       for (let i = 0; i < 4; i++) ghostView[12 + i] = view[i] * at[0] + view[4 + i] * at[1] + view[8 + i] * at[2] + view[12 + i];
@@ -581,39 +581,27 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       gl.uniform1f(AT.ghost, 0); gl.uniformMatrix4fv(AT.cam, false, view); gl.uniform1f(AT.fogFrom, mist.from); gl.uniform1f(AT.fogTo, mist.to);
     }
     const clearGhost = () => { for (const m of [...ghost.set?.list || []]) ghost.set.drop(m.key, 0); };
-    // Built in columns of 16 by 16 between frames, as a building can be millions of blocks.
-    function layGhost(at) {
-      const { s } = ghost;
-      ghost.todo = [];
-      for (let x = 0; x < s.w; x += 16) for (let z = 0; z < s.l; z += 16) ghost.todo.push([x, z]);
-      const pump = () => {
-        if (dead || lost || ghost.s !== s) return;
-        for (const end = performance.now() + 30; ghost.todo.length && performance.now() < end;) layColumn(s, at, ...ghost.todo.shift());
-        // The one that was there stays until each part of it has been made anew, so a turned building is never gone for a moment.
-        if (!ghost.todo.length) for (const m of [...ghost.set?.list || []]) { const [x, z] = m.key.split(',').map(Number); if (x >= s.w || z >= s.l) ghost.set.drop(m.key, 0); }
+    // Built in columns of 16 by 16 by the workers, as a building can be millions of blocks.
+    const laying = PSE.meshJobs.pieces(workers, {
+      take: ([x, z]) => PSE.meshJobs.piece(world, dim, ghost.s, ghost.at, x, z, sign),
+      show([x, z], split) {
+        if (dead || lost) return;
+        ghost.set ||= PSE.stream.residency(gl, new PSE.stream.Ledger(1e12), { name: slot + ':ghost', rank: () => null });
+        const key = x + ',' + z;
+        if (split) ghost.set.put(key, 0, split, [x, 0, z, x + 16, ghost.s.h + 1, z + 16]); else ghost.set.drop(key, 0);
         paint();
-        if (ghost.todo.length) ghost.timer = setTimeout(pump, 0);
-      };
-      clearTimeout(ghost.timer); pump();
-    }
-    function layColumn(s, at, x0, z0) {
-      const w = 18, l = 18, blocks = new Uint16Array(w * s.h * l), data = new Uint8Array(w * s.h * l), y0 = Math.max(0, -at[1]), y1 = Math.min(s.h, 256 - at[1]);
-      const there = y1 > y0 && world.copy(dim, [at[0] + x0 - 1, at[1] + y0, at[2] + z0 - 1], [at[0] + x0 + 16, at[1] + y1 - 1, at[2] + z0 + 16]);
-      for (let y = y0; y < y1; y++) for (let z = 0; z < l; z++) {
-        const sz = z0 + z - 1;
-        if (sz < 0 || sz >= s.l) continue;
-        for (let x = 0; x < w; x++) {
-          const sx = x0 + x - 1;
-          if (sx < 0 || sx >= s.w) continue;
-          const o = (y * s.l + sz) * s.w + sx, id = s.blocks[o], q = ((y - y0) * l + z) * w + x;
-          if (!id || id > 511 || (there.blocks[q] === id && there.data[q] === s.data[o])) continue;
-          blocks[(y * l + z) * w + x] = id; data[(y * l + z) * w + x] = s.data[o];
-        }
-      }
-      const tiles = (s.tiles || []).filter(t => { const x = t.v.x?.v, z = t.v.z?.v; return x >= x0 - 1 && x <= x0 + 16 && z >= z0 - 1 && z <= z0 + 16; }).map(t => PSE.nbt.C({ ...t.v, x: PSE.nbt.I(t.v.x.v - x0 + 1), z: PSE.nbt.I(t.v.z.v - z0 + 1) }));
-      const m = PSE.mesh.build({ w, h: s.h, l, blocks, data, tiles }, { origin: [x0 - 1, 0, z0 - 1], tex: PSE.blockTextures, color: PSE.blockColor, sign }), key = x0 + ',' + z0;
-      ghost.set ||= PSE.stream.residency(gl, new PSE.stream.Ledger(1e12), { name: slot + ':ghost', rank: () => null });
-      if (m.count) ghost.set.put(key, 0, PSE.mesh.split(m.bytes), [x0, 0, z0, x0 + 16, s.h + 1, z0 + 16]); else ghost.set.drop(key, 0);
+      },
+      // The one that was there stays until each part of it has been made anew, so a turned building is never gone for a moment.
+      finished() {
+        for (const m of [...ghost.set?.list || []]) { const [x, z] = m.key.split(',').map(Number); if (x >= ghost.s.w || z >= ghost.s.l) ghost.set.drop(m.key, 0); }
+        paint();
+      },
+    });
+    function layGhost(at) {
+      const { s } = ghost, todo = [];
+      ghost.at = at;
+      for (let x = 0; x < s.w; x += 16) for (let z = 0; z < s.l; z += 16) todo.push([x, z]);
+      clearTimeout(ghost.timer); laying.start(todo);
     }
     function draw(t) {
       if (!pace.due(t, drawnAt)) { requestAnimationFrame(draw); return; }
@@ -1103,7 +1091,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     });
     live = { owner, dim, key, cam, el, stage, bar,
       tuned() { distanceBox.value = distance; lastScan.at = 0; paint(); }, edit: opts.edit || null, refresh, wake() { el.wake(); }, drop() {
-        dead = true; clearTimeout(lookTimer); clearTimeout(resting); clearTimeout(ghost.timer); document.removeEventListener('pointerlockchange', relock); document.removeEventListener('fullscreenchange', unscreened); chunks?.drop(); clearTimeout(scanTimer); clearTimeout(tileTimer); clearInterval(sweeper); land.drop();
+        dead = true; clearTimeout(lookTimer); clearTimeout(resting); clearTimeout(ghost.timer); laying.drop(); document.removeEventListener('pointerlockchange', relock); document.removeEventListener('fullscreenchange', unscreened); chunks?.drop(); clearTimeout(scanTimer); clearTimeout(tileTimer); clearInterval(sweeper); land.drop();
         res.dispose(); ovl.dispose(); ghost.set?.dispose();
         gl.getExtension('WEBGL_lose_context')?.loseContext();
       }, stats: () => ({ ...stats, reach: reachNow(), size: [cv.width, cv.height], resident: res.count(), residentBytes: res.bytes(), overviewTiles: ovl.count(), overviewBytes: ovl.bytes(), levels: [res.list.filter(m => m.level === 0).length, res.list.filter(m => m.level === 1).length], chunks: chunks?.stats(), lost, eye: eye.map(Math.round), hidden: hiddenNow() }) };
@@ -1123,7 +1111,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     // The browser can take the graphics context away. Nothing on the card is valid then, and everything is made again when it is given back.
     cv.addEventListener('webglcontextlost', e => {
       e.preventDefault(); lost = true; stats.lostContext++;
-      res.lose(); ovl.lose(); chunks.lostScreen(); ghost.set?.lose(); ghost.s = null;
+      res.lose(); ovl.lose(); chunks.lostScreen(); ghost.set?.lose(); laying.start([]); ghost.s = null;
     });
     cv.addEventListener('webglcontextrestored', () => {
       // Answers that came while there was no card went nowhere.

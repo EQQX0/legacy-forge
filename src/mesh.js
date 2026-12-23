@@ -586,7 +586,7 @@
       if (kind) saved[kind].set(`${t.v.x.v},${t.v.y.v},${t.v.z.v}`, t.v);
     }
     // Faces of whole blocks that are lit evenly wait here, to be joined with their neighbours.
-    const flat = new Map();
+    const flat = new Map(), last = [[], [], [], [], [], []];
     // The block being worked on. The helpers below are made once and read these.
     let x = 0, y = 0, z = 0, b = 0, d = 0, tiles = null, facer = null, lean = null, turn = 0, sin = 0, cos = 1, lies = -1, own = null;
     const saidData = (dx, dy, dz) => (id(x + dx, y + dy, z + dz) ? s.data[((y + dy) * s.l + z + dz) * s.w + x + dx] : 0);
@@ -770,9 +770,15 @@
         if (join && shape === FULL && lights[0] === lights[1] && lights[1] === lights[2] && lights[2] === lights[3]) {
           const [a1, a2] = SPREAD[fi], plane = axis === 0 ? x : axis === 1 ? y : z, tile = faceTile(f, fi);
           // Walls of blocks are not joined across a 16-block height, so sections can still be skipped on their own.
-          const key = `${fi},${plane},${a2 === 1 ? (origin[1] + y) >> 4 : 0},${tile},${lights[0]},${paint},${glass},${aside},${face}`;
-          let g = flat.get(key);
-          if (!g) flat.set(key, g = { fi, plane, tile, light: lights[0], rgb: paint, glass, flags: face - fi, top: 16, aside, cells: new Set() });
+          const high = a2 === 1 ? (origin[1] + y) >> 4 : 0;
+          // Mostly it joins the same faces as the last one in its plane, which is found without making a name.
+          let g = last[fi][plane];
+          if (!g || g.high !== high || g.tile !== tile || g.light !== lights[0] || g.rgb !== paint || g.glass !== glass || g.aside !== aside || g.flags !== face - fi) {
+            const key = `${fi},${plane},${high},${tile},${lights[0]},${paint},${glass},${aside},${face}`;
+            g = flat.get(key);
+            if (!g) flat.set(key, g = { fi, plane, high, tile, light: lights[0], rgb: paint, glass, flags: face - fi, top: 16, aside, cells: new Set() });
+            last[fi][plane] = g;
+          }
           g.cells.add((a2 === 0 ? x : a2 === 1 ? y : z) * 1024 + (a1 === 0 ? x : a1 === 1 ? y : z));
           continue;
         }
