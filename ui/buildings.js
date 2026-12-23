@@ -543,7 +543,10 @@
         }))];
     };
     // The block that was pointed at becomes the one to build with.
-    const sample = ([x, y, z]) => {
+    const blockThere = (x, y, z) => (y < 0 || y > 255 ? { id: 0, data: 0 } : world.get(T.dim, x, y, z));
+    const sample = at => {
+      // The lower half of a tall flower says which one it is.
+      const [x, y, z] = blockThere(...at).data & 8 && PSE.placing.other(at, blockThere) || at;
       const one = world.copy(T.dim, [x, y, z], [x, y, z]), got = one.blocks[0] && kindOf(one.blocks[0], one.data[0]);
       if (!got) return;
       // It is taken in hand if it is in the hotbar already, and else it takes the place of what is in hand.
@@ -556,14 +559,27 @@
     const slotCount = () => Math.max(9, Math.min(18, M.mix.length + 1));
     // The wheel goes round the hotbar, and a number goes to its slot.
     const hold = (to, by) => { M.slot = by ? (M.slot + by + slotCount()) % slotCount() : to; };
+    // Two halves are put down as a building of two blocks, so one undo takes both. A bed has its color saved beside each half: 14 is red.
+    const both = (id, two) => {
+      const lo = two[0].at.map((n, i) => Math.min(n, two[1].at[i])), [w, h, l] = lo.map((n, i) => Math.max(two[0].at[i], two[1].at[i]) - n + 1), N = PSE.nbt;
+      const s = { w, h, l, blocks: new Uint16Array(2).fill(id), data: new Uint8Array(2), tiles: [] };
+      for (const { at, data } of two) {
+        const [x, y, z] = at.map((n, i) => n - lo[i]);
+        s.data[(y * l + z) * w + x] = data;
+        if (id === 26) s.tiles.push(N.C({ id: N.Str('minecraft:bed'), x: N.I(x), y: N.I(y), z: N.I(z), color: N.I(14) }));
+      }
+      return !world.planPaste(T.dim, lo, s, {}).outside && world.paste(T.dim, lo, s, {});
+    };
     // One block at a time, as in the game: left breaks the block pointed at, right puts the one in hand against it.
     const hit = (at, button) => {
       const place = button === 2, held = M.mix[M.slot], p = place ? at.at.map((n, i) => n + at.face[i]) : at.at;
       if (place && !held?.id) return;
       if (p[1] < 0 || p[1] > 255) return UI.toast('That is outside the world');
       const c = corners(), was = c && previewed(), inside = c && p.every((n, i) => n >= c[0][i] && n <= c[1][i]);
+      const two = place && PSE.placing.halves(held.id, held.data ?? 0, p, at.look, blockThere, id => PSE.mesh.opaque[id] === 1, at.spot);
+      if (two && (two[1].at[1] > 255 || blockThere(...two[1].at).id)) return UI.toast('There is no room for the other half');
       let n;
-      try { n = world.fill(T.dim, p, p, place ? held.id : 0, place ? PSE.placing.data(held.id, held.data ?? 0, at.face, at.look, at.high) : 0); } catch (e) { return UI.toast(e.message); }
+      try { n = two ? both(held.id, two) : world.fill(T.dim, p, place ? p : PSE.placing.other(p, blockThere) || p, place ? held.id : 0, place ? PSE.placing.data(held.id, held.data ?? 0, at.face, at.look, at.high) : 0); } catch (e) { return UI.toast(e.message); }
       if (!n) return UI.toast('That spot is outside your saved world');
       // The shape waiting in the box would cover what was just done by hand, so it is shown again only once it changes.
       if (c && (inside || !was) && c[1].reduce((t, n, i) => t * (n - c[0][i] + 1), 1) <= MAX) M.done = [shaped(c).key, c[0], world.stamp()].join('|');

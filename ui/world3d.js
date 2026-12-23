@@ -394,7 +394,8 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     // What a placed block needs to turn the right way: where you look, and how far up the side of the block that is, 0 to 1.
     const met = hit => {
       const { eye, dir } = rayAt(null), i = hit.face.findIndex(n => n), far = i < 0 ? 0 : (hit.at[i] + (hit.face[i] > 0 ? 1 : 0) - eye[i]) / dir[i];
-      return { ...hit, look: dir, high: eye[1] + dir[1] * far - hit.at[1] };
+      const spot = hit.at.map((n, k) => eye[k] + dir[k] * far - n);
+      return { ...hit, look: dir, spot, high: spot[1] };
     };
     let queued = false, dead = false, chunks = null;
     let counts = new Int32Array(64), offsets = new Int32Array(64), drawnAt = -1e9;

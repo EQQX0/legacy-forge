@@ -50,5 +50,34 @@
     if (id === 106) return 1 << FOUR[BACK[side]];
     return d;
   }
-  PSE.placing = { data };
+  // --- Blocks of two halves: doors and tall flowers stand on their lower half, and a bed's head lies beyond its foot ---
+  const DOORS = set('64 71 193 194 195 196 197'), BED = 26, TALL = 175;
+  const STEP = { south: [0, 0, 1], west: [-1, 0, 0], north: [0, 0, -1], east: [1, 0, 0] }, AROUND = ['south', 'west', 'north', 'east'];
+  const LEFT = { north: 'west', west: 'south', south: 'east', east: 'north' };
+  const plus = (p, v, k = 1) => p.map((n, i) => n + v[i] * k), isTwo = id => DOORS.has(id) || id === BED || id === TALL;
+  // Where the other half of the block at p is, or null when it has none. get gives the block at a place as { id, data }.
+  function other(p, get) {
+    const { id, data: d } = get(...p);
+    if (!isTwo(id)) return null;
+    const q = id === BED ? plus(p, STEP[AROUND[d & 3]], d & 8 ? -1 : 1) : plus(p, [0, d & 8 ? -1 : 1, 0]), o = get(...q);
+    return o.id === id && (o.data & 8) !== (d & 8) ? q : null;
+  }
+  // The side a door's hinge is on, 1 for right: across from a door beside it, else at the wall, else where it was clicked.
+  function hinge(id, p, ahead, get, solid, spot) {
+    const l = plus(p, STEP[LEFT[ahead]]), r = plus(p, STEP[RIGHT[ahead]]), full = q => (solid(get(...q).id) ? 1 : 0), up = [0, 1, 0];
+    const door = q => { const b = get(...q); return DOORS.has(b.id) && !(b.data & 8); }, walls = full(r) + full(plus(r, up)) - full(l) - full(plus(l, up));
+    if ((door(l) && !door(r)) || walls > 0) return 1;
+    if (door(r) || walls < 0) return 0;
+    const [x, , z] = STEP[RIGHT[ahead]];
+    return ((spot[0] - .5) * x + (spot[2] - .5) * z) > 0 ? 1 : 0;
+  }
+  // Both halves of the block in hand with the first at p, as [{ at, data }, { at, data }], or null for a block of one piece.
+  function halves(id, d, p, look, get, solid = () => false, spot = [.5, 0, .5]) {
+    if (!isTwo(id)) return null;
+    const ahead = flat(look), above = plus(p, [0, 1, 0]);
+    if (id === TALL) return [{ at: p, data: d & 7 }, { at: above, data: 8 }];
+    if (id === BED) return [{ at: p, data: FOUR[ahead] }, { at: plus(p, STEP[ahead]), data: 8 | FOUR[ahead] }];
+    return [{ at: p, data: { east: 0, south: 1, west: 2, north: 3 }[ahead] }, { at: above, data: 8 | hinge(id, p, ahead, get, solid, spot) }];
+  }
+  PSE.placing = { data, halves, other };
 })();

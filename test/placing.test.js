@@ -44,3 +44,37 @@ test('slabs go to the half that was clicked, and plain blocks keep their number'
   assert.deepEqual(all(35, 14, UP), [14, 14, 14, 14]);
   assert.equal(put(1, 0, [0, 0, 0], look(N)), 0);
 });
+const { halves, other } = globalThis.PSE.placing;
+// A small world to ask about: what is at a place, by "x y z".
+const around = cells => (x, y, z) => { const [id, data = 0] = cells[`${x} ${y} ${z}`] || [0]; return { id, data }; };
+const stone = id => id === 1;
+test('a door gets its upper half, facing the way you look', () => {
+  const low = ways.map(w => halves(64, 0, [0, 5, 0], look(w), around({})).map(h => [h.at.join(' '), h.data & 11]));
+  assert.deepEqual(low.map(h => h[0]), [['0 5 0', 3], ['0 5 0', 1], ['0 5 0', 2], ['0 5 0', 0]]);
+  for (const h of low) assert.equal(h[1][0], '0 6 0');
+});
+test('two doors side by side open away from each other, and a wall holds the hinge', () => {
+  // Looking north, west is left.
+  const high = (cells, spot) => halves(64, 0, [0, 5, 0], look(N), around(cells), stone, spot)[1].data;
+  assert.equal(high({}, [.2, 0, .5]), 8);
+  assert.equal(high({}, [.8, 0, .5]), 9);
+  assert.equal(high({ '-1 5 0': [64, 3] }), 9);
+  assert.equal(high({ '1 5 0': [64, 3] }, [.8, 0, .5]), 8);
+  assert.equal(high({ '1 5 0': [1], '1 6 0': [1] }), 9);
+  assert.equal(high({ '-1 5 0': [1] }, [.8, 0, .5]), 8);
+});
+test('a bed lies away from you with its head at the far end, and a tall flower keeps its kind', () => {
+  assert.deepEqual(ways.map(w => halves(26, 0, [0, 5, 0], look(w), around({})).map(h => [h.at.join(' '), h.data])),
+    [[['0 5 0', 2], ['0 5 -1', 10]], [['0 5 0', 0], ['0 5 1', 8]], [['0 5 0', 1], ['-1 5 0', 9]], [['0 5 0', 3], ['1 5 0', 11]]]);
+  assert.deepEqual(halves(175, 4, [0, 5, 0], look(N), around({})).map(h => h.data), [4, 8]);
+  assert.equal(halves(1, 0, [0, 5, 0], look(N), around({})), null);
+});
+test('each half finds the other one, and a half left alone finds nothing', () => {
+  for (const id of [64, 26, 175]) for (const w of ways) {
+    const h = halves(id, 0, [0, 5, 0], look(w), around({})), get = around(Object.fromEntries(h.map(x => [x.at.join(' '), [id, x.data]])));
+    assert.deepEqual(other(h[0].at, get), h[1].at);
+    assert.deepEqual(other(h[1].at, get), h[0].at);
+  }
+  assert.equal(other([0, 5, 0], around({ '0 5 0': [64, 0] })), null);
+  assert.equal(other([0, 5, 0], around({ '0 5 0': [1] })), null);
+});
