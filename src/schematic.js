@@ -20,16 +20,17 @@
     if (!tag.Width || !tag.Blocks) throw new Error('That is not a .schematic, .schem or .litematic file');
     const u = t => t.v & 0xffff, w = u(tag.Width), h = u(tag.Height), l = u(tag.Length), n = w * h * l;
     if (!n || tag.Blocks.v.length !== n || tag.Data?.v.length !== n) throw new Error('That .schematic is damaged: its size does not match its blocks');
-    const blocks = Uint16Array.from(tag.Blocks.v), add = tag.AddBlocks?.v;
+    const blocks = new Uint16Array(tag.Blocks.v), data = new Uint8Array(tag.Data.v), add = tag.AddBlocks?.v;
     if (add) for (let i = 0; i < n; i++) blocks[i] |= ((add[i >> 1] >> (i & 1 ? 0 : 4)) & 15) << 8;
+    for (let i = 0; i < n; i++) data[i] &= 15;
     // A chest or sign that does not say where it is cannot be put anywhere.
     const tiles = (tag.TileEntities?.v || []).filter(t => ['x', 'y', 'z'].every(k => Number.isInteger(t.v?.[k]?.v)));
     for (const t of tiles) if (OLD[t.v.id?.v]) t.v.id = N.Str('minecraft:' + OLD[t.v.id.v]);
-    return { w, h, l, blocks, data: Uint8Array.from(tag.Data.v, x => x & 15), tiles };
+    return { w, h, l, blocks, data, tiles };
   }
   function write(s) {
     const v = { Width: N.S(s.w), Height: N.S(s.h), Length: N.S(s.l), Materials: N.Str('Alpha'),
-      Blocks: { t: 7, v: Uint8Array.from(s.blocks) }, Data: { t: 7, v: s.data },
+      Blocks: { t: 7, v: new Uint8Array(s.blocks) }, Data: { t: 7, v: s.data },
       Entities: N.List(10, []), TileEntities: N.List(10, s.tiles) };
     if (s.blocks.some(b => b > 255)) {
       const add = new Uint8Array(Math.ceil(s.blocks.length / 2));
@@ -58,10 +59,12 @@
   on([66], rail(15, [...straight, [6, 7, 8, 9]]));
   on([27, 28, 157], rail(7, straight));
   function rotate(s) {
-    const w = s.l, l = s.w, blocks = new Uint16Array(s.blocks.length), data = new Uint8Array(s.data.length);
-    for (let y = 0; y < s.h; y++) for (let z = 0; z < s.l; z++) for (let x = 0; x < s.w; x++) {
-      const from = (y * s.l + z) * s.w + x, to = (y * l + x) * w + (s.l - 1 - z), id = s.blocks[from];
-      blocks[to] = id; data[to] = turn.has(id) ? turn.get(id)(s.data[from]) : s.data[from];
+    const w = s.l, l = s.w, blocks = new Uint16Array(s.blocks.length), data = new Uint8Array(s.data.length), turned = [];
+    // Every way a kind of block can face, turned once.
+    for (const [id, fn] of turn) turned[id] = Uint8Array.from({ length: 16 }, (_, d) => fn(d));
+    for (let y = 0, from = 0; y < s.h; y++) for (let z = 0; z < s.l; z++) for (let x = 0; x < s.w; x++, from++) {
+      const to = (y * l + x) * w + (s.l - 1 - z), id = s.blocks[from], t = turned[id];
+      blocks[to] = id; data[to] = t ? t[s.data[from] & 15] : s.data[from];
     }
     const tiles = s.tiles.map(t => { const c = structuredClone(t), x = t.v.x.v, z = t.v.z.v; c.v.x = N.I(s.l - 1 - z); c.v.z = N.I(x); return c; });
     // A build with no door has no front of its own, so the side its arrow marks is carried round with it.

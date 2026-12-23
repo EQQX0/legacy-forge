@@ -83,9 +83,10 @@
   let owner = null;
   const MAX = PSE.schematic.MAX;
   function counts(s) {
-    const n = new Map();
-    for (let i = 0; i < s.blocks.length; i++) if (s.blocks[i]) { const k = s.blocks[i]; n.set(k, (n.get(k) || 0) + 1); }
-    return [...n].sort((a, b) => b[1] - a[1]);
+    const n = new Uint32Array(65536), { blocks } = s, out = [];
+    for (let i = 0; i < blocks.length; i++) n[blocks[i]]++;
+    for (let id = 1; id < n.length; id++) if (n[id]) out.push([id, n[id]]);
+    return out.sort((a, b) => b[1] - a[1]);
   }
   // Every building that was brought in stays at hand, and one of them is the one being placed. from: it is moved, not copied.
   const SLOTS = 18;

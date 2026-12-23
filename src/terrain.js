@@ -374,6 +374,38 @@
         return ok;
       };
     };
+    // One part of 4 by 4 by 4 blocks of a chunk, to be changed.
+    const gridFrom = (raw, key) => { const base = section(raw, key >> 6); return base < 0 ? { blocks: new Uint16Array(64), liquid: null } : readGrid(raw, base, key & 63); };
+    // Goes through a box chunk by chunk: fn(cx, cz, grids), where grids(each) calls each(key, x0, x1, y0, y1, z0, z1) for every part of 4 by 4 by 4
+    // blocks the box reaches in that chunk, with the ends that are inside the box.
+    const eachChunk = (lo, hi, fn) => {
+      for (let cx = lo[0] >> 4; cx <= hi[0] >> 4; cx++) for (let cz = lo[2] >> 4; cz <= hi[2] >> 4; cz++) fn(cx, cz, each => {
+        const xa = Math.max(lo[0], cx * 16), xb = Math.min(hi[0], cx * 16 + 15), za = Math.max(lo[2], cz * 16), zb = Math.min(hi[2], cz * 16 + 15);
+        for (let gy = Math.max(0, lo[1]) >> 2; gy <= hi[1] >> 2; gy++) for (let gx = xa >> 2; gx <= xb >> 2; gx++) for (let gz = za >> 2; gz <= zb >> 2; gz++) {
+          each((gy >> 2) * 64 + (gx & 3) * 16 + (gz & 3) * 4 + (gy & 3), Math.max(xa, gx * 4), Math.min(xb, gx * 4 + 3), Math.max(0, lo[1], gy * 4), Math.min(hi[1], gy * 4 + 3), Math.max(za, gz * 4), Math.min(zb, gz * 4 + 3));
+        }
+      });
+    };
+    // What is under each column of a building, z * w + x: 0 no chunk, 1 a chunk, 2 one that can be made.
+    const columnsOf = (world, dim, origin, { w, l }, reach) => {
+      const out = new Uint8Array(w * l), can = maker(world, reach);
+      for (let z = 0; z < l; z++) for (let x = 0; x < w; x++) {
+        const px = origin[0] + x, pz = origin[2] + z;
+        // The same all through a chunk, so it is asked where one starts.
+        out[z * w + x] = x && px & 15 ? out[z * w + x - 1] : z && pz & 15 ? out[(z - 1) * w + x] : at(dim, px, pz) ? 1 : can(dim, px, pz) ? 2 : 0;
+      }
+      return out;
+    };
+    // Whether every block of a building has somewhere to go.
+    const fits = (world, dim, origin, s, air, reach = 0) => {
+      const spots = columnsOf(world, dim, origin, s, reach), all = !spots.includes(0), size = s.w * s.l;
+      for (let y = 0; y < s.h; y++) {
+        const high = origin[1] + y < 0 || origin[1] + y > 255;
+        if (all && !high) continue;
+        for (let c = 0; c < size; c++) if ((high || !spots[c]) && (air || known(s.blocks[y * size + c]))) return false;
+      }
+      return true;
+    };
     const gridOf = (x, y, z) => [(y >> 4) * 64 + ((x & 15) >> 2) * 16 + ((z & 15) >> 2) * 4 + ((y & 15) >> 2), (x & 3) * 16 + (z & 3) * 4 + (y & 3)];
     return {
       count: dim => [...chunks.values()].filter(k => k.dim === dim).length,
@@ -500,7 +532,25 @@
         // An id of null stands for every block, and air is not one.
         const wanted = v => { const id = (v >> 4) & 0x7ff; return kinds.some(o => o.id == null ? id : id === o.id && (o.data == null || (v & (o.mask ?? 15)) === o.data)); };
         let n = 0;
-        for (let x = lo[0]; x <= hi[0]; x++) for (let z = lo[2]; z <= hi[2]; z++) {
+        // All of a box in one block: a part of 4 by 4 by 4 that is wholly inside is not looked into.
+        if (!written) eachChunk(lo, hi, (cx, cz, grids) => {
+          const k = chunks.get(`${dim}:${cx}:${cz}`), changed = new Map();
+          if (!k) return;
+          grids((key, x0, x1, y0, y1, z0, z1) => {
+            const cells = (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1), v = (id << 4) | data;
+            n += cells;
+            if (cells === 64) { changed.set(key, { blocks: new Uint16Array(64).fill(v), liquid: null }); return; }
+            const g = gridFrom(k.raw, key);
+            for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++) {
+              const i = (x & 3) * 16 + (z & 3) * 4 + (y & 3);
+              g.blocks[i] = v;
+              if (g.liquid) g.liquid[i] = 0;
+            }
+            changed.set(key, g);
+          });
+          if (changed.size) per.set(k, changed);
+        });
+        else for (let x = lo[0]; x <= hi[0]; x++) for (let z = lo[2]; z <= hi[2]; z++) {
           const k = at(dim, x, z);
           if (!k) continue;
           let changed = per.get(k);
@@ -707,51 +757,60 @@
       },
       // What pasting would do, without doing it.
       planPaste(dim, origin, s, { air = false, reach = 0 } = {}) {
-        let placed = 0, outside = 0;
-        const replaced = {}, can = maker(this, reach), fresh = new Set();
-        const now = this.copy(dim, origin, [origin[0] + s.w - 1, origin[1] + s.h - 1, origin[2] + s.l - 1]);
-        for (let y = 0; y < s.h; y++) for (let z = 0; z < s.l; z++) for (let x = 0; x < s.w; x++) {
-          const o = (y * s.l + z) * s.w + x, id = known(s.blocks[o]) ? s.blocks[o] : 0;
-          if (!id && !air) continue;
-          const px = origin[0] + x, pz = origin[2] + z;
-          if (origin[1] + y < 0 || origin[1] + y > 255 || !(at(dim, px, pz) || can(dim, px, pz))) { outside++; continue; }
-          if (!at(dim, px, pz)) fresh.add((px >> 4) + ',' + (pz >> 4));
-          if (id) placed++;
-          const was = now.blocks[o];
-          if (was && (was !== id || now.data[o] !== s.data[o])) replaced[was] = (replaced[was] || 0) + 1;
+        let placed = 0, outside = 0, o = 0;
+        const { w, h, l, blocks, data } = s, found = new Uint32Array(2048), replaced = {}, fresh = new Set(), spots = columnsOf(this, dim, origin, s, reach);
+        const now = this.copy(dim, origin, [origin[0] + w - 1, origin[1] + h - 1, origin[2] + l - 1]);
+        for (let y = 0; y < h; y++) {
+          const high = origin[1] + y < 0 || origin[1] + y > 255;
+          for (let c = 0; c < w * l; c++, o++) {
+            const id = known(blocks[o]) ? blocks[o] : 0;
+            if (!id && !air) continue;
+            if (high || !spots[c]) { outside++; continue; }
+            if (spots[c] === 2) { spots[c] = 3; fresh.add(((origin[0] + c % w) >> 4) + ',' + ((origin[2] + Math.floor(c / w)) >> 4)); }
+            if (id) placed++;
+            const was = now.blocks[o];
+            if (was && (was !== id || now.data[o] !== data[o])) found[was]++;
+          }
         }
+        found.forEach((n, id) => { if (n) replaced[id] = n; });
         return { placed, outside, replaced, newChunks: fresh.size };
       },
       // With "reach", the chunks the building needs that the save does not have are made first, from the ground of the world.
       paste(dim, origin, s, { air = false, reach = 0 } = {}) {
-        if (this.planPaste(dim, origin, s, { air, reach }).outside) return false;
+        if (!fits(this, dim, origin, s, air, reach)) return false;
         const made = [];
         try {
           return this.place(dim, origin, s, air, made);
         } catch (e) { drop(new Set(made)); throw e; }
       },
       place(dim, origin, s, air, made) {
-        const per = new Map(), written = new Set();
-        for (let y = 0; y < s.h; y++) for (let z = 0; z < s.l; z++) for (let x = 0; x < s.w; x++) {
-          const o = (y * s.l + z) * s.w + x, id = known(s.blocks[o]) ? s.blocks[o] : 0;
-          if (!id && !air) continue;
-          const p = [origin[0] + x, origin[1] + y, origin[2] + z];
-          let k = at(dim, p[0], p[2]);
-          if (!k) made.push(k = this.make(p[0] >> 4, p[2] >> 4));
-          let changed = per.get(k);
-          if (!changed) per.set(k, changed = new Map());
-          const [key, i] = gridOf(...p);
-          let g = changed.get(key);
-          if (!g) { const base = section(k.raw, key >> 6); changed.set(key, g = base < 0 ? { blocks: new Uint16Array(64), liquid: null } : readGrid(k.raw, base, key & 63)); }
-          g.blocks[i] = id ? (id << 4) | s.data[o] : 0;
-          if (g.liquid) g.liquid[i] = 0;
-          written.add(p.join());
-        }
+        const per = new Map(), { w, h, l, blocks, data } = s, [ox, oy, oz] = origin, ends = [ox + w - 1, Math.min(255, oy + h - 1), oz + l - 1];
+        const index = (x, y, z) => ((y - oy) * l + z - oz) * w + x - ox;
+        // Whether the building writes to a place, so that what stood there with contents goes.
+        const written = (x, y, z) => x >= ox && y >= oy && z >= oz && x <= ends[0] && y <= ends[1] && z <= ends[2] && (air || known(blocks[index(x, y, z)]));
+        eachChunk(origin, ends, (cx, cz, grids) => {
+          let k = chunks.get(`${dim}:${cx}:${cz}`), changed = null;
+          grids((key, x0, x1, y0, y1, z0, z1) => {
+            let g = null;
+            for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0, o = index(x, y, z); x <= x1; x++, o++) {
+              const id = known(blocks[o]) ? blocks[o] : 0;
+              if (!id && !air) continue;
+              if (!g) {
+                if (!k) made.push(k = this.make(cx, cz));
+                if (!changed) per.set(k, changed = new Map());
+                changed.set(key, g = gridFrom(k.raw, key));
+              }
+              const i = (x & 3) * 16 + (z & 3) * 4 + (y & 3);
+              g.blocks[i] = id ? (id << 4) | data[o] : 0;
+              if (g.liquid) g.liquid[i] = 0;
+            }
+          });
+        });
         if (!per.size) { drop(new Set(made)); return false; }
         const incoming = new Map();
         for (const t of s.tiles) {
           const p = [origin[0] + t.v.x.v, origin[1] + t.v.y.v, origin[2] + t.v.z.v];
-          if (!written.has(p.join())) continue;
+          if (!written(...p)) continue;
           const c = structuredClone(t), k = at(dim, p[0], p[2]);
           ['x', 'y', 'z'].forEach((n, i) => { c.v[n] = PSE.nbt.I(p[i]); });
           if (!incoming.has(k)) incoming.set(k, []);
@@ -762,7 +821,7 @@
           const add = incoming.get(k) || [], built = rebuild(k.raw, changed);
           if (add.length && !extras(built)) throw new Error('A chest or sign in this building cannot be saved at that spot');
           return [k, withExtras(built, list => {
-            const keep = list.v.filter(t => !written.has([t.v.x.v, t.v.y.v, t.v.z.v].join()));
+            const keep = list.v.filter(t => !written(t.v.x.v, t.v.y.v, t.v.z.v));
             const touched = keep.length !== list.v.length || add.length;
             list.v = keep.concat(add);
             if (add.length) list.it = 10;
@@ -776,7 +835,7 @@
       },
       // Takes what is in one box away and puts the building s, copied from it, somewhere else. One undo step.
       move(fromDim, a, b, dim, origin, s, options) {
-        if (this.planPaste(dim, origin, s, options).outside) return false;
+        if (!fits(this, dim, origin, s, options?.air, options?.reach)) return false;
         const depth = history.length;
         const back = () => { while (history.length > depth) this.undo(); undone.length = 0; };
         this.fill(fromDim, a, b, 0, 0);

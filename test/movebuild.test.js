@@ -35,3 +35,27 @@ test('a move that does not fit changes nothing', async () => {
   assert.equal(w.stamp(), stamp);
   assert.deepEqual(box(w, A), was);
 });
+test('a building over chunk borders changes its own blocks and nothing around it', async () => {
+  const fs = require('fs'), path = require('path'), dir = path.join(__dirname, 'fixtures', 'regions');
+  const w = await PSE.terrain.open([{ name: 'GAMEDATA_0000ffff', bytes: new Uint8Array(fs.readFileSync(path.join(dir, 'GAMEDATA_0000ffff'))) }]);
+  const at = [-39, 9, -38], s = { w: 27, h: 11, l: 22, blocks: new Uint16Array(27 * 11 * 22), data: new Uint8Array(27 * 11 * 22), tiles: [] };
+  for (let i = 0; i < s.blocks.length; i++) if (i * 7 % 5 > 1) { s.blocks[i] = i % 3 ? 35 : 300; s.data[i] = i % 16; }
+  const lo = at.map(v => v - 6), hi = [at[0] + s.w + 5, at[1] + s.h + 5, at[2] + s.l + 5], before = w.copy(0, lo, hi);
+  for (const air of [false, true]) {
+    assert.equal(w.paste(0, at, s, { air }), true);
+    const now = w.copy(0, lo, hi);
+    let wrong = 0;
+    for (let y = 0; y < now.h; y++) for (let z = 0; z < now.l; z++) for (let x = 0; x < now.w; x++) {
+      const o = (y * now.l + z) * now.w + x, p = [x - 6, y - 6, z - 6], own = p[0] >= 0 && p[1] >= 0 && p[2] >= 0 && p[0] < s.w && p[1] < s.h && p[2] < s.l, q = (p[1] * s.l + p[2]) * s.w + p[0];
+      const mine = own && (s.blocks[q] || air), want = mine ? [s.blocks[q], s.data[q]] : [before.blocks[o], before.data[o]];
+      if (now.blocks[o] !== want[0] || now.data[o] !== want[1]) wrong++;
+    }
+    assert.equal(wrong, 0);
+    w.undo();
+    assert.deepEqual(w.copy(0, lo, hi).blocks, before.blocks);
+  }
+  const box = [at, [at[0] + s.w - 1, at[1] + s.h - 1, at[2] + s.l - 1]];
+  assert.equal(w.fill(0, ...box, 0, 0), s.blocks.length);
+  assert.ok(w.copy(0, ...box).blocks.every(b => !b));
+  assert.equal(w.get(0, at[0] - 1, at[1], at[2]).id, before.blocks[(6 * before.l + 6) * before.w + 5]);
+});
