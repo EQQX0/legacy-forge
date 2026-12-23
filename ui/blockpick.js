@@ -67,7 +67,7 @@
   // chosen things in a row of their own at the foot. what = { label, tabs: [{ text, icon }], icon(x), tabOf(x), all, first, current, at, key(x), opened(tab) }.
   // Resolves to { picked, amount }; picked is one thing, or a list with many = { picks, from, most }, or null when it was closed.
   // With many a press adds or takes out, and Done ends it. from is what was pressed to get here: the first other thing picked takes its place.
-  UI.slotWindow = ({ label, tabs, icon, tabOf, all, first = [], current = null, at = 0, key, opened = () => {} }, many = null, amount = null) => new Promise(done => {
+  UI.slotWindow = ({ label, tabs, icon, tip = (el, b) => UI.nameTip(el, b.name), tabOf, all, first = [], current = null, at = 0, key, opened = () => {} }, many = null, amount = null) => new Promise(done => {
     let tab = at, picked = null, swap = many?.from || null;
     const picks = many ? [...many.picks] : [], chosen = b => (many ? picks.some(p => key(p) === key(b)) : !!current && key(b) === key(current));
     const d = h('dialog', { className: 'bp', 'aria-label': label }), title = h('h2', { 'aria-live': 'polite' });
@@ -79,7 +79,7 @@
     const finish = b => { picked = b; d.close(); };
     // What is chosen, in slots like the hotbar's. A press on one takes it out.
     const showBar = () => {
-      const full = picks.map(b => { const el = h('button', { type: 'button', className: 'slot', 'aria-label': 'Remove ' + b.name, onclick: () => press(b) }, icon(b)); UI.nameTip(el, b.name); return el; });
+      const full = picks.map(b => { const el = h('button', { type: 'button', className: 'slot', 'aria-label': 'Remove ' + b.name, onclick: () => press(b) }, icon(b)); tip(el, b); return el; });
       bar.replaceChildren(...full, ...Array.from({ length: Math.max(0, Math.min(9, many.most) - full.length) }, () => h('span', { className: 'slot', 'aria-hidden': 'true' })));
       ok.disabled = !picks.length; ok.textContent = picks.length > 1 ? `Done (${picks.length})` : 'Done';
     };
@@ -97,7 +97,7 @@
     const slots = new WeakMap(); // what each slot in the grid holds
     const slot = b => {
       const el = h('button', { type: 'button', className: 'slot', tabIndex: -1, 'aria-label': b.name, 'aria-pressed': String(chosen(b)), onclick: () => press(b), ondblclick: () => { if (!many) return; if (!chosen(b)) press(b); finish(picks); } }, icon(b));
-      slots.set(el, b); UI.nameTip(el, b.name);
+      slots.set(el, b); tip(el, b);
       return el;
     };
     function list() {
@@ -172,7 +172,7 @@
   };
 
   // --- Items ---
-  const L = PSE.itemList, V = PSE.variants, itemKey = x => x.id + ':' + x.damage + ':' + (x.brew || x.mob || ''), small = id => String(id).replace('minecraft:', '');
+  const L = PSE.itemList, V = PSE.variants, itemKey = x => x.id + ':' + x.damage + ':' + (x.brew || x.mob || x.spawns || ''), small = id => String(id).replace('minecraft:', '');
   let itemTab = 0;
   const itemIcon = x => UI.icon(x.id, x.damage, x);
   UI.itemName = (id, damage = 0, of = null) => L.find(id, V.of(id)?.max ? 0 : damage, of)?.name || UI.short(id);
@@ -180,11 +180,11 @@
   UI.chooseItem = (label, now, { many = null, amount = null, tab = null } = {}) => {
     const all = L.all(), current = now?.id ? L.find(now.id, V.of(now.id)?.max ? 0 : now.damage, now) : null;
     for (const x of all) x.say ||= small(x.id).replace(/_/g, ' ');
-    return UI.slotWindow({ label, tabs: L.TABS.map(([text, id]) => ({ text, icon: () => (id.includes(' ') ? h('span', { className: 'bp-two' }, id.split(' ').map(n => UI.icon(n))) : UI.icon(id, 0, { brew: 'water' })) })), icon: itemIcon, tabOf: x => x.tab, all, current,
+    return UI.slotWindow({ label, tabs: L.TABS.map(([text, id]) => ({ text, icon: () => (id.includes(' ') ? h('span', { className: 'bp-two' }, id.split(' ').map(n => UI.icon(n))) : UI.icon(id, 0, { brew: 'water' })) })), icon: itemIcon, tip: (el, x) => UI.itemTip(el, () => UI.plainItem(x)), tabOf: x => x.tab, all, current,
       at: current?.tab ?? tab ?? itemTab, key: itemKey, opened: t => { if (tab == null) itemTab = t; } }, many, amount);
   };
   // An item with nothing special about it. Tools and armor come one to a slot.
-  UI.plainItem = (x, count = 1) => ({ id: x.id, damage: x.damage, count: V.of(x.id)?.max ? 1 : count, name: '', lore: [], ench: [], unbreakable: false, potion: [], attrs: [], inside: [], ...(x.brew && { brew: x.brew }), ...(x.mob && { mob: x.mob }) });
+  UI.plainItem = (x, count = 1) => ({ id: x.id, damage: x.damage, count: V.of(x.id)?.max ? 1 : count, name: '', lore: [], ench: [], unbreakable: false, potion: [], attrs: [], inside: [], ...(x.brew && { brew: x.brew }), ...(x.mob && { mob: x.mob }), ...(x.spawns && { spawns: x.spawns }) });
   // These mean little until more is said about them, so their own window opens next.
   UI.needsMore = x => /^(minecraft:)?(filled_map|enchanted_book)$/.test(x.id) || (V.isPotion(x.id) && !x.brew);
 })();

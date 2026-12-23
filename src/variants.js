@@ -28,6 +28,12 @@
   for (const [m, n] of Object.entries(tool)) for (const t of ['sword', 'pickaxe', 'axe', 'shovel', 'hoe']) uses[`${m}_${t}`] = n;
   const armor = { leather: 5, chainmail: 15, iron: 15, golden: 7, diamond: 33 };
   for (const [m, k] of Object.entries(armor)) [['helmet', 11], ['chestplate', 16], ['leggings', 15], ['boots', 13]].forEach(([p, n]) => { uses[`${m}_${p}`] = n * k; });
+  // What the game counts for each: damage on top of the hand's, armor points, and food points (two to a drumstick). The PS4 has the older combat, so an axe is weaker than a sword.
+  const damage = {}, guard = { turtle_helmet: 2 };
+  for (const [m, n] of Object.entries({ wooden: 0, stone: 1, iron: 2, golden: 0, diamond: 3 })) for (const [t, k] of [['sword', 4], ['axe', 3], ['pickaxe', 2], ['shovel', 1]]) damage[`${m}_${t}`] = n + k;
+  for (const [m, list] of Object.entries({ leather: [1, 3, 2, 1], chainmail: [2, 5, 4, 1], iron: [2, 6, 5, 2], golden: [2, 5, 3, 1], diamond: [3, 8, 6, 3] })) ['helmet', 'chestplate', 'leggings', 'boots'].forEach((p, i) => { guard[`${m}_${p}`] = list[i]; });
+  const food = { apple: 4, golden_apple: 4, mushroom_stew: 6, bread: 5, porkchop: 3, cooked_porkchop: 8, cookie: 2, melon: 2, dried_kelp: 1, beef: 3, cooked_beef: 8, chicken: 2, cooked_chicken: 6, rotten_flesh: 4, spider_eye: 2, carrot: 3, potato: 1, baked_potato: 5, poisonous_potato: 2,
+    golden_carrot: 6, pumpkin_pie: 8, rabbit: 3, cooked_rabbit: 5, rabbit_stew: 10, mutton: 2, cooked_mutton: 6, beetroot: 1, beetroot_soup: 6, chorus_fruit: 4, sweet_berries: 2, suspicious_stew: 6 };
   const title = id => { const s = String(id).replace('minecraft:', '').replace(/_/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); };
   const roman = n => ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][n] || String(n);
   const named = (list, id, what) => list?.find(e => e.id === id)?.name || `${what} ${id}`;
@@ -53,7 +59,16 @@
       const out = [], add = (kind, text) => out.push({ kind, text });
       add('name', it.name || PSE.itemList?.find(it.id, v?.max ? 0 : it.damage || 0, it)?.name || title(it.id) + (type ? ` (${type[1]})` : ''));
       for (const e of it.ench || []) add('ench', `${named(PSE.catalog?.enchants, e.id, 'Enchantment')} ${roman(e.lvl)}`);
-      for (const e of it.potion || []) { const s = Math.round(e.ticks / 20); add('effect', `${named(PSE.catalog?.effects, e.id, 'Effect')} ${roman(e.amp + 1)} (${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')})`); }
+      // A lingering potion leaves a quarter of its time and a tipped arrow an eighth.
+      const k = String(it.id).replace('minecraft:', ''), part = { lingering_potion: 4, tipped_arrow: 8 }[k] || 1;
+      const base = it.brew && this.isPotion(it.id) && PSE.potions ? PSE.potions.effects(it.brew).map(e => ({ ...e, ticks: e.ticks / part })) : [], effects = [...base, ...(it.potion || [])];
+      for (const e of effects) { const s = Math.floor(e.ticks / 20); add('effect', `${named(PSE.catalog?.effects, e.id, 'Effect')} ${roman(e.amp + 1)}` + (e.id === 6 || e.id === 7 ? '' : ` (${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')})`)); }
+      if (this.isPotion(it.id) && !effects.length) add('info', 'No effects');
+      // Attributes of its own replace what the game gives the item.
+      if (!it.attrs?.length && damage[k]) add('attr', `+${damage[k]} Attack damage`);
+      if (!it.attrs?.length && guard[k]) add('attr', `+${guard[k]} Armor`);
+      const eaten = k === 'fish' ? [2, 2, 1, 1][it.damage || 0] : k === 'cooked_fish' ? [5, 6][it.damage || 0] : food[k];
+      if (eaten) add('info', `Food: ${eaten / 2} drumstick${eaten > 2 ? 's' : ''}`);
       for (const a of it.attrs || []) {
         const n = this.fromAmount(a.attr, a.op, a.amount), where = slots.find(s => s.id === a.slot);
         add('attr', `${n < 0 ? '' : '+'}${n}${known(a.attr, a.op)?.unit || ''} ${attributes.find(x => x.id === a.attr)?.name || a.attr}` + (a.slot && where ? ` (${where.name.toLowerCase()})` : ''));
@@ -61,9 +76,9 @@
       for (const line of it.lore || []) add('lore', line);
       if (/(^|:)filled_map$/.test(it.id)) add('info', `Map #${it.damage || 0}`);
       if (it.unbreakable) add('info', 'Unbreakable');
-      else if (v?.max && it.damage > 0) add('info', `Durability: ${Math.max(0, v.max - it.damage)} / ${v.max}`);
+      else if (v?.max) add('info', `Durability: ${Math.max(0, v.max - (it.damage || 0))} / ${v.max}`);
       const inside = it.inside || [];
-      for (const i of inside.slice(0, 5)) add('inside', (i.name ? i.name.replace(/§./g, '') : title(i.id)) + (i.count > 1 ? ` x${i.count}` : ''));
+      for (const i of inside.slice(0, 5)) add('inside', (i.name ? i.name.replace(/§./g, '') : PSE.itemList?.find(i.id, this.of(i.id)?.max ? 0 : i.damage || 0, i)?.name || title(i.id)) + (i.count > 1 ? ` x${i.count}` : ''));
       if (inside.length > 5) add('inside', `and ${inside.length - 5} more`);
       add('id', String(it.id));
       return out;

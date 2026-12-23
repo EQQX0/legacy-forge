@@ -25,27 +25,34 @@
   // Items that only differ by their damage number are often missing from the catalog, so the search would not find them.
   for (const k of PSE.variants.ids) if (!PSE.catalog.items.includes('minecraft:' + k)) PSE.catalog.items.push('minecraft:' + k);
   // Color and wood variants share an id and differ by damage value; tools use damage for wear, so fall back to the plain id.
-  // The color of what is in a bottle, as the game mixes it.
-  const LIQUID = { water: 0x385dc6, awkward: 0x385dc6, mundane: 0x385dc6, thick: 0x385dc6, night_vision: 0x1f1fa1, invisibility: 0x7f8392, leaping: 0x22ff4c, fire_resistance: 0xe49a3a, swiftness: 0x7cafc6, slowness: 0x5a6c81, water_breathing: 0x2e5299,
-    healing: 0xf82423, harming: 0x430a09, poison: 0x4e9331, regeneration: 0xcd5cab, strength: 0x932423, weakness: 0x484d48, luck: 0x339900, wither: 0x352a27, turtle_master: 0x755a6c, slow_falling: 0xf7e6c8 };
   const picture = new Map();
   const loaded = data => { if (!picture.has(data)) picture.set(data, new Promise(done => { const i = new Image(); i.onload = () => done(i); i.src = 'data:image/png;base64,' + data; })); return picture.get(data); };
-  // A bottle with its liquid in the color of the potion.
-  const bottle = (data, color) => {
+  // A bottle with its liquid in the color of the potion. plain: the arrow without a tip, to tell which part of a tipped one is colored.
+  const bottle = (data, color, plain) => {
     const c = h('canvas', { width: 32, height: 32, 'aria-hidden': 'true' });
-    loaded(data).then(i => {
+    Promise.all([loaded(data), plain && loaded(plain)]).then(([i, bare]) => {
       c.width = i.width; c.height = i.height;
       const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(i, 0, 0);
       const px = g.getImageData(0, 0, c.width, c.height), p = px.data;
-      for (let n = 0; n < p.length; n += 4) if (p[n] > p[n + 1] * 1.25 && p[n + 2] > p[n + 1] * 1.25) { const light = Math.max(p[n], p[n + 2]) / 230; for (let k = 0; k < 3; k++) p[n + k] = Math.min(255, (color >> (16 - 8 * k) & 255) * light); }
+      let q = null;
+      if (bare) { g.clearRect(0, 0, c.width, c.height); g.drawImage(bare, 0, 0); q = g.getImageData(0, 0, c.width, c.height).data; }
+      for (let n = 0; n < p.length; n += 4) if (q ? p[n + 3] && [0, 1, 2, 3].some(k => p[n + k] !== q[n + k]) : p[n] > p[n + 1] * 1.25 && p[n + 2] > p[n + 1] * 1.25) { const light = Math.max(p[n], p[n + 2]) / (q ? 255 : 230); for (let k = 0; k < 3; k++) p[n + k] = Math.min(255, (color >> (16 - 8 * k) & 255) * light); }
       g.putImageData(px, 0, 0);
     });
     return c;
   };
-  // A spawn egg with the face of its mob in the corner.
-  const egg = (data, face) => {
-    const c = h('canvas', { width: 64, height: 64, 'aria-hidden': 'true' });
-    Promise.all([loaded(data), loaded(face)]).then(([a, b]) => { const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(a, 0, 0, 52, 52); g.fillStyle = '#000'; g.fillRect(28, 28, 36, 36); g.drawImage(b, 30, 30, 32, 32); });
+  // A spawn egg: the gray shell and spots, each in its own color of the mob.
+  const egg = colors => {
+    const c = h('canvas', { width: 16, height: 16, 'aria-hidden': 'true' });
+    Promise.all([loaded(PSE.eggs.shell), loaded(PSE.eggs.spots)]).then(layers => {
+      const g = c.getContext('2d', { willReadFrequently: true }), out = g.createImageData(16, 16);
+      layers.forEach((l, i) => {
+        g.clearRect(0, 0, 16, 16); g.drawImage(l, 0, 0);
+        const p = g.getImageData(0, 0, 16, 16).data;
+        for (let n = 0; n < p.length; n += 4) if (p[n + 3]) { for (let k = 0; k < 3; k++) out.data[n + k] = p[n + k] * (colors[i] >> (16 - 8 * k) & 255) / 255; out.data[n + 3] = 255; }
+      });
+      g.putImageData(out, 0, 0);
+    });
     return c;
   };
   // of: the item itself, for the brew in a bottle and the mob in an egg.
@@ -53,10 +60,9 @@
     const key = String(id).replace('minecraft:', ''), pic = PSE.itemList.picture(key, damage), data = T.icons[pic];
     const b = !data && PSE.itemList.block(key, damage);
     if (b && UI.blockIcon) return UI.blockIcon(b);
-    const liquid = data && of?.brew && /potion$/.test(key) ? LIQUID[of.brew.replace('minecraft:', '').replace(/^(long|strong)_/, '')] : null;
-    if (liquid != null) return bottle(data, liquid);
-    const face = data && of?.mob && key === 'spawn_egg' && T.icons['mob/' + of.mob.replace('minecraft:', '')];
-    if (face) return egg(data, face);
+    if (data && of && /^((splash_|lingering_)?potion|tipped_arrow)$/.test(key)) return bottle(data, PSE.potions.color(of), key === 'tipped_arrow' ? T.icons.arrow : null);
+    const shades = data && of?.mob && key === 'spawn_egg' && PSE.eggs.colors(of.mob);
+    if (shades) return egg(shades);
     if (!data) return h('span', { className: 'noicon', 'aria-hidden': 'true' }, UI.short(id));
     // Plants that take their green from the biome have grey pictures.
     return h('img', { src: 'data:image/png;base64,' + data, alt: '', draggable: false, className: /^(tall_grass|fern|double_grass|double_fern|vine|waterlily)$/.test(pic) ? 'leafy' : '' });
@@ -246,12 +252,16 @@
     const name = h('input', { value: it.name, placeholder: 'Leave empty for the normal name' });
     const unb = h('input', { type: 'checkbox', checked: it.unbreakable });
     const unbRow = h('label', { className: 'check' }, unb, 'Unbreakable');
+    const pot = h('div', { className: 'lines' });
     const what = h('button', { type: 'button', className: 'b-pick', 'aria-haspopup': 'dialog', onclick: async () => {
       const { picked } = await UI.chooseItem('Item', { ...it, id: id.value, damage: +damage.value });
-      if (picked && (picked.id !== 'minecraft:' + key() || !PSE.variants.of(picked.id)?.max && !/filled_map$/.test(picked.id))) { id.value = picked.id; changed(); damage.value = picked.damage; it.brew = picked.brew || ''; it.mob = picked.mob || ''; showWhat(); }
+      if (picked && (picked.id !== 'minecraft:' + key() || !PSE.variants.of(picked.id)?.max && !/filled_map$/.test(picked.id))) { id.value = picked.id; changed(); damage.value = picked.damage; it.brew = picked.brew || ''; it.mob = picked.mob || ''; it.spawns = picked.spawns || ''; showWhat(); }
       what.focus();
     } });
-    const showWhat = () => what.replaceChildren(UI.icon(id.value, +damage.value, it), h('span', {}, UI.itemName(id.value, +damage.value, it)));
+    // The item with the effects as they are typed in now, and the color those give it.
+    const effects = () => [...pot.children].map(r => ({ id: +r.children[0].value, amp: r.children[1].value - 1, ticks: r.children[2].value * 20, ...(r.quiet && { quiet: true }) }));
+    const colored = () => PSE.potions.tinted({ ...it, id: id.value, potion: effects() }, { ...item, brew: item.brew || '' });
+    const showWhat = () => what.replaceChildren(UI.icon(id.value, +damage.value, colored()), h('span', {}, UI.itemName(id.value, +damage.value, it)));
     // A map's number is its damage value. When the item is a map, the save's maps are shown to pick from.
     const mapPick = h('div', { className: 'f', hidden: true });
     const syncMaps = () => {
@@ -292,7 +302,7 @@
     const changed = () => {
       // A red wool's 14 means nothing on a sword, so the number starts over when the item changes.
       if (key() !== was && (PSE.variants.of(was) || PSE.variants.of(key()))) damage.value = 0;
-      if (key() !== was) it.brew = it.mob = '';
+      if (key() !== was) it.brew = it.mob = it.spawns = '';
       was = key();
       damage.oninput = null;
       syncMaps(); syncKind(); syncInside(); syncPotion(); showWhat();
@@ -329,7 +339,7 @@
         amount: what.value === a.attr && +n.value === V.fromAmount(a.attr, a.op, a.amount) ? a.amount : V.toAmount(what.value, op, +n.value) });
       attrs.append(row);
     };
-    const ench = h('div', { className: 'lines' }), pot = h('div', { className: 'lines' });
+    const ench = h('div', { className: 'lines' });
     const x = row => h('button', { type: 'button', 'aria-label': 'Remove', onclick: () => row.remove() }, '✕');
     const addEnch = e => {
       const row = h('div', { className: 'line two' }, UI.select(C.enchants, e.id), UI.slide(h('input', { type: 'number', value: e.lvl, min: 1, max: 255 }), 255, 'Level'));
@@ -345,12 +355,13 @@
       const row = h('div', { className: 'line' }, UI.select(C.effects, e.id),
         h('input', { type: 'number', value: e.amp + 1, min: 1, max: 255, 'aria-label': 'Level', title: 'Level' }),
         h('input', { type: 'number', value: Math.round(e.ticks / 20), min: 1, max: 100000000, 'aria-label': 'Seconds', title: 'Seconds' }));
-      row.append(x(row)); pot.append(row);
+      row.append(x(row)); row.quiet = e.quiet; pot.append(row);
     };
-    it.ench.forEach(addEnch); it.potion.forEach(addPot); (it.attrs || []).forEach(addAttr);
+    it.ench.forEach(addEnch); it.potion.forEach(addPot); (it.attrs || []).forEach(addAttr); showWhat();
     potSection.append(h('h2', {}, 'Potion effects'), h('p', { className: 'dim' }, 'Columns: effect, level, seconds.'), pot,
       h('button', { type: 'button', onclick: () => addPot({ id: 1, amp: 1, ticks: 36000 }) }, 'Add effect'));
     syncPotion();
+    for (const e of ['input', 'change', 'click']) potSection.addEventListener(e, () => { if (V.isPotion(id.value)) showWhat(); });
     const close = v => { d.close(); d.remove(); done(v); };
     const form = h('form', { className: 'dlg' },
       h('h2', {}, fresh ? 'Add item' : 'Edit item'),
@@ -375,7 +386,7 @@
     const made = v => ({ ...it, slot, id: v, count: +count.value || 1, damage: +damage.value || 0, name: name.value,
         unbreakable: unb.checked && (!!PSE.variants.of(v)?.max || v === item.id),
         ench: [...ench.children].map(r => ({ id: +r.children[0].value, lvl: +r.querySelector('input[type=number]').value })),
-        potion: [...pot.children].map(r => ({ id: +r.children[0].value, amp: r.children[1].value - 1, ticks: r.children[2].value * 20 })),
+        potion: effects(), ...(PSE.variants.isPotion(v) && { tint: colored().tint }),
         attrs: [...attrs.children].map(r => r.read()) });
     // What the window held when it opened, so that looking at an item is not an edit.
     const asText = o => JSON.stringify(o, (_, x) => (typeof x === 'bigint' ? String(x) : x));
@@ -418,12 +429,15 @@
     tip.style.top = Math.max(4, Math.min(r.top, innerHeight - ht - 4)) + 'px';
   };
   UI.hideTip = hideTip;
-  // The game's own tooltip, with just a name in it.
-  UI.nameTip = (el, name) => {
-    el.addEventListener('pointerenter', () => { hideTip(); tip.replaceChildren(h('div', { className: 't-name' }, name)); putTip(el); });
-    el.addEventListener('focus', () => { if (el.matches(':focus-visible')) { hideTip(); tip.replaceChildren(h('div', { className: 't-name' }, name)); putTip(el); } });
+  const tipOn = (el, show) => {
+    el.addEventListener('pointerenter', show);
+    el.addEventListener('focus', () => { if (el.matches(':focus-visible')) show(); });
     el.addEventListener('pointerleave', hideTip); el.addEventListener('blur', hideTip);
   };
+  // The game's own tooltip, with just a name in it.
+  UI.nameTip = (el, name) => tipOn(el, () => { hideTip(); tip.replaceChildren(h('div', { className: 't-name' }, name)); putTip(el); });
+  // The same with everything there is to say about an item. get gives the item, or null for none.
+  UI.itemTip = (el, get) => { tipOn(el, () => { const it = get(); if (it) showTip(el, it); }); return el; };
   addEventListener('scroll', hideTip, true);
   addEventListener('hashchange', hideTip);
   // The slot being dragged. Items move or swap inside the grid they came from.

@@ -204,11 +204,12 @@
   function gearSlots(get, set) {
     return h('div', { className: 'wm-gear', role: 'group', 'aria-label': 'Armor and held items' }, GEAR.map(([k, text, slot]) => {
       const it = get()[k], what = it ? UI.plain(it.name) || UI.itemName(it.id, it.damage, it) : 'Empty';
-      const b = h('button', { type: 'button', className: 'slot' + (it?.ench?.length ? ' ench' : ''), title: `${text}: ${what}`, 'aria-label': `${text}: ${what}`,
+      const b = h('button', { type: 'button', className: 'slot' + (it?.ench?.length ? ' ench' : ''), title: it ? '' : `${text}: ${what}`, 'aria-label': `${text}: ${what}`,
         onclick: async () => {
           const r = await UI.itemDialog(it || undefined, slot);
           if (r) set(k, r.remove ? null : r);
         } }, it ? UI.icon(it.id, it.damage, it) : null);
+      UI.itemTip(b, () => it);
       return h('div', { className: 'wm-gear-cell' }, b, h('span', {}, text));
     }));
   }

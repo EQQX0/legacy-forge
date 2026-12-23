@@ -46,13 +46,13 @@
       // A mob spawner block item remembers which mob it makes.
       spawns: tag.BlockEntityTag?.v.SpawnData?.v.id?.v || '',
       // What is in a bottle or on an arrow, and the mob in a spawn egg.
-      brew: tag.Potion?.v || '', mob: tag.EntityTag?.v.id?.v || '',
+      brew: tag.Potion?.v || '', tint: tag.CustomPotionColor ? num(tag.CustomPotionColor) & 0xffffff : null, mob: tag.EntityTag?.v.id?.v || '',
       raw: c,
     };
   }
   function itemToTag(it, withSlot = true) {
     const old = it.raw ? itemFromTag(it.raw) : null;
-    const full = { slot: 0, count: 1, damage: 0, name: '', lore: [], ench: [], unbreakable: false, potion: [], attrs: [], inside: [], spawns: '', brew: '', mob: '', ...it };
+    let full = { slot: 0, count: 1, damage: 0, name: '', lore: [], ench: [], unbreakable: false, potion: [], attrs: [], inside: [], spawns: '', brew: '', tint: null, mob: '', ...it };
     const c = it.raw ? structuredClone(it.raw) : N.C({});
     const changed = k => !old || !same(old[k], full[k]);
     if (withSlot && changed('slot')) c.v.Slot = N.B(full.slot);
@@ -71,7 +71,9 @@
     // An item that already deals damage keeps it: its own value goes back in beside the attributes that were added.
     const withBase = list => (list.length && !list.some(a => a.base) ? [...list, ...baseAttrs(full.id)] : list);
     if (changed('attrs') || tag.v.AttributeModifiers?.v.some(a => !a.v.ID)) { const list = withBase(full.attrs); put(tag, 'AttributeModifiers', list.length, () => N.List(10, list.map(attrToTag))); }
-    if (!/(potion|tipped_arrow)$/.test(full.id)) full.brew = '';
+    if (!/(potion|tipped_arrow)$/.test(full.id)) { full.brew = ''; full.tint = null; }
+    else if (PSE.potions && (!old || changed('potion') || changed('brew'))) full = PSE.potions.tinted(full, old);
+    if (changed('tint')) put(tag, 'CustomPotionColor', full.tint != null, () => N.I(full.tint));
     if (!/spawn_egg$/.test(full.id)) full.mob = '';
     if (changed('brew')) put(tag, 'Potion', full.brew, () => N.Str(full.brew));
     if (changed('mob')) { const e = tag.v.EntityTag || N.C({}); if (full.mob) e.v.id = N.Str(full.mob); put(tag, 'EntityTag', full.mob, () => e); }
@@ -94,9 +96,9 @@
     if (a.slot) c.v.Slot = N.Str(a.slot); else delete c.v.Slot;
     return c;
   }
-  function fxFromTag(c) { return { id: num(c.v.Id), amp: num(c.v.Amplifier) & 255, ticks: num(c.v.Duration) }; }
+  function fxFromTag(c) { return { id: num(c.v.Id), amp: num(c.v.Amplifier) & 255, ticks: num(c.v.Duration), ...(c.v.ShowParticles && !num(c.v.ShowParticles) && { quiet: true }) }; }
   function fxToTag(e) {
-    return N.C({ Id: N.B(e.id), Amplifier: N.B(((fit(e.amp, 0, 254) + 128) & 255) - 128), Duration: N.I(fit(e.ticks, 20, 2147483647)), Ambient: N.B(0), ShowParticles: N.B(1) });
+    return N.C({ Id: N.B(e.id), Amplifier: N.B(((fit(e.amp, 0, 254) + 128) & 255) - 128), Duration: N.I(fit(e.ticks, 20, 2147483647)), Ambient: N.B(0), ShowParticles: N.B(e.quiet ? 0 : 1) });
   }
   function patch(bytes, fn) {
     const r = N.read(bytes);

@@ -51,7 +51,7 @@
   const PLAIN = words('night_vision invisibility leaping fire_resistance swiftness slowness water_breathing healing harming poison regeneration strength weakness luck turtle_master slow_falling');
   const LONG = words('night_vision invisibility leaping fire_resistance swiftness slowness water_breathing poison regeneration strength weakness wither turtle_master slow_falling').map(n => (n === 'wither' ? n : 'long_' + n));
   const STRONG = words('leaping swiftness healing harming poison regeneration strength turtle_master').map(n => 'strong_' + n);
-  const MOBS = { evocation_illager: 'Evoker', vindication_illager: 'Vindicator', fish: 'Cod', tropicalfish: 'Tropical fish', zombie_pigman: 'Zombie pigman' };
+  const MOBS = { evocation_illager: 'Evoker', vindication_illager: 'Vindicator', fish: 'Cod', tropicalfish: 'Tropical fish', zombie_pigman: 'Zombie pigman', villager_golem: 'Iron golem' };
   // The blocks numbered past 255, and those the game names in its own way.
   const NUMBERS = new Map(words(`cobblestone_stairs:67 carved_pumpkin:86 melon_block:103 stone_slab_3:182 stone_slab_4:205 conduit:256 pumpkin:257 coral_block:259 coral:263 coral_fan:264 coral_fan_dead:265 dried_kelp_block:269 sea_grass:270 sea_pickle:271 blue_ice:273 spruce_trapdoor:274 birch_trapdoor:275 jungle_trapdoor:276 acacia_trapdoor:277 dark_oak_trapdoor:278 turtle_egg:279 prismarine_stairs:291 prismarine_bricks_stairs:292 dark_prismarine_stairs:293 stripped_log_spruce:295 stripped_log_birch:296 stripped_log_jungle:297 stripped_log_acacia:298 stripped_log_dark_oak:299 stripped_log_oak:300 acacia_pressure_plate:301 birch_pressure_plate:302 dark_oak_pressure_plate:303 jungle_pressure_plate:304 spruce_pressure_plate:305 acacia_button:306 birch_button:307 dark_oak_button:308 jungle_button:309 spruce_button:310 stone_slab_2:312 wood:313 bamboo:319 scaffolding:320 smoothstone:322 stone_stairs:323 mossy_cobblestone_stairs:324 andesite_stairs:325 diorite_stairs:326 granite_stairs:327 smooth_andesite_stairs:328 smooth_diorite_stairs:329 smooth_granite_stairs:330 smooth_quartz_stairs:331 mossy_stone_brick_stairs:332 smooth_sandstone_stairs:333 smooth_red_sandstone_stairs:334 red_nether_brick_stairs:335 end_brick_stairs:336 lectern:348 lantern:349 loom:350 composter:351 blastfurnace:352 bell:354 smoker:355 fletching_table:357 smithing_table:358 grindstone:359 stonecutter2:360 campfire:361 barrel:362 cartography_table:364`).map(p => p.split(':')).map(([n, id]) => [n, +id]));
   // Names the game shows that the id does not say.
@@ -128,9 +128,9 @@
   function all() {
     if (made) return made;
     const out = [], had = new Set(), V = PSE.variants;
-    const add = ({ id, damage, brew, mob }, tab) => {
+    const add = ({ id, damage, brew, mob, spawns }, tab) => {
       had.add(id + ':' + damage);
-      out.push({ id: 'minecraft:' + id, damage, name: mob ? mobName(mob) + ' spawn egg' : brew ? brewName(id, brew) : nameOf(id, damage), tab, ...(brew && { brew: 'minecraft:' + brew }), ...(mob && { mob: 'minecraft:' + mob }) });
+      out.push({ id: 'minecraft:' + id, damage, name: mob ? mobName(mob) + ' spawn egg' : spawns ? mobName(spawns) + ' spawner' : brew ? brewName(id, brew) : nameOf(id, damage), tab, ...(brew && { brew: 'minecraft:' + brew }), ...(mob && { mob: 'minecraft:' + mob }), ...(spawns && { spawns: 'minecraft:' + spawns }) });
     };
     MENU.forEach(([, , text], tab) => { if (text) read(text).forEach(x => add(x, tab)); });
     // Bottles and arrows without a brew are there for effects of one's own, so they are not in the game's menu.
@@ -140,6 +140,9 @@
       if (had.has(id + ':' + damage) || GONE.has(id)) continue;
       add({ id, damage }, OTHER);
     }
+    // The PS4 refuses an egg of a mob that has none in its menu. Only the iron golem's is let through, so the dragon comes in a spawner.
+    add({ id: 'spawn_egg', damage: 0, mob: 'villager_golem' }, OTHER);
+    add({ id: 'mob_spawner', damage: 0, spawns: 'ender_dragon' }, OTHER);
     generic.set('spawn_egg', { id: 'minecraft:spawn_egg', damage: 0, name: 'Spawn egg', tab: 7 });
     return (made = out);
   }
@@ -148,7 +151,8 @@
     const k = 'minecraft:' + bare(id), same = all().filter(x => x.id === k), full = n => 'minecraft:' + bare(n);
     if (of?.brew && PSE.variants.isPotion(k)) return same.find(x => x.brew === full(of.brew)) || { id: k, damage, name: brewName(bare(id), bare(of.brew)), tab: 6, brew: full(of.brew) };
     if (of?.mob && k.endsWith(':spawn_egg')) return same.find(x => x.mob === full(of.mob)) || { id: k, damage, name: mobName(bare(of.mob)) + ' spawn egg', tab: 7, mob: full(of.mob) };
-    const plain = same.filter(x => !x.brew && !x.mob);
+    if (of?.spawns && k.endsWith(':mob_spawner')) return same.find(x => x.spawns === full(of.spawns)) || { id: k, damage, name: mobName(bare(of.spawns)) + ' spawner', tab: 7, spawns: full(of.spawns) };
+    const plain = same.filter(x => !x.brew && !x.mob && !x.spawns);
     return plain.find(x => x.damage === damage) || (plain.length === 1 ? plain[0] : plain.length ? null : generic.get(bare(id)) || null);
   };
   PSE.itemList = { TABS, OTHER, all, find, picture, block };

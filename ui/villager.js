@@ -35,12 +35,12 @@
       job.onchange = () => { draft.profession = +job.value; setTimeout(save); };
       const slot = (tr, k, text) => {
         const it = tr[k];
-        return h('button', { type: 'button', className: 'vl-item', onclick: async () => {
+        return UI.itemTip(h('button', { type: 'button', className: 'vl-item', onclick: async () => {
           const r = await UI.itemDialog(it, 0);
           if (!r) return;
           if (r.remove) { if (k === 'buy2') tr.buy2 = null; else return UI.toast('A trade needs this item. Remove the whole trade instead.'); } else tr[k] = r;
           save();
-        } }, it ? UI.icon(it.id, it.damage, it) : null, h('span', {}, h('small', {}, text), it ? `${it.count} × ${UI.plain(it.name || '') || UI.itemName(it.id, it.damage, it)}` : 'Nothing'));
+        } }, it ? UI.icon(it.id, it.damage, it) : null, h('span', {}, h('small', {}, text), it ? `${it.count} × ${UI.plain(it.name || '') || UI.itemName(it.id, it.damage, it)}` : 'Nothing')), () => it);
       };
       const name = h('input', { placeholder: 'My shop' });
       const saveLoadout = () => {

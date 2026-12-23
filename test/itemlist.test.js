@@ -8,7 +8,7 @@ test('every item has a picture, a name of its own and one of the nine tabs', () 
   const T = PSE.blockTextures.map, drawn = b => b && (T[b.id + ':' + b.data] || T[b.id]);
   assert.deepEqual(all.filter(x => !L.picture(x.id, x.damage) && !drawn(L.block(x.id, x.damage))).map(x => x.id + ':' + x.damage), []);
   assert.equal(new Set(all.map(x => x.name)).size, all.length);
-  assert.equal(new Set(all.map(x => x.id + ':' + x.damage + ':' + (x.brew || x.mob))).size, all.length);
+  assert.equal(new Set(all.map(x => x.id + ':' + x.damage + ':' + (x.brew || x.mob || x.spawns))).size, all.length);
   assert.deepEqual([...new Set(all.map(x => x.tab))].sort(), [0, 1, 2, 3, 4, 5, 6, 7, 8]);
 });
 test('the tabs are the PS4 program\'s own, in its order', () => {
@@ -19,7 +19,7 @@ test('the tabs are the PS4 program\'s own, in its order', () => {
   assert.deepEqual([221, 52, 60, 38], [0, 2, 3, 4].map(t => all.filter(x => x.tab === t).length));
 });
 test('what the game leaves out of its menu has a tab of its own', () => {
-  for (const n of ['Command block', 'Barrier', 'Structure block', 'Dragon egg', 'Potion']) assert.equal(named(n)?.tab, L.OTHER, n);
+  for (const n of ['Command block', 'Barrier', 'Structure block', 'Dragon egg', 'Iron golem spawn egg', 'Ender dragon spawner', 'Potion']) assert.equal(named(n)?.tab, L.OTHER, n);
   assert.equal(L.TABS[L.OTHER][1], 'command_block');
 });
 test('spawn eggs and potions say what they are and keep it in the save', () => {
