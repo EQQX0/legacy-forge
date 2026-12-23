@@ -12,13 +12,13 @@
   let stock_ = null;
   const stock = () => {
     if (stock_) return stock_;
-    const { all: items, placed, OTHER } = PSE.itemList, by = new Map(), list = [], none = [], names = new Map(B.list.map(v => [v.id + ':' + v.data, v.name]));
+    const { all: items, placed, unlisted, OTHER } = PSE.itemList, by = new Map(), list = [], none = [], names = new Map(B.list.map(v => [v.id + ':' + v.data, v.name]));
     for (const x of items()) {
       const p = placed(x), b = { ...(p || { off: true }), name: x.name, tab: x.tab, item: x, say: `${x.id.slice(10).replace(/_/g, ' ')} ${p ? (names.get(p.id + ':' + p.data) || '').toLowerCase() : ''}` };
       if (p && !by.has(keyOf(b))) by.set(keyOf(b), b);
       (x.tab === OTHER && !p ? none : list).push(b);
     }
-    for (const v of B.list) if (!by.has(keyOf(v)) && ![26, 144, 176].includes(v.id)) { const b = { ...v, tab: OTHER }; by.set(keyOf(b), b); list.push(b); }
+    for (const v of B.list) if (!by.has(keyOf(v)) && ![26, 144, 176].includes(v.id)) { const b = { ...v, tab: OTHER }; by.set(keyOf(b), b); if (!unlisted(v)) list.push(b); }
     return (stock_ = { list: [...list, ...none], by });
   };
 
@@ -65,7 +65,8 @@
     g.imageSmoothingEnabled = false;
     if (!t) return;
     if (!boxes) return g.drawImage(tile(t[1], 0), 4, 4, 56, 56);
-    const A = 1.9, C = 2.1, D = .95, oy = 16 * C;
+    // As big as the game's own pictures of blocks, which stand beside these.
+    const A = 1.75, C = 2.165, D = .875, oy = 16 * C + .7;
     const face = (n, dark, m, x, y, w, l) => { if (w <= 0 || l <= 0) return; g.setTransform(...m); g.drawImage(tile(n, dark), x, y, w, l, x, y, w, l); };
     for (const [x0, y0, z0, x1, y1, z1] of boxes) {
       face(t[1], .2, [A, D, 0, C, 32 - z1 * A, oy + z1 * D - 16 * C], x0, 16 - y1, x1 - x0, y1 - y0);
@@ -83,7 +84,7 @@
     if (own) return UI.icon(own.id, own.damage, own);
     const key = b.look ? keyOf(b) + '/' + b.look : keyOf(b), item = b.name.toLowerCase().replace(/ \(.*/, '').replace(/ /g, '_'), T = PSE.blockTextures.map;
     if (!b.id) return h('i', { className: 'bp-air', 'aria-hidden': 'true' });
-    if (!form.get(keyOf(b)) && PSE.textures.icons[item]) return UI.icon(item);
+    if ((!form.get(keyOf(b)) || item === 'lit_furnace') && PSE.textures.icons[item]) return UI.icon(item);
     if (!T[keyOf(b)] && !T[b.id]) return h('span', { className: 'noicon', 'aria-hidden': 'true' }, b.name.replace(/ \(.*/, ''));
     const cv = h('canvas', { width: 64, height: 64, 'aria-hidden': 'true' });
     load().then(() => {
@@ -186,7 +187,7 @@
   UI.chooseBlock = async (title, now, many = null) => {
     const made = many?.gens ? [HOLOGRAM, starter()] : [];
     const current = now && (now.gen || now.holo ? now : now.id ? stock().by.get(keyOf(now)) : AIR), last = L.TABS.length - 1;
-    const { picked } = await UI.slotWindow({ label: title, tabs: groups(), icon: b => (b.off ? itemIcon(b.item) : UI.blockIcon(b)), parts: t => (t === last ? PARTS : null), slotClass: UI.slotClass, tabOf: b => b.tab ?? last, all: [...stock().list, ...made], first: [AIR],
+    const { picked } = await UI.slotWindow({ label: title, tabs: groups(), icon: b => (b.off ? itemIcon(b.item) : UI.blockIcon(b)), parts: t => (t === last ? PARTS : null), slotClass: UI.slotClass, tabOf: b => b.tab ?? last, all: [...stock().list, ...made], first: [],
       off: b => !!b.off || (!many && UI.loneBlock(b)),
       current, at: current?.gen || current?.holo ? last : current?.tab ?? lastTab, key: keyOf, opened: t => { lastTab = t; } }, many && { most: 16, ...many });
     return picked;

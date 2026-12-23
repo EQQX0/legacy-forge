@@ -66,3 +66,38 @@ test('every item that is a block can be placed, each as another block, and the r
   const lost = all.filter(x => !x.brew && !x.mob && !x.spawns && L.block(x.id, x.damage) && !L.placed(x)).map(x => x.id.slice(10) + ':' + x.damage);
   assert.deepEqual(lost.sort(), ['quartz_block:3', 'wheat:0']);
 });
+
+// Kinds that look the same in the game too: infested blocks, patterns that are one sheet of paper, the glint of an enchanted apple, and leaves, which are told apart by their tint.
+const SAME = /^(monster_egg|banner_pattern|golden_apple|leaves2?):/;
+test('no item borrows the picture of another kind', () => {
+  const I = PSE.textures.icons, by = new Map();
+  for (const x of all) {
+    const key = x.id.slice(10) + ':' + x.damage, pic = L.picture(x.id, x.damage);
+    if (!pic || x.brew || x.mob || x.spawns || SAME.test(key)) continue;
+    by.set(I[pic], [...(by.get(I[pic]) || []), x.name]);
+  }
+  assert.deepEqual([...by.values()].filter(names => names.length > 1), []);
+});
+test('blocks of an odd shape have a picture of their own, not a flat piece of their texture', () => {
+  const odd = ['Scaffolding', 'Sea pickle', 'Turtle egg', 'Conduit', 'Lectern', 'Campfire', 'Composter', 'Grindstone', 'Stonecutter', 'Bell', ...['Spruce', 'Birch', 'Jungle', 'Acacia', 'Dark oak'].map(w => w + ' button')];
+  assert.deepEqual(odd.filter(n => !L.picture(named(n).id, named(n).damage)), []);
+  assert.deepEqual(all.filter(x => /_stairs$/.test(x.id) && !L.picture(x.id, x.damage)).map(x => x.name), []);
+});
+test('the uncarved pumpkin has no face, and the tab of tools shows one tool', () => {
+  const I = PSE.textures.icons, pic = n => I[L.picture(named(n).id, named(n).damage)];
+  assert.ok(pic('Pumpkin') && pic('Uncarved pumpkin') && pic('Pumpkin') !== pic('Uncarved pumpkin'));
+  assert.equal(L.TABS[5][1], 'iron_sword');
+});
+test('oak, spruce and birch leaves differ, and blocks with a front show it once', () => {
+  const I = PSE.textures.icons;
+  assert.equal(new Set(['Oak leaves', 'Spruce leaves', 'Birch leaves'].map(n => I[L.picture(named(n).id, named(n).damage)])).size, 3);
+  // Drawn from its tiles, a block has the same picture on both sides, so these need one of their own.
+  assert.deepEqual(['Pumpkin', 'Blast furnace', 'Smoker', 'Loom', 'Fletching table'].filter(n => { const x = all.find(y => y.name.toLowerCase() === n.toLowerCase()); return !x || !L.picture(x.id, x.damage); }), []);
+  for (const n of ['lit_furnace', 'powered_repeater', 'powered_comparator', 'wall_banner']) assert.ok(I[n], n);
+});
+test('double slabs, wall signs, dead corals and coral wall fans are not offered as blocks', () => {
+  const B = PSE.blockInfo, hidden = B.list.filter(v => L.unlisted(v)).map(v => v.name);
+  assert.deepEqual(B.list.filter(v => /^Double .*slab$|(Oak|Spruce|Birch|Jungle|Acacia|Dark oak) wall sign$|^Dead \w+ coral$|coral wall fan$/.test(v.name)).map(v => v.name).sort(), [...hidden].sort());
+  // What an item stands for stays, whatever its number.
+  assert.deepEqual(all.map(x => L.placed(x)).filter(p => p && L.unlisted(p)), []);
+});

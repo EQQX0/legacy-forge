@@ -31,7 +31,7 @@
       dye:0,4,12,6,2,10,9,13,5,1,3,14,11,15,7,8,16,17,18,19`],
     ['Food', 'cooked_mutton', `apple golden_apple:0,1 melon mushroom_stew rabbit_stew beetroot_soup bread cake cookie cooked_fish fish cooked_fish:1 fish:1-3 cooked_porkchop porkchop cooked_beef beef cooked_chicken chicken cooked_mutton mutton cooked_rabbit
       rabbit rotten_flesh spider_eye potato baked_potato poisonous_potato carrot golden_carrot pumpkin_pie beetroot chorus_fruit dried_kelp sweet_berries`],
-    ['Tools, Weapons & Armor', 'iron_axe iron_sword', `compass leather_helmet leather_chestplate leather_leggings leather_boots wooden_sword wooden_shovel wooden_pickaxe wooden_axe wooden_hoe map chainmail_helmet chainmail_chestplate chainmail_leggings chainmail_boots stone_sword
+    ['Tools, Weapons & Armor', 'iron_sword', `compass leather_helmet leather_chestplate leather_leggings leather_boots wooden_sword wooden_shovel wooden_pickaxe wooden_axe wooden_hoe map chainmail_helmet chainmail_chestplate chainmail_leggings chainmail_boots stone_sword
       stone_shovel stone_pickaxe stone_axe stone_hoe bow iron_helmet iron_chestplate iron_leggings iron_boots iron_sword iron_shovel iron_pickaxe iron_axe iron_hoe arrow golden_helmet golden_chestplate golden_leggings golden_boots
       golden_sword golden_shovel golden_pickaxe golden_axe golden_hoe flint_and_steel diamond_helmet diamond_chestplate diamond_leggings diamond_boots diamond_sword diamond_shovel diamond_pickaxe diamond_axe diamond_hoe shield
       fire_charge clock shears fishing_rod carrot_on_a_stick lead totem_of_undying diamond_horse_armor golden_horse_armor iron_horse_armor leather_horse_armor armor_stand turtle_helmet trident crossbow ARROWS enchanted_book`],
@@ -168,5 +168,8 @@
     const n = number(k);
     return as(B.list.find(v => v.id === n && v.data === x.damage) || B.list.find(v => v.name.toLowerCase() === x.name.toLowerCase()));
   }
-  PSE.itemList = { TABS, OTHER, all, find, picture, block, placed };
+  // Blocks that are not offered, though a world may have them: double slabs, wall signs, dead corals and the coral fans on walls.
+  const UNLISTED = new Set([43, 125, 181, 204, 311, 68, 342, 343, 344, 345, 346, 266, 267, 268]);
+  const unlisted = v => UNLISTED.has(v.id) || (v.id === 263 && v.data >= 8);
+  PSE.itemList = { TABS, OTHER, all, find, picture, block, placed, unlisted };
 })();
