@@ -140,6 +140,12 @@ footer .by{display:block;width:fit-content;margin:0 auto 10px;padding:0 24px 10p
 .wm-pin[hidden]{display:none}
 .wm-zoom{margin-top:8px}
 div.wm-lid{flex:1 1 260px;max-width:420px}
+.wm-rulers{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:7}
+.wm-tip{position:absolute;z-index:9;pointer-events:none;background:rgba(20,22,28,.94);color:#fff;font-size:14px;line-height:1.4;padding:6px 10px;border:2px solid #000;white-space:nowrap}
+.wm-chunk{position:absolute;box-sizing:border-box;border:2px solid #22c55e;background:rgba(34,197,94,.16);transform:translate(-50%,-50%);pointer-events:none;z-index:3}
+.wm-found{position:absolute;box-sizing:border-box;border:3px solid #ffe14d;outline:2px solid #000;transform:translate(-50%,-50%);pointer-events:none;z-index:6}
+.wm-locate{margin-top:8px;align-items:end}
+.wm-locate label.f{flex:0 1 140px}
 .wm-where{min-height:1.5em;margin:8px 0 0}
 .wm-panel{display:grid;gap:12px;min-width:0}
 .wm-panel h2{margin:0;overflow-wrap:anywhere}

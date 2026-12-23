@@ -28,21 +28,24 @@
     img.src = 'data:image/png;base64,' + PSE.blockTextures.png;
   }
   // Both maps leave out what is above this height, so a roof such as the Nether's does not cover the world. 255 leaves out nothing.
-  // The control at its top, 127, leaves out nothing either: a save can have blocks on top of the roof.
+  // The control at its top leaves out nothing either: a save can have blocks on top of the roof.
   UI.lid = dim => {
     const b = S.blocks;
     if (!b) return 255;
     const v = (b.lids ||= {})[dim] ??= b.world.under(dim);
-    return v >= 127 ? 255 : v;
+    return v >= (b.highs?.[dim] ?? 255) ? 255 : v;
   };
-  // The control for it, only where the world has a roof.
+  // The control for it. A world with a roof is 128 blocks high, any other 256.
   UI.lidField = dim => {
-    if (UI.lid(dim) === 255 && S.blocks?.lids[dim] !== 127) return null;
-    const box = h('input', { type: 'number', min: 1, max: 127, step: 1, value: S.blocks.lids[dim] });
-    const field = UI.slide(box, 127, 'Hide above height'), el = h('div', { className: 'f wm-lid' }, 'Hide above', field);
+    const b = S.blocks;
+    if (!b?.world.count(dim)) return null;
+    UI.lid(dim);
+    const high = (b.highs ||= {})[dim] ??= b.lids[dim] === 255 ? 255 : 127;
+    const box = h('input', { type: 'number', min: 1, max: high, step: 1, value: S.blocks.lids[dim] });
+    const field = UI.slide(box, high, 'Hide above height'), el = h('div', { className: 'f wm-lid' }, 'Hide above', field);
     let timer = 0;
     field.addEventListener('change', e => {
-      const v = Math.max(1, Math.min(127, Math.round(+box.value) || S.blocks.lids[dim])), which = e.target.type;
+      const v = Math.max(1, Math.min(high, Math.round(+box.value) || S.blocks.lids[dim])), which = e.target.type;
       clearTimeout(timer);
       // Held arrow keys send many changes: the maps are drawn again after the last one.
       timer = setTimeout(() => {
@@ -364,22 +367,87 @@
     world.append(ends.from, ends.to);
     const cursor = h('span', { className: 'wm-cursor', hidden: true });
     world.append(cursor);
+    // The chunk under the pointer, and what Locate found.
+    const chunkBox = h('span', { className: 'wm-chunk', hidden: true }), foundBox = h('span', { className: 'wm-found', hidden: true });
+    world.append(chunkBox, foundBox);
     let over = null;
     const topAt = (x, z) => {
       const y = pic ? pic.top(x, z) : -1;
-      return y < 0 ? null : { y, id: S.blocks.world.get(d.id, x, y, z).id };
+      return y < 0 ? null : { y, ...S.blocks.world.get(d.id, x, y, z) };
     };
     const aimed = e => {
       const r = stage.getBoundingClientRect();
       return [v.x + (e.clientX - r.left - r.width / 2) / v.s, v.z + (e.clientY - r.top - r.height / 2) / v.s];
     };
     const outline = () => {
-      cursor.hidden = !over;
+      const f = M.found?.dim === d.id ? M.found : null;
+      foundBox.hidden = !f;
+      if (f) { place(foundBox, f.x + f.size / 2, f.z + f.size / 2); foundBox.style.width = foundBox.style.height = `${Math.max(14, f.size * v.s)}px`; }
+      cursor.hidden = chunkBox.hidden = !over;
       if (!over) return;
+      place(chunkBox, (over[0] >> 4) * 16 + 8, (over[1] >> 4) * 16 + 8);
+      chunkBox.style.width = chunkBox.style.height = `${16 * v.s}px`;
       place(cursor, over[0] + .5, over[1] + .5);
       cursor.style.width = cursor.style.height = `${Math.max(8, v.s)}px`;
     };
     const stage = h('div', { className: 'wm-stage', role: 'application', 'aria-label': 'World map seen from above. Drag to look around.' }, world);
+    // Rulers along the top and left edges, in blocks. The step grows as the map is zoomed out.
+    const rulers = h('canvas', { className: 'wm-rulers', 'aria-hidden': 'true' });
+    const ruler = () => {
+      const w = stage.clientWidth, high = stage.clientHeight, T = 20;
+      if (!w || !high) return;
+      const dpr = devicePixelRatio, W2 = Math.round(w * dpr), H2 = Math.round(high * dpr), g = rulers.getContext('2d');
+      if (rulers.width !== W2 || rulers.height !== H2) { rulers.width = W2; rulers.height = H2; }
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.clearRect(0, 0, w, high);
+      g.fillStyle = 'rgba(20,22,28,.86)'; g.fillRect(0, 0, w, T); g.fillRect(0, T, T, high - T);
+      const step = [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048].find(n => n * v.s >= 70) || 4096, minor = step >= 16 ? step / 4 : step;
+      g.font = '12px system-ui, sans-serif';
+      const axis = (len, center, upright) => {
+        const mid = len / 2;
+        for (let n = Math.floor((center - mid / v.s) / minor) * minor; n <= center + mid / v.s; n += minor) {
+          const p = Math.round(mid + (n - center) * v.s), major = n % step === 0, long = major ? 10 : 5;
+          if (p < T) continue;
+          g.fillStyle = major ? '#fff' : '#9aa3b8';
+          if (upright) g.fillRect(T - long, p, long, 1); else g.fillRect(p, T - long, 1, long);
+          if (!major) continue;
+          if (upright) { g.save(); g.translate(12, p - 4); g.rotate(-Math.PI / 2); g.fillText(String(n), 0, 0); g.restore(); } else g.fillText(String(n), p + 4, 12);
+        }
+      };
+      axis(w, v.x, false); axis(high, v.z, true);
+    };
+    // What the pointer is over: its chunk and block, the top block there and the biome.
+    const tip = h('div', { className: 'wm-tip', hidden: true });
+    let grid = null, gridOf = '';
+    const biomeAt = (x, z) => {
+      const key = (x >> 4) + ',' + (z >> 4);
+      if (key !== gridOf) { gridOf = key; grid = S.blocks?.world.biomes(d.id, x >> 4, z >> 4) || null; }
+      const n = grid ? grid[(z & 15) * 16 + (x & 15)] : 255; // 255: not worked out by the game yet
+      return n === 255 ? null : PSE.biomes.name(n);
+    };
+    const showTip = (e, top) => {
+      const [x, z] = over, state = top && PSE.blockState.describe(top.id, top.data), biome = top && biomeAt(x, z);
+      tip.replaceChildren(...[`Block ${x}, ${z}`, `Chunk ${x >> 4}, ${z >> 4}`, top && `${PSE.blockState.variant(top.id, top.data)}, Y ${top.y}`, state, biome && `Biome: ${biome}`].filter(Boolean).map(text => h('div', {}, text)));
+      tip.hidden = false;
+      const r = stage.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, w = tip.offsetWidth, high = tip.offsetHeight;
+      tip.style.left = `${px + 16 + w > r.width - 4 ? Math.max(24, px - 16 - w) : px + 16}px`;
+      tip.style.top = `${py + 16 + high > r.height - 4 ? Math.max(24, py - 16 - high) : py + 16}px`;
+    };
+    stage.append(rulers, tip);
+    // Goes to a block or a chunk and marks it.
+    const L3 = (M.locate ||= { mode: 'block', x: '', z: '' });
+    const kind = UI.select([{ id: 'block', name: 'Block' }, { id: 'chunk', name: 'Chunk' }], L3.mode);
+    kind.onchange = () => { L3.mode = kind.value; };
+    const [lx, lz] = ['x', 'z'].map(k => h('input', { type: 'number', step: 1, value: L3[k], oninput: e => { L3[k] = e.target.value; } }));
+    const locate = () => {
+      if (lx.value === '' || lz.value === '') return UI.toast('Type X and Z first');
+      const size = kind.value === 'chunk' ? 16 : 1, [x, z] = [lx, lz].map(i => Math.round(+i.value) * size);
+      M.found = { dim: d.id, x, z, size };
+      Object.assign(v, { x: x + size / 2, z: z + size / 2, s: Math.max(v.s, size > 1 ? 6 : 14) });
+      draw();
+    };
+    for (const i of [lx, lz]) i.addEventListener('keydown', e => { if (e.key === 'Enter') locate(); });
+    const finder = h('div', { className: 'row wm-locate', role: 'group', 'aria-label': 'Locate' }, UI.field('Locate', kind), UI.field('X', lx), UI.field('Z', lz), h('button', { type: 'button', onclick: locate }, 'Go'));
     const where = h('p', { className: 'dim wm-where' }, tool === 'blocks' ? 'North is up. Left click for the start, right click for where it sends players.' : 'North is up. Drag a head to move it. Tap an empty spot to add a mob there.');
     const marks = new Map();
     const place = (el, x, z) => {
@@ -408,6 +476,7 @@
       stage.style.backgroundSize = `${g}px ${g}px`;
       stage.style.backgroundPosition = `calc(50% + ${g / 2 - v.x * v.s}px) calc(50% + ${g / 2 - v.z * v.s}px)`;
       outline();
+      ruler();
       textured();
     };
     let again = 0;
@@ -420,7 +489,7 @@
       if (UI.mapDetail(pic, g, v, wide, high, v.s * devicePixelRatio) && !again) again = requestAnimationFrame(() => { again = 0; if (stage.isConnected) textured(); });
     };
     // The page is put together after this runs, and can change size at any time.
-    new ResizeObserver(textured).observe(stage);
+    new ResizeObserver(() => { ruler(); textured(); }).observe(stage);
     const zoom = k => { UI.mapZoom(stage, v, k); draw(); };
 
     let spot = null;
@@ -584,15 +653,14 @@
 
     let pan = null;
     stage.onpointerdown = e => { stage.setPointerCapture(e.pointerId); pan = { x: e.clientX, y: e.clientY, vx: v.x, vz: v.z, moved: false }; };
-    stage.onpointerleave = () => { over = null; outline(); };
+    stage.onpointerleave = () => { over = null; tip.hidden = true; outline(); };
     stage.onpointermove = e => {
       over = aimed(e).map(Math.floor); outline();
       const top = S.blocks && topAt(...over);
-      where.textContent = `X ${over[0]}, Z ${over[1]}${top ? `: ${PSE.blockInfo.name(top.id).toLowerCase()} at Y ${top.y}` : ''}`;
-      if (!pan) return;
+      if (!pan) return showTip(e, top);
       const dx = e.clientX - pan.x, dz = e.clientY - pan.y;
       if (!pan.moved && Math.hypot(dx, dz) < 5) return;
-      pan.moved = true;
+      pan.moved = true; tip.hidden = true;
       v.x = pan.vx - dx / v.s; v.z = pan.vz - dz / v.s;
       draw();
     };
@@ -615,7 +683,7 @@
     stage.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target === stage) press([v.x, v.z], e.shiftKey ? 2 : 0); });
 
     const dim = UI.select(dims, d.id);
-    dim.onchange = () => { M.dim = +dim.value; M.view = null; M.sel = null; UI.render(); };
+    dim.onchange = () => { M.dim = +dim.value; M.view = null; M.sel = null; M.found = null; UI.render(); };
     const pick = UI.select([{ id: '', name: `Pick one (${all.length})` }, ...all.map(t => ({ id: t.key, name: t.title }))], M.sel || '');
     pick.onchange = () => {
       const t = all.find(t => t.key === pick.value);
@@ -662,7 +730,7 @@
             h('button', { type: 'button', 'aria-label': 'Zoom out', onclick: () => zoom(1 / 1.5) }, '−'),
             h('button', { type: 'button', onclick: () => { Object.assign(v, fit(stage.clientWidth, stage.clientHeight)); draw(); } }, 'Show everything'),
             hasBlocks ? h('button', { type: 'button', onclick: () => { M.back = tool; M.look3 = [v.x, v.z]; UI.mapTool('3d'); } }, '3D view') : null),
-          where,
+          finder, where,
           pic?.made ? h('ul', { className: 'gen-key' }, h('li', {}, h('i', { style: 'background:#22C55E' }), 'Generated by Legacy Forge')) : null),
         panel), below);
   }

@@ -51,5 +51,18 @@
     kept.set(c, out);
     return out;
   }
-  PSE.biomes = { read, kind, factor, GRASS, LEAVES, WET, PLAINS };
+  const NAMES = {
+    0: 'Ocean', 1: 'Plains', 2: 'Desert', 3: 'Extreme hills', 4: 'Forest', 5: 'Taiga', 6: 'Swampland', 7: 'River', 8: 'Nether', 9: 'The End',
+    10: 'Frozen ocean', 11: 'Frozen river', 12: 'Ice plains', 13: 'Ice mountains', 14: 'Mushroom island', 15: 'Mushroom shore', 16: 'Beach',
+    17: 'Desert hills', 18: 'Forest hills', 19: 'Taiga hills', 20: 'Extreme hills edge', 21: 'Jungle', 22: 'Jungle hills', 23: 'Jungle edge',
+    24: 'Deep ocean', 25: 'Stone beach', 26: 'Cold beach', 27: 'Birch forest', 28: 'Birch forest hills', 29: 'Roofed forest', 30: 'Cold taiga',
+    31: 'Cold taiga hills', 32: 'Mega taiga', 33: 'Mega taiga hills', 34: 'Extreme hills+', 35: 'Savanna', 36: 'Savanna plateau', 37: 'Mesa',
+    38: 'Mesa plateau F', 39: 'Mesa plateau', 40: 'Small end islands', 41: 'End midlands', 42: 'End highlands', 43: 'End barrens',
+    44: 'Warm ocean', 45: 'Lukewarm ocean', 46: 'Cold ocean', 47: 'Deep warm ocean', 48: 'Deep lukewarm ocean', 49: 'Deep cold ocean', 50: 'Deep frozen ocean',
+    127: 'The void', 129: 'Sunflower plains', 130: 'Desert M', 131: 'Extreme hills M', 132: 'Flower forest', 133: 'Taiga M', 134: 'Swampland M',
+    140: 'Ice plains spikes', 149: 'Jungle M', 151: 'Jungle edge M', 155: 'Birch forest M', 156: 'Birch forest hills M', 157: 'Roofed forest M',
+    158: 'Cold taiga M', 160: 'Mega spruce taiga', 161: 'Mega spruce taiga hills', 162: 'Extreme hills+ M', 163: 'Savanna M', 164: 'Savanna plateau M',
+    165: 'Mesa (Bryce)', 166: 'Mesa plateau F M', 167: 'Mesa plateau M',
+  };
+  PSE.biomes = { name: id => NAMES[id] || `Biome ${id}`, read, kind, factor, GRASS, LEAVES, WET, PLAINS };
 })();
