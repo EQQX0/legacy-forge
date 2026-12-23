@@ -3,7 +3,7 @@
   const PSE = globalThis.PSE, UI = PSE.ui, { h } = UI, S = UI.state, B = PSE.blockInfo, F = PSE.schematic;
   const DIMS = [{ id: 0, name: 'Overworld' }, { id: -1, name: 'Nether' }, { id: 1, name: 'The End' }];
   const M = { mode: 'import', builds: [], build: 0, dim: 0, s: null, from: null, file: '', at: null, air: false, box: null, y: null, name: 'my-building',
-    slot: 0, shape: 'box', hollow: false, thick: 1, dir: 'y', empty: false, preview: true, mix: [{ id: 1, data: 0, pct: 100 }], pattern: 'streaks', length: 5, along: 'x', rise: 'y', seed: 1, edge: null, edged: false };
+    slot: 0, shape: 'box', hollow: false, thick: 1, dir: 'y', empty: false, clear: true, mix: [{ id: 1, data: 0, pct: 100 }], pattern: 'streaks', length: 5, along: 'x', rise: 'y', seed: 1, edge: null, edged: false };
   const SHAPES = [['box', 'Box'], ['sphere', 'Sphere'], ['dome', 'Dome'], ['cylinder', 'Cylinder'], ['cone', 'Cone'], ['pyramid', 'Pyramid']];
   const WAYS = [['y', 'Up'], ['x', 'East-west'], ['z', 'North-south']];
   // Filled or hollow. set gets true for hollow.
@@ -213,7 +213,7 @@
       if (!box) return;
       const seen = previewed();
       if (seen) {
-        g.globalAlpha = .85; g.drawImage(fromAbove(shaped(seen)), sx(box[0]), sz(box[1]), box[2] * v.s, box[3] * v.s); g.globalAlpha = 1;
+        g.globalAlpha = M.clear ? .55 : 1; g.drawImage(fromAbove(shaped(seen)), sx(box[0]), sz(box[1]), box[2] * v.s, box[3] * v.s); g.globalAlpha = 1;
         g.strokeStyle = '#ffc81e'; g.lineWidth = 2; g.strokeRect(sx(box[0]), sz(box[1]), box[2] * v.s, box[3] * v.s);
         return;
       }
@@ -345,7 +345,8 @@
       if (odd.length) out.push(h('p', { className: 'note', role: 'status' }, `These blocks are not on the PS4, so they became stone: ${odd.slice(0, 8).join(', ')}${odd.length > 8 ? `, and ${odd.length - 8} more` : ''}.`));
       if (!M.at) return [...out, h('p', { className: 'note' }, M.from ? 'Now click the map where it should move to.' : 'Now click the map where it should go.')];
       out.push(h('div', { className: 'wm-xyz' }, xyz(M.at, (k, n) => { M.at[k] = n; })),
-        h('label', { className: 'check' }, h('input', { type: 'checkbox', role: 'switch', checked: M.air, onchange: e => { M.air = e.target.checked; refresh(); } }), 'Clear what is inside its empty space'));
+        h('label', { className: 'check' }, h('input', { type: 'checkbox', role: 'switch', checked: M.air, onchange: e => { M.air = e.target.checked; refresh(); } }), 'Clear what is inside its empty space'),
+        h('label', { className: 'check' }, h('input', { type: 'checkbox', role: 'switch', checked: M.clear, onchange: e => { M.clear = e.target.checked; refresh(); } }), 'See-through preview'));
       const p = world.planPaste(M.dim, M.at, M.s, { air: M.air, reach: UI.reach() });
       const gone = Object.entries(p.replaced).sort((a, b) => b[1] - a[1]), lost = gone.reduce((t, r) => t + r[1], 0);
       const bad = counts(M.s).filter(([id]) => !onPs4(id)).reduce((t, r) => t + r[1], 0);
@@ -460,7 +461,7 @@
       const toggle = hollowSwitch(v => { M.hollow = v; refresh(); panel.querySelector('.b-switch [aria-pressed=true]')?.focus({ preventScroll: true }); });
       const shape = group(choice('Shape', SHAPES, 'shape'), toggle,
         h('div', { className: 'b-pair' }, M.hollow && amount('Thickness', 'thick', 16), M.shape === 'cylinder' && choice('Direction', WAYS, 'dir')),
-      M.hollow && tick('Empty the inside', 'empty', soon), tick('Preview', 'preview', soon));
+      M.hollow && tick('Empty the inside', 'empty', soon), tick('See-through preview', 'clear', soon));
 
       const keyOf = x => value(x.id, x.data);
       const blockChoice = (now, title, set, all) => UI.blockPick(title, listed(now), to => { set(to); refresh(); }, all);
@@ -529,7 +530,7 @@
     const corners = () => T.box && T.y && [[Math.min(T.box[0], T.box[2]), T.y[0], Math.min(T.box[1], T.box[3])], [Math.max(T.box[0], T.box[2]), T.y[1], Math.max(T.box[1], T.box[3])]];
     // The box whose shape is shown before it is filled, if there is one.
     function previewed() {
-      const c = editing && M.preview && solids().length && corners();
+      const c = editing && solids().length && corners();
       if (!c || c[0].some((n, i) => n > c[1][i]) || c[1].reduce((t, n, i) => t * (n - c[0][i] + 1), 1) > MAX) return null;
       return c;
     }
@@ -540,9 +541,9 @@
     // The shape that is not in the world yet. It goes along with the box while that is moved.
     let shown = null;
     const ghost = () => {
-      if (importing) return M.s && M.at ? { s: M.s, at: M.at } : null;
+      if (importing) return M.s && M.at ? { s: M.s, at: M.at, clear: M.clear } : null;
       const c = shown && corners();
-      return c ? { s: shown.s, at: c[1].every((n, i) => n - c[0][i] === shown.size[i]) ? c[0] : shown.at } : null;
+      return c ? { s: shown.s, at: c[1].every((n, i) => n - c[0][i] === shown.size[i]) ? c[0] : shown.at, clear: M.clear } : null;
     };
     const show3 = () => { if (!in3d) return; const c = previewed(); shown = c && { s: shaped(c).s, at: c[0], size: c[1].map((n, i) => n - c[0][i]) }; const el = view3(); if (holder.firstChild !== el && !(holder.firstChild && UI.full3d())) holder.replaceChildren(el); };
     // Left click puts one corner on the block, right click the other.

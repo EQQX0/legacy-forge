@@ -85,7 +85,7 @@ void main(){
     if (d < 0.) inside = max(inside, d > -.15 - vdepth * .002 ? .9 : .38);
   }
   c = mix(c, vec3(.95, .08, .08), inside);
-  if (ghost > 0.) { c = mix(c, vec3(.75, .9, 1.), .25); solid = min(solid, .9) * ghost; }
+  if (ghost > 0. && ghost < 1.) { c = mix(c, vec3(.75, .9, 1.), .25); solid = min(solid, .9) * ghost; }
   frag = vec4(mix(c, sky, smoothstep(fogFrom, fogTo, vdepth)), solid);
 }`;
   // The wire cube that shows which block is meant.
@@ -554,7 +554,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       for (const m of list) m.seen = PSE.mesh.seen(planes, m.box);
       gl.useProgram(main);
       gl.uniformMatrix4fv(AT.cam, false, ghostView);
-      gl.uniform1i(AT.zoneCount, 0); gl.uniform1i(AT.useMask, 0); gl.uniform1f(AT.ghost, .55);
+      gl.uniform1i(AT.zoneCount, 0); gl.uniform1i(AT.useMask, 0); gl.uniform1f(AT.ghost, now.clear ? .55 : 1);
       gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2);
       // First only how near it is, so that just the front of it is seen, and not the inside.
       gl.colorMask(false, false, false, false); drawMeshes(list, planes, far, false, ghostView, ghostEye); gl.colorMask(true, true, true, true);
