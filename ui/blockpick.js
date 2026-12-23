@@ -157,6 +157,7 @@
     const share = b => blocks.find(x => keyOf(named(x)) === keyOf(b.instead || b))?.pct;
     set(got.map(b => ({ id: b.id, data: b.data, pct: share(b) })));
   };
+  UI.namedBlock = named;
   // The button that shows the block in use and opens the window. onPick gets { id, data }.
   // mix, when given, is { blocks, set }: the window then chooses all of them together, and set gets the new list.
   UI.blockPick = (label, now, onPick, mix = null) => {

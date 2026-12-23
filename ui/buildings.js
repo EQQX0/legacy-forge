@@ -350,14 +350,15 @@
     function exportPanel() {
       cut = null;
       const out = [h('h2', {}, editing ? 'Edit blocks' : 'Export a building')];
-      if (!T.box || !T.y) return [...out, h('p', {}, editing ? 'Hold left click on the map and drag a box around the part to change.' : 'Hold left click on the map and drag a box around the building.'), editing ? null : h('p', { className: 'dim' }, 'Right click and drag to move the map. Scroll to zoom.')];
+      if (editing && (!T.box || !T.y)) return [...out, h('p', {}, in3d ? 'Left click one corner and right click the other.' : 'Hold left click on the map and drag a box around the part to change.'), ...editTools()];
+      if (!T.box || !T.y) return [...out, h('p', {}, 'Hold left click on the map and drag a box around the building.'), h('p', { className: 'dim' }, 'Right click and drag to move the map. Scroll to zoom.')];
       if (editing && T.y[0] > T.y[1]) T.y.reverse();
       const a = [Math.min(T.box[0], T.box[2]), T.y[0], Math.min(T.box[1], T.box[3])], b = [Math.max(T.box[0], T.box[2]), T.y[1], Math.max(T.box[1], T.box[3])];
       const setA = (k, n) => { if (k === 1) T.y[0] = Math.max(0, Math.min(255, n)); else T.box = [k ? a[0] : n, k ? n : a[2], b[0], b[2]]; };
       const setB = (k, n) => { if (k === 1) T.y[1] = Math.max(0, Math.min(255, n)); else T.box = [a[0], a[2], k ? b[0] : n, k ? n : b[2]]; };
       out.push(h('div', { className: 'b-group b-corners' }, h('h3', {}, 'From'), h('div', { className: 'wm-xyz' }, xyz(a, setA)), h('h3', {}, 'To'), h('div', { className: 'wm-xyz' }, xyz(b, setB))));
       const size = (b[0] - a[0] + 1) * (Math.abs(b[1] - a[1]) + 1) * (b[2] - a[2] + 1);
-      if (size > MAX) return [...out, h('p', { className: 'note' }, `That box is ${num(size)} blocks. Make it smaller: the most is ${num(MAX)}.`)];
+      if (size > MAX) return [...out, h('p', { className: 'note' }, `That box is ${num(size)} blocks. Make it smaller: the most is ${num(MAX)}.`), ...(editing ? editTools() : [])];
       cut = src.copy(T.dim, a, b);
       const total = counts(cut).reduce((t, r) => t + r[1], 0);
       if (editing) return [...out, ...editTools(a, b)];
@@ -385,13 +386,23 @@
         } }, 'Cut')));
       return out;
     }
-    // Builds a shape in the box out of a mix of blocks, or replaces or clears what is there in that shape.
+    // Blocks without kinds are in the list under one number, whichever way they are turned.
+    const listed = x => (x.id && B.kind(x.id, x.data) == null ? { id: x.id, data: B.list.find(o => o.id === x.id)?.data ?? 0 } : x);
+    const kindOf = (id, data) => { const k = B.kind(id, data), x = B.list.find(o => o.id === id && (k == null || B.kind(id, o.data) === k)); return x ? { id: x.id, data: x.data } : null; };
+    // The whole mix, for the window that chooses its blocks. New ones get an even share and the others make room for them.
+    const wholeMix = () => ({ blocks: M.mix.map(x => ({ ...listed(x), pct: x.pct })), set: list => {
+      const fresh = list.filter(x => x.pct == null), rest = list.filter(x => x.pct != null), each = Math.max(1, Math.floor(100 / list.length));
+      for (const x of fresh) x.pct = each;
+      if (rest.length) even(rest, 100 - fresh.length * each); else even(fresh);
+      M.mix = list; refresh();
+    } });
+    // Builds a shape in the box out of a mix of blocks, or replaces or clears what is there in that shape. Without a box yet, everything can be set but nothing done.
     function editTools(a, b) {
       const value = (id, data) => (data == null ? String(id) : id + ':' + data);
       const label = (id, data) => B.list.find(x => x.id === id && (data == null || B.kind(id, x.data) === data))?.name || B.name(id);
       // A box can be millions of blocks, so they are counted by number first and named once for each number.
       const tally = new Uint32Array(2048 * 16), seen = [];
-      for (let i = 0; i < cut.blocks.length; i++) {
+      for (let i = 0; cut && i < cut.blocks.length; i++) {
         const n = cut.blocks[i] * 16 + cut.data[i];
         if (!tally[n]++) seen.push(n);
       }
@@ -423,17 +434,9 @@
       M.hollow && tick('Empty the inside', 'empty', soon), tick('Preview', 'preview', soon));
 
       const keyOf = x => value(x.id, x.data);
-      // Blocks without kinds are in the list under one number, whichever way they are turned.
-      const listed = x => (x.id && B.kind(x.id, x.data) == null ? { id: x.id, data: B.list.find(o => o.id === x.id)?.data ?? 0 } : x);
       const blockChoice = (now, title, set, all) => UI.blockPick(title, listed(now), to => { set(to); refresh(); }, all);
       const mix = M.mix, many = mix.length > 1;
-      // The whole mix, for the window that chooses its blocks. New ones get an even share and the others make room for them.
-      const whole = { blocks: mix.map(x => ({ ...listed(x), pct: x.pct })), set: list => {
-        const fresh = list.filter(x => x.pct == null), rest = list.filter(x => x.pct != null), each = Math.max(1, Math.floor(100 / list.length));
-        for (const x of fresh) x.pct = each;
-        if (rest.length) even(rest, 100 - fresh.length * each); else even(fresh);
-        M.mix = list; refresh();
-      } };
+      const whole = wholeMix();
       const total = h('span', { role: 'status' }), fix = button('Make it 100%', () => { even(mix); refresh(); });
       const sum = () => { const n = Math.round(mix.reduce((t, x) => t + x.pct, 0) * 10) / 10; total.textContent = `Total ${n}%`; fix.hidden = n === 100; };
       const rows = mix.map((x, i) => {
@@ -445,7 +448,6 @@
           many && button('×', () => { mix.splice(i, 1); even(mix); refresh(); }, { className: 'b-gone', 'aria-label': `Remove block ${i + 1}` }));
       });
       sum();
-      const kindOf = (id, data) => { const k = B.kind(id, data), x = B.list.find(o => o.id === id && (k == null || B.kind(id, o.data) === k)); return x ? { id: x.id, data: x.data } : null; };
       const blocks = group(h('h3', {}, 'Blocks'), h('div', { className: 'b-mixes' }, rows), many && h('div', { className: 'row b-total' }, total, fix),
         h('div', { className: 'row' }, button('Add blocks', () => UI.chooseBlocks(whole)),
           button('Use blocks from this box', () => { M.mix = PSE.shapes.shares(cut, kindOf); refresh(); }, { disabled: !there.size })));
@@ -483,14 +485,14 @@
       };
       // Alike things sit together, and every button is at the bottom.
       return [shape, blocks, pattern, edges,
-        group(h('h3', {}, 'Replace'), search, h('div', { className: 'b-ticks', role: 'group', 'aria-label': 'Replace' }, ticks.map(t => t.row))),
+        cut && group(h('h3', {}, 'Replace'), search, h('div', { className: 'b-ticks', role: 'group', 'aria-label': 'Replace' }, ticks.map(t => t.row))),
         h('div', { className: 'b-actions' },
-          button('Fill', () => run('Filled', null), { className: 'primary b-go', title: 'Enter, in the 3D view' }),
-          button('Replace', () => run('Replaced', null, kinds())),
-          button('Clear', () => run('Cleared', 0), { className: 'danger b-clear' }),
+          button('Fill', () => run('Filled', null), { className: 'primary b-go', disabled: !cut, title: 'Enter, in the 3D view' }),
+          button('Replace', () => run('Replaced', null, kinds()), { disabled: !cut }),
+          button('Clear', () => run('Cleared', 0), { className: 'danger b-clear', disabled: !cut }),
           button('Undo', undoLast, { disabled: !world.edits(), title: 'Ctrl+Z, in the 3D view' }))];
     }
-    const in3d = !!shared.see3d;
+    const in3d = !!shared.see3d, wm = h('div', { className: 'wm' });
     const corners = () => T.box && T.y && [[Math.min(T.box[0], T.box[2]), T.y[0], Math.min(T.box[1], T.box[3])], [Math.max(T.box[0], T.box[2]), T.y[1], Math.max(T.box[1], T.box[3])]];
     // The box whose shape is shown before it is filled, if there is one.
     function previewed() {
@@ -525,16 +527,24 @@
       if (end) refresh();
     };
     const undoLast = () => { if (world.edits()) { world.undo(); after('Undid the last block change'); } };
-    // What full screen has of the panel. "back" hands the keyboard to the 3D view again.
-    const bar = back => {
-      const pick = (title, options, value, set) => { const s = UI.select(options, value); s.onchange = () => { set(s.value); refresh(); back(); }; return UI.field(title, s); };
-      const button = (text, onclick, more = {}) => h('button', { type: 'button', ...more, onclick: () => { onclick(); back(); } }, text);
-      const press = name => () => panel.querySelector(name)?.click(), none = !panel.querySelector('.b-go');
-      return [pick('Shape', named(SHAPES), M.shape, k => { M.shape = k; }),
-        hollowSwitch(v => { M.hollow = v; refresh(); back(); }),
-        M.mix.length > 1 ? button('Shuffle', press('.b-shuffle'), { disabled: none }) : null,
-        button('Fill', press('.b-go'), { className: 'primary', disabled: none }), button('Clear', press('.b-clear'), { className: 'danger', disabled: none }),
-        button('Undo', undoLast, { disabled: !world.edits() })].filter(Boolean);
+    // Full screen has the whole panel at its side, and along the bottom the blocks in use, as the hotbar has them. "back" hands the keyboard to the 3D view again.
+    const hotbar = back => {
+      const mix = M.mix, slots = Math.max(9, Math.min(18, mix.length + 1)), c = corners();
+      const open = async from => { await UI.chooseBlocks(wholeMix(), from); back(); };
+      return [h('p', { className: 'w3-now', role: 'status' }, SHAPES.find(([id]) => id === M.shape)[1] + (c ? '  ' + c[1].map((n, i) => n - c[0][i] + 1).join(' x ') : '')),
+        h('div', { className: 'w3-hotbar' }, Array.from({ length: slots }, (_, i) => {
+          const x = mix[i], b = x && UI.namedBlock(listed(x)), name = b?.name;
+          const el = h('button', { type: 'button', className: 'slot', 'aria-label': x ? `Block ${i + 1}: ${name}, ${x.pct}%` : `Block ${i + 1}: empty`, onclick: () => open(b) },
+            x ? UI.blockIcon(b) : null, x && mix.length > 1 ? h('span', { className: 'w3-pct' }, Math.round(x.pct) + '%') : null);
+          UI.nameTip(el, name || 'Add blocks');
+          return el;
+        }))];
+    };
+    // The block that was pointed at becomes the one to build with.
+    const sample = ([x, y, z]) => {
+      const one = world.copy(T.dim, [x, y, z], [x, y, z]), got = one.blocks[0] && kindOf(one.blocks[0], one.data[0]);
+      if (!got) return;
+      M.mix = [{ ...got, pct: 100 }]; UI.toast(UI.namedBlock(got).name); refresh();
     };
     // A quarter turn: of the building, of a shape that can lie down, or else of the box around its middle.
     const turn = () => {
@@ -545,7 +555,7 @@
       T.box = [x, z, x + l, z + w]; refresh();
     };
     const view3 = () => {
-      const edit = { box: clicked, area: footprint, gates: () => [], pick: pick3, sides: !importing, drag: dragBox, undo: undoLast, go: () => panel.querySelector('.b-go')?.click(), turn, bar: editing ? bar : null, left: () => { if (M.late) { M.late = false; UI.render(); } } };
+      const edit = { box: clicked, area: footprint, gates: () => [], pick: pick3, sides: !importing, drag: dragBox, undo: undoLast, go: () => panel.querySelector('.b-go')?.click(), turn, bar: editing ? hotbar : null, panel, sample, left: () => { if (panel.parentNode !== wm) wm.append(panel); if (M.late) { M.late = false; UI.render(); } } };
       const placed = importing && M.s && M.at && !M.from;
       const center = placed ? [M.at[0] + M.s.w / 2, M.at[1] + M.s.h / 3, M.at[2] + M.s.l / 2]
         : T.box && T.y ? [(T.box[0] + T.box[2]) / 2, T.y[0], (T.box[1] + T.box[3]) / 2] : [v.x, 64, v.z];
@@ -576,16 +586,17 @@
     const dim = UI.select(dims, T.dim);
     dim.onchange = () => { Object.assign(T, { dim: +dim.value, box: null, y: null }); shared.view = null; if (T === M) { M.at = null; shared.dim = T.dim; } UI.render(); };
     refresh();
-    return h('div', {}, title,
-      tabs(),
-      dims.length ? h('div', { className: 'row' }, UI.field('World', dim), UI.lidField(T.dim)) : null,
-      h('div', { className: 'wm' },
+    wm.append(
         h('div', {},
           in3d ? (editing ? holder : view3()) : stage,
           h('div', { className: 'row wm-zoom' },
             in3d ? null : [h('button', { type: 'button', 'aria-label': 'Zoom in', onclick: () => zoom(1.5) }, '+'),
               h('button', { type: 'button', 'aria-label': 'Zoom out', onclick: () => zoom(1 / 1.5) }, '−')],
             h('button', { type: 'button', onclick: () => { shared.see3d = !shared.see3d; UI.render(); } }, in3d ? 'Top view' : '3D view'))),
-        panel), compare, below);
+        panel);
+    return h('div', {}, title,
+      tabs(),
+      dims.length ? h('div', { className: 'row' }, UI.field('World', dim), UI.lidField(T.dim)) : null,
+      wm, compare, below);
   }
 })();

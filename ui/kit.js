@@ -183,7 +183,7 @@
       const at = s.getBoundingClientRect(), list = [...s.options];
       box = h('div', { className: 'dd', role: 'listbox', style: `min-width:${Math.round(at.width)}px` },
         list.map((o, i) => h('div', { role: 'option', 'aria-selected': String(i === s.selectedIndex), onmousedown: e => { e.preventDefault(); pick(i); }, onmousemove: () => { if (hot !== i) light(i); } }, o.textContent)));
-      (s.closest('dialog') || document.body).append(box);
+      (s.closest('dialog') || document.fullscreenElement || document.body).append(box);
       // In a window, the list stops above the buttons pinned at its foot.
       const floor = s.closest('dialog')?.querySelector('.foot')?.getBoundingClientRect().top ?? innerHeight;
       const room = floor - at.bottom - 8, h2 = Math.min(box.scrollHeight, 340);

@@ -144,8 +144,12 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     const speedText = h('span', {}, '120');
     // With a bar, blocks can be edited in full screen: the mouse aims with a cross in the middle, or is let go to use the bar and the handles.
     const tools = opts.edit?.bar ? h('div', { className: 'w3-tools', role: 'group', 'aria-label': 'Edit blocks' }) : null;
-    const stage = h('div', { className: 'w3-stage' }, cv, h('i', { className: 'w3-cross', 'aria-hidden': 'true' }), h('div', { className: 'w3-foot' }, tools, tools
-      ? h('p', { className: 'w3-keys' }, 'Left click: first corner   Right click: second corner   E: free the mouse   Enter: fill   Ctrl+Z: undo   Wheel: speed ', speedText, '   B: before / after   Esc: leave')
+    // Full screen has everything there is to build with: what to do with the view, the panel of the page, and the blocks in use.
+    const button = (text, onclick) => h('button', { type: 'button', onclick }, text);
+    const side = tools && h('div', { className: 'w3-side' }), menu = tools && h('div', { className: 'w3-menu' },
+      button('Build', () => grab()), button('Before / after', () => live.toggle?.()), button('Leave full screen', () => leave()));
+    const stage = h('div', { className: 'w3-stage' }, cv, h('i', { className: 'w3-cross', 'aria-hidden': 'true' }), menu, side, h('div', { className: 'w3-foot' }, tools, tools
+      ? h('p', { className: 'w3-keys' }, 'E: all settings   Left click: first corner   Right click: second corner   Middle click: pick block   1-9: blocks\nEnter: fill   Ctrl+Z: undo   Arrows, Page Up, Page Down: move the box   R: turn   B: before / after   Wheel: speed ', speedText, '   Esc: leave')
       : h('p', { className: 'w3-keys' }, 'W A S D to move   Mouse to look   Space up   Shift down   Arrows ↑ ↓ speed: ', speedText, opts.compare ? '   B before / after' : '', '   Esc to leave')));
     const full = () => document.fullscreenElement === stage;
     const fullBtn = h('button', { type: 'button', onclick: () => {
@@ -317,7 +321,11 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     // Whether the pointer is there to point with: always in the page, and in full screen once the mouse is let go.
     const loose = () => !cam.fly || !!(tools && !locked());
     const grab = () => { cv.focus({ preventScroll: true }); cv.requestPointerLock?.()?.catch?.(() => {}); };
-    const bar = () => { if (tools && full()) tools.replaceChildren(...live.edit.bar(() => cv.focus({ preventScroll: true }))); };
+    const bar = () => {
+      if (!tools || !full()) return;
+      tools.replaceChildren(...live.edit.bar(() => cv.focus({ preventScroll: true })));
+      if (live.edit.panel && live.edit.panel.parentNode !== side) side.replaceChildren(live.edit.panel);
+    };
     const relock = () => { stage.classList.toggle('aiming', aiming()); keys.clear(); hover = pointed = null; paint(); };
     document.addEventListener('pointerlockchange', relock);
     let handles = [], held = null, pointed = null;
@@ -682,10 +690,13 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     }
     // Full screen is where you fly. Leaving it, by Esc or any other way, gives the normal camera back.
     const screened = () => {
-      if (full() === !!cam.fly) return;
+      // Before and after share the camera, so the one that takes over is flying already and only needs the panel.
+      if (full() === !!cam.fly) { if (!document.fullscreenElement) live.edit?.left?.(); return bar(); }
       setFly(full());
       if (!full()) { if (held) release(false); settle(); if (locked()) document.exitPointerLock(); if (!document.fullscreenElement) live.edit?.left?.(); return; }
       bar(); cv.focus({ preventScroll: true });
+      // Esc then closes an open window first. Browsers that cannot do this leave full screen instead.
+      if (tools) navigator.keyboard?.lock?.(['Escape'])?.catch?.(() => {});
       if (locked()) relock(); else grab();
     };
     stage.addEventListener('fullscreenchange', screened);
@@ -724,6 +735,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
         return;
       }
       if (cam.fly && locked()) {
+        if (tools && e.button === 1) { const on = aim(null); if (on) { settle(); act(() => live.edit.sample?.(on.at)); } return; }
         const hit = tools && (e.button === 0 || e.button === 2) && aim(null);
         if (hit) { settle(); act(() => live.edit.pick(hit, e.button)); }
         return;
@@ -815,6 +827,8 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     cv.onkeydown = e => {
       if (e.key === 'Escape' && held) { e.preventDefault(); release(false); return; }
       if (cam.fly && tools && e.code === 'KeyE' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); if (e.repeat) return; if (locked()) document.exitPointerLock(); else grab(); return; }
+      // The number of a slot opens it, as if it was clicked.
+      if (cam.fly && tools && /^Digit[1-9]$/.test(e.code) && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); if (e.repeat) return; if (locked()) document.exitPointerLock(); tools.querySelectorAll('.slot')[e.code[5] - 1]?.click(); return; }
       if (cam.fly && !tools && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); faster(e.key === 'ArrowUp' ? 1 : -1); return; }
       if (e.key === 'Escape' && full()) { leave(); return; }
       if (e.code === 'KeyB' && live.toggle && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); live.toggle(); return; }
@@ -871,7 +885,12 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     new ResizeObserver(paint).observe(cv);
     el.wake = () => { paint(); lastScan.at = 0; scanTimer || (scanTimer = setTimeout(scan, 0)); };
     // The bar has the keyboard after something in it is used with Tab, and E goes back to aiming from there too.
-    tools?.addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); grab(); } });
+    if (tools) stage.addEventListener('keydown', e => {
+      if (e.target === cv || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+      if (e.key === 'Escape') { e.preventDefault(); leave(); }
+      // In a box to type in, E is a letter.
+      else if (e.code === 'KeyE' && !e.target.matches('input:not([type=checkbox])')) { e.preventDefault(); grab(); }
+    });
     live = { owner, dim, key, cam, el, bar,
       tuned() { distanceBox.value = distance; lastScan.at = 0; paint(); }, edit: opts.edit || null, refresh, wake() { el.wake(); }, drop() {
         dead = true; clearTimeout(lookTimer); clearTimeout(resting); document.removeEventListener('pointerlockchange', relock); document.removeEventListener('fullscreenchange', unscreened); chunks?.drop(); clearTimeout(scanTimer); clearTimeout(tileTimer); clearInterval(sweeper); land.drop();
