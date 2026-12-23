@@ -74,7 +74,7 @@
   }
 
   // ---- Region files ----
-  // [{ x, z, read() }]: x, z are the chunk's place inside the region, 0 to 31.
+  // [{ x, z, bytes(), read() }]: x, z are the chunk's place inside the region, 0 to 31. bytes gives its NBT as it is, read gives it as plain values.
   function region(bytes) {
     const out = [], d = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     if (bytes.length < 8192) return out;
@@ -83,7 +83,8 @@
       if (!e || at + 5 > bytes.length) continue;
       const len = d.getUint32(at), type = bytes[at + 4];
       if (len < 1 || type >= 128 || at + 4 + len > bytes.length) continue;
-      out.push({ x: i & 31, z: i >> 5, time: d.getUint32(4096 + i * 4), read: async () => nbt(await inflate(type, bytes.subarray(at + 5, at + 4 + len))) });
+      const raw = () => inflate(type, bytes.subarray(at + 5, at + 4 + len));
+      out.push({ x: i & 31, z: i >> 5, time: d.getUint32(4096 + i * 4), bytes: raw, read: async () => nbt(await raw()) });
     }
     return out;
   }
@@ -149,15 +150,19 @@
       // The files of one dimension, as { rx, rz } for region files or { cx, cz } for single chunks.
       list: dim => (dims.get(dim) || []).map(e => ({ ...e })),
       entities: dim => (apart.get(dim) || []).map(e => ({ ...e })),
-      // Every chunk in one file as { x, z, tag }, x and z being the chunk's own coordinates.
-      async chunks(entry) {
+      // Every chunk in one file as { x, z, tag, bytes }, x and z being the chunk's own coordinates and bytes its NBT.
+      // want(x, z) says which chunks to read. The others are not unpacked.
+      async chunks(entry, want = () => true) {
+        if (entry.kind === 'alpha' && !want(entry.cx, entry.cz)) return [];
         const bytes = await entry.file.read(), out = [];
         if (entry.kind === 'alpha') {
-          try { out.push({ x: entry.cx, z: entry.cz, tag: nbt(await pipe(bytes, 'gzip')) }); } catch { /* a damaged chunk is skipped */ }
+          try { const raw = await pipe(bytes, 'gzip'); out.push({ x: entry.cx, z: entry.cz, tag: nbt(raw), bytes: raw }); } catch { /* a damaged chunk is skipped */ }
           return out;
         }
         for (const c of region(bytes)) {
-          try { out.push({ x: entry.rx * 32 + c.x, z: entry.rz * 32 + c.z, tag: await c.read() }); } catch { /* a damaged chunk is skipped */ }
+          const x = entry.rx * 32 + c.x, z = entry.rz * 32 + c.z;
+          if (!want(x, z)) continue;
+          try { const raw = await c.bytes(); out.push({ x, z, tag: nbt(raw), bytes: raw }); } catch { /* a damaged chunk is skipped */ }
         }
         return out;
       },
