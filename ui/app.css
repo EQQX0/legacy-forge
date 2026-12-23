@@ -81,6 +81,8 @@ body.home main{background:none;border:0;box-shadow:none;color:#fff}
 .slot.own-gate{--own:#d3a6ff;background:#8a63c4}
 .slot.own-holo{--own:#8df0ff;background:#3f93a8}
 .slot.own:hover{filter:brightness(1.15)}
+.slot[aria-disabled=true]{cursor:not-allowed;background:#5c5c5c;box-shadow:inset 3px 3px 0 #373737,inset -3px -3px 0 #777}
+.slot[aria-disabled=true]>*{filter:grayscale(1);opacity:.35}
 .slot.own-gen:hover{background:#5f9a4a}.slot.own-gate:hover{background:#8a63c4}.slot.own-holo:hover{background:#3f93a8}
 .noicon{display:grid;place-items:center;width:100%;height:100%;font-size:10px;overflow-wrap:anywhere;text-align:center;text-shadow:none}
 .slide{display:flex;gap:10px;align-items:center;min-width:0}

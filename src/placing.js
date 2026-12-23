@@ -79,5 +79,10 @@
     if (id === BED) return [{ at: p, data: FOUR[ahead] }, { at: plus(p, STEP[ahead]), data: 8 | FOUR[ahead] }];
     return [{ at: p, data: { east: 0, south: 1, west: 2, north: 3 }[ahead] }, { at: above, data: 8 | hinge(id, p, ahead, get, solid, spot) }];
   }
-  PSE.placing = { data, halves, other };
+  // Signs and banners put against the side of a block hang on it, and are another block then.
+  const HUNG = { 63: 68, 337: 342, 338: 343, 339: 344, 340: 345, 341: 346, 176: 177 };
+  const hung = (id, face) => (face[1] === 0 && HUNG[id]) || id;
+  // The way a head on the ground looks, in sixteenths: at you.
+  const headTurn = look => (data(63, 0, [0, 1, 0], look) + 8) & 15;
+  PSE.placing = { data, halves, other, hung, headTurn };
 })();

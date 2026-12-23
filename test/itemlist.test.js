@@ -53,3 +53,16 @@ test('an item is found by its id, with or without the game name in front', () =>
   assert.equal(L.find('minecraft:diamond_sword', 0).name, 'Diamond sword');
   assert.equal(L.find('minecraft:nothing', 0), null);
 });
+
+test('every item that is a block can be placed, each as another block, and the rest cannot', () => {
+  const B = PSE.blockInfo, key = p => [p.id, p.data, p.kind].join(':'), at = n => L.placed(named(n)), got = all.map(x => [x, L.placed(x)]).filter(([, p]) => p);
+  assert.deepEqual(got.filter(([, p]) => !B.list.some(v => v.id === p.id && v.data === p.data)).map(([x]) => x.name), []);
+  const twice = got.filter(([, p], i) => got.findIndex(([, q]) => key(q) === key(p)) !== i).map(([x]) => x.name);
+  assert.deepEqual(twice, []);
+  assert.ok(got.length > 540, String(got.length));
+  for (const n of ['Iron sword', 'Stick', 'Diamond', 'Elytra', 'Raw beef', 'Painting', 'Oak boat', 'Wheat', 'Milk bucket', 'Creeper spawn egg', 'Smooth quartz block'].filter(named)) assert.equal(at(n), null, n);
+  assert.deepEqual([at('Smooth stone'), at('Stripped oak wood'), at('Zombie head')], [{ id: 322, data: 0 }, { id: 313, data: 8 }, { id: 144, data: 1, kind: 2 }]);
+  // What was a block with a picture in the item window is only left out here when that is said.
+  const lost = all.filter(x => !x.brew && !x.mob && !x.spawns && L.block(x.id, x.damage) && !L.placed(x)).map(x => x.id.slice(10) + ':' + x.damage);
+  assert.deepEqual(lost.sort(), ['quartz_block:3', 'wheat:0']);
+});

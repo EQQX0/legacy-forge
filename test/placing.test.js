@@ -78,3 +78,10 @@ test('each half finds the other one, and a half left alone finds nothing', () =>
   assert.equal(other([0, 5, 0], around({ '0 5 0': [64, 0] })), null);
   assert.equal(other([0, 5, 0], around({ '0 5 0': [1] })), null);
 });
+
+test('a sign or banner on the side of a block hangs there, and a head looks at you', () => {
+  const P = PSE.placing;
+  assert.deepEqual([P.hung(63, [1, 0, 0]), P.hung(176, [0, 0, -1]), P.hung(341, [0, 0, 1]), P.hung(63, [0, 1, 0]), P.hung(5, [1, 0, 0])], [68, 177, 346, 63, 5]);
+  // Looking south, its front is to the north, which a head saves as 0. Looking west it is to the east: 4.
+  assert.deepEqual([[0, 0, 1], [-1, 0, 0], [0, 0, -1], [1, 0, 0]].map(P.headTurn), [0, 4, 8, 12]);
+});

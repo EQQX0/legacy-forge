@@ -20,8 +20,8 @@
   }
   // The shape for a box, as a building. Made again only when something about it changes.
   let made = { key: '' };
-  // A shape is built of blocks alone: generators, holograms and teleport blocks are put down one at a time.
-  const lone = x => !!(x?.gen || x?.holo || x?.id === 209), solids = () => M.mix.filter(x => !lone(x)), GN = PSE.generators;
+  // A shape is built of blocks alone: what carries more than a number is put down one at a time.
+  const lone = x => UI.loneBlock(x), solids = () => M.mix.filter(x => !lone(x)), GN = PSE.generators;
   function shaped([a, b]) {
     const size = b.map((v, i) => v - a[i] + 1), { hollow, dir } = M, edge = M.edged && M.shape === 'box' ? M.edge : null;
     const key = JSON.stringify([size, M.shape, hollow, M.thick, dir, M.empty, edge, solids(), M.pattern, M.length, M.along, M.rise, M.seed]);
@@ -498,7 +498,7 @@
       search.oninput = () => { const q = search.value.trim().toLowerCase(); for (const t of ticks) t.row.hidden = !t.name.toLowerCase().includes(q); };
       const kinds = () => chosen.size ? [...chosen].map(k => { const [id, data] = k.split(':').map(Number); return { id, data: k.includes(':') ? data : null, mask: B.mask(id) }; }) : { id: null };
       const run = (verb, id, only) => {
-        if (id == null && !solids().length) return UI.toast('Generators, holograms and teleport blocks are placed one at a time, with a right click in full screen');
+        if (id == null && !solids().length) return UI.toast('These are placed one at a time, with a right click in full screen');
         const m = shaped([a, b]);
         let n;
         // A chunk has only so much room, and a fill that would not fit changes nothing.
@@ -591,10 +591,11 @@
       // The lower half of a tall flower says which one it is.
       const [x, y, z] = blockThere(...at).data & 8 && PSE.placing.other(at, blockThere) || at;
       const one = world.copy(T.dim, [x, y, z], [x, y, z]), spawner = one.blocks[0] === 52 && world.spawnerAt(T.dim, x, y, z), gen = spawner && GN.read(spawner, [x, y, z]);
-      const got = gen ? { id: 52, data: 0, gen } : one.blocks[0] && kindOf(one.blocks[0], one.data[0]);
+      const KIND = { 26: [26, 0, 'color', 14], 144: [144, 1, 'SkullType', 0], 176: [176, 0, 'Base', 0], 177: [176, 0, 'Base', 0] }[one.blocks[0]];
+      const got = gen ? { id: 52, data: 0, gen } : KIND ? { id: KIND[0], data: KIND[1], kind: Number(one.tiles[0]?.v[KIND[2]]?.v ?? KIND[3]) } : one.blocks[0] && kindOf(one.blocks[0], one.data[0]);
       if (!got) return;
       // It is taken in hand if it is in the hotbar already, and else it takes the place of what is in hand.
-      const has = M.mix.findIndex(x => { const b = listed(x); return b.id === got.id && b.data === got.data && JSON.stringify(b.gen) === JSON.stringify(got.gen); });
+      const has = M.mix.findIndex(x => { const b = listed(x); return b.id === got.id && b.data === got.data && b.kind === got.kind && JSON.stringify(b.gen) === JSON.stringify(got.gen); });
       if (has >= 0) M.slot = has;
       else if (M.mix[M.slot]) { const old = M.mix[M.slot]; M.mix[M.slot] = { ...got, pct: lone(got) ? 0 : old.pct }; if (lone(got) || lone(old)) { if (!lone(got)) M.mix[M.slot].pct = 100 / solids().length; even(solids()); } }
       else { const w = wholeMix(); M.slot = M.mix.length; return w.set([...w.blocks, { ...got }]); }
@@ -604,15 +605,21 @@
     // The wheel goes round the hotbar, and a number goes to its slot.
     const hold = (to, by) => { const was = M.mix[M.slot]?.gen; M.slot = by ? (M.slot + by + slotCount()) % slotCount() : to; if (was !== M.mix[M.slot]?.gen) refresh(); };
     // Two halves are put down as a building of two blocks, so one undo takes both. A bed has its color saved beside each half: 14 is red.
-    const both = (id, two) => {
+    const both = (id, two, color = 14) => {
       const lo = two[0].at.map((n, i) => Math.min(n, two[1].at[i])), [w, h, l] = lo.map((n, i) => Math.max(two[0].at[i], two[1].at[i]) - n + 1), N = PSE.nbt;
       const s = { w, h, l, blocks: new Uint16Array(2).fill(id), data: new Uint8Array(2), tiles: [] };
       for (const { at, data } of two) {
         const [x, y, z] = at.map((n, i) => n - lo[i]);
         s.data[(y * l + z) * w + x] = data;
-        if (id === 26) s.tiles.push(N.C({ id: N.Str('minecraft:bed'), x: N.I(x), y: N.I(y), z: N.I(z), color: N.I(14) }));
+        if (id === 26) s.tiles.push(N.C({ id: N.Str('minecraft:bed'), x: N.I(x), y: N.I(y), z: N.I(z), color: N.I(color) }));
       }
       return !world.planPaste(T.dim, lo, s, {}).outside && world.paste(T.dim, lo, s, {});
+    };
+    // A head or a banner, with its sort or its color.
+    const withKind = ({ id, data, kind }, p, at) => {
+      const N = PSE.nbt, now = PSE.placing.hung(id, at.face), d = PSE.placing.data(now, data, at.face, at.look, at.high);
+      if (id === 144) return world.tileBlock(T.dim, p, now, d, 'minecraft:skull', { SkullType: N.B(kind), Rot: N.B(d === 1 ? PSE.placing.headTurn(at.look) : 0), ExtraType: N.Str('') });
+      return world.tileBlock(T.dim, p, now, d, 'minecraft:banner', { Base: N.I(kind), Type: N.I(0), Patterns: N.List(0, []) });
     };
     // Changes the block at p by hand. The shape waiting in the box would cover what was just done, so it is shown again only once it changes.
     const byHand = (p, change) => {
@@ -734,7 +741,7 @@
       const two = place && PSE.placing.halves(held.id, held.data ?? 0, p, at.look, blockThere, id => PSE.mesh.opaque[id] === 1, at.spot);
       if (two && (two[1].at[1] > 255 || blockThere(...two[1].at).id)) return UI.toast('There is no room for the other half');
       const gate = !place && blockThere(...p).id === 209;
-      if (!byHand(p, () => place && held.gen ? world.spawner(T.dim, p, GN.fields(held.gen, p)) : two ? both(held.id, two) : world.fill(T.dim, p, place ? p : PSE.placing.other(p, blockThere) || p, place ? held.id : 0, place ? PSE.placing.data(held.id, held.data ?? 0, at.face, at.look, at.high) : 0))) return;
+      if (!byHand(p, () => place && held.gen ? world.spawner(T.dim, p, GN.fields(held.gen, p)) : two ? both(held.id, two, held.kind) : place && held.kind != null ? withKind(held, p, at) : world.fill(T.dim, p, place ? p : PSE.placing.other(p, blockThere) || p, place ? PSE.placing.hung(held.id, at.face) : 0, place ? PSE.placing.data(PSE.placing.hung(held.id, at.face), held.data ?? 0, at.face, at.look, at.high) : 0))) return;
       if (gate) comment(p, '');
       after();
     };

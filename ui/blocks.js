@@ -68,7 +68,7 @@
   const slabs = (old, red, purpur, sea, prefix) => [
     ...data(old, 'stone,sandstone,old oak,cobblestone,brick,stone brick,nether brick,quartz').map(([n, id, d]) => [cap(`${prefix}${n} slab`), id, d]),
     ...data(red, 'red sandstone,smooth red sandstone,polished andesite,andesite,diorite,polished diorite,granite,polished granite').map(([n, id, d]) => [cap(`${prefix}${n} slab`), id, d]),
-    ...data(purpur, `purpur,mossy stone brick,smooth quartz,${prefix ? 'smooth stone' : ''},cut sandstone,cut red sandstone,end stone brick`).map(([n, id, d]) => [cap(`${prefix}${n} slab`), id, d]),
+    ...data(purpur, `purpur,mossy stone brick,smooth quartz,${prefix ? 'smooth stone' : 'rough stone'},cut sandstone,cut red sandstone,end stone brick`).map(([n, id, d]) => [cap(`${prefix}${n} slab`), id, d]),
     ...data(sea, 'prismarine,prismarine brick,dark prismarine,mossy cobblestone,smooth sandstone,red nether brick').map(([n, id, d]) => [cap(`${prefix}${n} slab`), id, d]),
   ];
   const coral = (id, what) => ['tube', 'brain', 'bubble', 'fire', 'horn'].flatMap((n, i) => [[cap(`${n} ${what}`), id, i], [`Dead ${n} ${what}`, id, i + 8]]);
@@ -82,7 +82,8 @@
     ['Planks', woods.map((w, d) => [`${w} planks`, 5, d])],
     ['Log', [...woods.slice(0, 4).map((w, d) => [`${w} log`, 17, d]), ['Acacia log', 162, 0], ['Dark oak log', 162, 1]]],
     ['Stripped log', woodBy('stripped log', [300, 295, 296, 297, 298, 299]).map(([n, id]) => [`Stripped ${n.replace(' stripped log', '').toLowerCase()} log`, id, 0])],
-    ['Wood', woods.map((w, d) => [`${w} wood`, 313, d])],
+    ['Wood', [...woods.map((w, d) => [`${w} wood`, 313, d]), ...woods.map((w, d) => [`Stripped ${w.toLowerCase()} wood`, 313, d + 8])]],
+    ['Smooth stone', [['Smooth stone', 322, 0]]],
     ['Leaves', [...woods.slice(0, 4).map((w, d) => [`${w} leaves`, 18, d + 4]), ['Acacia leaves', 161, 4], ['Dark oak leaves', 161, 5]]],
     ['Sapling', woods.map((w, d) => [`${w} sapling`, 6, d])],
     ['Glass', [['Glass', 20, 0], ...dyed(95, 'stained glass')]],
@@ -95,8 +96,8 @@
     ['Glazed terracotta', dyes.map(([c], i) => [`${c} glazed terracotta`, 235 + i, 0])],
     ['Shulker box', [['Shulker box', 229, 0], ...dyes.map(([c], i) => [`${c} shulker box`, i === 10 ? 260 : 219 + i, 0])]],
     ['Sand', data(12, 'Sand,Red sand')],
-    ['Sandstone', data(24, 'Sandstone,Chiseled sandstone,Smooth sandstone')],
-    ['Red sandstone', data(179, 'Red sandstone,Chiseled red sandstone,Smooth red sandstone')],
+    ['Sandstone', data(24, 'Sandstone,Chiseled sandstone,Smooth sandstone,Sandstone (top on every side)')],
+    ['Red sandstone', data(179, 'Red sandstone,Chiseled red sandstone,Smooth red sandstone,Red sandstone (top on every side)')],
     ['Quartz', [['Quartz block', 155, 0], ['Chiseled quartz', 155, 1], ['Quartz pillar', 155, 2]]],
     ['Prismarine', data(168, 'Prismarine,Prismarine bricks,Dark prismarine')],
     ['Purpur', named([['Purpur block', 201], ['Purpur pillar', 202]])],
@@ -165,16 +166,5 @@
   // The same as three numbers, for blocks the 3D view has no texture for. Plain grey-brown when the block has no color.
   const rgb = {};
   PSE.blockColor = (id, data) => (rgb[id * 16 + data] ||= (colorOf(id, data) || '#9a8f7f').replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3').match(/[0-9a-f]{2}/gi).map(x => parseInt(x, 16)));
-  // Every kind of block stands in one tab. What is in none of these is decoration.
-  const inTab = text => new Set(text.split(', '));
-  const tabs = [
-    ['Building', '45:0', inTab('Stone, Cobblestone, Stone bricks, Bricks, Planks, Log, Stripped log, Wood, Sandstone, Red sandstone, Quartz, Prismarine, Purpur, Nether bricks, Slab, Double slab, Wooden slab, Double wooden slab, Stairs, Fence, Wall, Infested block, Lapis block, Gold block, Iron block, Diamond block, Emerald block, Coal block, Bookshelf, Obsidian, Glowstone, Sea lantern, End stone, End stone bricks, Hay bale, Bone block, Magma block, Nether wart block, Dried kelp block, Iron bars, Bedrock, Jack o\'lantern')],
-    ['Colored', '35:14', inTab('Glass, Glass pane, Wool, Carpet, Concrete, Concrete powder, Terracotta, Glazed terracotta, Shulker box, Bed, Standing banner, Wall banner')],
-    ['Nature', '2:0', inTab('Grass, Dirt, Leaves, Sapling, Sand, Gravel, Clay, Ice, Snow, Sponge, Tall grass, Flower, Tall flower, Mushroom, Water, Lava, Coral block, Coral, Coral fan, Coral wall fan, Gold ore, Iron ore, Coal ore, Lapis ore, Diamond ore, Redstone ore, Lit redstone ore, Emerald ore, Quartz ore, Cobweb, Dead bush, Wheat, Farmland, Cactus, Sugar cane, Pumpkin, Uncarved pumpkin, Netherrack, Soul sand, Melon, Pumpkin stem, Melon stem, Vines, Mycelium, Lily pad, Nether wart, Cocoa, Carrots, Potatoes, Chorus plant, Chorus flower, Beetroot, Grass path, Kelp, Seagrass, Sea pickle, Bubble column, Turtle egg, Bamboo, Bamboo sapling, Sweet berry bush, Fire')],
-    ['Decoration', '58:0', null],
-    ['Redstone', '152:0', inTab('Fence gate, Door, Trapdoor, Pressure plate, Button, Rail, Dispenser, Note block, Sticky piston, Piston, TNT, Redstone wire, Lever, Repeater, Powered repeater, Redstone lamp, Lit redstone lamp, Tripwire hook, Tripwire, Trapped chest, Comparator, Powered comparator, Daylight sensor, Inverted daylight sensor, Redstone block, Hopper, Dropper, Slime block, Observer, Lectern')],
-    ['Other', '137:0', inTab('Command block, Repeating command block, Chain command block, Barrier, Barrier (invisible), Structure block, Monster spawner, Teleport block')],
-  ];
-  const tabOf = f => { const i = tabs.findIndex(t => t[2]?.has(f.name)); return i < 0 ? 3 : i; };
-  PSE.blockInfo = { colors, list, families, tabs, tabOf, kind, mask: id => mask[id], colorOf, find, name: id => names[id] || (id ? `Block ${id}` : 'Air') };
+  PSE.blockInfo = { colors, list, families, kind, mask: id => mask[id], colorOf, find, name: id => names[id] || (id ? `Block ${id}` : 'Air') };
 })();

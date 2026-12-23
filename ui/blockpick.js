@@ -1,23 +1,37 @@
 // Choosing a block the way creative mode does it: a window with tabs, a search box and a grid of slots.
 (() => {
   const PSE = globalThis.PSE, UI = PSE.ui, { h } = UI, B = PSE.blockInfo;
-  const AIR = { id: 0, data: 0, name: 'Air' }, keyOf = b => b.id + ':' + b.data + (b.gen ? ':' + JSON.stringify(b.gen) : b.holo ? ':holo' : '');
+  const AIR = { id: 0, data: 0, name: 'Air' }, keyOf = b => b.id + ':' + b.data + (b.gen ? ':' + JSON.stringify(b.gen) : b.holo ? ':holo' : b.kind != null ? ':' + b.kind : '');
   // A hologram is not a block: it floats at a spot. In the window and the hotbar it goes with the blocks, under a number it never gets in the world.
   const HOLOGRAM = { id: 217, data: 0, holo: true, name: 'Hologram' };
   const names = text => new Set(text.split(', '));
-  const TABS = B.tabs.map(([text, icon]) => ({ text, icon })), tabOf = B.tabOf;
-  const all = [], place = new Map();
-  for (const f of B.families) for (const v of f.variants) { all.push(v); place.set(v, tabOf(f)); }
+  // Those that carry more than a number and are put down one at a time: generators, holograms, teleport blocks, and beds, heads and banners with their color or sort.
+  UI.loneBlock = b => !!(b?.gen || b?.holo || b?.id === 209 || b?.kind != null);
+  // The blocks in the tabs and the order of the game's own menu, by the names it gives them. What cannot be placed has "item" but no id.
+  // Blocks that no item stands for, such as fire or the double slabs, come after the others in the last tab.
+  let stock_ = null;
+  const stock = () => {
+    if (stock_) return stock_;
+    const { all: items, placed, OTHER } = PSE.itemList, by = new Map(), list = [], none = [], names = new Map(B.list.map(v => [v.id + ':' + v.data, v.name]));
+    for (const x of items()) {
+      const p = placed(x), b = { ...(p || { off: true }), name: x.name, tab: x.tab, item: x, say: `${x.id.slice(10).replace(/_/g, ' ')} ${p ? (names.get(p.id + ':' + p.data) || '').toLowerCase() : ''}` };
+      if (p && !by.has(keyOf(b))) by.set(keyOf(b), b);
+      (x.tab === OTHER && !p ? none : list).push(b);
+    }
+    for (const v of B.list) if (!by.has(keyOf(v)) && ![26, 144, 176].includes(v.id)) { const b = { ...v, tab: OTHER }; by.set(keyOf(b), b); list.push(b); }
+    return (stock_ = { list: [...list, ...none], by });
+  };
 
   // A generator is a monster spawner with settings of its own, and goes by what it gives.
   const generator = gen => ({ id: 52, data: 0, gen, name: `${UI.itemName(gen.items[0].id, gen.items[0].damage)} generator${gen.items.length > 1 ? ` +${gen.items.length - 1}` : ''}` });
-  let ready_ = null;
-  const generators = () => (ready_ ||= PSE.generators.READY.map(generator));
+  // One is enough to choose from, as its settings change what it gives.
+  let first_ = null;
+  const starter = () => (first_ ||= generator(PSE.generators.READY[0]));
 
   // What only this site makes stands out from the plain blocks: a color of its own wherever it is in a slot, and a place at the top of its tab.
   const special = b => (b?.gen ? 'gen' : b?.holo ? 'holo' : b?.id === 209 ? 'gate' : '');
   UI.slotClass = b => 'slot' + (special(b) ? ' own own-' + special(b) : '');
-  const PARTS = [['Special', b => ['holo', 'gate'].includes(special(b))], ['Generators', b => special(b) === 'gen'], ['Blocks', b => !special(b)]];
+  const PARTS = [['Special', b => !!special(b)], ['Blocks', b => !special(b)]];
 
   // --- Pictures of blocks, as they look in an inventory ---
   // The parts of a block that is not a whole cube, in sixteenths: x, y, z from and to. Farthest from the eye first.
@@ -64,6 +78,9 @@
   UI.blockIcon = b => {
     if (b.holo) return UI.icon('name_tag');
     if (b.gen) return h('span', { className: 'bp-gen', 'aria-hidden': 'true' }, UI.blockIcon({ id: 52, data: 0, name: 'Monster spawner' }), UI.icon(b.gen.items[0].id, b.gen.items[0].damage, b.gen.items[0]));
+    // A block that came from an item looks like it. The pictures of items come here for blocks as well, with a "look", and are drawn.
+    const own = !('look' in b) && stock().by.get(keyOf(b))?.item;
+    if (own) return UI.icon(own.id, own.damage, own);
     const key = b.look ? keyOf(b) + '/' + b.look : keyOf(b), item = b.name.toLowerCase().replace(/ \(.*/, '').replace(/ /g, '_'), T = PSE.blockTextures.map;
     if (!b.id) return h('i', { className: 'bp-air', 'aria-hidden': 'true' });
     if (!form.get(keyOf(b)) && PSE.textures.icons[item]) return UI.icon(item);
@@ -81,7 +98,7 @@
   // chosen things in a row of their own at the foot. what = { label, tabs: [{ text, icon }], icon(x), tabOf(x), all, first, current, at, key(x), opened(tab) }.
   // Resolves to { picked, amount }; picked is one thing, or a list with many = { picks, from, most }, or null when it was closed.
   // With many a press adds or takes out, and Done ends it. from is what was pressed to get here: the first other thing picked takes its place.
-  UI.slotWindow = ({ label, tabs, icon, tip = (el, b) => UI.nameTip(el, b.name), tabOf, all, parts = () => null, slotClass = () => 'slot', first = [], current = null, at = 0, key, opened = () => {} }, many = null, amount = null) => new Promise(done => {
+  UI.slotWindow = ({ label, tabs, icon, tip = (el, b) => UI.nameTip(el, b.name), tabOf, all, parts = () => null, slotClass = () => 'slot', first = [], current = null, at = 0, key, off = () => false, opened = () => {} }, many = null, amount = null) => new Promise(done => {
     let tab = at, picked = null, swap = many?.from || null;
     const picks = many ? [...many.picks] : [], chosen = b => (many ? picks.some(p => key(p) === key(b)) : !!current && key(b) === key(current));
     const d = h('dialog', { className: 'bp', 'aria-label': label }), title = h('h2', { 'aria-live': 'polite' });
@@ -98,6 +115,7 @@
       ok.disabled = !picks.length; ok.textContent = picks.length > 1 ? `Done (${picks.length})` : 'Done';
     };
     const press = b => {
+      if (off(b)) return;
       if (!many) return finish(b);
       const had = picks.findIndex(p => key(p) === key(b)), old = swap ? picks.indexOf(swap) : -1;
       if (had >= 0) picks.splice(had, 1);
@@ -110,7 +128,7 @@
     };
     const slots = new WeakMap(); // what each slot in the grid holds
     const slot = b => {
-      const el = h('button', { type: 'button', className: slotClass(b), tabIndex: -1, 'aria-label': b.name, 'aria-pressed': String(chosen(b)), onclick: () => press(b), ondblclick: () => { if (!many) return; if (!chosen(b)) press(b); finish(picks); } }, icon(b));
+      const el = h('button', { type: 'button', className: slotClass(b), tabIndex: -1, 'aria-label': b.name, 'aria-pressed': String(chosen(b)), 'aria-disabled': String(off(b)), onclick: () => press(b), ondblclick: () => { if (!many || off(b)) return; if (!chosen(b)) press(b); finish(picks); } }, icon(b));
       slots.set(el, b); tip(el, b);
       return el;
     };
@@ -130,7 +148,7 @@
     }
     search.oninput = list;
     search.onkeydown = e => {
-      if (e.key === 'Enter') { e.preventDefault(); if (search.value.trim()) { const hit = B.find([...first, ...all], search.value); if (hit) press(hit); else grid.querySelector('button')?.click(); } }
+      if (e.key === 'Enter') { e.preventDefault(); if (search.value.trim()) { const hit = B.find([...first, ...all].filter(b => !off(b)), search.value); if (hit) press(hit); else grid.querySelector('button:not([aria-disabled=true])')?.click(); } }
       if (e.key === 'ArrowDown') { e.preventDefault(); grid.querySelector('button[tabindex="0"]')?.focus(); }
     };
     // The arrow keys walk over the slots.
@@ -166,19 +184,20 @@
   let lastTab = 0;
   // Resolves to the block picked, or null. With many = { picks, from } it is a list of blocks.
   UI.chooseBlock = async (title, now, many = null) => {
-    const made = many?.gens ? [HOLOGRAM, ...generators()] : [];
-    const current = now && (now.gen || now.holo ? now : now.id ? all.find(b => keyOf(b) === keyOf(now)) : AIR);
-    const { picked } = await UI.slotWindow({ label: title, tabs: TABS.map(t => ({ text: t.text, icon: () => UI.blockIcon(all.find(b => keyOf(b) === t.icon)) })), icon: UI.blockIcon, parts: t => (t === TABS.length - 1 ? PARTS : null), slotClass: UI.slotClass, tabOf: b => (b.gen || b.holo ? TABS.length - 1 : place.get(b)), all: [...all, ...made], first: [AIR],
-      current, at: current?.gen || current?.holo ? TABS.length - 1 : current?.id ? place.get(current) ?? lastTab : lastTab, key: keyOf, opened: t => { lastTab = t; } }, many && { most: 16, ...many });
+    const made = many?.gens ? [HOLOGRAM, starter()] : [];
+    const current = now && (now.gen || now.holo ? now : now.id ? stock().by.get(keyOf(now)) : AIR), last = L.TABS.length - 1;
+    const { picked } = await UI.slotWindow({ label: title, tabs: groups(), icon: b => (b.off ? itemIcon(b.item) : UI.blockIcon(b)), parts: t => (t === last ? PARTS : null), slotClass: UI.slotClass, tabOf: b => b.tab ?? last, all: [...stock().list, ...made], first: [AIR],
+      off: b => !!b.off || (!many && UI.loneBlock(b)),
+      current, at: current?.gen || current?.holo ? last : current?.tab ?? lastTab, key: keyOf, opened: t => { lastTab = t; } }, many && { most: 16, ...many });
     return picked;
   };
-  const named = b => (b.holo ? HOLOGRAM : b.gen ? generators().find(x => keyOf(x) === keyOf(b)) || generator(b.gen) : b.id ? all.find(x => keyOf(x) === keyOf(b)) || { id: b.id, data: b.data, name: B.name(b.id) } : AIR);
+  const named = b => (b.holo ? HOLOGRAM : b.gen ? generator(b.gen) : b.id ? stock().by.get(keyOf(b)) || { id: b.id, data: b.data, name: B.name(b.id) } : AIR);
   // Chooses the blocks of a mix together. Those that stay keep their share of it, and one that takes the place of another gets its share.
   UI.chooseBlocks = async ({ blocks, set }, from = null) => {
     const picks = blocks.map(named), got = await UI.chooseBlock('Blocks', from, { gens: true, picks, from: from && picks.find(p => keyOf(p) === keyOf(from)) });
     if (!got) return;
     const share = b => blocks.find(x => keyOf(named(x)) === keyOf(b.instead || b))?.pct;
-    set(got.map(b => ({ id: b.id, data: b.data, pct: share(b), ...(b.gen && { gen: structuredClone(b.gen) }), ...(b.holo && { holo: true }) })));
+    set(got.map(b => ({ id: b.id, data: b.data, pct: share(b), ...(b.gen && { gen: structuredClone(b.gen) }), ...(b.holo && { holo: true }), ...(b.kind != null && { kind: b.kind }) })));
   };
   UI.namedBlock = named;
   // The button that shows the block in use and opens the window. onPick gets { id, data }.
@@ -198,13 +217,15 @@
   // --- Items ---
   const L = PSE.itemList, V = PSE.variants, itemKey = x => x.id + ':' + x.damage + ':' + (x.brew || x.mob || x.spawns || ''), small = id => String(id).replace('minecraft:', '');
   let itemTab = 0;
+  // The tabs of the game's menu, for blocks and for items.
+  const groups = () => L.TABS.map(([text, id]) => ({ text, icon: () => (id.includes(' ') ? h('span', { className: 'bp-two' }, id.split(' ').map(n => UI.icon(n))) : UI.icon(id, 0, { brew: 'water' })) }));
   const itemIcon = x => UI.icon(x.id, x.damage, x);
   UI.itemName = (id, damage = 0, of = null) => L.find(id, V.of(id)?.max ? 0 : damage, of)?.name || UI.short(id);
   // Resolves to { picked, amount }: picked is one { id, damage, name }, a list of them with many, or null.
   UI.chooseItem = (label, now, { many = null, amount = null, tab = null } = {}) => {
     const all = L.all(), current = now?.id ? L.find(now.id, V.of(now.id)?.max ? 0 : now.damage, now) : null;
     for (const x of all) x.say ||= small(x.id).replace(/_/g, ' ');
-    return UI.slotWindow({ label, tabs: L.TABS.map(([text, id]) => ({ text, icon: () => (id.includes(' ') ? h('span', { className: 'bp-two' }, id.split(' ').map(n => UI.icon(n))) : UI.icon(id, 0, { brew: 'water' })) })), icon: itemIcon, tip: (el, x) => UI.itemTip(el, () => UI.plainItem(x)), tabOf: x => x.tab, all, current,
+    return UI.slotWindow({ label, tabs: groups(), icon: itemIcon, tip: (el, x) => UI.itemTip(el, () => UI.plainItem(x)), tabOf: x => x.tab, all, current,
       at: current?.tab ?? tab ?? itemTab, key: itemKey, opened: t => { if (tab == null) itemTab = t; } }, many, amount);
   };
   // An item with nothing special about it. Tools and armor come one to a slot.

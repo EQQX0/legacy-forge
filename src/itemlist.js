@@ -153,5 +153,20 @@
     const plain = same.filter(x => !x.brew && !x.mob && !x.spawns);
     return plain.find(x => x.damage === damage) || (plain.length === 1 ? plain[0] : plain.length ? null : generic.get(bare(id)) || null);
   };
-  PSE.itemList = { TABS, OTHER, all, find, picture, block };
+  // Seeds, buckets and the like become a block under another name when they are used.
+  const PLACES = { redstone: 55, string: 132, wheat_seeds: 59, melon_seeds: 105, pumpkin_seeds: 104, beetroot_seeds: 207, carrot: 141, potato: 142, sweet_berries: 363, water_bucket: 9, lava_bucket: 11 };
+  // Named like a block, but not put down. Of smooth quartz it is not known which block the game makes of it.
+  const HELD = new Set(['wheat', 'beetroot', 'quartz_block:3']);
+  // Beds, heads and banners keep their color or their sort beside the block: "kind".
+  const KINDS = { bed: [26, 0], skull: [144, 1], banner: [176, 0] };
+  // The block an item becomes in the world, as { id, data, kind }, or null for one that cannot be placed.
+  function placed(x) {
+    const B = PSE.blockInfo, k = bare(x.id), key = k + ':' + x.damage, of = id => B.list.find(v => v.id === id), as = v => (v ? { id: v.id, data: v.data } : null);
+    if (x.brew || x.mob || x.spawns || HELD.has(k) || HELD.has(key)) return null;
+    if (KINDS[k]) return { id: KINDS[k][0], data: KINDS[k][1], kind: x.damage };
+    if (PLACES[k] || key === 'dye:3') return as(of(PLACES[k] || 127));
+    const n = number(k);
+    return as(B.list.find(v => v.id === n && v.data === x.damage) || B.list.find(v => v.name.toLowerCase() === x.name.toLowerCase()));
+  }
+  PSE.itemList = { TABS, OTHER, all, find, picture, block, placed };
 })();
