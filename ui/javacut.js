@@ -1,4 +1,4 @@
-// Export from Java: opens a Java world, shows a part of it, and saves what is in a box as a .schem.
+// Export from Java: opens a Java world, shows a part of it, and saves what is in a box as a .schematic.
 (() => {
   const PSE = globalThis.PSE, UI = PSE.ui, { h } = UI, S = UI.state, J = PSE.javacut, H = PSE.handles;
   const DIMS = [{ id: 0, name: 'Overworld' }, { id: -1, name: 'Nether' }, { id: 1, name: 'The End' }];
@@ -71,19 +71,24 @@
 
   const cutting = run => J.cut(P.world, { dim: P.dim, a: P.box[0], b: P.box[1], ...run });
   const fileName = () => P.name.trim().replace(/[\\/:*?"<>|]+/g, '-') || 'my-building';
+  const list = names => `${names.slice(0, 8).join(', ')}${names.length > 8 ? `, and ${names.length - 8} more` : ''}`;
   async function save() {
-    const made = await during('Exporting the building', 'The building could not be exported', async run => { const c = await cutting(run); return { c, bytes: await J.write(c) }; });
+    const made = await during('Exporting the building', 'The building could not be exported', async run => { const c = await cutting(run); return { c, bytes: c.count ? await PSE.schematic.write(c) : null }; });
     if (!made) return;
-    const { c, bytes } = made, name = fileName() + '.schem';
+    const { c, bytes } = made, name = fileName() + '.schematic';
     if (!c.count) return UI.toast('There are no blocks in that box.');
     UI.download(bytes, name);
-    UI.screen('success', 'Building exported', { actions: [['OK']], text: `${name}. ${num(c.count)} block${c.count === 1 ? '' : 's'}.${c.dropped ? ` ${num(c.dropped)} chest${c.dropped === 1 ? '' : 's'} or similar from an older version came along empty.` : ''}` });
+    UI.screen('success', 'Building exported', { actions: [['OK']], text: `${name}. ${num(c.count)} block${c.count === 1 ? '' : 's'}.${c.unknown.length ? ` These blocks are not on the PS4, so they became stone: ${list(c.unknown)}.` : ''}` });
   }
   async function bring() {
-    const s = await during('Adding the building', 'The building could not be added', async run => { const c = await cutting(run); return c.count ? PSE.schematic.read(await J.write(c)) : {}; });
-    if (!s) return;
-    if (!s.blocks) return UI.toast('There are no blocks in that box.');
-    if (!UI.addBuild(s, fileName())) return;
+    const size = P.box[1].map((n, i) => n - P.box[0][i] + 1), all = size[0] * size[1] * size[2];
+    if (all > UI.importMax) return UI.toast(`That box is ${num(all)} blocks. The most for a PS4 world is ${num(UI.importMax)}.`);
+    if (size[1] > 256) return UI.toast(`That box is ${size[1]} high. The most for a PS4 world is 256.`);
+    const c = await during('Adding the building', 'The building could not be added', cutting);
+    if (!c) return;
+    const { count, unknown, ...s } = c;
+    if (!count) return UI.toast('There are no blocks in that box.');
+    if (!UI.addBuild({ ...s, converted: { from: null, unknown } }, fileName())) return;
     UI.mapTool('import'); location.hash = '#map';
   }
 
@@ -234,7 +239,7 @@
         h('p', { className: 'j-size' }, `Size: ${num(w)} x ${num(tall)} x ${num(l)}`),
         big ? h('p', { className: 'note' }, `That box is ${num(w * tall * l)} blocks. The most is ${num(J.MAX)}.`) : null,
         UI.field('File name', name),
-        h('button', { type: 'button', className: 'primary b-go', disabled: big, onclick: save }, 'Export .schem'),
+        h('button', { type: 'button', className: 'primary b-go', disabled: big, onclick: save }, 'Export .schematic'),
         S.blocks ? h('button', { type: 'button', disabled: big, onclick: bring }, 'Add to my world') : null];
     }
     const nameOf = el => el.closest('.wm-xyz') ? [...panel.querySelectorAll('.wm-xyz input')].indexOf(el) : el.textContent || el.tagName;
