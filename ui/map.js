@@ -27,13 +27,39 @@
     };
     img.src = 'data:image/png;base64,' + PSE.blockTextures.png;
   }
+  // Both maps leave out what is above this height, so a roof such as the Nether's does not cover the world. 255 leaves out nothing.
+  // The control at its top, 127, leaves out nothing either: a save can have blocks on top of the roof.
+  UI.lid = dim => {
+    const b = S.blocks;
+    if (!b) return 255;
+    const v = (b.lids ||= {})[dim] ??= b.world.under(dim);
+    return v >= 127 ? 255 : v;
+  };
+  // The control for it, only where the world has a roof.
+  UI.lidField = dim => {
+    if (UI.lid(dim) === 255 && S.blocks?.lids[dim] !== 127) return null;
+    const box = h('input', { type: 'number', min: 1, max: 127, step: 1, value: S.blocks.lids[dim] });
+    const field = UI.slide(box, 127, 'Hide above height'), el = h('div', { className: 'f wm-lid' }, 'Hide above', field);
+    let timer = 0;
+    field.addEventListener('change', e => {
+      const v = Math.max(1, Math.min(127, Math.round(+box.value) || S.blocks.lids[dim])), which = e.target.type;
+      clearTimeout(timer);
+      // Held arrow keys send many changes: the maps are drawn again after the last one.
+      timer = setTimeout(() => {
+        if (!el.isConnected || v === S.blocks?.lids[dim]) return;
+        S.blocks.lids[dim] = v; UI.render();
+        document.querySelector(`.wm-lid input[type=${which}]`)?.focus();
+      }, 200);
+    });
+    return el;
+  };
   // The terrain picture for one dimension, one pixel per block. Both flat maps draw it, and it is made again only when the blocks have changed.
   UI.mapPicture = dim => {
     const b = S.blocks;
     if (!b || !b.world.count(dim)) return null;
-    const stamp = b.world.stamp() + ':' + PSE.mappaint.version();
+    const lid = UI.lid(dim), stamp = b.world.stamp() + ':' + PSE.mappaint.version() + ':' + lid;
     if (b.pictures[dim]?.stamp === stamp) return b.pictures[dim];
-    const map = PSE.mappaint.paint([...b.world.columns(dim, PSE.mappaint.hides)]), { x, z, w, tops } = map;
+    const map = PSE.mappaint.paint([...b.world.columns(dim, PSE.mappaint.hides, lid)]), { x, z, w, tops } = map;
     const cv = h('canvas', { className: 'wm-terrain', width: w, height: map.h });
     cv.getContext('2d').putImageData(new ImageData(map.pixels, w, map.h), 0, 0);
     map.pixels = null; // the canvas holds them now
@@ -619,14 +645,14 @@
       });
       list();
       return h('div', {},
-        h('h1', {}, 'Map'), h('div', { className: 'row' }, UI.field('World', dim)), tools,
+        h('h1', {}, 'Map'), h('div', { className: 'row' }, UI.field('World', dim), UI.lidField(d.id)), tools,
         h('p', { className: 'dim' }, 'Point at a block to outline it. Left click beside it for the start, right click for the end.'),
         h('div', { className: 'wm' }, h('div', {}, view), side));
     }
     return h('div', {},
       h('h1', {}, 'Map'),
       h('datalist', { id: 'items' }, PSE.catalog.items.map(v => h('option', { value: v }))),
-      h('div', { className: 'row' }, UI.field('World', dim), tool === 'blocks' ? null : UI.field('Find', pick)),
+      h('div', { className: 'row' }, UI.field('World', dim), hasBlocks ? UI.lidField(d.id) : null, tool === 'blocks' ? null : UI.field('Find', pick)),
       tool === 'blocks' ? null : filters, tools,
       h('div', { className: 'wm' },
         h('div', {},

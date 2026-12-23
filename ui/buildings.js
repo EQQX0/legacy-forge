@@ -588,7 +588,7 @@
     refresh();
     return h('div', {}, title,
       tabs(),
-      dims.length ? h('div', { className: 'row' }, UI.field('World', dim)) : null,
+      dims.length ? h('div', { className: 'row' }, UI.field('World', dim), UI.lidField(T.dim)) : null,
       h('div', { className: 'wm' },
         h('div', {},
           in3d ? (editing ? holder : view3()) : stage,
