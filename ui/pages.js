@@ -65,7 +65,7 @@
       const r = P.read(A().get(f)), has = h('small', { hidden: true });
       const b = h('button', { type: 'button', ...(f === current ? { 'aria-current': 'true' } : {}), onclick: () => { S.file = f; UI.render(); } },
         h('span', { className: 'who' }, S.showOld ? label(f) : who(f), has), f === files[0] && who(f) === host ? h('span', { className: 'mod host' }, 'HOST') : null, r.priv.moderator ? h('span', { className: 'mod' }, 'MOD') : null, h('span', { title: 'Items in inventory', role: 'img', 'aria-label': r.items.length + ' items' }, String(r.items.length)));
-      const where = (list, place) => list.map(i => ({ place, text: (UI.plain(i.name) ? UI.plain(i.name) + ', ' : '') + UI.short(i.id) }));
+      const where = (list, place) => list.map(i => ({ place, text: (UI.plain(i.name) ? UI.plain(i.name) + ', ' : '') + UI.itemName(i.id, i.damage), id: UI.short(i.id) }));
       return { b, has, name: (S.showOld ? label(f) : who(f)).toLowerCase(), mod: r.priv.moderator, items: [...where(r.items, 'has'), ...where(r.ender, 'ender chest')] };
     });
     const none = h('p', { hidden: true }, 'No player or item with that name.');
@@ -74,7 +74,7 @@
       const q = (S.query = box.value).trim().toLowerCase();
       let shown = 0;
       for (const r of rows) {
-        const byName = !q || r.name.includes(q) || (q === 'mod' && r.mod), hit = byName ? null : r.items.find(i => i.text.toLowerCase().includes(q));
+        const byName = !q || r.name.includes(q) || (q === 'mod' && r.mod), hit = byName ? null : r.items.find(i => i.text.toLowerCase().includes(q) || i.id.includes(q));
         r.b.hidden = !byName && !hit;
         r.has.hidden = !hit;
         r.has.textContent = hit ? `${hit.place}: ${hit.text}` : '';

@@ -26,9 +26,10 @@
   for (const k of PSE.variants.ids) if (!PSE.catalog.items.includes('minecraft:' + k)) PSE.catalog.items.push('minecraft:' + k);
   // Color and wood variants share an id and differ by damage value; tools use damage for wear, so fall back to the plain id.
   UI.icon = (id, damage = 0) => {
-    const key = String(id).replace('minecraft:', ''), data = T.icons[key + ':' + damage] || T.icons[key];
+    const key = String(id).replace('minecraft:', ''), pic = PSE.itemList.picture(key, damage), data = T.icons[pic];
     if (!data) return h('span', { className: 'noicon', 'aria-hidden': 'true' }, UI.short(id));
-    return h('img', { src: 'data:image/png;base64,' + data, alt: '', draggable: false });
+    // Plants that take their green from the biome have grey pictures.
+    return h('img', { src: 'data:image/png;base64,' + data, alt: '', draggable: false, className: /^(tall_grass|fern|double_grass|double_fern|vine|waterlily)$/.test(pic) ? 'leafy' : '' });
   };
   // Draws text with the game's own bitmap font. Falls back to normal text for characters it lacks.
   const font = new Image();
@@ -189,10 +190,19 @@
     addEventListener('blur', close);
     document.addEventListener('scroll', e => { if (box && !box.contains(e.target)) close(); }, true);
   })();
-  UI.itemDialog = (item, slot) => new Promise(done => {
+  // The window for one item. With no item yet, it is chosen first, and what needs nothing more is done with that.
+  UI.itemDialog = async (item, slot) => {
+    if (item) return itemWindow(item, slot);
+    const { picked, amount } = await UI.chooseItem('Add item', null, { amount: slot >= 100 ? null : 1, tab: slot >= 100 ? 5 : null });
+    if (!picked) return null;
+    const made = { ...UI.plainItem(picked, amount), slot };
+    return UI.needsMore(made) ? itemWindow(made, slot, true) : made;
+  };
+  // fresh: the item was only just chosen, so closing the window keeps it.
+  const itemWindow = (item, slot, fresh = false) => new Promise(done => {
     // Each item gets its own dialog, so an item inside a shulker can open on top of the shulker.
     const d = h('dialog', {}), C = PSE.catalog;
-    const it = { count: 1, damage: 0, name: '', lore: [], ench: [], unbreakable: false, potion: [], inside: [], ...structuredClone(item || {}) };
+    const it = { count: 1, damage: 0, name: '', lore: [], ench: [], unbreakable: false, potion: [], inside: [], ...structuredClone(item) };
     const inside = h('div', { className: 'inside', hidden: true });
     const syncInside = () => {
       const n = room(id.value);
@@ -200,24 +210,18 @@
       inside.replaceChildren(...(n ? [h('h2', {}, 'What is inside'), h('p', { className: 'dim' }, 'Tap a slot to add or change an item.'),
         UI.inventory(it.inside, list => { it.inside = list; syncInside(); }, { slots: n })] : []));
     };
-    const id = h('input', { value: it.id || '', placeholder: 'minecraft:diamond_sword', required: true });
-    id.setAttribute('list', 'items');
+    const id = h('input', { value: it.id || '', placeholder: 'minecraft:diamond_sword' });
     const count = h('input', { type: 'number', value: it.count, min: 1, max: 127 });
     const damage = h('input', { type: 'number', value: it.damage, min: 0, max: 32767 });
     const name = h('input', { value: it.name, placeholder: 'Leave empty for the normal name' });
     const unb = h('input', { type: 'checkbox', checked: it.unbreakable });
     const unbRow = h('label', { className: 'check' }, unb, 'Unbreakable');
-    const find = h('input', { type: 'search', placeholder: 'sword, apple, shulker...' });
-    const found = h('div', { className: 'picks', hidden: true });
-    find.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); found.querySelector('button')?.click(); } };
-    find.oninput = () => {
-      const words = find.value.toLowerCase().split(/\s+/).filter(Boolean);
-      const hits = words.length ? C.items.filter(v => words.every(w => UI.short(v).includes(w))) : [];
-      found.hidden = !words.length;
-      found.replaceChildren(...(hits.length ? hits.slice(0, 40).map(v => h('button', { type: 'button', onclick: () => {
-        id.value = v; find.value = ''; found.hidden = true; count.focus(); changed();
-      } }, UI.icon(v), h('span', {}, UI.short(v)))) : [h('p', {}, 'No item with that name. You can still type its id below.')]));
-    };
+    const what = h('button', { type: 'button', className: 'b-pick', 'aria-haspopup': 'dialog', onclick: async () => {
+      const { picked } = await UI.chooseItem('Item', { id: id.value, damage: +damage.value });
+      if (picked && (picked.id !== 'minecraft:' + key() || !PSE.variants.of(picked.id)?.max && !/filled_map$/.test(picked.id))) { id.value = picked.id; changed(); damage.value = picked.damage; showWhat(); }
+      what.focus();
+    } });
+    const showWhat = () => what.replaceChildren(UI.icon(id.value, +damage.value), h('span', {}, UI.itemName(id.value, +damage.value)));
     // A map's number is its damage value. When the item is a map, the save's maps are shown to pick from.
     const mapPick = h('div', { className: 'f', hidden: true });
     const syncMaps = () => {
@@ -241,27 +245,18 @@
     const key = () => id.value.trim().replace('minecraft:', '');
     const syncKind = () => {
       const v = PSE.variants.of(id.value);
-      kind.hidden = !v;
-      if (!v) return kind.replaceChildren();
-      if (v.max) {
-        const said = h('span', { className: 'dim' });
-        const bar = h('input', { type: 'range', min: 1, max: v.max, step: 1, value: Math.max(1, v.max - damage.value) });
-        bar.setAttribute('aria-label', 'Durability');
-        const show = () => { said.textContent = `${bar.value} of ${v.max} uses left` + (+bar.value === v.max ? ' (brand new)' : ''); };
-        bar.oninput = () => { damage.value = v.max - bar.value; show(); };
-        damage.oninput = () => { bar.value = Math.max(1, v.max - damage.value); show(); };
-        show();
-        return kind.replaceChildren('Durability', h('span', { className: 'dura' }, bar,
-          h('button', { type: 'button', onclick: () => { bar.value = v.max; bar.oninput(); } }, 'Brand new')), said, unbRow);
-      }
-      const grid = h('div', { className: 'variants', role: 'group', 'aria-label': 'Variant' }, v.list.map(([n, label]) => {
-        const data = T.icons[key() + ':' + n] || (n === 0 && T.icons[key()]);
-        return h('button', { type: 'button', value: n, onclick: () => { damage.value = n; mark(); } },
-          data ? h('img', { src: 'data:image/png;base64,' + data, alt: '' }) : null, h('span', {}, label));
-      }));
-      const mark = () => grid.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(+b.value === +damage.value)));
-      damage.oninput = mark; mark();
-      kind.replaceChildren('Which one', grid);
+      // Colors and kinds are chosen with the item itself.
+      kind.hidden = !v?.max;
+      if (!v?.max) { damage.oninput = damage.oninput || showWhat; return kind.replaceChildren(); }
+      const said = h('span', { className: 'dim' });
+      const bar = h('input', { type: 'range', min: 1, max: v.max, step: 1, value: Math.max(1, v.max - damage.value) });
+      bar.setAttribute('aria-label', 'Durability');
+      const show = () => { said.textContent = `${bar.value} of ${v.max} uses left` + (+bar.value === v.max ? ' (brand new)' : ''); };
+      bar.oninput = () => { damage.value = v.max - bar.value; show(); };
+      damage.oninput = () => { bar.value = Math.max(1, v.max - damage.value); show(); };
+      show();
+      return kind.replaceChildren('Durability', h('span', { className: 'dura' }, bar,
+        h('button', { type: 'button', onclick: () => { bar.value = v.max; bar.oninput(); } }, 'Brand new')), said, unbRow);
     };
     let was = key();
     const changed = () => {
@@ -269,10 +264,10 @@
       if (key() !== was && (PSE.variants.of(was) || PSE.variants.of(key()))) damage.value = 0;
       was = key();
       damage.oninput = null;
-      syncMaps(); syncKind(); syncInside(); syncPotion();
+      syncMaps(); syncKind(); syncInside(); syncPotion(); showWhat();
     };
     id.oninput = changed;
-    syncMaps(); syncKind(); syncInside();
+    syncMaps(); syncKind(); syncInside(); showWhat();
     const V = PSE.variants, potSection = h('div', {}), attrs = h('div', { className: 'lines' });
     const syncPotion = () => { potSection.hidden = !V.isPotion(id.value); };
     const addAttr = a => {
@@ -327,12 +322,10 @@
     syncPotion();
     const close = v => { d.close(); d.remove(); done(v); };
     const form = h('form', { className: 'dlg' },
-      h('h2', {}, item ? 'Edit item' : 'Add item'),
-      UI.field('Look up an item by name', find), found,
-      UI.field('Item id', id), mapPick, kind, inside,
-      h('datalist', { id: 'items' }, C.items.map(v => h('option', { value: v }))),
+      h('h2', {}, fresh ? 'Add item' : 'Edit item'),
+      h('div', { className: 'f' }, 'Item', what), mapPick, kind, inside,
       h('div', { className: 'f' }, 'Amount', UI.slide(count, 127, 'Amount')),
-      h('details', { className: 'advanced' }, h('summary', {}, 'Advanced'), UI.field('Damage number', damage)),
+      h('details', { className: 'advanced' }, h('summary', {}, 'Advanced'), UI.field('Item id', id), UI.field('Damage number', damage)),
       UI.field('Name', name),
       h('div', {}, h('h2', {}, 'Enchantments'), ench,
         h('button', { type: 'button', onclick: () => addEnch({ id: 16, lvl: 5 }) }, 'Add enchantment')),
@@ -345,11 +338,11 @@
         } }, 'Add attribute')),
       potSection,
       h('div', { className: 'foot' },
-        item ? h('button', { type: 'button', className: 'danger', onclick: () => close({ remove: true }) }, 'Remove item') : null,
+        !fresh ? h('button', { type: 'button', className: 'danger', onclick: () => close({ remove: true }) }, 'Remove item') : null,
         h('button', { type: 'button', onclick: () => close(null) }, 'Cancel'),
         h('button', { type: 'button', className: 'primary', onclick: () => finish() }, 'Done')));
     const made = v => ({ ...it, slot, id: v, count: +count.value || 1, damage: +damage.value || 0, name: name.value,
-        unbreakable: unb.checked && (!!PSE.variants.of(v)?.max || v === item?.id),
+        unbreakable: unb.checked && (!!PSE.variants.of(v)?.max || v === item.id),
         ench: [...ench.children].map(r => ({ id: +r.children[0].value, lvl: +r.querySelector('input[type=number]').value })),
         potion: [...pot.children].map(r => ({ id: +r.children[0].value, amp: r.children[1].value - 1, ticks: r.children[2].value * 20 })),
         attrs: [...attrs.children].map(r => r.read()) });
@@ -361,13 +354,13 @@
       if (!v) return;
       if (!v.includes(':')) v = 'minecraft:' + v;
       const out = made(v);
-      close(item && asText(out) === opened ? null : out);
+      close(!fresh && asText(out) === opened ? null : out);
     };
     d.replaceChildren(form);
     // Closing the window keeps what is in it. With no item picked there is nothing to keep.
     const finish = () => id.value.trim() ? form.requestSubmit() : close(null);
     d.oncancel = e => { e.preventDefault(); finish(); };
-    const opened = item && asText(made(id.value));
+    const opened = asText(made(id.value));
     document.body.append(d);
     d.showModal();
   });
@@ -384,28 +377,52 @@
   const showTip = (at, it) => {
     hideTip();
     tip.replaceChildren(...PSE.variants.tooltip(it).map(l => h('div', { className: 't-' + l.kind + (l.kind === 'name' && it.ench?.length ? ' t-magic' : '') }, colored(l.text))));
+    putTip(at);
+  };
+  const putTip = at => {
     document.body.append(tip);
     tip.showPopover();
     const r = at.getBoundingClientRect(), w = tip.offsetWidth, ht = tip.offsetHeight;
     tip.style.left = Math.max(4, r.right + 8 + w > innerWidth ? r.left - w - 8 : r.right + 8) + 'px';
     tip.style.top = Math.max(4, Math.min(r.top, innerHeight - ht - 4)) + 'px';
   };
+  UI.hideTip = hideTip;
+  // The game's own tooltip, with just a name in it.
+  UI.nameTip = (el, name) => {
+    el.addEventListener('pointerenter', () => { hideTip(); tip.replaceChildren(h('div', { className: 't-name' }, name)); putTip(el); });
+    el.addEventListener('focus', () => { if (el.matches(':focus-visible')) { hideTip(); tip.replaceChildren(h('div', { className: 't-name' }, name)); putTip(el); } });
+    el.addEventListener('pointerleave', hideTip); el.addEventListener('blur', hideTip);
+  };
   addEventListener('scroll', hideTip, true);
   addEventListener('hashchange', hideTip);
   // The slot being dragged. Items move or swap inside the grid they came from.
   let drag = null;
   UI.inventory = (items, onChange, { ender = false, slots = 0 } = {}) => {
+    const range = (a, n) => Array.from({ length: n }, (_, i) => a + i);
+    // The slots that take anything, in the order they are shown.
+    const places = ender || slots ? range(0, slots || 27) : [...range(9, 27), ...range(0, 9)];
     const cell = (slot, hint) => {
       const it = items.find(i => i.slot === slot);
       const wear = it && PSE.variants.wear(it);
-      const label = it ? (UI.plain(it.name) || UI.short(it.id)) + (it.count > 1 ? ', ' + it.count : '') + (wear ? `, ${wear.left} of ${wear.max} uses left` : '') : 'Empty ' + (hint || 'slot ' + (slot + 1));
+      const label = it ? (UI.plain(it.name) || UI.itemName(it.id, it.damage)) + (it.count > 1 ? ', ' + it.count : '') + (wear ? `, ${wear.left} of ${wear.max} uses left` : '') : 'Empty ' + (hint || 'slot ' + (slot + 1));
       const b = h('button', { type: 'button', className: 'slot' + (it?.ench?.length ? ' ench' : ''), title: it ? '' : label, 'aria-label': label,
         onclick: async () => {
           hideTip();
+          // Several items can be chosen for the free slots: this one first, then the ones after it.
+          if (!it && places.includes(slot)) {
+            const at = places.indexOf(slot), free = [...places.slice(at), ...places.slice(0, at)].filter(s => !items.some(i => i.slot === s));
+            const { picked, amount } = await UI.chooseItem('Add items', null, { many: { picks: [], most: free.length }, amount: 1 });
+            if (!picked?.length) return;
+            const added = picked.map((x, i) => ({ ...UI.plainItem(x, amount), slot: free[i] }));
+            if (added.length > 1 || !UI.needsMore(added[0])) return onChange([...items, ...added], added.length > 1 ? `Added ${added.length} items` : 'Added ' + picked[0].name);
+            const one = await itemWindow(added[0], slot, true);
+            if (one) onChange([...items, one], 'Added ' + picked[0].name);
+            return;
+          }
           const r = await UI.itemDialog(it, slot);
           if (!r) return;
           const rest = items.filter(i => i !== it);
-          onChange(r.remove ? rest : [...rest, r], r.remove ? 'Removed ' + UI.short(it.id) : (it ? 'Edited ' : 'Added ') + UI.short(r.id));
+          onChange(r.remove ? rest : [...rest, r], r.remove ? 'Removed ' + UI.itemName(it.id, it.damage) : (it ? 'Edited ' : 'Added ') + UI.itemName(r.id, r.damage));
         } });
       // Drop on an empty slot to move the item there, or on a full one to swap the two.
       b.ondragover = e => { if (drag?.items === items && drag.slot !== slot) { e.preventDefault(); b.classList.add('over'); } };
@@ -414,14 +431,14 @@
         b.classList.remove('over');
         if (drag?.items !== items || drag.slot === slot) return;
         e.preventDefault();
-        const from = items.find(i => i.slot === drag.slot), name = x => UI.short(x.id);
+        const from = items.find(i => i.slot === drag.slot), name = x => UI.itemName(x.id, x.damage);
         if (!from) return;
         onChange(items.map(i => (i === from ? { ...i, slot } : i === it ? { ...i, slot: drag.slot } : i)), it ? `Swapped ${name(from)} and ${name(it)}` : `Moved ${name(from)}`);
       };
       if (it) {
         b.draggable = true;
         // Right-click deletes the item. Undo brings it back.
-        b.oncontextmenu = e => { e.preventDefault(); hideTip(); onChange(items.filter(i => i !== it), 'Removed ' + UI.short(it.id)); };
+        b.oncontextmenu = e => { e.preventDefault(); hideTip(); onChange(items.filter(i => i !== it), 'Removed ' + UI.itemName(it.id, it.damage)); };
         b.ondragstart = e => { hideTip(); drag = { items, slot }; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(slot)); };
         b.ondragend = () => { drag = null; };
         b.onpointerenter = b.onfocus = () => showTip(b, it);
@@ -437,7 +454,6 @@
       else if (hint) b.append(h('span', { className: 'hint' }, hint));
       return b;
     };
-    const range = (a, n) => Array.from({ length: n }, (_, i) => a + i);
     if (ender || slots) return h('div', { className: 'grid' }, range(0, slots || 27).map(s => cell(s)));
     return h('div', {},
       h('div', { className: 'gear' }, cell(103, 'Head'), cell(102, 'Chest'), cell(101, 'Legs'), cell(100, 'Feet'), cell(-106, 'Off hand')),

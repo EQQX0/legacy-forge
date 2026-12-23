@@ -51,7 +51,7 @@
     tooltip(it) {
       const v = this.of(it.id), type = !it.name && v?.list?.find(e => e[0] === (it.damage || 0));
       const out = [], add = (kind, text) => out.push({ kind, text });
-      add('name', it.name || title(it.id) + (type ? ` (${type[1]})` : ''));
+      add('name', it.name || PSE.itemList?.find(it.id, v?.max ? 0 : it.damage || 0)?.name || title(it.id) + (type ? ` (${type[1]})` : ''));
       for (const e of it.ench || []) add('ench', `${named(PSE.catalog?.enchants, e.id, 'Enchantment')} ${roman(e.lvl)}`);
       for (const e of it.potion || []) { const s = Math.round(e.ticks / 20); add('effect', `${named(PSE.catalog?.effects, e.id, 'Effect')} ${roman(e.amp + 1)} (${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')})`); }
       for (const a of it.attrs || []) {

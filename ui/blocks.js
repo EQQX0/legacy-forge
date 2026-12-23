@@ -165,5 +165,15 @@
   // The same as three numbers, for blocks the 3D view has no texture for. Plain grey-brown when the block has no color.
   const rgb = {};
   PSE.blockColor = (id, data) => (rgb[id * 16 + data] ||= (colorOf(id, data) || '#9a8f7f').replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3').match(/[0-9a-f]{2}/gi).map(x => parseInt(x, 16)));
-  PSE.blockInfo = { colors, list, families, kind, mask: id => mask[id], colorOf, find, name: id => names[id] || (id ? `Block ${id}` : 'Air') };
+  // Every kind of block stands in one tab. What is in none of these is decoration.
+  const inTab = text => new Set(text.split(', '));
+  const tabs = [
+    ['Building', '45:0', inTab('Stone, Cobblestone, Stone bricks, Bricks, Planks, Log, Stripped log, Wood, Sandstone, Red sandstone, Quartz, Prismarine, Purpur, Nether bricks, Slab, Double slab, Wooden slab, Double wooden slab, Stairs, Fence, Wall, Infested block, Lapis block, Gold block, Iron block, Diamond block, Emerald block, Coal block, Bookshelf, Obsidian, Glowstone, Sea lantern, End stone, End stone bricks, Hay bale, Bone block, Magma block, Nether wart block, Dried kelp block, Iron bars, Bedrock, Jack o\'lantern')],
+    ['Colored', '35:14', inTab('Glass, Glass pane, Wool, Carpet, Concrete, Concrete powder, Terracotta, Glazed terracotta, Shulker box, Bed, Standing banner, Wall banner')],
+    ['Nature', '2:0', inTab('Grass, Dirt, Leaves, Sapling, Sand, Gravel, Clay, Ice, Snow, Sponge, Tall grass, Flower, Tall flower, Mushroom, Water, Lava, Coral block, Coral, Coral fan, Coral wall fan, Gold ore, Iron ore, Coal ore, Lapis ore, Diamond ore, Redstone ore, Lit redstone ore, Emerald ore, Quartz ore, Cobweb, Dead bush, Wheat, Farmland, Cactus, Sugar cane, Pumpkin, Uncarved pumpkin, Netherrack, Soul sand, Melon, Pumpkin stem, Melon stem, Vines, Mycelium, Lily pad, Nether wart, Cocoa, Carrots, Potatoes, Chorus plant, Chorus flower, Beetroot, Grass path, Kelp, Seagrass, Sea pickle, Bubble column, Turtle egg, Bamboo, Bamboo sapling, Sweet berry bush, Fire')],
+    ['Decoration', '58:0', null],
+    ['Redstone', '152:0', inTab('Fence gate, Door, Trapdoor, Pressure plate, Button, Rail, Dispenser, Note block, Sticky piston, Piston, TNT, Redstone wire, Lever, Repeater, Powered repeater, Redstone lamp, Lit redstone lamp, Tripwire hook, Tripwire, Command block, Repeating command block, Chain command block, Trapped chest, Comparator, Powered comparator, Daylight sensor, Inverted daylight sensor, Redstone block, Hopper, Dropper, Slime block, Observer, Lectern')],
+  ];
+  const tabOf = f => { const i = tabs.findIndex(t => t[2]?.has(f.name)); return i < 0 ? 3 : i; };
+  PSE.blockInfo = { colors, list, families, tabs, tabOf, kind, mask: id => mask[id], colorOf, find, name: id => names[id] || (id ? `Block ${id}` : 'Air') };
 })();

@@ -3,18 +3,9 @@
   const PSE = globalThis.PSE, UI = PSE.ui, { h } = UI, B = PSE.blockInfo;
   const AIR = { id: 0, data: 0, name: 'Air' }, keyOf = b => b.id + ':' + b.data;
   const names = text => new Set(text.split(', '));
-  // Every kind of block stands in one tab. What is in none of these is decoration.
-  const TABS = [
-    ['Building', '45:0', names('Stone, Cobblestone, Stone bricks, Bricks, Planks, Log, Stripped log, Wood, Sandstone, Red sandstone, Quartz, Prismarine, Purpur, Nether bricks, Slab, Double slab, Wooden slab, Double wooden slab, Stairs, Fence, Wall, Infested block, Lapis block, Gold block, Iron block, Diamond block, Emerald block, Coal block, Bookshelf, Obsidian, Glowstone, Sea lantern, End stone, End stone bricks, Hay bale, Bone block, Magma block, Nether wart block, Dried kelp block, Iron bars, Bedrock, Jack o\'lantern')],
-    ['Colored', '35:14', names('Glass, Glass pane, Wool, Carpet, Concrete, Concrete powder, Terracotta, Glazed terracotta, Shulker box, Bed, Standing banner, Wall banner')],
-    ['Nature', '2:0', names('Grass, Dirt, Leaves, Sapling, Sand, Gravel, Clay, Ice, Snow, Sponge, Tall grass, Flower, Tall flower, Mushroom, Water, Lava, Coral block, Coral, Coral fan, Coral wall fan, Gold ore, Iron ore, Coal ore, Lapis ore, Diamond ore, Redstone ore, Lit redstone ore, Emerald ore, Quartz ore, Cobweb, Dead bush, Wheat, Farmland, Cactus, Sugar cane, Pumpkin, Uncarved pumpkin, Netherrack, Soul sand, Melon, Pumpkin stem, Melon stem, Vines, Mycelium, Lily pad, Nether wart, Cocoa, Carrots, Potatoes, Chorus plant, Chorus flower, Beetroot, Grass path, Kelp, Seagrass, Sea pickle, Bubble column, Turtle egg, Bamboo, Bamboo sapling, Sweet berry bush, Fire')],
-    ['Decoration', '58:0', null],
-    ['Redstone', '152:0', names('Fence gate, Door, Trapdoor, Pressure plate, Button, Rail, Dispenser, Note block, Sticky piston, Piston, TNT, Redstone wire, Lever, Repeater, Powered repeater, Redstone lamp, Lit redstone lamp, Tripwire hook, Tripwire, Command block, Repeating command block, Chain command block, Trapped chest, Comparator, Powered comparator, Daylight sensor, Inverted daylight sensor, Redstone block, Hopper, Dropper, Slime block, Observer, Lectern')],
-  ];
-  const tabOf = f => { const i = TABS.findIndex(t => t[2]?.has(f.name)); return i < 0 ? 3 : i; };
+  const TABS = B.tabs.map(([text, icon]) => ({ text, icon })), tabOf = B.tabOf;
   const all = [], place = new Map();
   for (const f of B.families) for (const v of f.variants) { all.push(v); place.set(v, tabOf(f)); }
-  TABS[0].first = [AIR];
 
   // --- Pictures of blocks, as they look in an inventory ---
   // The parts of a block that is not a whole cube, in sixteenths: x, y, z from and to. Farthest from the eye first.
@@ -70,55 +61,59 @@
   };
 
   // --- The window ---
-  let lastTab = 0;
-  // Resolves to the block picked, or null. With many = { picks, from } a press adds or removes a block, and it resolves to the whole
-  // list once Done is pressed. from is the block that was pressed to get here: the first other block picked takes its place.
-  const MOST = 16;
-  UI.chooseBlock = (title, now, many = null) => new Promise(done => {
-    const current = now && (now.id ? all.find(b => keyOf(b) === keyOf(now)) : AIR);
-    let tab = current?.id ? place.get(current) ?? lastTab : lastTab, picked = null, swap = many?.from || null;
-    const picks = many ? [...many.picks] : [], chosen = b => (many ? picks.some(p => keyOf(p) === keyOf(b)) : b === current);
-    const bar = many && h('div', { className: 'bp-bar', role: 'group', 'aria-label': 'Chosen blocks' }), ok = many && h('button', { type: 'button', className: 'primary', onclick: () => finish(picks) }, 'Done');
-    const d = h('dialog', { className: 'bp', 'aria-label': title }), name = h('p', { className: 'bp-name', 'aria-hidden': 'true' });
-    const search = h('input', { type: 'search', placeholder: 'Search', 'aria-label': 'Search blocks' });
-    const grid = h('div', { className: 'bp-grid', role: 'group', 'aria-label': 'Blocks' });
-    const tabs = TABS.map(([text, icon], i) => h('button', { type: 'button', onclick: () => { tab = i; search.value = ''; list(); } }, UI.blockIcon(all.find(b => keyOf(b) === icon)), h('span', {}, text)));
-    const say = b => { name.textContent = (b || (many ? null : current))?.name || ''; };
+  // Laid out like the PS4's creative inventory: big picture tabs on top, the name of the open one under them, ten slots to a row and the
+  // chosen things in a row of their own at the foot. what = { label, tabs: [{ text, icon }], icon(x), tabOf(x), all, first, current, at, key(x), opened(tab) }.
+  // Resolves to { picked, amount }; picked is one thing, or a list with many = { picks, from, most }, or null when it was closed.
+  // With many a press adds or takes out, and Done ends it. from is what was pressed to get here: the first other thing picked takes its place.
+  UI.slotWindow = ({ label, tabs, icon, tabOf, all, first = [], current = null, at = 0, key, opened = () => {} }, many = null, amount = null) => new Promise(done => {
+    let tab = at, picked = null, swap = many?.from || null;
+    const picks = many ? [...many.picks] : [], chosen = b => (many ? picks.some(p => key(p) === key(b)) : !!current && key(b) === key(current));
+    const d = h('dialog', { className: 'bp', 'aria-label': label }), title = h('h2', { 'aria-live': 'polite' });
+    const search = h('input', { type: 'search', placeholder: 'Search', 'aria-label': 'Search' });
+    const grid = h('div', { className: 'bp-grid', role: 'group', 'aria-label': 'Choices' });
+    const bar = many && h('div', { className: 'bp-bar', role: 'group', 'aria-label': 'Chosen' }), ok = many && h('button', { type: 'button', className: 'primary', onclick: () => finish(picks) }, 'Done');
+    const count = amount && h('input', { type: 'number', min: 1, max: 127, value: amount });
+    const heads = tabs.map((t, i) => { const el = h('button', { type: 'button', 'aria-label': t.text, onclick: () => { tab = i; search.value = ''; list(); } }, t.icon()); UI.nameTip(el, t.text); return el; });
     const finish = b => { picked = b; d.close(); };
-    // What is chosen, as a row of slots under the grid. A press on one takes it out.
+    // What is chosen, in slots like the hotbar's. A press on one takes it out.
     const showBar = () => {
-      bar.replaceChildren(...picks.map(b => h('button', { type: 'button', className: 'slot', title: b.name, 'aria-label': 'Remove ' + b.name, onclick: () => press(b) }, UI.blockIcon(b))));
+      const full = picks.map(b => { const el = h('button', { type: 'button', className: 'slot', 'aria-label': 'Remove ' + b.name, onclick: () => press(b) }, icon(b)); UI.nameTip(el, b.name); return el; });
+      bar.replaceChildren(...full, ...Array.from({ length: Math.max(0, Math.min(9, many.most) - full.length) }, () => h('span', { className: 'slot', 'aria-hidden': 'true' })));
       ok.disabled = !picks.length; ok.textContent = picks.length > 1 ? `Done (${picks.length})` : 'Done';
     };
     const press = b => {
       if (!many) return finish(b);
-      const at = picks.findIndex(p => keyOf(p) === keyOf(b)), old = swap ? picks.indexOf(swap) : -1;
-      if (at >= 0) picks.splice(at, 1);
+      const had = picks.findIndex(p => key(p) === key(b)), old = swap ? picks.indexOf(swap) : -1;
+      if (had >= 0) picks.splice(had, 1);
       else if (old >= 0) picks[old] = Object.assign({ ...b }, { instead: swap });
-      else if (picks.length >= MOST) return UI.toast(`${MOST} blocks at most`);
+      else if (picks.length >= many.most) { title.textContent = `${many.most} at most`; return; }
       else picks.push(b);
       swap = null;
       for (const s of grid.querySelectorAll('.slot')) s.setAttribute('aria-pressed', String(chosen(slots.get(s))));
-      showBar();
+      UI.hideTip(); showBar();
     };
-    const slots = new WeakMap(); // the block of each slot in the grid
-    const slot = (b, el) => { slots.set(el, b); return el; };
+    const slots = new WeakMap(); // what each slot in the grid holds
+    const slot = b => {
+      const el = h('button', { type: 'button', className: 'slot', tabIndex: -1, 'aria-label': b.name, 'aria-pressed': String(chosen(b)), onclick: () => press(b), ondblclick: () => { if (!many) return; if (!chosen(b)) press(b); finish(picks); } }, icon(b));
+      slots.set(el, b); UI.nameTip(el, b.name);
+      return el;
+    };
     function list() {
-      const words = search.value.toLowerCase().split(/\s+/).filter(Boolean), air = [AIR];
-      const shown = words.length ? [...air, ...all].filter(b => words.every(w => b.name.toLowerCase().includes(w))) : [...(TABS[tab].first || []), ...all.filter(b => place.get(b) === tab)];
-      tabs.forEach((b, i) => b.setAttribute('aria-pressed', String(!words.length && i === tab)));
-      if (!words.length) lastTab = tab;
-      grid.replaceChildren(...(shown.length ? shown.map(b => slot(b, h('button', { type: 'button', className: 'slot', tabIndex: -1, 'aria-label': b.name, 'aria-pressed': String(chosen(b)), onclick: () => press(b), ondblclick: () => { if (!many) return; if (!chosen(b)) press(b); finish(picks); }, onfocus: () => say(b), onpointerenter: () => say(b), onpointerleave: () => say(null) }, UI.blockIcon(b))))
-        : [h('p', {}, 'No block with that name.')]));
+      const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+      const shown = words.length ? [...first, ...all].filter(b => words.every(w => b.name.toLowerCase().includes(w) || b.say?.includes(w))) : [...(tab === 0 ? first : []), ...all.filter(b => tabOf(b) === tab)];
+      heads.forEach((b, i) => b.setAttribute('aria-pressed', String(!words.length && i === tab)));
+      title.textContent = words.length ? 'Search' : tabs[tab].text;
+      if (!words.length) opened(tab);
+      UI.hideTip();
+      grid.replaceChildren(...(shown.length ? shown.map(slot) : [h('p', {}, 'Nothing with that name.')]));
       const on = grid.querySelector('[aria-pressed=true]') || grid.querySelector('button');
       if (on) on.tabIndex = 0;
       grid.scrollTop = 0;
       if (on) grid.scrollTop = on.offsetTop - grid.offsetTop - grid.clientHeight / 2 + on.offsetHeight / 2;
-      say(null);
     }
     search.oninput = list;
     search.onkeydown = e => {
-      if (e.key === 'Enter') { e.preventDefault(); if (search.value.trim()) { const hit = B.find([AIR, ...all], search.value); if (hit) press(hit); else grid.querySelector('button')?.click(); } }
+      if (e.key === 'Enter') { e.preventDefault(); if (search.value.trim()) { const hit = B.find([...first, ...all], search.value); if (hit) press(hit); else grid.querySelector('button')?.click(); } }
       if (e.key === 'ArrowDown') { e.preventDefault(); grid.querySelector('button[tabindex="0"]')?.focus(); }
     };
     // The arrow keys walk over the slots.
@@ -132,15 +127,26 @@
       const to = slots[Math.min(slots.length - 1, at + step)];
       slots[at].tabIndex = -1; to.tabIndex = 0; to.focus();
     };
-    d.append(h('div', { className: 'bp-top' }, h('h2', {}, title), search, h('button', { type: 'button', 'aria-label': 'Close', onclick: () => d.close() }, '×')),
-      h('div', { className: 'bp-tabs', role: 'group', 'aria-label': 'Kinds of blocks' }, tabs), grid, many ? h('div', { className: 'bp-foot' }, bar, name, ok) : name);
+    d.append(h('div', { className: 'bp-tabs', role: 'group', 'aria-label': 'Groups' }, heads),
+      h('div', { className: 'bp-panel' }, h('div', { className: 'bp-top' }, search, title, h('button', { type: 'button', 'aria-label': 'Close', onclick: () => d.close() }, '×')), grid,
+        many || count ? h('div', { className: 'bp-foot' }, bar, count && h('label', {}, 'Amount', count), ok) : null));
     if (many) showBar();
     // A press on the dark part around the window closes it.
-    d.onpointerdown = e => { if (e.target === d) { const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close(); } };
-    d.onclose = () => { d.remove(); done(picked); };
+    const outside = e => [...d.children].every(el => { const r = el.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; });
+    d.onpointerdown = e => { if (e.target === d && outside(e)) d.close(); };
+    d.onclose = () => { UI.hideTip(); d.remove(); done({ picked, amount: count ? Math.max(1, Math.min(127, Math.round(+count.value) || 1)) : 1 }); };
     document.body.append(d);
     d.showModal(); list(); search.focus();
   });
+
+  let lastTab = 0;
+  // Resolves to the block picked, or null. With many = { picks, from } it is a list of blocks.
+  UI.chooseBlock = async (title, now, many = null) => {
+    const current = now && (now.id ? all.find(b => keyOf(b) === keyOf(now)) : AIR);
+    const { picked } = await UI.slotWindow({ label: title, tabs: TABS.map(t => ({ text: t.text, icon: () => UI.blockIcon(all.find(b => keyOf(b) === t.icon)) })), icon: UI.blockIcon, tabOf: b => place.get(b), all, first: [AIR],
+      current, at: current?.id ? place.get(current) ?? lastTab : lastTab, key: keyOf, opened: t => { lastTab = t; } }, many && { most: 16, ...many });
+    return picked;
+  };
   const named = b => (b.id ? all.find(x => keyOf(x) === keyOf(b)) || { id: b.id, data: b.data, name: B.name(b.id) } : AIR);
   // Chooses the blocks of a mix together. Those that stay keep their share of it, and one that takes the place of another gets its share.
   UI.chooseBlocks = async ({ blocks, set }, from = null) => {
@@ -162,4 +168,21 @@
     } }, UI.blockIcon(b), h('span', {}, b.name));
     return button;
   };
+
+  // --- Items ---
+  const L = PSE.itemList, V = PSE.variants, itemKey = x => x.id + ':' + x.damage, small = id => String(id).replace('minecraft:', '');
+  let itemTab = 0;
+  const itemIcon = x => UI.icon(x.id, x.damage);
+  UI.itemName = (id, damage = 0) => L.find(id, V.of(id)?.max ? 0 : damage)?.name || UI.short(id);
+  // Resolves to { picked, amount }: picked is one { id, damage, name }, a list of them with many, or null.
+  UI.chooseItem = (label, now, { many = null, amount = null, tab = null } = {}) => {
+    const all = L.all(), current = now?.id ? L.find(now.id, V.of(now.id)?.max ? 0 : now.damage) : null;
+    for (const x of all) x.say ||= small(x.id).replace(/_/g, ' ');
+    return UI.slotWindow({ label, tabs: L.TABS.map(([text, id]) => ({ text, icon: () => UI.icon(id) })), icon: itemIcon, tabOf: x => x.tab, all, current,
+      at: current?.tab ?? tab ?? itemTab, key: itemKey, opened: t => { if (tab == null) itemTab = t; } }, many, amount);
+  };
+  // An item with nothing special about it. Tools and armor come one to a slot.
+  UI.plainItem = (x, count = 1) => ({ id: x.id, damage: x.damage, count: V.of(x.id)?.max ? 1 : count, name: '', lore: [], ench: [], unbreakable: false, potion: [], attrs: [], inside: [] });
+  // These mean little until more is said about them, so their own window opens next.
+  UI.needsMore = x => /^(minecraft:)?(filled_map|enchanted_book)$/.test(x.id) || V.isPotion(x.id);
 })();
