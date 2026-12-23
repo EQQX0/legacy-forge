@@ -83,7 +83,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
   const LINE_FS = HEAD + `uniform vec3 ink; out vec4 frag; void main(){ frag = vec4(ink, 1.); }`;
   const CUBE = [0, 1, 2].flatMap(axis => [[0, 0], [0, 1], [1, 0], [1, 1]].flatMap(([a, b]) => [0, 1].flatMap(end => { const v = [a, b]; v.splice(axis, 0, end); return v; })));
   const START = { yaw: .7, pitch: .65, dist: 150 };
-  const SHORTCUTS = [['F', 'Go to the box'], ['Arrows', 'Move the box'], ['Page Up, Page Down', 'Move the box up, down'], ['R', 'Turn'], ['Enter', 'Fill or place'], ['Ctrl+Z', 'Undo'],
+  const SHORTCUTS = [['F', 'Go to the box'], ['Arrows', 'Move the box'], ['Page Up, Page Down', 'Move the box up, down'], ['R', 'Turn'], ['Enter', 'Fill or place'], ['Ctrl+Z', 'Undo'], ['Ctrl+Y', 'Redo'],
     ['Q, E', 'Camera down, up'], ['Shift+Arrows', 'Move the camera'], ['W, A, S, D', 'Turn the camera'], ['+, −', 'Zoom'], ['B', 'Before / after']];
   const svg = (tag, attrs) => { const el = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); return el; };
   const WHOLE = { x: 0, z: 0, pitch: 1, dist: 900 };
@@ -149,7 +149,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     const side = tools && h('div', { className: 'w3-side' }), menu = tools && h('div', { className: 'w3-menu' },
       button('Build', () => grab()));
     const stage = h('div', { className: 'w3-stage' }, cv, h('i', { className: 'w3-cross', 'aria-hidden': 'true' }), menu, side, h('div', { className: 'w3-foot' }, tools, tools
-      ? h('p', { className: 'w3-keys' }, 'E: all settings   Left click: first corner   Right click: second corner   Middle click: pick block   1-9: blocks\nEnter: fill   Ctrl+Z: undo   Arrows, Page Up, Page Down: move the box   R: turn   Wheel: speed ', speedText, '   Esc: leave')
+      ? h('p', { className: 'w3-keys' }, 'E: blocks   Tab: all settings   Left click: break   Right click: place   Middle click: pick block   Wheel, 1-9: change block   Ctrl: fly fast\nZ, X: corners of the box   Enter: fill   Ctrl+Z: undo   Ctrl+Y: redo   Arrows, Page Up, Page Down: move the box   R: turn   Esc: leave')
       : h('p', { className: 'w3-keys' }, 'W A S D to move   Mouse to look   Space up   Shift down   Arrows ↑ ↓ speed: ', speedText, opts.compare ? '   B before / after' : '', '   Esc to leave')));
     const full = () => document.fullscreenElement === stage;
     const fullBtn = h('button', { type: 'button', onclick: () => {
@@ -323,12 +323,15 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     // Whether the pointer is there to point with: always in the page, and in full screen once the mouse is let go.
     const loose = () => !cam.fly || !!(tools && !locked());
     const grab = () => { cv.focus({ preventScroll: true }); cv.requestPointerLock?.()?.catch?.(() => {}); };
+    // Whether the mouse goes back to aiming once the block window closes.
+    let resume = false, sprint = 0, tapped = 0;
+    const inventory = () => { resume = locked(); if (resume) document.exitPointerLock(); tools.querySelector('.slot[aria-current=true]')?.click(); };
     const bar = () => {
       if (!tools || !full()) return;
-      tools.replaceChildren(...live.edit.bar(() => cv.focus({ preventScroll: true })));
+      tools.replaceChildren(...live.edit.bar(() => { cv.focus({ preventScroll: true }); if (resume) { resume = false; grab(); } }));
       if (live.edit.panel && live.edit.panel.parentNode !== side) side.replaceChildren(live.edit.panel);
     };
-    const relock = () => { stage.classList.toggle('aiming', aiming()); keys.clear(); hover = pointed = null; paint(); };
+    const relock = () => { stage.classList.toggle('aiming', aiming()); keys.clear(); sprint = 0; hover = pointed = null; paint(); };
     document.addEventListener('pointerlockchange', relock);
     let handles = [], held = null, pointed = null;
     const spot = (p, w, ht) => {
@@ -680,6 +683,8 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       lastScan.at = 0; scanTimer || (scanTimer = setTimeout(scan, 0));
     }
     let pivot = null, drag = null, speed = 120, flying = 0;
+    // As fast as in creative mode: 11 blocks a second, twice that after two quick taps of W, and 120 with Ctrl held.
+    const flySpeed = () => (keys.has('ControlLeft') || keys.has('ControlRight') ? 120 : sprint ? 22 : 11);
     const keys = new Set(), FLY_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'ShiftRight'];
     // Flying is the same camera with no distance to its target, so it starts and ends where you are looking from.
     function setFly(on) {
@@ -697,8 +702,8 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       setFly(full());
       if (!full()) { if (held) release(false); settle(); if (locked()) document.exitPointerLock(); if (!document.fullscreenElement) live.edit?.left?.(); return; }
       bar(); cv.focus({ preventScroll: true });
-      // Esc then closes an open window first. Browsers that cannot do this leave full screen instead.
-      if (tools) navigator.keyboard?.lock?.(['Escape'])?.catch?.(() => {});
+      // Esc then closes an open window first, and Ctrl with W, which flies fast, does not close the page. Browsers that cannot do this leave full screen instead.
+      if (tools) navigator.keyboard?.lock?.(['Escape', ...[...'WASDEYZ'].map(k => 'Key' + k), ...[...'123456789'].map(k => 'Digit' + k)])?.catch?.(() => {});
       if (locked()) relock(); else grab();
     };
     stage.addEventListener('fullscreenchange', screened);
@@ -709,7 +714,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       flying = requestAnimationFrame(t1 => {
         flying = 0;
         if (dead || !cam.fly || !keys.size || !cv.isConnected) return;
-        PSE.mesh.fly(cam, keys, Math.min(.1, (t1 - t0) / 1000), speed);
+        PSE.mesh.fly(cam, keys, Math.min(.1, (t1 - t0) / 1000), tools ? flySpeed() : speed);
         paint(); glide(t1);
       });
     }
@@ -719,7 +724,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       paint();
     };
     cv.addEventListener('mousemove', e => { if (document.pointerLockElement === cv) look(e.movementX, e.movementY, .0025); });
-    cv.onkeyup = e => keys.delete(e.code);
+    cv.onkeyup = e => { keys.delete(e.code); if (e.code === 'KeyW') sprint = 0; };
     cv.onblur = () => { keys.clear(); settle(); };
     cv.oncontextmenu = e => e.preventDefault();
     cv.ondblclick = () => { if (!full()) fullBtn.click(); };
@@ -739,7 +744,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       if (cam.fly && locked()) {
         if (tools && e.button === 1) { const on = aim(null); if (on) { settle(); act(() => live.edit.sample?.(on.at)); } return; }
         const hit = tools && (e.button === 0 || e.button === 2) && aim(null);
-        if (hit) { settle(); act(() => live.edit.pick(hit, e.button)); }
+        if (hit) { settle(); act(() => live.edit.hit(hit, e.button)); }
         return;
       }
       const grip = over && loose() && e.button === 0 && grabbed(e), start = grip ? lined(e, grip) : null;
@@ -825,17 +830,26 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       if (hit) { settle(); act(() => live.edit.pick(hit, d.button)); }
       paint();
     };
+    // Ctrl+Z, and Ctrl+Y or Ctrl+Shift+Z. By the letter on the key, which is not in the same place on every keyboard.
+    const stepOf = e => { const k = e.key.toLowerCase(); return (e.ctrlKey || e.metaKey) && !e.altKey && (k === 'y' && !e.shiftKey || k === 'z' && e.shiftKey ? 'redo' : k === 'z' ? 'undo' : null); };
+    let notch = 0;
     const faster = steps => { speed = Math.max(3, Math.min(120, speed * 1.25 ** steps)); speedText.textContent = Math.round(speed); };
     cv.onkeydown = e => {
       if (e.key === 'Escape' && held) { e.preventDefault(); release(false); return; }
-      if (cam.fly && tools && e.code === 'KeyE' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); if (e.repeat) return; if (locked()) document.exitPointerLock(); else grab(); return; }
-      // The number of a slot opens it, as if it was clicked.
-      if (cam.fly && tools && /^Digit[1-9]$/.test(e.code) && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); if (e.repeat) return; if (locked()) document.exitPointerLock(); tools.querySelectorAll('.slot')[e.code[5] - 1]?.click(); return; }
+      if (cam.fly && tools && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (e.code === 'KeyE') { e.preventDefault(); if (!e.repeat) inventory(); return; }
+        if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); if (e.repeat) return; if (locked()) document.exitPointerLock(); else grab(); return; }
+        if (e.code === 'KeyZ' || e.code === 'KeyX') { e.preventDefault(); const at = !e.repeat && locked() && aim(null); if (at) { settle(); act(() => live.edit.pick(at, e.code === 'KeyZ' ? 0 : 2)); } return; }
+      }
+      if (cam.fly && tools && /^Digit[1-9]$/.test(e.code) && !e.metaKey && !e.altKey) { e.preventDefault(); live.edit.hold(e.code[5] - 1); return bar(); }
       if (cam.fly && !tools && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); faster(e.key === 'ArrowUp' ? 1 : -1); return; }
       if (e.key === 'Escape' && full()) { leave(); return; }
       if (e.code === 'KeyB' && live.toggle && !(tools && cam.fly) && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); live.toggle(); return; }
-      if (cam.fly && FLY_KEYS.includes(e.code) && !e.ctrlKey && !e.metaKey) {
+      if (cam.fly && tools && /^Control/.test(e.code)) { keys.add(e.code); return; }
+      if (cam.fly && FLY_KEYS.includes(e.code) && (tools || !e.ctrlKey) && !e.metaKey) {
         e.preventDefault(); keys.add(e.code);
+        // Two quick taps of W sprint, as in the game.
+        if (e.code === 'KeyW' && !e.repeat) { if (e.timeStamp - tapped < 300) sprint = 1; tapped = e.timeStamp; }
         if (!flying) glide(performance.now());
         return;
       }
@@ -843,7 +857,8 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       const plain = !e.ctrlKey && !e.metaKey && !e.altKey, area = live.edit?.drag && live.edit.area();
       if (plain && !cam.fly && (e.code === 'KeyQ' || e.code === 'KeyE')) { cam.y = Math.max(0, Math.min(300, cam.y + (e.code === 'KeyE' ? 1 : -1) * Math.max(1, cam.dist * .05))); return paint(); }
       if (live.edit?.drag && !held) {
-        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyZ') { e.preventDefault(); settle(); return act(live.edit.undo); }
+        const step = stepOf(e);
+        if (step) { e.preventDefault(); settle(); return act(live.edit[step]); }
         if (plain && area && e.code === 'KeyF') return frame();
         if (plain && area && !e.repeat && (e.code === 'KeyR' || e.key === 'Enter')) { e.preventDefault(); settle(); return act(e.key === 'Enter' ? live.edit.go : live.edit.turn); }
         const way = plain && !e.shiftKey && area && ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key] || { PageUp: 1, PageDown: -1 }[e.key]);
@@ -875,6 +890,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       if (!delta) return;
       // A notch of a wheel is one step. A touchpad sends many small amounts, which add up to the same.
       const steps = e.deltaMode ? Math.sign(delta) : Math.max(-1, Math.min(1, delta / 60));
+      if (cam.fly && tools) { notch += steps; if (Math.abs(notch) >= 1) { live.edit.hold(null, Math.sign(notch)); notch = 0; bar(); } return; }
       if (cam.fly) { faster(-steps); return; }
       if (held) return;
       // Zooms on what is under the pointer. While the wheel keeps turning that stays the same spot.
@@ -886,12 +902,17 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       PSE.handles.zoom(cam, pivot.p, 1.15 ** steps); paint(); }, { passive: false });
     new ResizeObserver(paint).observe(cv);
     el.wake = () => { paint(); lastScan.at = 0; scanTimer || (scanTimer = setTimeout(scan, 0)); };
-    // The bar has the keyboard after something in it is used with Tab, and E goes back to aiming from there too.
+    // The same keys while the keyboard is in the panel or the hotbar.
     if (tools) stage.addEventListener('keydown', e => {
-      if (e.target === cv || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+      if (e.target === cv || e.defaultPrevented) return;
+      const step = !e.target.matches('input:not([type=checkbox])') && stepOf(e);
+      if (step) { e.preventDefault(); return live.edit[step](); }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'Escape') { e.preventDefault(); leave(); }
-      // In a box to type in, E is a letter.
-      else if (e.code === 'KeyE' && !e.target.matches('input:not([type=checkbox])')) { e.preventDefault(); grab(); }
+      // In a box to type in, E is a letter and Tab goes on to the next box. With Shift held Tab goes through everything.
+      else if (e.target.matches('input:not([type=checkbox])')) return;
+      else if (e.code === 'KeyE') { e.preventDefault(); inventory(); }
+      else if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); grab(); }
     });
     live = { owner, dim, key, cam, el, bar, full: () => fullBtn.click(),
       tuned() { distanceBox.value = distance; lastScan.at = 0; paint(); }, edit: opts.edit || null, refresh, wake() { el.wake(); }, drop() {

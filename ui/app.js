@@ -1,7 +1,7 @@
 (() => {
   const PSE = globalThis.PSE, UI = PSE.ui, { h } = UI, S = UI.state;
   const view = document.getElementById('view'), nav = document.getElementById('nav');
-  const actions = document.getElementById('actions'), undo = document.getElementById('undo'), exp = document.getElementById('exportLink');
+  const actions = document.getElementById('actions'), undo = document.getElementById('undo'), redo = document.getElementById('redo'), exp = document.getElementById('exportLink');
   const remember = {
     get() { try { return localStorage.getItem('backupOnOpen') === '1'; } catch { return false; } },
     set(on) { try { localStorage.setItem('backupOnOpen', on ? '1' : '0'); } catch {} },
@@ -234,7 +234,7 @@
     nav.replaceChildren(...Object.entries(UI.pages).filter(([, p]) => p[0]).map(([k, p]) =>
       h('a', { href: '#' + k, ...(k === key ? { 'aria-current': 'page' } : {}) }, tabIcon(tabs[k]), p[0])));
     const n = S.session.changes().length + (S.blocks?.world.edits() || 0);
-    undo.disabled = !n; exp.textContent = n ? `Export (${n})` : 'Export';
+    undo.disabled = !n; redo.disabled = !(S.session.redos() + (S.blocks?.world.redos() || 0)); exp.textContent = n ? `Export (${n})` : 'Export';
     const y = window.scrollY, listY = view.querySelector('.list')?.scrollTop || 0;
     // Edits save as you go, which redraws the page: whoever was tabbing through the fields stays where they were.
     const fields = () => [...view.querySelectorAll('input,select,textarea')], at = fields().indexOf(document.activeElement), from = view.dataset.page;
@@ -281,6 +281,13 @@
     // Whichever was changed last, the blocks or the rest of the save.
     if (w?.lastEdit() && w.lastEdit() >= S.session.lastEdit()) { w.undo(); S.blocks.pictures = {}; UI.toast('Undid the last block change'); }
     else { const l = S.session.undo(); if (l) UI.toast('Undid: ' + l); }
+    UI.render();
+  };
+  redo.onclick = () => {
+    const w = S.blocks?.world;
+    // Whichever was undone last comes back first.
+    if (w?.redos() && w.lastUndo() >= S.session.lastUndo()) { w.redo(); S.blocks.pictures = {}; UI.toast('Redid the last block change'); }
+    else { const l = S.session.redo(); if (l) UI.toast('Redid: ' + l); }
     UI.render();
   };
   addEventListener('hashchange', () => { UI.render(); window.scrollTo(0, 0); });

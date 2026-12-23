@@ -3,7 +3,7 @@
   const PSE = globalThis.PSE, UI = PSE.ui, { h } = UI, S = UI.state, B = PSE.blockInfo, F = PSE.schematic;
   const DIMS = [{ id: 0, name: 'Overworld' }, { id: -1, name: 'Nether' }, { id: 1, name: 'The End' }];
   const M = { open3d: {}, mode: 'import', dim: 0, s: null, from: null, file: '', at: null, air: false, box: null, y: null, name: 'my-building',
-    shape: 'box', hollow: false, thick: 1, dir: 'y', empty: false, preview: true, mix: [{ id: 1, data: 0, pct: 100 }], pattern: 'streaks', length: 5, along: 'x', rise: 'y', seed: 1, edge: null, edged: false };
+    slot: 0, shape: 'box', hollow: false, thick: 1, dir: 'y', empty: false, preview: true, mix: [{ id: 1, data: 0, pct: 100 }], pattern: 'streaks', length: 5, along: 'x', rise: 'y', seed: 1, edge: null, edged: false };
   const SHAPES = [['box', 'Box'], ['sphere', 'Sphere'], ['dome', 'Dome'], ['cylinder', 'Cylinder'], ['cone', 'Cone'], ['pyramid', 'Pyramid']];
   const WAYS = [['y', 'Up'], ['x', 'East-west'], ['z', 'North-south']];
   // Filled or hollow. set gets true for hollow.
@@ -290,7 +290,7 @@
       return UI.field(t, i);
     });
     const after = msg => {
-      S.blocks.pictures = {}; UI.toast(msg);
+      S.blocks.pictures = {}; if (msg) UI.toast(msg);
       // Making the page again would end full screen, so there only this tool follows and the rest waits until it is left.
       if (editing && in3d && document.fullscreenElement) { M.late = true; refresh(); } else UI.render();
     };
@@ -350,7 +350,7 @@
     function exportPanel() {
       cut = null;
       const out = [h('h2', {}, editing ? 'Edit blocks' : 'Export a building')];
-      if (editing && (!T.box || !T.y)) return [...out, h('p', {}, in3d ? 'Left click one corner and right click the other.' : 'Hold left click on the map and drag a box around the part to change.'), ...editTools()];
+      if (editing && (!T.box || !T.y)) return [...out, h('p', {}, in3d ? 'Left click one corner and right click the other. In full screen they are Z and X.' : 'Hold left click on the map and drag a box around the part to change.'), ...editTools()];
       if (!T.box || !T.y) return [...out, h('p', {}, 'Hold left click on the map and drag a box around the building.'), h('p', { className: 'dim' }, 'Right click and drag to move the map. Scroll to zoom.')];
       if (editing && T.y[0] > T.y[1]) T.y.reverse();
       const a = [Math.min(T.box[0], T.box[2]), T.y[0], Math.min(T.box[1], T.box[3])], b = [Math.max(T.box[0], T.box[2]), T.y[1], Math.max(T.box[1], T.box[3])];
@@ -489,8 +489,9 @@
         h('div', { className: 'b-actions' },
           button('Fill', () => run('Filled', null), { className: 'primary b-go', disabled: !cut, title: 'Enter, in the 3D view' }),
           button('Replace', () => run('Replaced', null, kinds()), { disabled: !cut }),
-          button('Clear', () => run('Cleared', 0), { className: 'danger b-clear', disabled: !cut }),
-          button('Undo', undoLast, { disabled: !world.edits(), title: 'Ctrl+Z, in the 3D view' }))];
+          button('Undo', undoLast, { disabled: !world.edits(), title: 'Ctrl+Z, in the 3D view' }),
+          button('Redo', redoLast, { disabled: !world.redos(), title: 'Ctrl+Y, in the 3D view' }),
+          button('Clear', () => run('Cleared', 0), { className: 'danger b-clear', disabled: !cut }))];
     }
     const in3d = !!shared.see3d, wm = h('div', { className: 'wm' });
     const corners = () => T.box && T.y && [[Math.min(T.box[0], T.box[2]), T.y[0], Math.min(T.box[1], T.box[3])], [Math.max(T.box[0], T.box[2]), T.y[1], Math.max(T.box[1], T.box[3])]];
@@ -527,14 +528,15 @@
       if (end) refresh();
     };
     const undoLast = () => { if (world.edits()) { world.undo(); after('Undid the last block change'); } };
+    const redoLast = () => { if (world.redos()) { world.redo(); after('Redid the last block change'); } };
     // Full screen has the whole panel at its side, and along the bottom the blocks in use, as the hotbar has them. "back" hands the keyboard to the 3D view again.
     const hotbar = back => {
-      const mix = M.mix, slots = Math.max(9, Math.min(18, mix.length + 1)), c = corners();
+      const mix = M.mix, slots = slotCount(), c = corners(), held = mix[M.slot];
       const open = async from => { await UI.chooseBlocks(wholeMix(), from); back(); };
-      return [h('p', { className: 'w3-now', role: 'status' }, SHAPES.find(([id]) => id === M.shape)[1] + (c ? '  ' + c[1].map((n, i) => n - c[0][i] + 1).join(' x ') : '')),
+      return [h('p', { className: 'w3-now', role: 'status' }, (held ? UI.namedBlock(listed(held)).name : 'Empty') + '   ' + SHAPES.find(([id]) => id === M.shape)[1] + (c ? '  ' + c[1].map((n, i) => n - c[0][i] + 1).join(' x ') : '')),
         h('div', { className: 'w3-hotbar' }, Array.from({ length: slots }, (_, i) => {
           const x = mix[i], b = x && UI.namedBlock(listed(x)), name = b?.name;
-          const el = h('button', { type: 'button', className: 'slot', 'aria-label': x ? `Block ${i + 1}: ${name}, ${x.pct}%` : `Block ${i + 1}: empty`, onclick: () => open(b) },
+          const el = h('button', { type: 'button', className: 'slot', 'aria-current': String(i === M.slot), 'aria-label': x ? `Block ${i + 1}: ${name}, ${x.pct}%` : `Block ${i + 1}: empty`, onclick: () => { M.slot = i; open(b); } },
             x ? UI.blockIcon(b) : null, x && mix.length > 1 ? h('span', { className: 'w3-pct' }, Math.round(x.pct) + '%') : null);
           UI.nameTip(el, name || 'Add blocks');
           return el;
@@ -544,7 +546,28 @@
     const sample = ([x, y, z]) => {
       const one = world.copy(T.dim, [x, y, z], [x, y, z]), got = one.blocks[0] && kindOf(one.blocks[0], one.data[0]);
       if (!got) return;
-      M.mix = [{ ...got, pct: 100 }]; UI.toast(UI.namedBlock(got).name); refresh();
+      // It is taken in hand if it is in the hotbar already, and else it takes the place of what is in hand.
+      const has = M.mix.findIndex(x => { const b = listed(x); return b.id === got.id && b.data === got.data; });
+      if (has >= 0) M.slot = has;
+      else if (M.mix[M.slot]) Object.assign(M.mix[M.slot], got);
+      else { const w = wholeMix(); M.slot = M.mix.length; return w.set([...w.blocks, { ...got }]); }
+      refresh();
+    };
+    const slotCount = () => Math.max(9, Math.min(18, M.mix.length + 1));
+    // The wheel goes round the hotbar, and a number goes to its slot.
+    const hold = (to, by) => { M.slot = by ? (M.slot + by + slotCount()) % slotCount() : to; };
+    // One block at a time, as in the game: left breaks the block pointed at, right puts the one in hand against it.
+    const hit = (at, button) => {
+      const place = button === 2, held = M.mix[M.slot], p = place ? at.at.map((n, i) => n + at.face[i]) : at.at;
+      if (place && !held?.id) return;
+      if (p[1] < 0 || p[1] > 255) return UI.toast('That is outside the world');
+      const c = corners(), was = c && previewed(), inside = c && p.every((n, i) => n >= c[0][i] && n <= c[1][i]);
+      let n;
+      try { n = world.fill(T.dim, p, p, place ? held.id : 0, place ? held.data ?? 0 : 0); } catch (e) { return UI.toast(e.message); }
+      if (!n) return UI.toast('That spot is outside your saved world');
+      // The shape waiting in the box would cover what was just done by hand, so it is shown again only once it changes.
+      if (c && (inside || !was) && c[1].reduce((t, n, i) => t * (n - c[0][i] + 1), 1) <= MAX) M.done = [shaped(c).key, c[0], world.stamp()].join('|');
+      after();
     };
     // A quarter turn: of the building, of a shape that can lie down, or else of the box around its middle.
     const turn = () => {
@@ -555,7 +578,7 @@
       T.box = [x, z, x + l, z + w]; refresh();
     };
     const view3 = () => {
-      const edit = { box: clicked, area: footprint, gates: () => [], pick: pick3, sides: !importing, drag: dragBox, undo: undoLast, go: () => panel.querySelector('.b-go')?.click(), turn, bar: editing ? hotbar : null, panel, sample, left: () => { if (panel.parentNode !== wm) wm.append(panel); if (M.late) { M.late = false; UI.render(); } } };
+      const edit = { box: clicked, area: footprint, gates: () => [], pick: pick3, sides: !importing, drag: dragBox, undo: undoLast, redo: redoLast, go: () => panel.querySelector('.b-go')?.click(), turn, bar: editing ? hotbar : null, panel, sample, hold, hit, left: () => { if (panel.parentNode !== wm) wm.append(panel); if (M.late) { M.late = false; UI.render(); } } };
       const placed = importing && M.s && M.at && !M.from;
       const center = placed ? [M.at[0] + M.s.w / 2, M.at[1] + M.s.h / 3, M.at[2] + M.s.l / 2]
         : T.box && T.y ? [(T.box[0] + T.box[2]) / 2, T.y[0], (T.box[1] + T.box[3]) / 2] : [v.x, 64, v.z];

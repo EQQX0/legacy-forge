@@ -296,13 +296,13 @@
   // opts.replace: the files are a whole new world. Every chunk counts as changed, and the regions named in
   // opts.blank (the old world's) are written out empty so nothing of it is left.
   async function open(files, opts = {}) {
-    const regions = [], chunks = new Map(), history = [];
+    const regions = [], chunks = new Map(), history = [], undone = [];
     const blockIn = (raw, x, y, z) => {
       const [key, i] = gridOf(x, y, z), base = raw ? section(raw, key >> 6) : -1, v = base < 0 ? 0 : readGrid(raw, base, key & 63).blocks[i];
       return v === 0xffff ? { id: 0, data: 0 } : { id: (v >> 4) & 0x7ff, data: v & 15 };
     };
     // Each step knows when it was made, so one Undo can cover these and the edits to players and settings in the order they happened.
-    const record = step => { step.at = Date.now(); history.push(step); };
+    const record = step => { step.at = Date.now(); history.push(step); undone.length = 0; };
     let undos = 0, runs = 0, flat, turn = performance.now();
     for (const f of files) {
       const dim = dimOf(f.name);
@@ -778,7 +778,7 @@
       move(fromDim, a, b, dim, origin, s, options) {
         if (this.planPaste(dim, origin, s, options).outside) return false;
         const depth = history.length;
-        const back = () => { while (history.length > depth) this.undo(); };
+        const back = () => { while (history.length > depth) this.undo(); undone.length = 0; };
         this.fill(fromDim, a, b, 0, 0);
         try {
           if (!this.paste(dim, origin, s, options)) { back(); return false; }
@@ -922,11 +922,26 @@
         const last = history.pop();
         if (!last) return false;
         undos++;
+        undone.push({ step: last, now: last.map(([k]) => [k, k.raw]), at: performance.now() });
         const gone = new Set();
         for (const [k, raw] of last) { if (raw) { k.raw = raw; k.surface = null; } else gone.add(k); }
         if (gone.size) drop(gone);
         return true;
       },
+      // Puts back what the last undo took away, until something new is changed.
+      redo() {
+        const last = undone.pop();
+        if (!last) return false;
+        undos++;
+        // A chunk that was made and then undone comes back as well.
+        const made = new Set(last.step.filter(([, raw]) => !raw).map(([k]) => k));
+        for (const k of made) { k.region.chunks.push(k); chunks.set(`0:${k.x}:${k.z}`, k); }
+        for (const [k, raw] of last.now) if (k.raw !== raw) { k.raw = raw; k.surface = null; }
+        last.step.at = Date.now(); history.push(last.step);
+        return true;
+      },
+      redos: () => undone.length,
+      lastUndo: () => undone.at(-1)?.at || 0,
       edits: () => history.length + (opts.replace ? 1 : 0),
       lastEdit: () => (history.length ? history.at(-1).at || 1 : 0),
       names: () => regions.map(r => r.name),
