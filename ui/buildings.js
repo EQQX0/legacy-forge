@@ -4,9 +4,11 @@
   const DIMS = [{ id: 0, name: 'Overworld' }, { id: -1, name: 'Nether' }, { id: 1, name: 'The End' }];
   const M = { open3d: {}, mode: 'import', dim: 0, s: null, from: null, file: '', at: null, air: false, box: null, y: null, name: 'my-building',
     shape: 'box', hollow: false, thick: 1, dir: 'y', empty: false, preview: true, mix: [{ id: 1, data: 0, pct: 100 }], pattern: 'streaks', length: 5, along: 'x', rise: 'y', seed: 1, edge: null, edged: false };
-  const SHAPES = [['box', 'Box'], ['open', 'Open box'], ['walls', 'Walls'], ['floor', 'Floor'], ['top', 'Top'], ['inside', 'Inside'], ['sphere', 'Sphere'], ['dome', 'Dome'], ['cylinder', 'Cylinder'], ['cone', 'Cone'], ['pyramid', 'Pyramid'], ['torus', 'Ring'], ['arch', 'Arch'], ['diamond', 'Diamond']];
-  const FLAT = ['floor', 'top', 'inside'], HOLLOW = ['open', 'walls', 'arch'], TURNS = ['cylinder', 'torus', 'arch'], EDGED = ['box', 'open'];
+  const SHAPES = [['box', 'Box'], ['sphere', 'Sphere'], ['dome', 'Dome'], ['cylinder', 'Cylinder'], ['cone', 'Cone'], ['pyramid', 'Pyramid']];
   const WAYS = [['y', 'Up'], ['x', 'East-west'], ['z', 'North-south']];
+  // Filled or hollow. set gets true for hollow.
+  const hollowSwitch = set => h('div', { className: 'b-switch', role: 'group', 'aria-label': 'Filled or hollow' }, [['Filled', false], ['Hollow', true]].map(([text, v]) =>
+    h('button', { type: 'button', 'aria-pressed': String(M.hollow === v), onclick: () => { if (M.hollow !== v) set(v); } }, text)));
   const named = list => list.map(([id, name]) => ({ id, name }));
   // Percentages scaled to add up to a total, in whole numbers.
   function even(mix, total = 100) {
@@ -19,9 +21,7 @@
   // The shape for a box, as a building. Made again only when something about it changes.
   let made = { key: '' };
   function shaped([a, b]) {
-    const size = b.map((v, i) => v - a[i] + 1), hollow = HOLLOW.includes(M.shape) || (M.hollow && !FLAT.includes(M.shape));
-    // An arch has to go through one of its sides.
-    const dir = M.shape === 'arch' && M.dir === 'y' ? 'z' : M.dir, edge = M.edged && EDGED.includes(M.shape) ? M.edge : null;
+    const size = b.map((v, i) => v - a[i] + 1), { hollow, dir } = M, edge = M.edged && M.shape === 'box' ? M.edge : null;
     const key = JSON.stringify([size, M.shape, hollow, M.thick, dir, M.empty, edge, M.mix, M.pattern, M.length, M.along, M.rise, M.seed]);
     if (made.key !== key) {
       const mask = PSE.shapes.mask(M.shape, size, { hollow, thick: M.thick, dir, empty: hollow && M.empty, edge: !!edge });
@@ -417,13 +417,10 @@
       };
       const tick = (title, key, then) => h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: M[key], onchange: e => { M[key] = e.target.checked; then(); } }), title);
 
-      const canHollow = !FLAT.includes(M.shape) && !HOLLOW.includes(M.shape), walls = HOLLOW.includes(M.shape) || (canHollow && M.hollow);
-      const style = canHollow ? UI.select([{ id: 0, name: 'Filled' }, { id: 1, name: 'Hollow' }], M.hollow ? 1 : 0) : null;
-      if (style) style.onchange = () => { M.hollow = style.value === '1'; refresh(); };
-      if (M.shape === 'arch' && M.dir === 'y') M.dir = 'z';
-      const shape = group(h('div', { className: 'b-pair' }, choice('Shape', SHAPES, 'shape'), style && UI.field('Style', style),
-        walls && amount('Thickness', 'thick', 16), TURNS.includes(M.shape) && choice('Direction', M.shape === 'arch' ? WAYS.slice(1) : WAYS, 'dir')),
-      walls && tick('Empty the inside', 'empty', soon), tick('Preview', 'preview', soon));
+      const toggle = hollowSwitch(v => { M.hollow = v; refresh(); panel.querySelector('.b-switch [aria-pressed=true]')?.focus({ preventScroll: true }); });
+      const shape = group(choice('Shape', SHAPES, 'shape'), toggle,
+        h('div', { className: 'b-pair' }, M.hollow && amount('Thickness', 'thick', 16), M.shape === 'cylinder' && choice('Direction', WAYS, 'dir')),
+      M.hollow && tick('Empty the inside', 'empty', soon), tick('Preview', 'preview', soon));
 
       // The first box picks the block; a second one appears for those that come in kinds.
       const groups = [{ name: 'Air', variants: [{ id: 0, data: 0, name: 'Air' }] }, ...B.families], keyOf = x => value(x.id, x.data);
@@ -463,7 +460,7 @@
         M.pattern === 'streaks' ? amount('Length', 'length', 64) : M.pattern === 'patches' ? amount('Size', 'length', 64) : null,
         M.pattern === 'streaks' ? choice('Direction', [WAYS[1], WAYS[2], WAYS[0]], 'along') : M.pattern === 'gradient' ? choice('Direction', WAYS, 'rise') : null),
       h('div', { className: 'row' }, button('Shuffle', () => { M.seed = 1 + Math.floor(Math.random() * 2 ** 31); soon(); }, { className: 'b-shuffle' })));
-      const edges = EDGED.includes(M.shape) && group(tick('Edge block', 'edged', () => { M.edge ||= { id: 155, data: 0 }; refresh(); }),
+      const edges = M.shape === 'box' && group(tick('Edge block', 'edged', () => { M.edge ||= { id: 155, data: 0 }; refresh(); }),
         M.edged && h('div', { className: 'b-mix' }, blockChoice(M.edge, 'Edge block', to => { M.edge = to; })));
 
       // What to replace: any number of kinds, or All.
@@ -541,7 +538,7 @@
       const button = (text, onclick, more = {}) => h('button', { type: 'button', ...more, onclick: () => { onclick(); back(); } }, text);
       const press = name => () => panel.querySelector(name)?.click(), none = !panel.querySelector('.b-go');
       return [pick('Shape', named(SHAPES), M.shape, k => { M.shape = k; }),
-        FLAT.includes(M.shape) || HOLLOW.includes(M.shape) ? null : pick('Style', [{ id: 0, name: 'Filled' }, { id: 1, name: 'Hollow' }], M.hollow ? 1 : 0, k => { M.hollow = k === '1'; }),
+        hollowSwitch(v => { M.hollow = v; refresh(); back(); }),
         M.mix.length > 1 ? button('Shuffle', press('.b-shuffle'), { disabled: none }) : null,
         button('Fill', press('.b-go'), { className: 'primary', disabled: none }), button('Clear', press('.b-clear'), { className: 'danger', disabled: none }),
         button('Undo', undoLast, { disabled: !world.edits() })].filter(Boolean);
@@ -549,7 +546,7 @@
     // A quarter turn: of the building, of a shape that can lie down, or else of the box around its middle.
     const turn = () => {
       if (importing) { M.s = F.rotate(M.s); return UI.render(); }
-      if (editing && TURNS.includes(M.shape)) { const ways = M.shape === 'arch' ? ['x', 'z'] : ['y', 'x', 'z']; M.dir = ways[(ways.indexOf(M.dir) + 1) % ways.length]; return refresh(); }
+      if (editing && M.shape === 'cylinder') { const ways = ['y', 'x', 'z']; M.dir = ways[(ways.indexOf(M.dir) + 1) % ways.length]; return refresh(); }
       // Rounded one way going and the other way back, so turning again and again does not creep.
       const [a, b] = corners(), w = b[0] - a[0], l = b[2] - a[2], near = w > l ? Math.floor : Math.ceil, x = near((a[0] + b[0] - l) / 2), z = near((a[2] + b[2] - w) / 2);
       T.box = [x, z, x + l, z + w]; refresh();
