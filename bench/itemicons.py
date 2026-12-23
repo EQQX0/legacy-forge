@@ -45,8 +45,8 @@ FLAT = {'sea_pickle': 'item/sea_pickle', 'turtle_egg': 'item/turtle_egg', 'campf
         'brewing_stand': 'item/brewing_stand', 'lever': 'block/lever', 'red_flower:9': 'block/cornflower', 'red_flower:10': 'block/lily_of_the_valley',
         'dye:16': 'item/black_dye', 'dye:17': 'item/blue_dye', 'dye:18': 'item/brown_dye', 'dye:19': 'item/white_dye'}
 LEATHER = (160, 101, 64)
-# A bed is two blocks long, so it is drawn smaller and from its foot.
-BED = {'rotation': [30, 160, 0], 'scale': [.53] * 3}
+# A bed is two blocks long, so it is drawn smaller: its foot in front and the pillow at the back.
+BED = {'rotation': [30, 315, 0], 'scale': [.43] * 3}
 
 def model(name):
     m = json.loads(jar.read('assets/minecraft/models/block/%s.json' % name.split('/')[-1]))
