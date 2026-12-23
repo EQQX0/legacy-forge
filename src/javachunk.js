@@ -85,6 +85,8 @@
     let damage = num(j.Damage ?? tag.Damage), out, name = '';
     if (typeof id === 'number') { if (id <= 0) return null; name = I.nameOf(id) || ''; if (!name) return null; out = Nn.Str('minecraft:' + name); } else {
       name = id.replace(/^minecraft:/, '');
+      // Java before 1.13 has another name for these two slabs.
+      if (!flat) name = { stone_slab2: 'stone_slab_3', purpur_slab: 'stone_slab_4' }[name] || name;
       // The PS4 names its block items as Java did before 1.13. It does not number them.
       const block = b => { out = Nn.Str('minecraft:' + I.BLOCKS[b[0]]); damage = VARIANTS.has(b[0]) ? b[1] : SLABS.has(b[0]) ? b[1] & 7 : 0; };
       const old = I.FLAT.get(name), number = j.legacy ?? I.BLOCKS.indexOf(name);

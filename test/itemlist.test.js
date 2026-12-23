@@ -34,7 +34,7 @@ test('spawn eggs and potions say what they are and keep it in the save', () => {
 test('nothing from the catalog is left out', () => {
   const ids = new Set(all.map(x => x.id));
   // Two slabs are in it under names the PS4 does not have.
-  assert.deepEqual(PSE.catalog.items.filter(id => !ids.has(id) && !/:(stone_slab2|purpur_slab)$/.test(id)), []);
+  assert.deepEqual(PSE.catalog.items.filter(id => !ids.has(id)), []);
   assert.deepEqual([named('Red sandstone slab').id, named('Purpur slab').id], ['minecraft:stone_slab_3', 'minecraft:stone_slab_4']);
 });
 test('names say the color or kind, and lead to the right number', () => {

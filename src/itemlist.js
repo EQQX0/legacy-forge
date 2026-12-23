@@ -53,7 +53,7 @@
   const STRONG = words('leaping swiftness healing harming poison regeneration strength turtle_master').map(n => 'strong_' + n);
   const MOBS = { evocation_illager: 'Evoker', vindication_illager: 'Vindicator', fish: 'Cod', tropicalfish: 'Tropical fish', zombie_pigman: 'Zombie pigman', villager_golem: 'Iron golem' };
   // The blocks numbered past 255, and those the game names in its own way.
-  const NUMBERS = new Map(words(`cobblestone_stairs:67 carved_pumpkin:86 melon_block:103 stone_slab_3:182 stone_slab_4:205 conduit:256 pumpkin:257 coral_block:259 coral:263 coral_fan:264 coral_fan_dead:265 dried_kelp_block:269 sea_grass:270 sea_pickle:271 blue_ice:273 spruce_trapdoor:274 birch_trapdoor:275 jungle_trapdoor:276 acacia_trapdoor:277 dark_oak_trapdoor:278 turtle_egg:279 prismarine_stairs:291 prismarine_bricks_stairs:292 dark_prismarine_stairs:293 stripped_log_spruce:295 stripped_log_birch:296 stripped_log_jungle:297 stripped_log_acacia:298 stripped_log_dark_oak:299 stripped_log_oak:300 acacia_pressure_plate:301 birch_pressure_plate:302 dark_oak_pressure_plate:303 jungle_pressure_plate:304 spruce_pressure_plate:305 acacia_button:306 birch_button:307 dark_oak_button:308 jungle_button:309 spruce_button:310 stone_slab_2:312 wood:313 bamboo:319 scaffolding:320 smoothstone:322 stone_stairs:323 mossy_cobblestone_stairs:324 andesite_stairs:325 diorite_stairs:326 granite_stairs:327 smooth_andesite_stairs:328 smooth_diorite_stairs:329 smooth_granite_stairs:330 smooth_quartz_stairs:331 mossy_stone_brick_stairs:332 smooth_sandstone_stairs:333 smooth_red_sandstone_stairs:334 red_nether_brick_stairs:335 end_brick_stairs:336 lectern:348 lantern:349 loom:350 composter:351 blastfurnace:352 bell:354 smoker:355 fletching_table:357 smithing_table:358 grindstone:359 stonecutter2:360 campfire:361 barrel:362 cartography_table:364`).map(p => p.split(':')).map(([n, id]) => [n, +id]));
+  const NUMBERS = new Map(words(`cobblestone_stairs:67 carved_pumpkin:86 melon_block:103 stone_slab_3:182 stone_slab_4:205 purple_shulker_box:260 conduit:256 pumpkin:257 coral_block:259 coral:263 coral_fan:264 coral_fan_dead:265 dried_kelp_block:269 sea_grass:270 sea_pickle:271 blue_ice:273 spruce_trapdoor:274 birch_trapdoor:275 jungle_trapdoor:276 acacia_trapdoor:277 dark_oak_trapdoor:278 turtle_egg:279 prismarine_stairs:291 prismarine_bricks_stairs:292 dark_prismarine_stairs:293 stripped_log_spruce:295 stripped_log_birch:296 stripped_log_jungle:297 stripped_log_acacia:298 stripped_log_dark_oak:299 stripped_log_oak:300 acacia_pressure_plate:301 birch_pressure_plate:302 dark_oak_pressure_plate:303 jungle_pressure_plate:304 spruce_pressure_plate:305 acacia_button:306 birch_button:307 dark_oak_button:308 jungle_button:309 spruce_button:310 stone_slab_2:312 wood:313 bamboo:319 scaffolding:320 smoothstone:322 stone_stairs:323 mossy_cobblestone_stairs:324 andesite_stairs:325 diorite_stairs:326 granite_stairs:327 smooth_andesite_stairs:328 smooth_diorite_stairs:329 smooth_granite_stairs:330 smooth_quartz_stairs:331 mossy_stone_brick_stairs:332 smooth_sandstone_stairs:333 smooth_red_sandstone_stairs:334 red_nether_brick_stairs:335 end_brick_stairs:336 lectern:348 lantern:349 loom:350 composter:351 blastfurnace:352 bell:354 smoker:355 fletching_table:357 smithing_table:358 grindstone:359 stonecutter2:360 campfire:361 barrel:362 cartography_table:364`).map(p => p.split(':')).map(([n, id]) => [n, +id]));
   // Names the game shows that the id does not say.
   const NAMES = { reeds: 'Sugar cane', web: 'Cobweb', melon: 'Melon slice', speckled_melon: 'Glistering melon', netherbrick: 'Nether brick', wooden_door: 'Oak door', boat: 'Oak boat', sign: 'Oak sign', noteblock: 'Note block', mob_spawner: 'Monster spawner',
     fireworks: 'Firework rocket', firework_charge: 'Firework star', turtle_shell_piece: 'Scute', nautilus_core: 'Heart of the sea', nautilus: 'Nautilus shell', chorus_fruit_popped: 'Popped chorus fruit', fish_bucket: 'Bucket of cod', salmon_bucket: 'Bucket of salmon',
@@ -89,8 +89,6 @@
     const I = PSE.textures.icons, k = bare(id);
     return [k + ':' + damage, PICTURES[k + ':' + damage], k, PICTURES[k]].find(n => n && I[n]);
   }
-  // Names the PS4 does not know: there these two slabs are stone_slab_3 and stone_slab_4.
-  const GONE = new Set(['stone_slab2', 'purpur_slab']);
   const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
   const mobName = m => MOBS[m] || cap(m.replace(/_/g, ' '));
   // Names of filled bottles and tipped arrows: "Splash potion of leaping II".
@@ -137,7 +135,7 @@
     for (const id of ['potion', 'splash_potion', 'lingering_potion', 'tipped_arrow']) had.delete(id + ':0');
     generic = new Map();
     for (const id of new Set([...PSE.catalog.items.map(bare), ...V.ids])) for (const [damage] of V.of(id)?.list || [[0]]) {
-      if (had.has(id + ':' + damage) || GONE.has(id)) continue;
+      if (had.has(id + ':' + damage)) continue;
       add({ id, damage }, OTHER);
     }
     // The PS4 refuses an egg of a mob that has none in its menu. Only the iron golem's is let through, so the dragon comes in a spawner.

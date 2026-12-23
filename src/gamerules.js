@@ -39,16 +39,16 @@
     Object.entries({ shovel, pickaxe, axe, sword, hoe }).forEach(([k, id]) => ids.set(tier + '_' + k, id));
   }
   ['leather', 'chainmail', 'iron', 'diamond', 'golden'].forEach((tier, t) => ['helmet', 'chestplate', 'leggings', 'boots'].forEach((k, i) => ids.set(tier + '_' + k, 298 + t * 4 + i)));
-  'white orange magenta light_blue yellow lime pink gray silver cyan purple blue brown green red black'.split(' ').forEach((c, i) => { ids.set(c + '_shulker_box', 219 + i); ids.set(c + '_glazed_terracotta', 235 + i); });
+  'white orange magenta light_blue yellow lime pink gray silver cyan purple blue brown green red black'.split(' ').forEach((c, i) => { ids.set(c === 'purple' ? 'undyed_shulker_box' : c + '_shulker_box', 219 + i); ids.set(c + '_glazed_terracotta', 235 + i); });
   // Blocks that can be held.
   for (const pair of `acacia_fence:192 acacia_fence_gate:187 acacia_stairs:163 activator_rail:157 birch_fence:189 birch_fence_gate:184 birch_stairs:135 bone_block:216 brick_stairs:108
     brown_mushroom:39 brown_mushroom_block:99 chain_command_block:211 chorus_flower:200 chorus_plant:199 clay:82 coal_ore:16 dark_oak_fence:191 dark_oak_fence_gate:186
     dark_oak_stairs:164 daylight_detector:151 deadbush:32 detector_rail:28 diamond_ore:56 emerald_ore:129 end_bricks:206 end_rod:198 fence:85 fence_gate:107 gold_ore:14
     grass_path:208 hardened_clay:172 hay_block:170 heavy_weighted_pressure_plate:148 iron_bars:101 iron_ore:15 iron_trapdoor:167 jungle_fence:190 jungle_fence_gate:185
     jungle_stairs:136 lapis_ore:21 light_weighted_pressure_plate:147 magma:213 mossy_cobblestone:48 mycelium:110 nether_brick:112 nether_brick_fence:113
-    nether_brick_stairs:114 nether_wart_block:214 oak_stairs:53 purpur_pillar:202 purpur_slab:205 purpur_stairs:203 quartz_ore:153 quartz_stairs:156 red_mushroom:40
+    nether_brick_stairs:114 nether_wart_block:214 oak_stairs:53 purpur_pillar:202 stone_slab_4:205 purpur_stairs:203 quartz_ore:153 quartz_stairs:156 red_mushroom:40
     red_mushroom_block:100 red_nether_brick:215 red_sandstone_stairs:180 redstone_lamp:123 redstone_ore:73 repeating_command_block:210 sandstone_stairs:128 snow_layer:78
-    spruce_fence:188 spruce_fence_gate:183 spruce_stairs:134 stone_brick_stairs:109 stone_slab2:182 stone_stairs:67 trapdoor:96 tripwire_hook:131 vine:106 waterlily:111
+    spruce_fence:188 spruce_fence_gate:183 spruce_stairs:134 stone_brick_stairs:109 stone_slab_3:182 stone_slab2:182 purpur_slab:205 stone_stairs:67 trapdoor:96 tripwire_hook:131 vine:106 waterlily:111
     wooden_button:143 wooden_pressure_plate:72 yellow_flower:37 carpet:171 stained_hardened_clay:159 concrete:251 concrete_powder:252 sapling:6 wooden_slab:126 log2:162
     leaves:18 leaves2:161 sandstone:24 red_sandstone:179 quartz_block:155 cobblestone_wall:139 stone_slab:44 tallgrass:31 red_flower:38 double_plant:175 monster_egg:97`.split(/\s+/)) { const [name, id] = pair.split(':'); ids.set(name, +id); }
 

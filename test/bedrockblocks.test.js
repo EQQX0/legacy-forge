@@ -68,7 +68,7 @@ test('Java chunks the game had not finished are left out', () => {
 });
 test('items get the names Bedrock has, and come back', () => {
   const it = (n, d = 0) => N.C({ id: N.Str('minecraft:' + n), Count: N.B(1), Damage: N.S(d) }), go = (n, d) => { const v = PSE.items.toBedrock(it(n, d)).v; return [v.Name.v.slice(10), v.Damage.v]; };
-  const want = [['item_frame', 0, 'frame', 0], ['wooden_door', 0, 'wooden_door', 0], ['sign_acacia', 0, 'acacia_sign', 0], ['nautilus', 0, 'nautilus_shell', 0], ['fish_bucket', 0, 'cod_bucket', 0], ['stone_slab', 6, 'stone_slab', 7], ['prismarine', 2, 'prismarine', 1], ['trapdoor', 0, 'trapdoor', 0], ['black_glazed_terracotta', 0, 'black_glazed_terracotta', 0], ['purpur_slab', 0, 'stone_slab2', 1], ['dirt', 2, 'podzol', 0], ['wool', 14, 'wool', 14]];
+  const want = [['item_frame', 0, 'frame', 0], ['wooden_door', 0, 'wooden_door', 0], ['sign_acacia', 0, 'acacia_sign', 0], ['nautilus', 0, 'nautilus_shell', 0], ['fish_bucket', 0, 'cod_bucket', 0], ['stone_slab', 6, 'stone_slab', 7], ['prismarine', 2, 'prismarine', 1], ['trapdoor', 0, 'trapdoor', 0], ['black_glazed_terracotta', 0, 'black_glazed_terracotta', 0], ['stone_slab_4', 0, 'stone_slab2', 1], ['dirt', 2, 'podzol', 0], ['wool', 14, 'wool', 14]];
   for (const [n, d, bn, bd] of want) {
     assert.deepEqual(go(n, d), [bn, bd], n);
     const back = PSE.javachunk.item(PSE.items.fromBedrock({ Name: 'minecraft:' + bn, Count: 1, Damage: bd })).v;

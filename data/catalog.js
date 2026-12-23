@@ -30,7 +30,7 @@
     // Blocks that can be held, by the names their numbers have.
     ...words(`gold_ore iron_ore coal_ore lapis_ore diamond_ore redstone_ore emerald_ore quartz_ore mossy_cobblestone clay mycelium grass_path hardened_clay hay_block bone_block magma
       nether_brick red_nether_brick nether_wart_block end_bricks purpur_pillar brown_mushroom_block red_mushroom_block deadbush yellow_flower brown_mushroom red_mushroom vine waterlily
-      snow_layer chorus_plant chorus_flower end_rod iron_bars stone_slab2 purpur_slab oak_stairs spruce_stairs birch_stairs jungle_stairs acacia_stairs dark_oak_stairs stone_stairs
+      snow_layer chorus_plant chorus_flower end_rod iron_bars stone_slab_3 stone_slab_4 oak_stairs spruce_stairs birch_stairs jungle_stairs acacia_stairs dark_oak_stairs stone_stairs
       brick_stairs stone_brick_stairs nether_brick_stairs sandstone_stairs red_sandstone_stairs quartz_stairs purpur_stairs fence spruce_fence birch_fence jungle_fence acacia_fence
       dark_oak_fence nether_brick_fence fence_gate spruce_fence_gate birch_fence_gate jungle_fence_gate acacia_fence_gate dark_oak_fence_gate trapdoor iron_trapdoor
       wooden_pressure_plate light_weighted_pressure_plate heavy_weighted_pressure_plate wooden_button tripwire_hook daylight_detector redstone_lamp detector_rail activator_rail

@@ -31,7 +31,7 @@ test('says which items it cannot give', () => {
 test('every item in the list has a number, apart from the newer ones', () => {
   require('../data/catalog.js');
   const { skipped } = G().write(PSE.catalog.items.map((id, i) => ({ slot: i, id, count: 1 })), SPAWN);
-  assert.deepEqual(skipped.map(s => s.slice(10)).sort(), ['crossbow', 'sweet_berries', 'trident', 'undyed_shulker_box']);
+  assert.deepEqual(skipped.map(s => s.slice(10)).sort(), ['crossbow', 'purple_shulker_box', 'sweet_berries', 'trident']);
 });
 test('knows its own rules file from a world\'s own rules', () => {
   assert.equal(G().ours(G().write(loot, SPAWN).bytes), true);

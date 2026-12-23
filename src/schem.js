@@ -39,7 +39,7 @@
   function block(name, p) {
     let m = /^(.+?)_(wool|stained_glass_pane|stained_glass|glazed_terracotta|terracotta|carpet|concrete_powder|concrete)$/.exec(name), c = m ? colors.indexOf(m[1]) : -1;
     if (c >= 0) return m[2] === 'glazed_terracotta' ? [235 + c, facing4(p, ['south', 'west', 'north', 'east'])] : [dyed[m[2]], c];
-    if (/shulker_box$/.test(name)) { c = colors.indexOf(name.replace(/_?shulker_box$/, '')); return [219 + (c < 0 ? 10 : c), 1]; }
+    if (/shulker_box$/.test(name)) { c = colors.indexOf(name.replace(/_?shulker_box$/, '')); return [c < 0 ? 229 : c === 10 ? 260 : 219 + c, 1]; }
     if (plain[name]) return plain[name];
     if (name === 'wall_torch') return [50, { east: 1, west: 2, south: 3, north: 4 }[p.facing] || 5];
     if (name === 'ladder' || /(^|_)chest$/.test(name) || name === 'furnace') return [name === 'ladder' ? 65 : name === 'furnace' ? 61 : 54, { north: 2, south: 3, west: 4, east: 5 }[p.facing] || 2];

@@ -6,7 +6,7 @@
   const bare = s => String(s).replace(/^minecraft:/, '');
   const COLORS = 'white orange magenta light_blue yellow lime pink gray light_gray cyan purple blue brown green red black'.split(' ');
   // Java's names for block numbers 0 to 255, as 1.8 to 1.12 use them.
-  const BLOCKS = ('air stone grass dirt cobblestone planks sapling bedrock flowing_water water flowing_lava lava sand gravel gold_ore iron_ore coal_ore log leaves sponge glass lapis_ore lapis_block dispenser sandstone noteblock bed golden_rail detector_rail sticky_piston web tallgrass deadbush piston piston_head wool piston_extension yellow_flower red_flower brown_mushroom red_mushroom gold_block iron_block double_stone_slab stone_slab brick_block tnt bookshelf mossy_cobblestone obsidian torch fire mob_spawner oak_stairs chest redstone_wire diamond_ore diamond_block crafting_table wheat farmland furnace lit_furnace standing_sign wooden_door ladder rail stone_stairs wall_sign lever stone_pressure_plate iron_door wooden_pressure_plate redstone_ore lit_redstone_ore unlit_redstone_torch redstone_torch stone_button snow_layer ice snow cactus clay reeds jukebox fence pumpkin netherrack soul_sand glowstone portal lit_pumpkin cake unpowered_repeater powered_repeater stained_glass trapdoor monster_egg stonebrick brown_mushroom_block red_mushroom_block iron_bars glass_pane melon_block pumpkin_stem melon_stem vine fence_gate brick_stairs stone_brick_stairs mycelium waterlily nether_brick nether_brick_fence nether_brick_stairs nether_wart enchanting_table brewing_stand cauldron end_portal end_portal_frame end_stone dragon_egg redstone_lamp lit_redstone_lamp double_wooden_slab wooden_slab cocoa sandstone_stairs emerald_ore ender_chest tripwire_hook tripwire emerald_block spruce_stairs birch_stairs jungle_stairs command_block beacon cobblestone_wall flower_pot carrots potatoes wooden_button skull anvil trapped_chest light_weighted_pressure_plate heavy_weighted_pressure_plate unpowered_comparator powered_comparator daylight_detector redstone_block quartz_ore hopper quartz_block quartz_stairs activator_rail dropper stained_hardened_clay stained_glass_pane leaves2 log2 acacia_stairs dark_oak_stairs slime barrier iron_trapdoor prismarine sea_lantern hay_block carpet hardened_clay coal_block packed_ice double_plant standing_banner wall_banner daylight_detector_inverted red_sandstone red_sandstone_stairs double_stone_slab2 stone_slab2 spruce_fence_gate birch_fence_gate jungle_fence_gate dark_oak_fence_gate acacia_fence_gate spruce_fence birch_fence jungle_fence dark_oak_fence acacia_fence spruce_door birch_door jungle_door acacia_door dark_oak_door end_rod chorus_plant chorus_flower purpur_block purpur_pillar purpur_stairs purpur_double_slab purpur_slab end_bricks beetroots grass_path end_gateway repeating_command_block chain_command_block frosted_ice magma nether_wart_block red_nether_brick bone_block structure_void observer white_shulker_box orange_shulker_box magenta_shulker_box light_blue_shulker_box yellow_shulker_box lime_shulker_box pink_shulker_box gray_shulker_box silver_shulker_box cyan_shulker_box purple_shulker_box blue_shulker_box brown_shulker_box green_shulker_box red_shulker_box black_shulker_box white_glazed_terracotta orange_glazed_terracotta magenta_glazed_terracotta light_blue_glazed_terracotta yellow_glazed_terracotta lime_glazed_terracotta pink_glazed_terracotta gray_glazed_terracotta silver_glazed_terracotta cyan_glazed_terracotta purple_glazed_terracotta blue_glazed_terracotta brown_glazed_terracotta green_glazed_terracotta red_glazed_terracotta black_glazed_terracotta concrete concrete_powder - - structure_block').split(' ');
+  const BLOCKS = ('air stone grass dirt cobblestone planks sapling bedrock flowing_water water flowing_lava lava sand gravel gold_ore iron_ore coal_ore log leaves sponge glass lapis_ore lapis_block dispenser sandstone noteblock bed golden_rail detector_rail sticky_piston web tallgrass deadbush piston piston_head wool piston_extension yellow_flower red_flower brown_mushroom red_mushroom gold_block iron_block double_stone_slab stone_slab brick_block tnt bookshelf mossy_cobblestone obsidian torch fire mob_spawner oak_stairs chest redstone_wire diamond_ore diamond_block crafting_table wheat farmland furnace lit_furnace standing_sign wooden_door ladder rail stone_stairs wall_sign lever stone_pressure_plate iron_door wooden_pressure_plate redstone_ore lit_redstone_ore unlit_redstone_torch redstone_torch stone_button snow_layer ice snow cactus clay reeds jukebox fence pumpkin netherrack soul_sand glowstone portal lit_pumpkin cake unpowered_repeater powered_repeater stained_glass trapdoor monster_egg stonebrick brown_mushroom_block red_mushroom_block iron_bars glass_pane melon_block pumpkin_stem melon_stem vine fence_gate brick_stairs stone_brick_stairs mycelium waterlily nether_brick nether_brick_fence nether_brick_stairs nether_wart enchanting_table brewing_stand cauldron end_portal end_portal_frame end_stone dragon_egg redstone_lamp lit_redstone_lamp double_wooden_slab wooden_slab cocoa sandstone_stairs emerald_ore ender_chest tripwire_hook tripwire emerald_block spruce_stairs birch_stairs jungle_stairs command_block beacon cobblestone_wall flower_pot carrots potatoes wooden_button skull anvil trapped_chest light_weighted_pressure_plate heavy_weighted_pressure_plate unpowered_comparator powered_comparator daylight_detector redstone_block quartz_ore hopper quartz_block quartz_stairs activator_rail dropper stained_hardened_clay stained_glass_pane leaves2 log2 acacia_stairs dark_oak_stairs slime barrier iron_trapdoor prismarine sea_lantern hay_block carpet hardened_clay coal_block packed_ice double_plant standing_banner wall_banner daylight_detector_inverted red_sandstone red_sandstone_stairs double_stone_slab_3 stone_slab_3 spruce_fence_gate birch_fence_gate jungle_fence_gate dark_oak_fence_gate acacia_fence_gate spruce_fence birch_fence jungle_fence dark_oak_fence acacia_fence spruce_door birch_door jungle_door acacia_door dark_oak_door end_rod chorus_plant chorus_flower purpur_block purpur_pillar purpur_stairs double_stone_slab_4 stone_slab_4 end_bricks beetroots grass_path end_gateway repeating_command_block chain_command_block frosted_ice magma nether_wart_block red_nether_brick bone_block structure_void observer white_shulker_box orange_shulker_box magenta_shulker_box light_blue_shulker_box yellow_shulker_box lime_shulker_box pink_shulker_box gray_shulker_box silver_shulker_box cyan_shulker_box undyed_shulker_box blue_shulker_box brown_shulker_box green_shulker_box red_shulker_box black_shulker_box white_glazed_terracotta orange_glazed_terracotta magenta_glazed_terracotta light_blue_glazed_terracotta yellow_glazed_terracotta lime_glazed_terracotta pink_glazed_terracotta gray_glazed_terracotta silver_glazed_terracotta cyan_glazed_terracotta purple_glazed_terracotta blue_glazed_terracotta brown_glazed_terracotta green_glazed_terracotta red_glazed_terracotta black_glazed_terracotta concrete concrete_powder - - structure_block').split(' ');
   const BLOCK = new Map(BLOCKS.map((n, i) => [n, i]).filter(([n]) => n !== '-'));
 
   // ---- Names: Java 1.13 and up on the left, the older name and data value the PS4 has on the right ----
@@ -30,10 +30,15 @@
     FLAT.set(w + '_wood', ['wood', i]); FLAT.set(`stripped_${w}_wood`, ['wood', 8 + i]); FLAT.set(`stripped_${w}_log`, ['stripped_log_' + w, 0]);
     if (i) FLAT.set(w + '_pressure_plate', [w + '_pressure_plate', 0]);
   });
-  for (const [n, old, d] of [['lantern', 'lantern'], ['bamboo', 'bamboo'], ['end_stone_brick_stairs', 'end_brick_stairs'], ['cut_sandstone_slab', 'stone_slab_4', 3]]) FLAT.set(n, [old, d || 0]);
+  for (const [n, old, d] of [['lantern', 'lantern'], ['bamboo', 'bamboo'], ['end_stone_brick_stairs', 'end_brick_stairs']]) FLAT.set(n, [old, d || 0]);
+  // Slabs by family, in the order of their data values. Bedrock and older Java have a stone_slab of their own, so the plain stone one is left out here.
+  for (const [old, kinds] of [['stone_slab_2', 'prismarine prismarine_brick dark_prismarine mossy_cobblestone smooth_sandstone red_nether_brick'], ['stone_slab_3', 'red_sandstone smooth_red_sandstone polished_andesite andesite diorite polished_diorite granite polished_granite'],
+    ['stone_slab_4', 'purpur mossy_stone_brick smooth_quartz - cut_sandstone cut_red_sandstone end_stone_brick']]) kinds.split(' ').forEach((k, i) => { if (k !== '-') FLAT.set(k + '_slab', [old, i]); });
+  // What 1.12 calls the first of a family. It has no others.
+  const JAVA_SLAB = { 'stone_slab_3:0': 'stone_slab2', 'stone_slab_4:0': 'purpur_slab' };
   const TARGETS = new Set([...FLAT.values()].map(([n]) => n));
   // The other way. The first name listed for an old one wins, apart from the dyes, where the plain colour does.
-  const BACK = new Map();
+  const BACK = new Map([['stone_slab_4:3', 'stone_slab']]);
   for (const [name, [n, d]] of FLAT) if (!['barrel', 'turtle_scute', 'melon', 'carved_pumpkin', 'bone_meal', 'lapis_lazuli', 'cocoa_beans', 'ink_sac'].includes(name) && !BACK.has(n + ':' + d)) BACK.set(n + ':' + d, name);
   // Items the PS4 has that the site's own list of items to pick from leaves out.
   const MORE = { dye: 351, fish: 349, cooked_fish: 350, banner: 425 };
@@ -84,7 +89,8 @@
   const age = v => +v.split('.')[1];
   const hasItem = (name, version) => {
     if (LAST[version] === Infinity) return true;
-    const n = numberOf(name);
+    // Every color of shulker box came at once, in 1.11.
+    const n = /shulker_box$/.test(name) ? 219 : numberOf(name);
     return n !== undefined && (n < 256 ? PSE.javawrite.HAS[version](n) : n <= LAST[version] || (n >= 2256 && n <= 2267));
   };
   const jsonText = s => JSON.stringify({ text: s });
@@ -95,9 +101,9 @@
     const v = age(version);
     let { name, damage } = p;
     if (name.startsWith('sign_')) name = 'sign';
-    name = JAVA_NAME[name] || name;
+    name = JAVA_NAME[name] || JAVA_SLAB[name + ':' + damage] || name;
     // A block 1.12 never had goes by its newer name, for the newer version that opens the world. A data value on it means which way it was placed.
-    const late = numberOf(p.name) === undefined && (BACK.get(p.name + ':' + damage) || BACK.get(p.name + ':0'));
+    const late = (numberOf(p.name) === undefined || /^stone_slab_[34]$/.test(p.name)) && (BACK.get(p.name + ':' + damage) || BACK.get(p.name + ':0'));
     if (late && name === p.name) { name = late; damage = 0; }
     const tag = c.v.tag ? { ...c.v.tag.v } : {};
     if (!hasItem(name, version)) {
@@ -181,7 +187,7 @@
     else if (FLAT.has(name) && !(legacy !== undefined && damage)) [name, damage] = FLAT.get(name);
     if (/^frame$|^glow_frame$/.test(name)) name = 'item_frame';
     // Slabs and prismarine count their kinds in another order.
-    if (/^(stone_slab|stone_slab2|prismarine)$/.test(name) && !t.Damage) { const w = PSE.bedrockworld.oldWord(name, damage); if (w && w >> 4 < 256) { name = BLOCKS[w >> 4]; damage = w & 15; } }
+    if (/^(stone_slab[234]?|prismarine)$/.test(name) && !t.Damage) { const w = PSE.bedrockworld.oldWord(name, damage); if (w && (w >> 4 < 256 || w >> 4 === 312)) { name = w >> 4 === 312 ? 'stone_slab_2' : BLOCKS[w >> 4]; damage = w & 15; } }
     const other = damage && !WEARS.test(name) && PSE.bedrockworld.variantId(name, damage);
     if (other && other < 256) { name = BLOCKS[other]; damage = 0; }
     if (t.Damage) damage = t.Damage;

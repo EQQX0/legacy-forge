@@ -21,7 +21,7 @@ test('typed text finds its block', () => {
 });
 test('every block is offered once, with its variants together', () => {
   const B = PSE.blockInfo, listed = new Set(B.list.map(x => x.id));
-  const skipped = [34, 36, 260, 314, 315, 316, 317, 318];
+  const skipped = [34, 36, 314, 315, 316, 317, 318];
   const all = [];
   for (let id = 1; id <= 364; id++) if (!/^Block \d/.test(B.name(id)) && !skipped.includes(id)) all.push(id);
   assert.deepEqual(all.filter(id => !listed.has(id)), []);

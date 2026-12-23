@@ -9,7 +9,7 @@
   // Numbers past 187 that Bedrock names differently or keeps as a variant of another block: [name, data].
   const EXTRA = { 188: ['fence', 1], 189: ['fence', 2], 190: ['fence', 3], 191: ['fence', 5], 192: ['fence', 4], 193: ['spruce_door'], 194: ['birch_door'], 195: ['jungle_door'], 196: ['acacia_door'], 197: ['dark_oak_door'],
     198: ['end_rod'], 199: ['chorus_plant'], 200: ['chorus_flower'], 201: ['purpur_block'], 202: ['purpur_block', 2], 203: ['purpur_stairs'], 206: ['end_bricks'], 207: ['beetroot'], 208: ['grass_path'],
-    210: ['repeating_command_block'], 211: ['chain_command_block'], 212: ['frosted_ice'], 213: ['magma'], 260: ['undyed_shulker_box', 0], 352: ['blast_furnace'], 353: ['lit_blast_furnace'], 355: ['smoker'], 356: ['lit_smoker'], 362: ['barrel'],
+    210: ['repeating_command_block'], 211: ['chain_command_block'], 212: ['frosted_ice'], 213: ['magma'], 352: ['blast_furnace'], 353: ['lit_blast_furnace'], 355: ['smoker'], 356: ['lit_smoker'], 362: ['barrel'],
     337: ['spruce_standing_sign'], 338: ['birch_standing_sign'], 339: ['acacia_standing_sign'], 340: ['jungle_standing_sign'], 341: ['darkoak_standing_sign'],
     342: ['spruce_wall_sign'], 343: ['birch_wall_sign'], 344: ['acacia_wall_sign'], 345: ['jungle_wall_sign'], 346: ['darkoak_wall_sign'], 214: ['nether_wart_block'], 215: ['red_nether_brick'], 216: ['bone_block'], 217: ['structure_void'], 218: ['observer'], 251: ['concrete'], 252: ['concretePowder'] };
   // An item frame is a block there. This number is only for the writer: no version has it.
@@ -32,7 +32,8 @@
   const nameOf = (id, data) => listed(id)?.[data] || plainName(id, data);
 
   // The sixteen coloured shulker boxes are one block there, told apart by the data value.
-  for (let i = 0; i < 16; i++) EXTRA[219 + i] = ['shulker_box', i];
+  for (let i = 0; i < 16; i++) EXTRA[i === 10 ? 260 : 219 + i] = ['shulker_box', i];
+  EXTRA[229] = ['undyed_shulker_box', 0];
 
   // ---- Little endian NBT, for the palette and level.dat ----
   const enc = new TextEncoder();

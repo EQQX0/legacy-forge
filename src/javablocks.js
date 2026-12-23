@@ -44,7 +44,7 @@
     bell: [354, 0], smoker: [355, 0], fletching_table: [357, 0], smithing_table: [358, 0], grindstone: [359, 0], stonecutter: [360, 0], campfire: [361, 0], soul_campfire: [361, 0],
     barrel: [362, 0], sweet_berry_bush: [363, 0], cartography_table: [364, 0], tube_coral_block: [259, 0], brain_coral_block: [259, 1], bubble_coral_block: [259, 2], fire_coral_block: [259, 3],
     horn_coral_block: [259, 4], dead_tube_coral_block: [259, 8], dead_brain_coral_block: [259, 9], dead_bubble_coral_block: [259, 10], dead_fire_coral_block: [259, 11], dead_horn_coral_block: [259, 12],
-    concrete_powder: [252, 0], shulker_box: [260, 0], tinted_glass: [95, 15], seagrass: [270, 0], tall_seagrass: [270, 0], kelp: [258, 0], kelp_plant: [258, 0], bubble_column: [9, 0],
+    concrete_powder: [252, 0], shulker_box: [229, 0], tinted_glass: [95, 15], seagrass: [270, 0], tall_seagrass: [270, 0], kelp: [258, 0], kelp_plant: [258, 0], bubble_column: [9, 0],
     cauldron: [118, 0], water_cauldron: [118, 0], lava_cauldron: [118, 0], powder_snow_cauldron: [118, 0], powder_snow: [80, 0], honey_block: [159, 4], honeycomb_block: [159, 4], slime: [165, 0],
     flower_pot: [140, 0], fire: [51, 0], soul_fire: [51, 0], nether_portal: [90, 0], redstone_lamp: [123, 0], furnace: [61, 2], dispenser: [23, 2], daylight_detector: [151, 0],
     // Newer ground and stone, as the nearest old ones.
@@ -95,7 +95,7 @@
     // Colours.
     if ((m = /^(.+?)_(wool|stained_glass_pane|stained_glass|terracotta|carpet|concrete_powder|concrete)$/.exec(name)) && colors.includes(m[1]) && m[2] !== 'glazed_terracotta') return [dyed[m[2]], colors.indexOf(m[1])];
     if ((m = /^(.+)_glazed_terracotta$/.exec(name)) && colors.includes(m[1])) return [235 + colors.indexOf(m[1]), hz[p.facing] ?? 0];
-    if ((m = /^(.+)_shulker_box$/.exec(name))) return [colors.includes(m[1]) ? 219 + colors.indexOf(m[1]) : 260, dir6[p.facing] ?? 1];
+    if ((m = /^(.+)_shulker_box$/.exec(name))) return [m[1] === 'purple' ? 260 : colors.includes(m[1]) ? 219 + colors.indexOf(m[1]) : 229, dir6[p.facing] ?? 1];
     if ((m = /^(.+)_bed$/.exec(name)) && colors.includes(m[1])) return [26, (hz[p.facing] ?? 0) | (p.part === 'head' ? 8 : 0) | (bool(p.occupied) ? 4 : 0)];
     if ((m = /^(.+)_banner$/.exec(name)) && colors.includes(m[1])) return [176, num(p.rotation)];
     if ((m = /^(.+)_wall_banner$/.exec(name)) && colors.includes(m[1])) return [177, side[p.facing] ?? 2];
@@ -288,6 +288,8 @@
     if (id === 36 || id === 253 || id === 254) return [0, 0];
     // A number this edition has no block for is stone.
     if (id > 255) return [1, 0];
+    // Java's 229 is the purple shulker box, and here it is the plain one.
+    if (id === 229) return [260, data & 15];
     return [id, data & 15];
   }
 

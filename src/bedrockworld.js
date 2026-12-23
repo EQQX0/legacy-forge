@@ -94,10 +94,10 @@
   // A palette entry as the Java chunk reader wants it.
   function entry(e) {
     const name = String(e.name || 'minecraft:air').replace(/^minecraft:/, ''), states = e.states || {};
-    if (name === 'shulker_box' && e.val !== undefined && !e.states) return { Name: 'minecraft:air', Legacy: [219 + (e.val & 15), 1] };
+    if (name === 'shulker_box' && e.val !== undefined && !e.states) return { Name: 'minecraft:air', Legacy: [(e.val & 15) === 10 ? 260 : 219 + (e.val & 15), 1] };
     // The frame itself is read with its item. FACE: which way it looks, as Java 1.12 counts.
     if (/^(glow_)?frame$/.test(name)) return { Name: 'minecraft:air', Properties: {}, Frame: e.states ? { 3: 0, 4: 1, 2: 2, 5: 3 }[states.facing_direction] : FACE[e.val & 3] };
-    if (name === 'undyed_shulker_box') return { Name: 'minecraft:air', Legacy: [260, 1] };
+    if (name === 'undyed_shulker_box') return { Name: 'minecraft:air', Legacy: [229, 1] };
     if (e.val !== undefined && !e.states) { const w = oldWord(name, e.val & 15); if (w !== undefined) return { Name: 'minecraft:air', Legacy: [w >> 4, w & 15] }; }
     // These say it all in one number, the same one here.
     if (/^(\w+_)?(skull|head)$/.test(name) && states.facing_direction !== undefined) return { Name: 'minecraft:air', Legacy: [144, states.facing_direction || 1] };

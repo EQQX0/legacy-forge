@@ -62,7 +62,7 @@ test('a furnace has one front, the way it was placed', () => {
 // Blocks that are cut from another block and wear its picture.
 const SHAPE = / (stairs|slab|wall|fence gate|fence|pressure plate|button|wall sign|sign|pane|carpet)$/;
 // The real cases of two things with one picture.
-const SAME = [
+const SAME = [['Shulker box', 'Purple shulker box'], 
   ['Flowing water', 'Water', 'Bubble column'], ['Flowing lava', 'Lava'], ['End portal', 'Teleport block'],
   ['Snow block', 'Snow layer'], ['Dead shrub', 'Dead bush'], ['Redstone ore', 'Lit redstone ore'],
   // Banners and beds are drawn from their own pictures; these are only what stands in for them far away.
