@@ -132,7 +132,7 @@ footer .by{display:block;width:fit-content;margin:0 auto 10px;padding:0 24px 10p
 @media(max-width:860px){.top{position:static;padding:8px 10px}nav a{padding:6px}.split{grid-template-columns:1fr}.list{max-height:240px}main{padding:16px 10px 28px;margin-top:14px}.card{padding:10px}.grid,.gear{gap:2px}.slot{padding:4%;box-shadow:inset 2px 2px 0 #373737,inset -2px -2px 0 var(--hi)}.slot .hint{font-size:10px}.slot .n{font-size:11px;right:2px;bottom:0}.hotbar span{width:46px;height:46px}.hotbar img{width:34px;height:34px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
-.wm{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:12px;margin-top:12px;align-items:start}
+.wm{display:grid;grid-template-columns:minmax(0,1fr) 376px;gap:12px;margin-top:12px;align-items:start}
 @media (max-width:900px){.wm{grid-template-columns:minmax(0,1fr)}}
 .wm-stage{position:relative;overflow:hidden;height:min(74vh,960px);min-height:320px;background-color:#4c7a34;background-image:linear-gradient(90deg,rgba(0,0,0,.16) 1px,transparent 1px),linear-gradient(rgba(0,0,0,.16) 1px,transparent 1px);border:3px solid #222;touch-action:none;cursor:grab;user-select:none}
 .wm-stage:active{cursor:grabbing}
@@ -288,7 +288,7 @@ div.wm-lid{flex:1 1 260px;max-width:420px}
 .w3-pct{position:absolute;right:4px;bottom:3px;color:#fff;font-size:12px;text-shadow:1px 1px 0 #000,-1px 0 0 #000,0 -1px 0 #000}
 .w3-menu,.w3-side{display:none}
 .w3-stage:fullscreen .w3-menu{position:absolute;z-index:2;left:16px;top:16px;display:grid;gap:8px}
-.w3-stage:fullscreen .w3-side{position:absolute;z-index:2;right:16px;top:16px;width:340px;max-height:calc(100% - 32px);display:flex;flex-direction:column}
+.w3-stage:fullscreen .w3-side{position:absolute;z-index:2;right:16px;top:16px;width:376px;max-height:calc(100% - 32px);display:flex;flex-direction:column}
 .w3-modes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 8px;flex:none}
 .w3-modes button{justify-content:center;text-align:center;padding-left:6px;padding-right:6px}
 .w3-side .vl-jump{display:none}
@@ -428,7 +428,9 @@ dialog.bp[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
 .b-mixes{display:grid;gap:10px}
 .b-mix{display:grid;gap:6px}
 .b-mix.many{grid-template-columns:minmax(0,1fr) 78px 44px}
+/* The longest word of a name fits beside the percentage, so no name is cut in the middle of a word. */
 .b-mix.many .b-pick{padding-left:8px;padding-right:8px}
+.b-mix.many .b-pick::after{content:none}
 .b-mix.many .b-pick span:last-child{min-width:0;overflow-wrap:anywhere}
 .b-pct{grid-area:1/2;display:flex;align-items:center;gap:4px}
 .b-gone{grid-area:1/3;padding:0;font-size:22px}
