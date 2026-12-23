@@ -34,7 +34,7 @@
   function privileges(n, p, name) {
     const boxes = [];
     const box = ([keys, text]) => {
-      const input = h('input', { type: 'checkbox', checked: keys.every(k => p.priv[k]) });
+      const input = h('input', { type: 'checkbox', role: 'switch', checked: keys.every(k => p.priv[k]) });
       boxes.push([keys, input, input.checked]);
       return h('label', { className: 'check' }, input, text);
     };
@@ -59,7 +59,7 @@
     } }, `Delete ${count}`) : null;
     const files = S.showOld ? all : all.filter(f => last.has(f));
     const toggle = older ? h('label', { className: 'check' },
-      h('input', { type: 'checkbox', checked: !!S.showOld, onchange: e => { S.showOld = e.target.checked; UI.render(); } }),
+      h('input', { type: 'checkbox', role: 'switch', checked: !!S.showOld, onchange: e => { S.showOld = e.target.checked; UI.render(); } }),
       `Show ${count}`) : null;
     const rows = files.map(f => {
       const r = P.read(A().get(f)), has = h('small', { hidden: true });

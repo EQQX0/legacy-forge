@@ -217,7 +217,7 @@
     const o = t.opts, name = h('input', { value: o.name, placeholder: 'No name' }), hp = h('input', { type: 'number', min: 1, max: 1024, value: o.health ?? '', placeholder: 'Normal' });
     const boxes = {};
     const flags = [['Invulnerable', 'Cannot be hurt'], ['NoAI', 'Frozen (no AI)'], ['Silent', 'Silent'], ['NoGravity', 'No gravity'], ['CustomNameVisible', 'Always show name'], ['Invisible', 'Invisible'], ['Small', 'Small'], ['baby', 'Baby']].filter(([k]) => (k !== 'baby' || E.canBaby(t.id)) && (k !== 'Small' || t.id === 'minecraft:armor_stand'))
-      .map(([k, text]) => h('label', { className: 'check' }, boxes[k] = h('input', { type: 'checkbox', checked: o[k] }), text));
+      .map(([k, text]) => h('label', { className: 'check' }, boxes[k] = h('input', { type: 'checkbox', role: 'switch', checked: o[k] }), text));
     const save = () => {
       const ch = {};
       if (name.value !== o.name) ch.name = name.value;
@@ -509,7 +509,7 @@
         type.setAttribute('aria-label', 'Mob');
         const x = num(spot[0], 'X'), y = num(L.SpawnY, 'Y'), z = num(spot[1], 'Z'), name = h('input', { placeholder: 'Optional' });
         const more = mobExtras();
-        const baby = h('input', { type: 'checkbox' }), babyField = h('label', { className: 'check' }, baby, 'Baby');
+        const baby = h('input', { type: 'checkbox', role: 'switch' }), babyField = h('label', { className: 'check' }, baby, 'Baby');
         type.onchange = () => {
           babyField.hidden = !E.canBaby(type.value);
           more.sizeField.hidden = !/slime|magma_cube/.test(type.value);

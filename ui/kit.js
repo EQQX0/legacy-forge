@@ -250,7 +250,7 @@
     const count = h('input', { type: 'number', value: it.count, min: 1, max: 127 });
     const damage = h('input', { type: 'number', value: it.damage, min: 0, max: 32767 });
     const name = h('input', { value: it.name, placeholder: 'Leave empty for the normal name' });
-    const unb = h('input', { type: 'checkbox', checked: it.unbreakable });
+    const unb = h('input', { type: 'checkbox', role: 'switch', checked: it.unbreakable });
     const unbRow = h('label', { className: 'check' }, unb, 'Unbreakable');
     const pot = h('div', { className: 'lines' });
     const what = h('button', { type: 'button', className: 'b-pick', 'aria-haspopup': 'dialog', onclick: async () => {

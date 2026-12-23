@@ -318,7 +318,7 @@
       if (odd.length) out.push(h('p', { className: 'note', role: 'status' }, `These blocks are not on the PS4, so they became stone: ${odd.slice(0, 8).join(', ')}${odd.length > 8 ? `, and ${odd.length - 8} more` : ''}.`));
       if (!M.at) return [...out, h('p', { className: 'note' }, M.from ? 'Now click the map where it should move to.' : 'Now click the map where it should go.')];
       out.push(h('div', { className: 'wm-xyz' }, xyz(M.at, (k, n) => { M.at[k] = n; })),
-        h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: M.air, onchange: e => { M.air = e.target.checked; refresh(); } }), 'Clear what is inside its empty space'));
+        h('label', { className: 'check' }, h('input', { type: 'checkbox', role: 'switch', checked: M.air, onchange: e => { M.air = e.target.checked; refresh(); } }), 'Clear what is inside its empty space'));
       const p = world.planPaste(M.dim, M.at, M.s, { air: M.air, reach: UI.reach() });
       const gone = Object.entries(p.replaced).sort((a, b) => b[1] - a[1]), lost = gone.reduce((t, r) => t + r[1], 0);
       const bad = counts(M.s).filter(([id]) => !onPs4(id)).reduce((t, r) => t + r[1], 0);
@@ -415,7 +415,7 @@
         i.onchange = () => { i.value = M[key]; };
         return UI.field(title, i);
       };
-      const tick = (title, key, then) => h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: M[key], onchange: e => { M[key] = e.target.checked; then(); } }), title);
+      const tick = (title, key, then) => h('label', { className: 'check' }, h('input', { type: 'checkbox', role: 'switch', checked: M[key], onchange: e => { M[key] = e.target.checked; then(); } }), title);
 
       const toggle = hollowSwitch(v => { M.hollow = v; refresh(); panel.querySelector('.b-switch [aria-pressed=true]')?.focus({ preventScroll: true }); });
       const shape = group(choice('Shape', SHAPES, 'shape'), toggle,

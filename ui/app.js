@@ -171,7 +171,7 @@
         h('button', { type: 'button', className: 'primary', onclick: () => input.click() }, 'Open my save'),
         h('a', { className: 'btn', href: '#convert' }, 'Convert a world')),
       h('label', { className: 'check' },
-        h('input', { type: 'checkbox', checked: backupOnOpen, onchange: e => remember.set(backupOnOpen = e.target.checked) }),
+        h('input', { type: 'checkbox', role: 'switch', checked: backupOnOpen, onchange: e => remember.set(backupOnOpen = e.target.checked) }),
         'Download a backup when I open it'),
       h('p', {}, 'Or drop your Decrypted-Saves .zip here. It stays on your device.'),
       h('ol', { className: 'how' }, ['Decrypt with the HTOS bot', 'Edit it here', 'Export to your PS4'].map(t => h('li', {}, t))),
