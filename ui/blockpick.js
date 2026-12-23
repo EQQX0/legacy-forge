@@ -219,7 +219,7 @@
   const L = PSE.itemList, V = PSE.variants, itemKey = x => x.id + ':' + x.damage + ':' + (x.brew || x.mob || x.spawns || ''), small = id => String(id).replace('minecraft:', '');
   let itemTab = 0;
   // The tabs of the game's menu, for blocks and for items.
-  const groups = () => L.TABS.map(([text, id]) => ({ text, icon: () => (id.includes(' ') ? h('span', { className: 'bp-two' }, id.split(' ').map(n => UI.icon(n))) : UI.icon(id, 0, { brew: 'water' })) }));
+  const groups = () => L.TABS.map(([text, id]) => ({ text, icon: () => UI.icon(id, 0, { brew: 'water' }) }));
   const itemIcon = x => UI.icon(x.id, x.damage, x);
   UI.itemName = (id, damage = 0, of = null) => L.find(id, V.of(id)?.max ? 0 : damage, of)?.name || UI.short(id);
   // Resolves to { picked, amount }: picked is one { id, damage, name }, a list of them with many, or null.

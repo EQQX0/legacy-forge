@@ -83,16 +83,17 @@ test('blocks of an odd shape have a picture of their own, not a flat piece of th
   assert.deepEqual(odd.filter(n => !L.picture(named(n).id, named(n).damage)), []);
   assert.deepEqual(all.filter(x => /_stairs$/.test(x.id) && !L.picture(x.id, x.damage)).map(x => x.name), []);
 });
-test('the uncarved pumpkin has no face, and the tab of tools shows one tool', () => {
+test('the plain pumpkin has no face, and every tab shows one thing', () => {
   const I = PSE.textures.icons, pic = n => I[L.picture(named(n).id, named(n).damage)];
-  assert.ok(pic('Pumpkin') && pic('Uncarved pumpkin') && pic('Pumpkin') !== pic('Uncarved pumpkin'));
-  assert.equal(L.TABS[5][1], 'iron_sword');
+  assert.deepEqual([named('Pumpkin').id, named('Carved pumpkin').id], ['minecraft:pumpkin', 'minecraft:carved_pumpkin']);
+  assert.ok(pic('Pumpkin') && pic('Carved pumpkin') && pic('Pumpkin') !== pic('Carved pumpkin'));
+  assert.deepEqual([L.TABS[2][1], L.TABS[5][1]], ['redstone', 'iron_sword']);
 });
 test('oak, spruce and birch leaves differ, and blocks with a front show it once', () => {
   const I = PSE.textures.icons;
   assert.equal(new Set(['Oak leaves', 'Spruce leaves', 'Birch leaves'].map(n => I[L.picture(named(n).id, named(n).damage)])).size, 3);
   // Drawn from its tiles, a block has the same picture on both sides, so these need one of their own.
-  assert.deepEqual(['Pumpkin', 'Blast furnace', 'Smoker', 'Loom', 'Fletching table'].filter(n => { const x = all.find(y => y.name.toLowerCase() === n.toLowerCase()); return !x || !L.picture(x.id, x.damage); }), []);
+  assert.deepEqual(['Carved pumpkin', 'Blast furnace', 'Smoker', 'Loom', 'Fletching table'].filter(n => { const x = all.find(y => y.name.toLowerCase() === n.toLowerCase()); return !x || !L.picture(x.id, x.damage); }), []);
   for (const n of ['lit_furnace', 'powered_repeater', 'powered_comparator', 'wall_banner']) assert.ok(I[n], n);
 });
 test('double slabs, wall signs, dead corals and coral wall fans are not offered as blocks', () => {
