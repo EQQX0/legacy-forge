@@ -883,10 +883,17 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     cv.onkeyup = e => { if (/^Control/.test(e.code)) calm(); keys.delete(e.code); if (e.code === 'KeyW') sprint = 0; };
     cv.onblur = () => { calm(); keys.clear(); settle(); };
     cv.oncontextmenu = e => e.preventDefault();
+    // A right click here can open a window, and then the button comes up over that window: the browser's own menu has to stay away there too, until the next press.
+    const noMenu = () => {
+      const stop = e => e.preventDefault();
+      addEventListener('contextmenu', stop, true);
+      setTimeout(() => addEventListener('pointerdown', () => removeEventListener('contextmenu', stop, true), { capture: true, once: true }));
+    };
     cv.ondblclick = () => { if (!full()) fullBtn.click(); };
     // A middle button drag moves the map. Without this the page starts scrolling itself.
     cv.onmousedown = e => { if (e.button === 1) { e.preventDefault(); cv.focus({ preventScroll: true }); } };
     cv.onpointerdown = e => {
+      if (e.button === 2) noMenu();
       // One pointer at a time, but for a second finger beside the first.
       const first = held || drag;
       if (first && e.pointerId !== first.id) {
