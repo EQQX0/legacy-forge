@@ -273,25 +273,34 @@
       if (t < 0) return UI.toast('That spot is outside your saved world');
       M.at = [x, t + 1, z]; refresh();
     };
+    // Whether the pointer is on the building being placed.
+    const onBuild = e => { if (!importing || !M.s || !M.at) return false; const [x, z] = blockAt(e); return x >= M.at[0] && z >= M.at[2] && x < M.at[0] + M.s.w && z < M.at[2] + M.s.l; };
     let drag = null;
-    // Forgets a drag that was not finished, and puts back the box it was changing.
-    const drop = () => { if (drag?.select) { [T.box, T.y] = drag.was; draw(); } drag = null; };
+    // Forgets a drag that was not finished, and puts back the box or the building it was changing.
+    const drop = () => { if (drag?.select) { [T.box, T.y] = drag.was; draw(); } else if (drag?.build && drag.moved) slide(drag.build); drag = null; };
+    // Moves the building being placed along the ground. Its height stays. The rest of the page follows once it is let go.
+    const slide = at => {
+      M.at = at; draw();
+      panel.querySelectorAll('.wm-xyz input').forEach((el, i) => { if (i < 3) el.value = at[i]; });
+    };
     stage.oncontextmenu = e => e.preventDefault();
     stage.onpointerdown = e => {
       stage.setPointerCapture(e.pointerId);
       const select = !importing && e.button === 0;
       drag = { x: e.clientX, y: e.clientY, vx: v.x, vz: v.z, moved: false, select, button: e.button };
+      if (e.button === 0 && onBuild(e)) Object.assign(drag, { build: M.at, from: blockAt(e) });
       if (!select) return;
       drag.was = [T.box && [...T.box], T.y && [...T.y]];
       drag.anchor = grabbed(e);
       if (!drag.anchor) { const p = blockAt(e); T.box = [...p, ...p]; T.y = null; draw(); }
     };
     stage.onpointermove = e => {
-      if (!drag) return;
+      if (!drag) { stage.style.cursor = onBuild(e) ? 'move' : ''; return; }
       if (drag.select) { T.box = [...(drag.anchor || T.box.slice(0, 2)), ...blockAt(e)]; return draw(); }
       const dx = e.clientX - drag.x, dz = e.clientY - drag.y;
       if (!drag.moved && Math.hypot(dx, dz) < 5) return;
       drag.moved = true;
+      if (drag.build) { const [x, z] = blockAt(e); return slide([drag.build[0] + x - drag.from[0], drag.build[1], drag.build[2] + z - drag.from[1]]); }
       v.x = drag.vx - dx / v.s; v.z = drag.vz - dz / v.s; draw();
     };
     stage.onpointercancel = drop;
@@ -302,7 +311,8 @@
         // A corner that was pulled keeps the heights the box had.
         if (!d.anchor) heights();
         refresh();
-      } else if (importing && !d.moved && d.button === 0 && M.s) putAt(...blockAt(e));
+      } else if (d.build && d.moved) refresh();
+      else if (importing && !d.moved && d.button === 0 && M.s) putAt(...blockAt(e));
     };
     UI.mapControls(stage, v, { max: 30, redraw: () => draw(), drop });
     stage.addEventListener('keydown', e => {
