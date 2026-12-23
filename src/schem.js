@@ -1,7 +1,7 @@
 // Modern .schem (WorldEdit/Sponge) and .litematic files, blocks stored by name, turned into the numeric blocks the PS4 uses.
 (() => {
   const PSE = (globalThis.PSE ||= {});
-  const MAX = 8e6, MAX_H = 240, SOURCE_MAX = 40e6;
+  const MAX_H = 240, SOURCE_MAX = 40e6;
   const colors = 'white orange magenta light_blue yellow lime pink gray light_gray cyan purple blue brown green red black'.split(' ');
   const dyed = { wool: 35, stained_glass: 95, terracotta: 159, stained_glass_pane: 160, carpet: 171, concrete: 251, concrete_powder: 252 };
   const woods = { oak: 0, spruce: 1, birch: 2, jungle: 3, acacia: 4, dark_oak: 5, mangrove: 3, cherry: 2, bamboo: 2, crimson: 4, warped: 1, pale_oak: 2 };
@@ -131,8 +131,8 @@
   // Scales the source down if it is too big. next() gives its blocks one by one, along x, then z, then y.
   function fit(W, H, L, next, unknown, tiles = []) {
     const N = W * H * L;
-    let f = Math.min(1, MAX_H / H, Math.cbrt(MAX / N)), w, h, l;
-    for (;; f *= .995) { [w, h, l] = [W, H, L].map(n => Math.max(1, Math.floor(n * f))); if (w * h * l <= MAX) break; }
+    let f = Math.min(1, MAX_H / H, Math.cbrt(PSE.schematic.MAX / N)), w, h, l;
+    for (;; f *= .995) { [w, h, l] = [W, H, L].map(n => Math.max(1, Math.floor(n * f))); if (w * h * l <= PSE.schematic.MAX) break; }
     // When shrinking, several blocks land on one spot: the most common of them wins (majority vote), and air never votes.
     const pick = new Uint16Array(w * h * l), votes = new Int32Array(w * h * l);
     for (let k = 0; k < N; k++) {

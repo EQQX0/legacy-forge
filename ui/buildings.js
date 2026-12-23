@@ -81,7 +81,7 @@
   // so one undo takes both: [time of the block change, time of the comment change]. A change of a hologram has no block with it: null.
   let pairs = [], unpaired = [];
   let owner = null;
-  const MAX = 3e6, IMPORT_MAX = 12e6;
+  const MAX = PSE.schematic.MAX;
   function counts(s) {
     const n = new Map();
     for (let i = 0; i < s.blocks.length; i++) if (s.blocks[i]) { const k = s.blocks[i]; n.set(k, (n.get(k) || 0) + 1); }
@@ -91,7 +91,7 @@
   const SLOTS = 18;
   const useBuild = i => { const b = M.builds[i] || {}; Object.assign(M, { build: i, s: b.s || null, file: b.file || '', from: b.from || null }); if (!b.s) M.at = null; };
   const addBuild = (s, file, from = null) => { if (M.builds.length >= SLOTS) { UI.toast(`There is room for ${SLOTS} buildings. Delete one first.`); return false; } M.builds.push({ s, file, from }); M.at = null; useBuild(M.builds.length - 1); return true; };
-  UI.addBuild = addBuild; UI.importMax = IMPORT_MAX;
+  UI.addBuild = addBuild;
   const dropBuild = () => { M.builds.splice(M.build, 1); useBuild(Math.max(0, Math.min(M.build, M.builds.length - 1))); };
   const turnBuild = n => { while (n--) M.s = F.rotate(M.s); M.builds[M.build].s = M.s; };
   const num = v => v.toLocaleString('en-US');
@@ -329,7 +329,7 @@
         let got = 0;
         for (const f of pickFile.files) try {
           const s = await F.read(new Uint8Array(await f.arrayBuffer()));
-          if (s.blocks.length > IMPORT_MAX) throw new Error(`That build is ${num(s.blocks.length)} blocks. The most this page takes is ${num(IMPORT_MAX)}.`);
+          if (s.blocks.length > MAX) throw new Error(`That build is ${num(s.blocks.length)} blocks. The most this page takes is ${num(MAX)}.`);
           if (!addBuild(s, f.name)) break;
           got++;
         } catch (e) { UI.toast(e.message); }

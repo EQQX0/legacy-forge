@@ -73,7 +73,9 @@ test('plants do not grow into whole blocks when a build is scaled down', async (
   const s = await F.read(file(2, 512, 2, ['minecraft:air', 'minecraft:poppy'], () => 1));
   assert.ok(s.converted.from && s.blocks.every(b => !b));
 });
-test('an arena of five million blocks comes in at its own size', async () => {
-  const s = await F.read(file(230, 110, 200, ['minecraft:air', 'minecraft:stone'], (x, y) => (y ? 0 : 1)));
-  assert.deepEqual([s.w, s.h, s.l, s.converted.from], [230, 110, 200, null]);
+test('an arena of almost twelve million blocks comes in at its own size, and one over that is made smaller', async () => {
+  const s = await F.read(file(300, 132, 300, ['minecraft:air', 'minecraft:stone'], (x, y) => (y ? 0 : 1)));
+  assert.deepEqual([s.w, s.h, s.l, s.converted.from], [300, 132, 300, null]);
+  const t = await F.read(file(300, 140, 300, ['minecraft:air', 'minecraft:stone'], (x, y) => (y ? 0 : 1)));
+  assert.ok(t.converted.from && t.w * t.h * t.l <= F.MAX && t.w > 290);
 });

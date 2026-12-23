@@ -1,7 +1,6 @@
 // Cuts a box out of a Java Edition world as a building in PS4 blocks, the kind a .schematic holds, and shows a part of such a world.
 (() => {
   const PSE = (globalThis.PSE ||= {});
-  const MAX = 16e6;
   const cancel = () => Object.assign(new Error('Cancelled'), { cancelled: true });
   const idle = () => new Promise(r => setTimeout(r));
 
@@ -26,7 +25,7 @@
   async function cut(world, { dim = 0, a, b, onProgress = () => {}, cancelled = () => false }) {
     const [w, h, l] = b.map((n, i) => n - a[i] + 1), total = w * h * l, N = PSE.nbt, C = PSE.javachunk, B = PSE.javablocks;
     if (!(w > 0 && h > 0 && l > 0)) throw new Error('That box is empty.');
-    if (total > MAX || Math.max(w, h, l) > 32767) throw new Error('That box is too big. Make it smaller.');
+    if (total > PSE.schematic.MAX || Math.max(w, h, l) > 32767) throw new Error('That box is too big. Make it smaller.');
     const x0 = a[0] >> 4, x1 = b[0] >> 4, z0 = a[2] >> 4, z1 = b[2] >> 4, blocks = new Uint16Array(total), data = new Uint8Array(total), tiles = [], unknown = new Set();
     // A placed building has no water around its blocks, so a plant that only grows in water is left as the water.
     const swims = new Set(['seagrass', 'tall_seagrass', 'kelp', 'kelp_plant'].map(n => B.lookup(n, {})?.[0]).filter(Boolean));
@@ -117,5 +116,5 @@
     onProgress(files.length, files.length);
     return { world: await PSE.terrain.open(R.regionFiles(dim, out)), offset, chunks: out.length, low, high };
   }
-  PSE.javacut = { cut, area, touching, MAX };
+  PSE.javacut = { cut, area, touching };
 })();

@@ -82,7 +82,7 @@
   }
   async function bring() {
     const size = P.box[1].map((n, i) => n - P.box[0][i] + 1), all = size[0] * size[1] * size[2];
-    if (all > UI.importMax) return UI.toast(`That box is ${num(all)} blocks. The most for a PS4 world is ${num(UI.importMax)}.`);
+    if (all > PSE.schematic.MAX) return UI.toast(`That box is ${num(all)} blocks. The most for a PS4 world is ${num(PSE.schematic.MAX)}.`);
     if (size[1] > 256) return UI.toast(`That box is ${size[1]} high. The most for a PS4 world is 256.`);
     const c = await during('Adding the building', 'The building could not be added', cutting);
     if (!c) return;
@@ -232,12 +232,12 @@
     function controls() {
       const out = [h('h2', {}, 'Export a building')];
       if (!P.box) return [...out, h('p', {}, P.in3d ? 'Left click one corner, right click the other.' : 'Drag a box around the building.')];
-      const [w, tall, l] = P.box[1].map((n, i) => n - P.box[0][i] + 1), big = w * tall * l > J.MAX;
+      const [w, tall, l] = P.box[1].map((n, i) => n - P.box[0][i] + 1), big = w * tall * l > PSE.schematic.MAX;
       const name = h('input', { value: P.name });
       name.oninput = () => { P.name = name.value; };
       return [...out, h('div', { className: 'b-group b-corners' }, h('h3', {}, 'From'), h('div', { className: 'wm-xyz' }, xyz(0)), h('h3', {}, 'To'), h('div', { className: 'wm-xyz' }, xyz(1))),
         h('p', { className: 'j-size' }, `Size: ${num(w)} x ${num(tall)} x ${num(l)}`),
-        big ? h('p', { className: 'note' }, `That box is ${num(w * tall * l)} blocks. The most is ${num(J.MAX)}.`) : null,
+        big ? h('p', { className: 'note' }, `That box is ${num(w * tall * l)} blocks. The most is ${num(PSE.schematic.MAX)}.`) : null,
         UI.field('File name', name),
         h('button', { type: 'button', className: 'primary b-go', disabled: big, onclick: save }, 'Export .schematic'),
         S.blocks ? h('button', { type: 'button', disabled: big, onclick: bring }, 'Add to my world') : null];
