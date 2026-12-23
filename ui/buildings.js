@@ -20,8 +20,8 @@
   }
   // The shape for a box, as a building. Made again only when something about it changes.
   let made = { key: '' };
-  // A shape is built of blocks alone: generators and holograms are put down one at a time.
-  const lone = x => !!(x?.gen || x?.holo), solids = () => M.mix.filter(x => !lone(x)), GN = PSE.generators;
+  // A shape is built of blocks alone: generators, holograms and teleport blocks are put down one at a time.
+  const lone = x => !!(x?.gen || x?.holo || x?.id === 209), solids = () => M.mix.filter(x => !lone(x)), GN = PSE.generators;
   function shaped([a, b]) {
     const size = b.map((v, i) => v - a[i] + 1), { hollow, dir } = M, edge = M.edged && M.shape === 'box' ? M.edge : null;
     const key = JSON.stringify([size, M.shape, hollow, M.thick, dir, M.empty, edge, solids(), M.pattern, M.length, M.along, M.rise, M.seed]);
@@ -471,7 +471,7 @@
       sum();
       const blocks = group(h('h3', {}, 'Blocks'), h('div', { className: 'b-mixes' }, rows), many && h('div', { className: 'row b-total' }, total, fix),
         h('div', { className: 'row' }, button('Add blocks', () => UI.chooseBlocks(whole)),
-          button('Use blocks from this box', () => { M.mix = [...PSE.shapes.shares(cut, kindOf), ...mix.filter(lone)]; refresh(); }, { disabled: !there.size })));
+          button('Use blocks from this box', () => { const got = PSE.shapes.shares(cut, kindOf).filter(x => !lone(x)); if (got.length) even(got); M.mix = [...got, ...mix.filter(lone)]; refresh(); }, { disabled: !there.size })));
       // The settings of the generator in hand, or else of the first one there is.
       const gen = mix[M.slot]?.gen ? mix[M.slot] : mix.find(x => x.gen);
       const making = gen && group(h('h3', {}, UI.namedBlock(gen).name), ...generatorFields(() => gen.gen, (s, late) => { gen.gen = s; if (late) show3(); else refresh(); }));
@@ -498,7 +498,7 @@
       search.oninput = () => { const q = search.value.trim().toLowerCase(); for (const t of ticks) t.row.hidden = !t.name.toLowerCase().includes(q); };
       const kinds = () => chosen.size ? [...chosen].map(k => { const [id, data] = k.split(':').map(Number); return { id, data: k.includes(':') ? data : null, mask: B.mask(id) }; }) : { id: null };
       const run = (verb, id, only) => {
-        if (id == null && !solids().length) return UI.toast('Generators and holograms are placed one at a time, with a right click in full screen');
+        if (id == null && !solids().length) return UI.toast('Generators, holograms and teleport blocks are placed one at a time, with a right click in full screen');
         const m = shaped([a, b]);
         let n;
         // A chunk has only so much room, and a fill that would not fit changes nothing.
@@ -579,7 +579,7 @@
       return [h('p', { className: 'w3-now', role: 'status' }, picking ? 'Click where it sends players' : (held ? UI.namedBlock(listed(held)).name : 'Empty') + '   ' + SHAPES.find(([id]) => id === M.shape)[1] + (c ? '  ' + c[1].map((n, i) => n - c[0][i] + 1).join(' x ') : '')),
         h('div', { className: 'w3-hotbar' }, Array.from({ length: slots }, (_, i) => {
           const x = mix[i], b = x && UI.namedBlock(listed(x)), name = b?.name;
-          const el = h('button', { type: 'button', className: 'slot', 'aria-current': String(i === M.slot), 'aria-label': x ? `Block ${i + 1}: ${name}, ${x.pct}%` : `Block ${i + 1}: empty`, onclick: () => { M.slot = i; open(b); } },
+          const el = h('button', { type: 'button', className: UI.slotClass(x), 'aria-current': String(i === M.slot), 'aria-label': x ? `Block ${i + 1}: ${name}${lone(x) ? '' : `, ${x.pct}%`}` : `Block ${i + 1}: empty`, onclick: () => { M.slot = i; open(b); } },
             x ? UI.blockIcon(b) : null, x && !lone(x) && solids().length > 1 ? h('span', { className: 'w3-pct' }, Math.round(x.pct) + '%') : null);
           UI.nameTip(el, name || 'Add blocks');
           return el;
@@ -596,7 +596,7 @@
       // It is taken in hand if it is in the hotbar already, and else it takes the place of what is in hand.
       const has = M.mix.findIndex(x => { const b = listed(x); return b.id === got.id && b.data === got.data && JSON.stringify(b.gen) === JSON.stringify(got.gen); });
       if (has >= 0) M.slot = has;
-      else if (M.mix[M.slot]) { const old = M.mix[M.slot]; M.mix[M.slot] = { ...got, pct: gen ? 0 : old.pct }; if (gen || lone(old)) { if (!gen) M.mix[M.slot].pct = 100 / solids().length; even(solids()); } }
+      else if (M.mix[M.slot]) { const old = M.mix[M.slot]; M.mix[M.slot] = { ...got, pct: lone(got) ? 0 : old.pct }; if (lone(got) || lone(old)) { if (!lone(got)) M.mix[M.slot].pct = 100 / solids().length; even(solids()); } }
       else { const w = wholeMix(); M.slot = M.mix.length; return w.set([...w.blocks, { ...got }]); }
       refresh();
     };

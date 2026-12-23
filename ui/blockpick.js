@@ -14,6 +14,11 @@
   let ready_ = null;
   const generators = () => (ready_ ||= PSE.generators.READY.map(generator));
 
+  // What only this site makes stands out from the plain blocks: a color of its own wherever it is in a slot, and a place at the top of its tab.
+  const special = b => (b?.gen ? 'gen' : b?.holo ? 'holo' : b?.id === 209 ? 'gate' : '');
+  UI.slotClass = b => 'slot' + (special(b) ? ' own own-' + special(b) : '');
+  const PARTS = [['Special', b => ['holo', 'gate'].includes(special(b))], ['Generators', b => special(b) === 'gen'], ['Blocks', b => !special(b)]];
+
   // --- Pictures of blocks, as they look in an inventory ---
   // The parts of a block that is not a whole cube, in sixteenths: x, y, z from and to. Farthest from the eye first.
   const POSTS = [[0, 0, 6, 4, 16, 10], [4, 5, 7, 12, 8, 9], [4, 12, 7, 12, 15, 9], [12, 0, 6, 16, 16, 10]];
@@ -76,7 +81,7 @@
   // chosen things in a row of their own at the foot. what = { label, tabs: [{ text, icon }], icon(x), tabOf(x), all, first, current, at, key(x), opened(tab) }.
   // Resolves to { picked, amount }; picked is one thing, or a list with many = { picks, from, most }, or null when it was closed.
   // With many a press adds or takes out, and Done ends it. from is what was pressed to get here: the first other thing picked takes its place.
-  UI.slotWindow = ({ label, tabs, icon, tip = (el, b) => UI.nameTip(el, b.name), tabOf, all, first = [], current = null, at = 0, key, opened = () => {} }, many = null, amount = null) => new Promise(done => {
+  UI.slotWindow = ({ label, tabs, icon, tip = (el, b) => UI.nameTip(el, b.name), tabOf, all, parts = () => null, slotClass = () => 'slot', first = [], current = null, at = 0, key, opened = () => {} }, many = null, amount = null) => new Promise(done => {
     let tab = at, picked = null, swap = many?.from || null;
     const picks = many ? [...many.picks] : [], chosen = b => (many ? picks.some(p => key(p) === key(b)) : !!current && key(b) === key(current));
     const d = h('dialog', { className: 'bp', 'aria-label': label }), title = h('h2', { 'aria-live': 'polite' });
@@ -88,7 +93,7 @@
     const finish = b => { picked = b; d.close(); };
     // What is chosen, in slots like the hotbar's. A press on one takes it out.
     const showBar = () => {
-      const full = picks.map(b => { const el = h('button', { type: 'button', className: 'slot', 'aria-label': 'Remove ' + b.name, onclick: () => press(b) }, icon(b)); tip(el, b); return el; });
+      const full = picks.map(b => { const el = h('button', { type: 'button', className: slotClass(b), 'aria-label': 'Remove ' + b.name, onclick: () => press(b) }, icon(b)); tip(el, b); return el; });
       bar.replaceChildren(...full, ...Array.from({ length: Math.max(0, Math.min(9, many.most) - full.length) }, () => h('span', { className: 'slot', 'aria-hidden': 'true' })));
       ok.disabled = !picks.length; ok.textContent = picks.length > 1 ? `Done (${picks.length})` : 'Done';
     };
@@ -105,7 +110,7 @@
     };
     const slots = new WeakMap(); // what each slot in the grid holds
     const slot = b => {
-      const el = h('button', { type: 'button', className: 'slot', tabIndex: -1, 'aria-label': b.name, 'aria-pressed': String(chosen(b)), onclick: () => press(b), ondblclick: () => { if (!many) return; if (!chosen(b)) press(b); finish(picks); } }, icon(b));
+      const el = h('button', { type: 'button', className: slotClass(b), tabIndex: -1, 'aria-label': b.name, 'aria-pressed': String(chosen(b)), onclick: () => press(b), ondblclick: () => { if (!many) return; if (!chosen(b)) press(b); finish(picks); } }, icon(b));
       slots.set(el, b); tip(el, b);
       return el;
     };
@@ -116,7 +121,8 @@
       title.textContent = words.length ? 'Search' : tabs[tab].text;
       if (!words.length) opened(tab);
       UI.hideTip();
-      grid.replaceChildren(...(shown.length ? shown.map(slot) : [h('p', {}, 'Nothing with that name.')]));
+      const split = !words.length && parts(tab);
+      grid.replaceChildren(...(split ? split.flatMap(([text, is]) => { const some = shown.filter(is); return some.length ? [h('h3', {}, text), ...some.map(slot)] : []; }) : shown.length ? shown.map(slot) : [h('p', {}, 'Nothing with that name.')]));
       const on = grid.querySelector('[aria-pressed=true]') || grid.querySelector('button');
       if (on) on.tabIndex = 0;
       grid.scrollTop = 0;
@@ -131,7 +137,14 @@
     grid.onkeydown = e => {
       const slots = [...grid.querySelectorAll('button')], at = slots.indexOf(document.activeElement);
       if (at < 0) return;
-      const wide = slots.filter(s => s.offsetTop === slots[0].offsetTop).length, step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -wide, ArrowDown: wide, Home: -at, End: slots.length - 1 - at }[e.key];
+      // Up and down go to the slot nearest above or below, as a part of the tab can end in the middle of a row.
+      const row = way => {
+        const here = slots[at], tops = slots.map(s => s.offsetTop).filter(t => (t - here.offsetTop) * way > 0), top = way > 0 ? Math.min(...tops) : Math.max(...tops);
+        if (!tops.length) return way > 0 ? 0 : -at - 1;
+        const off = s => Math.abs(s.offsetLeft - here.offsetLeft);
+        return slots.indexOf(slots.filter(s => s.offsetTop === top).reduce((a, b) => (off(b) < off(a) ? b : a))) - at;
+      };
+      const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: row(-1), ArrowDown: row(1), Home: -at, End: slots.length - 1 - at }[e.key];
       if (step == null) return;
       e.preventDefault();
       if (at + step < 0) return search.focus();
@@ -155,7 +168,7 @@
   UI.chooseBlock = async (title, now, many = null) => {
     const made = many?.gens ? [HOLOGRAM, ...generators()] : [];
     const current = now && (now.gen || now.holo ? now : now.id ? all.find(b => keyOf(b) === keyOf(now)) : AIR);
-    const { picked } = await UI.slotWindow({ label: title, tabs: TABS.map(t => ({ text: t.text, icon: () => UI.blockIcon(all.find(b => keyOf(b) === t.icon)) })), icon: UI.blockIcon, tabOf: b => (b.gen || b.holo ? TABS.length - 1 : place.get(b)), all: [...all, ...made], first: [AIR],
+    const { picked } = await UI.slotWindow({ label: title, tabs: TABS.map(t => ({ text: t.text, icon: () => UI.blockIcon(all.find(b => keyOf(b) === t.icon)) })), icon: UI.blockIcon, parts: t => (t === TABS.length - 1 ? PARTS : null), slotClass: UI.slotClass, tabOf: b => (b.gen || b.holo ? TABS.length - 1 : place.get(b)), all: [...all, ...made], first: [AIR],
       current, at: current?.gen || current?.holo ? TABS.length - 1 : current?.id ? place.get(current) ?? lastTab : lastTab, key: keyOf, opened: t => { lastTab = t; } }, many && { most: 16, ...many });
     return picked;
   };
