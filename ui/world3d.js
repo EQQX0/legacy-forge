@@ -43,6 +43,8 @@ void main(){
   const FS = HEAD + `in vec3 vuv, vtint, vworld; in float vao, vdepth, vglass; flat in int vface, vflags;
 uniform sampler2DArray tex, signs; uniform sampler2D mask; uniform int useMask; uniform ivec2 maskOrigin, maskSize;
 uniform vec3 sun, sunColor, skyLight, sky; uniform float fogFrom, fogTo;
+// Where generators work: the middle of each ball and how far it reaches.
+uniform vec4 zones[8]; uniform int zoneCount;
 out vec4 frag;
 const vec3 N[7] = vec3[7](vec3(0,1,0), vec3(1,0,0), vec3(-1,0,0), vec3(0,0,1), vec3(0,0,-1), vec3(0,-1,0), vec3(0,1,0));
 const float SIDE[7] = float[7](1., .8, .8, .7, .7, .55, .95);
@@ -75,13 +77,22 @@ void main(){
   float facing = max(dot(N[vface], sun), 0.);
   vec3 light = skyLight * SIDE[vface] + sunColor * facing;
   vec3 c = t.rgb * tint * light * vao;
+  float inside = 0.;
+  for (int i = 0; i < zoneCount; i++) {
+    float d = distance(vworld, zones[i].xyz) - zones[i].w;
+    if (d < 0.) inside = max(inside, d > -.15 - vdepth * .002 ? .9 : .38);
+  }
+  c = mix(c, vec3(.95, .08, .08), inside);
   frag = vec4(mix(c, sky, smoothstep(fogFrom, fogTo, vdepth)), solid);
 }`;
   // The wire cube that shows which block is meant.
   const LINE_VS = HEAD + `in vec3 p; uniform mat4 cam; uniform vec3 at; uniform vec3 grow;
 void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
-  const LINE_FS = HEAD + `uniform vec3 ink; out vec4 frag; void main(){ frag = vec4(ink, 1.); }`;
+  const LINE_FS = HEAD + `uniform vec3 ink; uniform float clear; out vec4 frag; void main(){ frag = vec4(ink, 1. - clear); }`;
   const CUBE = [0, 1, 2].flatMap(axis => [[0, 0], [0, 1], [1, 0], [1, 1]].flatMap(([a, b]) => [0, 1].flatMap(end => { const v = [a, b]; v.splice(axis, 0, end); return v; })));
+  // The same cube with its sides filled in, two triangles each, and three rings that make a ball, both as wide as one block.
+  const SIDES = [0, 1, 2].flatMap(axis => [0, 1].flatMap(end => [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]].flatMap(p => { const v = [...p]; v.splice(axis, 0, end); return v; })));
+  const RINGS = [0, 1, 2].flatMap(axis => Array.from({ length: 64 }, (_, i) => [i, i + 1]).flat().flatMap(i => { const a = i / 32 * Math.PI, v = [.5 + Math.cos(a) / 2, .5 + Math.sin(a) / 2]; v.splice(axis, 0, .5); return v; }));
   const START = { yaw: .7, pitch: .65, dist: 150 };
   const SHORTCUTS = [['F', 'Go to the box'], ['Arrows', 'Move the box'], ['Page Up, Page Down', 'Move the box up, down'], ['R', 'Turn'], ['Enter', 'Fill or place'], ['Ctrl+Z', 'Undo'], ['Ctrl+Y', 'Redo'],
     ['Q, E', 'Camera down, up'], ['Shift+Arrows', 'Move the camera'], ['W, A, S, D', 'Turn the camera'], ['+, −', 'Zoom'], ['B', 'Before / after']];
@@ -207,7 +218,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       multi = gl.getExtension('WEBGL_multi_draw');
       main = program(VS, FS); U = n => gl.getUniformLocation(main, n);
       // Asked for once: each asking makes a new object.
-      AT = Object.fromEntries(['tex', 'signs', 'mask', 'useMask', 'maskOrigin', 'maskSize', 'cam', 'sun', 'sunColor', 'skyLight', 'sky', 'fogFrom', 'fogTo'].map(n => [n, U(n)]));
+      AT = Object.fromEntries(['tex', 'signs', 'mask', 'useMask', 'maskOrigin', 'maskSize', 'cam', 'sun', 'sunColor', 'skyLight', 'sky', 'fogFrom', 'fogTo', 'zones', 'zoneCount'].map(n => [n, U(n)]));
       gl.enable(gl.DEPTH_TEST);
       atlas = gl.createTexture();
       ready = false;
@@ -223,7 +234,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       inked = 0;
       line = program(LINE_VS, LINE_FS); L = n => gl.getUniformLocation(line, n); lines = gl.createVertexArray();
       gl.bindVertexArray(lines);
-      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(CUBE), gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([...CUBE, ...SIDES, ...RINGS]), gl.STATIC_DRAW);
       gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
       gl.bindVertexArray(null);
       // Which chunks have a mesh of their own, one byte each, so the overview is not drawn inside them.
@@ -292,7 +303,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     const catchUp = () => { if (inked < written.size) { for (const w of [...written.values()].slice(inked)) ink(w.lines, w.layer); inked = written.size; } };
     // Signs written before the site's font arrived are written again in it.
     document.fonts?.load(FONT).then(() => { if (dead) return; inked = 0; paint(); }, () => {});
-    let hover = null, gated = {};
+    let hover = null, gated = {}, zones = [];
     function outline(view) {
       const edit = live.edit;
       if (!edit) return;
@@ -300,6 +311,16 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       gl.uniformMatrix4fv(L('cam'), false, view);
       const cube = (at, ink, grow, size = [1, 1, 1]) => { gl.uniform3fv(L('at'), at); gl.uniform3fv(L('ink'), ink); gl.uniform3fv(L('grow'), size.map(n => n * grow)); gl.drawArrays(gl.LINES, 0, CUBE.length / 3); };
       if (hover && (!cam.fly || aiming())) { cube(hover.at, [0, 0, 0], 1.008); cube(hover.at, [1, 1, 1], 1.03); }
+      // A generator: red rings around where it works, and the block its items drop in filled in green, through walls as well.
+      for (const z of zones) { gl.uniform3fv(L('at'), z.center.map(n => n - .5)); gl.uniform3fv(L('ink'), [1, .15, .15]); gl.uniform3fv(L('grow'), [z.range * 2, z.range * 2, z.range * 2]); gl.drawArrays(gl.LINES, (CUBE.length + SIDES.length) / 3, RINGS.length / 3); }
+      gl.disable(gl.DEPTH_TEST);
+      for (const z of zones) {
+        cube(z.drop, [.1, 1, .2], 1.02); cube(z.drop, [.1, 1, .2], 1.05);
+        gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.uniform1f(L('clear'), .72);
+        gl.drawArrays(gl.TRIANGLES, CUBE.length / 3, SIDES.length / 3);
+        gl.uniform1f(L('clear'), 0); gl.disable(gl.BLEND);
+      }
+      gl.enable(gl.DEPTH_TEST);
       // Start and end show through walls, so they are not lost behind a building.
       gl.disable(gl.DEPTH_TEST);
       // Looking for them goes through the whole world, so it is done once for each change and not for every frame.
@@ -325,10 +346,12 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     const grab = () => { cv.focus({ preventScroll: true }); cv.requestPointerLock?.()?.catch?.(() => {}); };
     // Whether the mouse goes back to aiming once the block window closes.
     let resume = false, sprint = 0, tapped = 0;
+    // After a window closes the mouse goes back to looking around, if that is what it did before.
+    const regrab = () => { cv.focus({ preventScroll: true }); if (resume) { resume = false; grab(); } };
     const inventory = () => { resume = locked(); if (resume) document.exitPointerLock(); tools.querySelector('.slot[aria-current=true]')?.click(); };
     const bar = () => {
       if (!tools || !full()) return;
-      tools.replaceChildren(...live.edit.bar(() => { cv.focus({ preventScroll: true }); if (resume) { resume = false; grab(); } }));
+      tools.replaceChildren(...live.edit.bar(regrab));
       if (live.edit.panel && live.edit.panel.parentNode !== side) side.replaceChildren(live.edit.panel);
     };
     const relock = () => { stage.classList.toggle('aiming', aiming()); keys.clear(); sprint = 0; hover = pointed = null; paint(); };
@@ -491,6 +514,10 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       gl.uniform3fv(AT.sky, SKY);
       const mist = pace.fog(reachNow(), cam.dist, cam.fly);
       gl.uniform1f(AT.fogFrom, mist.from); gl.uniform1f(AT.fogTo, mist.to);
+      if (aiming()) hover = aim(null);
+      zones = live?.edit?.zones?.(hover, aiming(), eye) || [];
+      gl.uniform1i(AT.zoneCount, zones.length);
+      if (zones.length) gl.uniform4fv(AT.zones, zones.flatMap(z => [...z.center, z.range]));
       // What the camera can see is worked out once, for both passes.
       const planes = PSE.mesh.planes(view);
       lastPlanes = planes;
@@ -517,7 +544,6 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.depthMask(false);
       drawMeshes(glassOrder(), planes, mist.to, true);
       gl.disable(gl.BLEND); gl.depthMask(true);
-      if (aiming()) hover = aim(null);
       outline(view);
       knobs();
       stats.frames++;
@@ -750,6 +776,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       if (cam.fly && locked()) {
         if (tools && e.button === 1) { const on = aim(null); if (on) { settle(); act(() => live.edit.sample?.(on.at)); } return; }
         const hit = tools && (e.button === 0 || e.button === 2) && aim(null);
+        if (hit && e.button === 2) { settle(); if (live.edit.open?.(hit.at, regrab)) { resume = true; document.exitPointerLock(); return; } }
         if (hit) { settle(); act(() => live.edit.hit(met(hit), e.button)); }
         return;
       }

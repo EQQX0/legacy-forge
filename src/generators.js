@@ -80,5 +80,11 @@
     });
   }
 
-  PSE.generators = { LIMITS, DEFAULTS, clean, ticks, fields, held, read };
+  // Ready-made generators, by what they give. The drop is right on top of the spawner.
+  const READY = 'diamond emerald gold_ingot iron_ingot coal redstone dye:4 quartz obsidian glowstone_dust ender_pearl blaze_rod slime_ball gunpowder bone string leather golden_apple golden_carrot cooked_beef bread experience_bottle arrow tnt'
+    .split(' ').map(t => { const [id, damage] = t.split(':'); return clean({ ...DEFAULTS(), items: [{ id: 'minecraft:' + id, count: 1, damage: +damage || 0, slot: 0 }], drop: [0, 1, 0] }); });
+  // What a generator standing at pos does to the world around it: the block its items drop in, and the ball a player has to be in for it to work.
+  const reach = (settings, pos) => { const s = clean(settings); return { pos: [...pos], drop: pos.map((n, i) => n + s.drop[i]), center: pos.map(n => n + .5), range: s.range }; };
+
+  PSE.generators = { LIMITS, DEFAULTS, READY, clean, ticks, fields, held, read, reach };
 })();

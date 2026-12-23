@@ -20,12 +20,14 @@
   }
   // The shape for a box, as a building. Made again only when something about it changes.
   let made = { key: '' };
+  // A shape is built of blocks alone: generators are put down one at a time.
+  const solids = () => M.mix.filter(x => !x.gen), GN = PSE.generators;
   function shaped([a, b]) {
     const size = b.map((v, i) => v - a[i] + 1), { hollow, dir } = M, edge = M.edged && M.shape === 'box' ? M.edge : null;
-    const key = JSON.stringify([size, M.shape, hollow, M.thick, dir, M.empty, edge, M.mix, M.pattern, M.length, M.along, M.rise, M.seed]);
+    const key = JSON.stringify([size, M.shape, hollow, M.thick, dir, M.empty, edge, solids(), M.pattern, M.length, M.along, M.rise, M.seed]);
     if (made.key !== key) {
       const mask = PSE.shapes.mask(M.shape, size, { hollow, thick: M.thick, dir, empty: hollow && M.empty, edge: !!edge });
-      const s = PSE.shapes.build(mask, size, M.mix, { pattern: M.pattern, length: M.length, axis: M.pattern === 'gradient' ? M.rise : M.along, seed: M.seed, edge });
+      const s = PSE.shapes.build(mask, size, solids().length ? solids() : [{ id: 0, data: 0, pct: 100 }], { pattern: M.pattern, length: M.length, axis: M.pattern === 'gradient' ? M.rise : M.along, seed: M.seed, edge });
       made = { key, s, top: null };
     }
     return made;
@@ -42,6 +44,21 @@
     }
     g.putImageData(img, 0, 0);
     return (m.top = cv);
+  }
+  // What a generator gives, how often, how close a player has to be and where it drops. set gets the new settings, and true while a number is still being typed.
+  function generatorFields(get, set) {
+    const L = GN.LIMITS, flat = [-L.side, L.side], put = (patch, late) => set(GN.clean({ ...get(), ...patch }), late);
+    const number = (title, now, [min, max], step, patch) => {
+      const i = h('input', { type: 'number', min, max, step, value: now() });
+      i.oninput = () => { if (i.value !== '' && Number.isFinite(+i.value) && (step === 1 || +i.value > 0)) put(patch(+i.value), true); };
+      i.onchange = () => { i.value = now(); };
+      return UI.field(title, i);
+    };
+    const along = (k, title, limits) => number(title, () => get().drop[k], limits, 1, v => ({ drop: get().drop.map((n, i) => (i === k ? v : n)) }));
+    return [h('div', { className: 'b-gives' }, UI.inventory(get().items, items => put(items.length ? { items } : {}), { slots: L.kinds })),
+      h('div', { className: 'b-pair' }, number('Seconds per drop', () => GN.ticks(get().perSecond) / 20, [1 / L.perSecond[1], 1 / L.perSecond[0]], .05, v => ({ perSecond: 1 / v })),
+        number('Works within (blocks)', () => get().range, L.range, 1, range => ({ range }))),
+      h('h3', {}, 'Drops at'), h('div', { className: 'wm-xyz' }, along(0, 'X', flat), along(1, 'Y', [-L.below, L.above]), along(2, 'Z', flat))];
   }
   let owner = null;
   const MAX = 3e6;
@@ -387,11 +404,12 @@
       return out;
     }
     // Blocks without kinds are in the list under one number, whichever way they are turned.
-    const listed = x => (x.id && B.kind(x.id, x.data) == null ? { id: x.id, data: B.list.find(o => o.id === x.id)?.data ?? 0 } : x);
+    const listed = x => (x.gen ? x : x.id && B.kind(x.id, x.data) == null ? { id: x.id, data: B.list.find(o => o.id === x.id)?.data ?? 0 } : x);
     const kindOf = (id, data) => { const k = B.kind(id, data), x = B.list.find(o => o.id === id && (k == null || B.kind(id, o.data) === k)); return x ? { id: x.id, data: x.data } : null; };
     // The whole mix, for the window that chooses its blocks. New ones get an even share and the others make room for them.
     const wholeMix = () => ({ blocks: M.mix.map(x => ({ ...listed(x), pct: x.pct })), set: list => {
-      const fresh = list.filter(x => x.pct == null), rest = list.filter(x => x.pct != null), each = Math.max(1, Math.floor(100 / list.length));
+      const blocks = list.filter(x => !x.gen), fresh = blocks.filter(x => !x.pct), rest = blocks.filter(x => x.pct), each = Math.max(1, Math.floor(100 / blocks.length));
+      for (const x of list) if (x.gen) x.pct = 0;
       for (const x of fresh) x.pct = each;
       if (rest.length) even(rest, 100 - fresh.length * each); else even(fresh);
       M.mix = list; refresh();
@@ -435,22 +453,25 @@
 
       const keyOf = x => value(x.id, x.data);
       const blockChoice = (now, title, set, all) => UI.blockPick(title, listed(now), to => { set(to); refresh(); }, all);
-      const mix = M.mix, many = mix.length > 1;
+      const mix = M.mix, many = solids().length > 1, several = mix.length > 1;
       const whole = wholeMix();
-      const total = h('span', { role: 'status' }), fix = button('Make it 100%', () => { even(mix); refresh(); });
+      const total = h('span', { role: 'status' }), fix = button('Make it 100%', () => { even(solids()); refresh(); });
       const sum = () => { const n = Math.round(mix.reduce((t, x) => t + x.pct, 0) * 10) / 10; total.textContent = `Total ${n}%`; fix.hidden = n === 100; };
       const rows = mix.map((x, i) => {
         const pct = h('input', { type: 'number', min: 0, max: 100, step: 1, value: x.pct, 'aria-label': `Block ${i + 1} percentage` });
         pct.oninput = () => { x.pct = Math.max(0, Math.min(100, +pct.value || 0)); sum(); soon(); };
         pct.onchange = () => { pct.value = x.pct; };
-        return h('div', { className: 'b-mix' + (many ? ' many' : '') }, blockChoice(x, `Block ${i + 1}`, null, whole),
-          many && h('span', { className: 'b-pct' }, pct, '%'),
-          many && button('×', () => { mix.splice(i, 1); even(mix); refresh(); }, { className: 'b-gone', 'aria-label': `Remove block ${i + 1}` }));
+        return h('div', { className: 'b-mix' + (several ? ' many' : '') }, blockChoice(x, `Block ${i + 1}`, null, whole),
+          many && !x.gen && h('span', { className: 'b-pct' }, pct, '%'),
+          several && button('×', () => { mix.splice(i, 1); even(solids()); refresh(); }, { className: 'b-gone', 'aria-label': `Remove block ${i + 1}` }));
       });
       sum();
       const blocks = group(h('h3', {}, 'Blocks'), h('div', { className: 'b-mixes' }, rows), many && h('div', { className: 'row b-total' }, total, fix),
         h('div', { className: 'row' }, button('Add blocks', () => UI.chooseBlocks(whole)),
-          button('Use blocks from this box', () => { M.mix = PSE.shapes.shares(cut, kindOf); refresh(); }, { disabled: !there.size })));
+          button('Use blocks from this box', () => { M.mix = [...PSE.shapes.shares(cut, kindOf), ...mix.filter(x => x.gen)]; refresh(); }, { disabled: !there.size })));
+      // The settings of the generator in hand, or else of the first one there is.
+      const gen = mix[M.slot]?.gen ? mix[M.slot] : mix.find(x => x.gen);
+      const making = gen && group(h('h3', {}, UI.namedBlock(gen).name), ...generatorFields(() => gen.gen, (s, late) => { gen.gen = s; if (late) show3(); else refresh(); }));
       const pattern = many && group(h('div', { className: 'b-pair' }, choice('Pattern', [['streaks', 'Streaks'], ['speckle', 'Speckle'], ['patches', 'Patches'], ['gradient', 'Gradient']], 'pattern'),
         M.pattern === 'streaks' ? amount('Length', 'length', 64) : M.pattern === 'patches' ? amount('Size', 'length', 64) : null,
         M.pattern === 'streaks' ? choice('Direction', [WAYS[1], WAYS[2], WAYS[0]], 'along') : M.pattern === 'gradient' ? choice('Direction', WAYS, 'rise') : null),
@@ -474,6 +495,7 @@
       search.oninput = () => { const q = search.value.trim().toLowerCase(); for (const t of ticks) t.row.hidden = !t.name.toLowerCase().includes(q); };
       const kinds = () => chosen.size ? [...chosen].map(k => { const [id, data] = k.split(':').map(Number); return { id, data: k.includes(':') ? data : null, mask: B.mask(id) }; }) : { id: null };
       const run = (verb, id, only) => {
+        if (id == null && !solids().length) return UI.toast('Generators are placed one at a time, with a right click in full screen');
         const m = shaped([a, b]);
         let n;
         // A chunk has only so much room, and a fill that would not fit changes nothing.
@@ -484,7 +506,7 @@
         after(`${verb} ${num(n)} blocks`);
       };
       // Alike things sit together, and every button is at the bottom.
-      return [shape, blocks, pattern, edges,
+      return [shape, blocks, making, pattern, edges,
         cut && group(h('h3', {}, 'Replace'), search, h('div', { className: 'b-ticks', role: 'group', 'aria-label': 'Replace' }, ticks.map(t => t.row))),
         h('div', { className: 'b-actions' },
           button('Fill', () => run('Filled', null), { className: 'primary b-go', disabled: !cut, title: 'Enter, in the 3D view' }),
@@ -497,7 +519,7 @@
     const corners = () => T.box && T.y && [[Math.min(T.box[0], T.box[2]), T.y[0], Math.min(T.box[1], T.box[3])], [Math.max(T.box[0], T.box[2]), T.y[1], Math.max(T.box[1], T.box[3])]];
     // The box whose shape is shown before it is filled, if there is one.
     function previewed() {
-      const c = editing && M.preview && corners();
+      const c = editing && M.preview && solids().length && corners();
       if (!c || c[0].some((n, i) => n > c[1][i]) || c[1].reduce((t, n, i) => t * (n - c[0][i] + 1), 1) > MAX) return null;
       return M.done === [shaped(c).key, c[0], world.stamp()].join('|') ? null : c;
     }
@@ -537,7 +559,7 @@
         h('div', { className: 'w3-hotbar' }, Array.from({ length: slots }, (_, i) => {
           const x = mix[i], b = x && UI.namedBlock(listed(x)), name = b?.name;
           const el = h('button', { type: 'button', className: 'slot', 'aria-current': String(i === M.slot), 'aria-label': x ? `Block ${i + 1}: ${name}, ${x.pct}%` : `Block ${i + 1}: empty`, onclick: () => { M.slot = i; open(b); } },
-            x ? UI.blockIcon(b) : null, x && mix.length > 1 ? h('span', { className: 'w3-pct' }, Math.round(x.pct) + '%') : null);
+            x ? UI.blockIcon(b) : null, x && !x.gen && solids().length > 1 ? h('span', { className: 'w3-pct' }, Math.round(x.pct) + '%') : null);
           UI.nameTip(el, name || 'Add blocks');
           return el;
         }))];
@@ -547,18 +569,19 @@
     const sample = at => {
       // The lower half of a tall flower says which one it is.
       const [x, y, z] = blockThere(...at).data & 8 && PSE.placing.other(at, blockThere) || at;
-      const one = world.copy(T.dim, [x, y, z], [x, y, z]), got = one.blocks[0] && kindOf(one.blocks[0], one.data[0]);
+      const one = world.copy(T.dim, [x, y, z], [x, y, z]), spawner = one.blocks[0] === 52 && world.spawnerAt(T.dim, x, y, z), gen = spawner && GN.read(spawner, [x, y, z]);
+      const got = gen ? { id: 52, data: 0, gen } : one.blocks[0] && kindOf(one.blocks[0], one.data[0]);
       if (!got) return;
       // It is taken in hand if it is in the hotbar already, and else it takes the place of what is in hand.
-      const has = M.mix.findIndex(x => { const b = listed(x); return b.id === got.id && b.data === got.data; });
+      const has = M.mix.findIndex(x => { const b = listed(x); return b.id === got.id && b.data === got.data && JSON.stringify(b.gen) === JSON.stringify(got.gen); });
       if (has >= 0) M.slot = has;
-      else if (M.mix[M.slot]) Object.assign(M.mix[M.slot], got);
+      else if (M.mix[M.slot]) { const old = M.mix[M.slot]; M.mix[M.slot] = { ...got, pct: gen ? 0 : old.pct }; if (gen || old.gen) { if (!gen) M.mix[M.slot].pct = 100 / solids().length; even(solids()); } }
       else { const w = wholeMix(); M.slot = M.mix.length; return w.set([...w.blocks, { ...got }]); }
       refresh();
     };
     const slotCount = () => Math.max(9, Math.min(18, M.mix.length + 1));
     // The wheel goes round the hotbar, and a number goes to its slot.
-    const hold = (to, by) => { M.slot = by ? (M.slot + by + slotCount()) % slotCount() : to; };
+    const hold = (to, by) => { const was = M.mix[M.slot]?.gen; M.slot = by ? (M.slot + by + slotCount()) % slotCount() : to; if (was !== M.mix[M.slot]?.gen) refresh(); };
     // Two halves are put down as a building of two blocks, so one undo takes both. A bed has its color saved beside each half: 14 is red.
     const both = (id, two) => {
       const lo = two[0].at.map((n, i) => Math.min(n, two[1].at[i])), [w, h, l] = lo.map((n, i) => Math.max(two[0].at[i], two[1].at[i]) - n + 1), N = PSE.nbt;
@@ -570,6 +593,30 @@
       }
       return !world.planPaste(T.dim, lo, s, {}).outside && world.paste(T.dim, lo, s, {});
     };
+    // Right click on a generator opens its settings, as a chest opens in the game. The green and red marks follow them until they are saved.
+    let tuning = null;
+    const open = (at, back) => {
+      const [x, y, z] = at, tile = blockThere(...at).id === 52 && world.spawnerAt(T.dim, x, y, z), was = tile && GN.read(tile, at);
+      if (!was) return false;
+      tuning = { pos: at, gen: was };
+      const d = h('dialog', { className: 'b-gen' });
+      const save = () => {
+        const s = tuning.gen;
+        if (JSON.stringify(s) !== JSON.stringify(was)) {
+          try { if (!world.spawner(T.dim, at, GN.fields(s, at))) return UI.toast('That spot is outside your saved world'); } catch (e) { return UI.toast(e.message); }
+        }
+        d.close();
+      };
+      const fill = () => {
+        const name = UI.namedBlock({ id: 52, data: 0, gen: tuning.gen }).name;
+        d.setAttribute('aria-label', name);
+        d.replaceChildren(h('h2', {}, name), ...generatorFields(() => tuning.gen, (s, late) => { tuning.gen = s; if (!late) fill(); show3(); }),
+          h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', onclick: save }, 'Save'), h('button', { type: 'button', onclick: () => d.close() }, 'Cancel')));
+      };
+      d.onclose = () => { tuning = null; d.remove(); after(); back(); };
+      fill(); document.body.append(d); d.showModal(); show3();
+      return true;
+    };
     // One block at a time, as in the game: left breaks the block pointed at, right puts the one in hand against it.
     const hit = (at, button) => {
       const place = button === 2, held = M.mix[M.slot], p = place ? at.at.map((n, i) => n + at.face[i]) : at.at;
@@ -579,7 +626,7 @@
       const two = place && PSE.placing.halves(held.id, held.data ?? 0, p, at.look, blockThere, id => PSE.mesh.opaque[id] === 1, at.spot);
       if (two && (two[1].at[1] > 255 || blockThere(...two[1].at).id)) return UI.toast('There is no room for the other half');
       let n;
-      try { n = two ? both(held.id, two) : world.fill(T.dim, p, place ? p : PSE.placing.other(p, blockThere) || p, place ? held.id : 0, place ? PSE.placing.data(held.id, held.data ?? 0, at.face, at.look, at.high) : 0); } catch (e) { return UI.toast(e.message); }
+      try { n = place && held.gen ? world.spawner(T.dim, p, GN.fields(held.gen, p)) : two ? both(held.id, two) : world.fill(T.dim, p, place ? p : PSE.placing.other(p, blockThere) || p, place ? held.id : 0, place ? PSE.placing.data(held.id, held.data ?? 0, at.face, at.look, at.high) : 0); } catch (e) { return UI.toast(e.message); }
       if (!n) return UI.toast('That spot is outside your saved world');
       // The shape waiting in the box would cover what was just done by hand, so it is shown again only once it changes.
       if (c && (inside || !was) && c[1].reduce((t, n, i) => t * (n - c[0][i] + 1), 1) <= MAX) M.done = [shaped(c).key, c[0], world.stamp()].join('|');
@@ -593,8 +640,21 @@
       const [a, b] = corners(), w = b[0] - a[0], l = b[2] - a[2], near = w > l ? Math.floor : Math.ceil, x = near((a[0] + b[0] - l) / 2), z = near((a[2] + b[2] - w) / 2);
       T.box = [x, z, x + l, z + w]; refresh();
     };
+    // The generators to show: with one in hand all of those near the eye, and where the one in hand would go. Else only the one pointed at.
+    let known = {};
+    const zones = (on, placing, eye) => {
+      if (!editing) return [];
+      if (tuning) return [GN.reach(tuning.gen, tuning.pos)];
+      const key = T.dim + '|' + world.stamp(), gen = M.mix[M.slot]?.gen;
+      if (known.key !== key) known = { key, list: world.spawners(T.dim).map(({ pos, tile }) => { const s = GN.read(tile, pos); return s && GN.reach(s, pos); }).filter(Boolean) };
+      if (!gen) return on ? known.list.filter(g => g.pos.every((n, i) => n === on.at[i])) : [];
+      const far = g => Math.hypot(...g.center.map((n, i) => n - eye[i])), near = known.list.filter(g => far(g) < 160).sort((a, b) => far(a) - far(b)).slice(0, 7);
+      // Pointing at a generator shows that one alone, without another on top of it.
+      const spot = placing && on && !known.list.some(g => g.pos.every((n, i) => n === on.at[i])) && on.at.map((n, i) => n + on.face[i]);
+      return spot ? [GN.reach(gen, spot), ...near] : near;
+    };
     const view3 = () => {
-      const edit = { box: clicked, area: footprint, gates: () => [], pick: pick3, sides: !importing, drag: dragBox, undo: undoLast, redo: redoLast, go: () => panel.querySelector('.b-go')?.click(), turn, bar: editing ? hotbar : null, panel, sample, hold, hit, left: () => { if (panel.parentNode !== wm) wm.append(panel); if (M.late) { M.late = false; UI.render(); } } };
+      const edit = { box: clicked, area: footprint, gates: () => [], pick: pick3, sides: !importing, drag: dragBox, undo: undoLast, redo: redoLast, go: () => panel.querySelector('.b-go')?.click(), turn, zones, bar: editing ? hotbar : null, panel, sample, hold, hit, open, left: () => { if (panel.parentNode !== wm) wm.append(panel); if (M.late) { M.late = false; UI.render(); } } };
       const placed = importing && M.s && M.at && !M.from;
       const center = placed ? [M.at[0] + M.s.w / 2, M.at[1] + M.s.h / 3, M.at[2] + M.s.l / 2]
         : T.box && T.y ? [(T.box[0] + T.box[2]) / 2, T.y[0], (T.box[1] + T.box[3]) / 2] : [v.x, 64, v.z];

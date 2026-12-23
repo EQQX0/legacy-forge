@@ -74,3 +74,13 @@ test('more than six items are cut to six, and two items asked for the same slot 
   const same = G.clean({ items: [{ ...diamonds(), slot: 0 }, { id: 'minecraft:coal', count: 1, damage: 0, slot: 0 }] });
   assert.deepEqual(same.items.map(i => i.slot), [0, 1]);
 });
+test('the ready-made generators give one item each and drop it on top of the spawner', () => {
+  assert.ok(G.READY.length > 20);
+  assert.equal(new Set(G.READY.map(g => g.items[0].id + ':' + g.items[0].damage)).size, G.READY.length);
+  for (const g of G.READY) { assert.deepEqual(G.clean(g), g); assert.deepEqual([g.items.length, g.drop], [1, [0, 1, 0]]); }
+});
+test('the green block is where the item appears and the red ball is the spawner\'s own range', () => {
+  const s = { ...G.DEFAULTS(), range: 12, drop: [2, 3, -1] }, r = G.reach(s, [10, 14, 20]), f = G.fields(s, [10, 14, 20]);
+  assert.deepEqual(r.drop, f.SpawnData.v.Pos.v.map(n => Math.floor(n.v)));
+  assert.deepEqual([r.center, r.range], [[10.5, 14.5, 20.5], f.RequiredPlayerRange.v]);
+});
