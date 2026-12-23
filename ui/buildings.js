@@ -81,7 +81,7 @@
   // so one undo takes both: [time of the block change, time of the comment change]. A change of a hologram has no block with it: null.
   let pairs = [], unpaired = [];
   let owner = null;
-  const MAX = 3e6, IMPORT_MAX = 8e6;
+  const MAX = 3e6, IMPORT_MAX = 12e6;
   function counts(s) {
     const n = new Map();
     for (let i = 0; i < s.blocks.length; i++) if (s.blocks[i]) { const k = s.blocks[i]; n.set(k, (n.get(k) || 0) + 1); }
