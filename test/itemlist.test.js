@@ -102,3 +102,10 @@ test('double slabs, wall signs, dead corals and coral wall fans are not offered 
   // What an item stands for stays, whatever its number.
   assert.deepEqual(all.map(x => L.placed(x)).filter(p => p && L.unlisted(p)), []);
 });
+test('a stone slab looks like stone in the world and a smooth one like smooth stone, and both are called that', () => {
+  const T = PSE.blockTextures.map, name = (id, data) => PSE.blockInfo.list.find(v => v.id === id && v.data === data).name;
+  for (const k of ['205:3', '205:11', '204:3']) assert.deepEqual(T[k], T['1:0'], k);
+  assert.notDeepEqual(T['44:0'], T['1:0']);
+  assert.deepEqual([name(44, 0), name(205, 3), name(43, 0), name(204, 3)], ['Smooth stone slab', 'Stone slab', 'Double smooth stone slab', 'Double stone slab']);
+  for (const n of ['Stone slab', 'Smooth stone slab']) { const p = L.placed(named(n)); assert.equal(name(p.id, p.data), n); }
+});

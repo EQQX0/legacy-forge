@@ -66,9 +66,9 @@
   const dyed = (id, kind) => dyes.map(([c], d) => [`${c} ${kind}`, id, d]);
   const woodBy = (kind, list) => list.map((id, i) => [`${woods[i]} ${kind}`, id, 0]);
   const slabs = (old, red, purpur, sea, prefix) => [
-    ...data(old, 'stone,sandstone,old oak,cobblestone,brick,stone brick,nether brick,quartz').map(([n, id, d]) => [cap(`${prefix}${n} slab`), id, d]),
+    ...data(old, 'smooth stone,sandstone,old oak,cobblestone,brick,stone brick,nether brick,quartz').map(([n, id, d]) => [cap(`${prefix}${n} slab`), id, d]),
     ...data(red, 'red sandstone,smooth red sandstone,polished andesite,andesite,diorite,polished diorite,granite,polished granite').map(([n, id, d]) => [cap(`${prefix}${n} slab`), id, d]),
-    ...data(purpur, `purpur,mossy stone brick,smooth quartz,${prefix ? 'smooth stone' : 'rough stone'},cut sandstone,cut red sandstone,end stone brick`).map(([n, id, d]) => [cap(`${prefix}${n} slab`), id, d]),
+    ...data(purpur, 'purpur,mossy stone brick,smooth quartz,stone,cut sandstone,cut red sandstone,end stone brick').map(([n, id, d]) => [cap(`${prefix}${n} slab`), id, d]),
     ...data(sea, 'prismarine,prismarine brick,dark prismarine,mossy cobblestone,smooth sandstone,red nether brick').map(([n, id, d]) => [cap(`${prefix}${n} slab`), id, d]),
   ];
   const coral = (id, what) => ['tube', 'brain', 'bubble', 'fire', 'horn'].flatMap((n, i) => [[cap(`${n} ${what}`), id, i], [`Dead ${n} ${what}`, id, i + 8]]);

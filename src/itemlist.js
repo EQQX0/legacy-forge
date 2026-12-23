@@ -83,7 +83,7 @@
   each('prismarine', 'prismarine_bricks dark_prismarine', 1); each('anvil', 'anvil_slightly_damaged anvil_very_damaged', 1); each('skull', 'mob/ender_dragon', 5);
   each('dye', 'dye_black dye_blue dye_brown dye_white', 16);
   // Blocks that look like another one than their number says.
-  const LOOKS = { 'stone_slab_4:3': '1', 'sandstone:3': 'top', 'red_sandstone:3': 'top', 'quartz_block:3': 'top' };
+  const LOOKS = { 'sandstone:3': 'top', 'red_sandstone:3': 'top', 'quartz_block:3': 'top' };
   // The key of an item's picture, or undefined when there is none.
   function picture(id, damage = 0) {
     const I = PSE.textures.icons, k = bare(id);
