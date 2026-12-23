@@ -563,7 +563,7 @@
       if (p[1] < 0 || p[1] > 255) return UI.toast('That is outside the world');
       const c = corners(), was = c && previewed(), inside = c && p.every((n, i) => n >= c[0][i] && n <= c[1][i]);
       let n;
-      try { n = world.fill(T.dim, p, p, place ? held.id : 0, place ? held.data ?? 0 : 0); } catch (e) { return UI.toast(e.message); }
+      try { n = world.fill(T.dim, p, p, place ? held.id : 0, place ? PSE.placing.data(held.id, held.data ?? 0, at.face, at.look, at.high) : 0); } catch (e) { return UI.toast(e.message); }
       if (!n) return UI.toast('That spot is outside your saved world');
       // The shape waiting in the box would cover what was just done by hand, so it is shown again only once it changes.
       if (c && (inside || !was) && c[1].reduce((t, n, i) => t * (n - c[0][i] + 1), 1) <= MAX) M.done = [shaped(c).key, c[0], world.stamp()].join('|');
