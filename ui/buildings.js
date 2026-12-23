@@ -20,8 +20,8 @@
   }
   // The shape for a box, as a building. Made again only when something about it changes.
   let made = { key: '' };
-  // A shape is built of blocks alone: generators are put down one at a time.
-  const solids = () => M.mix.filter(x => !x.gen), GN = PSE.generators;
+  // A shape is built of blocks alone: generators and holograms are put down one at a time.
+  const lone = x => !!(x?.gen || x?.holo), solids = () => M.mix.filter(x => !lone(x)), GN = PSE.generators;
   function shaped([a, b]) {
     const size = b.map((v, i) => v - a[i] + 1), { hollow, dir } = M, edge = M.edged && M.shape === 'box' ? M.edge : null;
     const key = JSON.stringify([size, M.shape, hollow, M.thick, dir, M.empty, edge, solids(), M.pattern, M.length, M.along, M.rise, M.seed]);
@@ -61,7 +61,7 @@
       h('h3', {}, 'Drops at'), h('div', { className: 'wm-xyz' }, along(0, 'X', flat), along(1, 'Y', [-L.below, L.above]), along(2, 'Z', flat))];
   }
   // The comment of a teleport block is kept with the entities, not with the blocks. These say which change of the one belongs to which of the other,
-  // so one undo takes both: [time of the block change, time of the comment change].
+  // so one undo takes both: [time of the block change, time of the comment change]. A change of a hologram has no block with it: null.
   let pairs = [], unpaired = [];
   let owner = null;
   const MAX = 3e6;
@@ -407,12 +407,12 @@
       return out;
     }
     // Blocks without kinds are in the list under one number, whichever way they are turned.
-    const listed = x => (x.gen ? x : x.id && B.kind(x.id, x.data) == null ? { id: x.id, data: B.list.find(o => o.id === x.id)?.data ?? 0 } : x);
+    const listed = x => (lone(x) ? x : x.id && B.kind(x.id, x.data) == null ? { id: x.id, data: B.list.find(o => o.id === x.id)?.data ?? 0 } : x);
     const kindOf = (id, data) => { const k = B.kind(id, data), x = B.list.find(o => o.id === id && (k == null || B.kind(id, o.data) === k)); return x ? { id: x.id, data: x.data } : null; };
     // The whole mix, for the window that chooses its blocks. New ones get an even share and the others make room for them.
     const wholeMix = () => ({ blocks: M.mix.map(x => ({ ...listed(x), pct: x.pct })), set: list => {
-      const blocks = list.filter(x => !x.gen), fresh = blocks.filter(x => !x.pct), rest = blocks.filter(x => x.pct), each = Math.max(1, Math.floor(100 / blocks.length));
-      for (const x of list) if (x.gen) x.pct = 0;
+      const blocks = list.filter(x => !lone(x)), fresh = blocks.filter(x => !x.pct), rest = blocks.filter(x => x.pct), each = Math.max(1, Math.floor(100 / blocks.length));
+      for (const x of list) if (lone(x)) x.pct = 0;
       for (const x of fresh) x.pct = each;
       if (rest.length) even(rest, 100 - fresh.length * each); else even(fresh);
       M.mix = list; refresh();
@@ -465,13 +465,13 @@
         pct.oninput = () => { x.pct = Math.max(0, Math.min(100, +pct.value || 0)); sum(); soon(); };
         pct.onchange = () => { pct.value = x.pct; };
         return h('div', { className: 'b-mix' + (several ? ' many' : '') }, blockChoice(x, `Block ${i + 1}`, null, whole),
-          many && !x.gen && h('span', { className: 'b-pct' }, pct, '%'),
+          many && !lone(x) && h('span', { className: 'b-pct' }, pct, '%'),
           several && button('×', () => { mix.splice(i, 1); even(solids()); refresh(); }, { className: 'b-gone', 'aria-label': `Remove block ${i + 1}` }));
       });
       sum();
       const blocks = group(h('h3', {}, 'Blocks'), h('div', { className: 'b-mixes' }, rows), many && h('div', { className: 'row b-total' }, total, fix),
         h('div', { className: 'row' }, button('Add blocks', () => UI.chooseBlocks(whole)),
-          button('Use blocks from this box', () => { M.mix = [...PSE.shapes.shares(cut, kindOf), ...mix.filter(x => x.gen)]; refresh(); }, { disabled: !there.size })));
+          button('Use blocks from this box', () => { M.mix = [...PSE.shapes.shares(cut, kindOf), ...mix.filter(lone)]; refresh(); }, { disabled: !there.size })));
       // The settings of the generator in hand, or else of the first one there is.
       const gen = mix[M.slot]?.gen ? mix[M.slot] : mix.find(x => x.gen);
       const making = gen && group(h('h3', {}, UI.namedBlock(gen).name), ...generatorFields(() => gen.gen, (s, late) => { gen.gen = s; if (late) show3(); else refresh(); }));
@@ -498,7 +498,7 @@
       search.oninput = () => { const q = search.value.trim().toLowerCase(); for (const t of ticks) t.row.hidden = !t.name.toLowerCase().includes(q); };
       const kinds = () => chosen.size ? [...chosen].map(k => { const [id, data] = k.split(':').map(Number); return { id, data: k.includes(':') ? data : null, mask: B.mask(id) }; }) : { id: null };
       const run = (verb, id, only) => {
-        if (id == null && !solids().length) return UI.toast('Generators are placed one at a time, with a right click in full screen');
+        if (id == null && !solids().length) return UI.toast('Generators and holograms are placed one at a time, with a right click in full screen');
         const m = shaped([a, b]);
         let n;
         // A chunk has only so much room, and a fill that would not fit changes nothing.
@@ -514,8 +514,8 @@
         h('div', { className: 'b-actions' },
           button('Fill', () => run('Filled', null), { className: 'primary b-go', disabled: !cut, title: 'Enter, in the 3D view' }),
           button('Replace', () => run('Replaced', null, kinds()), { disabled: !cut }),
-          button('Undo', undoLast, { disabled: !world.edits(), title: 'Ctrl+Z, in the 3D view' }),
-          button('Redo', redoLast, { disabled: !world.redos(), title: 'Ctrl+Y, in the 3D view' }),
+          button('Undo', undoLast, { disabled: !world.edits() && !mine(), title: 'Ctrl+Z, in the 3D view' }),
+          button('Redo', redoLast, { disabled: !world.redos() && !mineBack(), title: 'Ctrl+Y, in the 3D view' }),
           button('Clear', () => run('Cleared', 0), { className: 'danger b-clear', disabled: !cut }))];
     }
     const in3d = !!shared.see3d, wm = h('div', { className: 'wm' });
@@ -553,7 +553,11 @@
       if (end) refresh();
     };
     const paired = (list, a, b) => list.some(([x, y]) => x === a && y === b);
+    // Whether the last thing done, or the last thing undone, is a hologram.
+    const mine = () => paired(pairs, null, S.session.lastEdit()) && S.session.lastEdit() >= world.lastEdit();
+    const mineBack = () => paired(unpaired, null, S.session.lastUndo()) && (!world.redos() || S.session.lastUndo() > world.lastUndo());
     const undoLast = () => {
+      if (mine()) { const label = S.session.undo(); unpaired.push([null, S.session.lastUndo()]); return after('Undid: ' + label); }
       if (!world.edits()) return;
       const two = paired(pairs, world.lastEdit(), S.session.lastEdit());
       world.undo();
@@ -561,6 +565,7 @@
       after('Undid the last block change');
     };
     const redoLast = () => {
+      if (mineBack()) { const label = S.session.redo(); pairs.push([null, S.session.lastEdit()]); return after('Redid: ' + label); }
       if (!world.redos()) return;
       const two = paired(unpaired, world.lastUndo(), S.session.lastUndo());
       world.redo();
@@ -575,7 +580,7 @@
         h('div', { className: 'w3-hotbar' }, Array.from({ length: slots }, (_, i) => {
           const x = mix[i], b = x && UI.namedBlock(listed(x)), name = b?.name;
           const el = h('button', { type: 'button', className: 'slot', 'aria-current': String(i === M.slot), 'aria-label': x ? `Block ${i + 1}: ${name}, ${x.pct}%` : `Block ${i + 1}: empty`, onclick: () => { M.slot = i; open(b); } },
-            x ? UI.blockIcon(b) : null, x && !x.gen && solids().length > 1 ? h('span', { className: 'w3-pct' }, Math.round(x.pct) + '%') : null);
+            x ? UI.blockIcon(b) : null, x && !lone(x) && solids().length > 1 ? h('span', { className: 'w3-pct' }, Math.round(x.pct) + '%') : null);
           UI.nameTip(el, name || 'Add blocks');
           return el;
         }))];
@@ -591,7 +596,7 @@
       // It is taken in hand if it is in the hotbar already, and else it takes the place of what is in hand.
       const has = M.mix.findIndex(x => { const b = listed(x); return b.id === got.id && b.data === got.data && JSON.stringify(b.gen) === JSON.stringify(got.gen); });
       if (has >= 0) M.slot = has;
-      else if (M.mix[M.slot]) { const old = M.mix[M.slot]; M.mix[M.slot] = { ...got, pct: gen ? 0 : old.pct }; if (gen || old.gen) { if (!gen) M.mix[M.slot].pct = 100 / solids().length; even(solids()); } }
+      else if (M.mix[M.slot]) { const old = M.mix[M.slot]; M.mix[M.slot] = { ...got, pct: gen ? 0 : old.pct }; if (gen || lone(old)) { if (!gen) M.mix[M.slot].pct = 100 / solids().length; even(solids()); } }
       else { const w = wholeMix(); M.slot = M.mix.length; return w.set([...w.blocks, { ...got }]); }
       refresh();
     };
@@ -666,6 +671,43 @@
         return true;
       }, back);
     };
+    // Holograms: was is the one there now, or null for a new one at pos.
+    const setHologram = (was, now) => {
+      try { UI.holograms.set(T.dim, was, now); } catch (e) { UI.toast(e.message); return false; }
+      pairs.push([null, S.session.lastEdit()]);
+      return true;
+    };
+    const openHologram = (was, pos, back) => {
+      const code = /^§[0-9a-f]/i.test(was?.name || '') ? was.name.slice(0, 2).toLowerCase() : '§f', now = { pos: [...(was?.pos || pos)] };
+      const words = h('input', { required: true, maxLength: 60, placeholder: 'Text to show', value: was ? (was.name.startsWith(code) ? was.name.slice(2) : was.name) : '' });
+      const color = UI.select(UI.holograms.COLORS, code);
+      const read = () => { now.name = color.value + words.value.trim(); show3(); };
+      words.oninput = color.onchange = read;
+      const xyz = ['X', 'Y', 'Z'].map((t, k) => {
+        const i = h('input', { type: 'number', step: 'any', required: true, min: k === 1 ? 0 : -2560, max: k === 1 ? 255 : 2560, value: now.pos[k] });
+        i.oninput = () => { if (i.value !== '') { now.pos[k] = +i.value; show3(); } };
+        return UI.field(t, i);
+      });
+      now.name = color.value + words.value; tuning = { holo: true, was, now };
+      settings(() => 'Hologram', () => [UI.field('Text', words), UI.field('Color', color), h('div', { className: 'wm-xyz' }, xyz)], () => {
+        if (!words.value.trim()) { words.value = ''; words.reportValidity(); return false; }
+        if (was && was.name.replace(/^(?!§)/, '§f') === now.name && now.pos.every((n, i) => n === was.pos[i])) return true;
+        return setHologram(was, { pos: now.pos, name: now.name });
+      }, back);
+    };
+    // What floats in the world, with the one whose settings are open as it would be.
+    const names = () => {
+      if (!editing) return [];
+      const list = UI.holograms.list(T.dim);
+      return tuning?.holo ? [...list.filter(x => x !== tuning.was), tuning.now] : list;
+    };
+    // A click on a hologram: left takes it away, right opens its settings. Gives true when a window was opened, and null when the click is meant for what is behind it.
+    const onName = (x, button, back) => {
+      if (picking) return null;
+      if (button === 2) { openHologram(x, null, back); return true; }
+      if (setHologram(x, null)) after();
+      return false;
+    };
     // Right click on a generator or a teleport block opens its settings, as a chest opens in the game. The marks follow them until they are saved.
     // A new teleport block asks where it sends before it is placed. Gives true when a window was opened.
     const open = (hit, button, back) => {
@@ -675,6 +717,11 @@
       const { id } = blockThere(...at), tile = id === 52 && world.spawnerAt(T.dim, ...at), gen = tile && GN.read(tile, at);
       if (gen) { openGenerator(at, gen, back); return true; }
       if (id === 209) { openTeleport({ pos: at, to: world.destination(T.dim, ...at) || [null, null, null], note: UI.gateTag.text(T.dim, at) }, back); return true; }
+      if (M.mix[M.slot]?.holo) {
+        if (!UI.holograms.can(T.dim)) { UI.toast('Your save has no file for holograms in this world'); return false; }
+        openHologram(null, [beside[0] + .5, beside[1], beside[2] + .5], back);
+        return true;
+      }
       if (M.mix[M.slot]?.id !== 209 || beside[1] < 0 || beside[1] > 255) return false;
       openTeleport({ pos: beside, to: [null, null, null], note: '', fresh: true }, back);
       return true;
@@ -682,7 +729,7 @@
     // One block at a time, as in the game: left breaks the block pointed at, right puts the one in hand against it.
     const hit = (at, button) => {
       const place = button === 2, held = M.mix[M.slot], p = place ? at.at.map((n, i) => n + at.face[i]) : at.at;
-      if (place && !held?.id) return;
+      if (place && (!held?.id || held.holo)) return;
       if (p[1] < 0 || p[1] > 255) return UI.toast('That is outside the world');
       const two = place && PSE.placing.halves(held.id, held.data ?? 0, p, at.look, blockThere, id => PSE.mesh.opaque[id] === 1, at.spot);
       if (two && (two[1].at[1] > 255 || blockThere(...two[1].at).id)) return UI.toast('There is no room for the other half');
@@ -705,6 +752,7 @@
       if (!editing) return [];
       // Where a teleport block sends is marked green like a drop, and has nothing red.
       const sends = to => (to?.every(n => n != null) ? [{ drop: to, center: to, range: 0 }] : []);
+      if (tuning?.holo) return [];
       if (tuning) return tuning.gate ? sends(tuning.gate.to) : [GN.reach(tuning.gen, tuning.pos)];
       if (on && blockThere(...on.at).id === 209) return sends(world.destination(T.dim, ...on.at));
       const key = T.dim + '|' + world.stamp(), gen = M.mix[M.slot]?.gen;
@@ -716,7 +764,7 @@
       return spot ? [GN.reach(gen, spot), ...near] : near;
     };
     const view3 = () => {
-      const edit = { box: clicked, area: footprint, gates: () => [], pick: pick3, sides: !importing, drag: dragBox, undo: undoLast, redo: redoLast, go: () => panel.querySelector('.b-go')?.click(), turn, zones, bar: editing ? hotbar : null, panel, sample, hold, hit, open, left: () => { picking = null; if (panel.parentNode !== wm) wm.append(panel); if (M.late) { M.late = false; UI.render(); } } };
+      const edit = { box: clicked, area: footprint, gates: () => [], pick: pick3, sides: !importing, drag: dragBox, undo: undoLast, redo: redoLast, go: () => panel.querySelector('.b-go')?.click(), turn, zones, names, onName, bar: editing ? hotbar : null, panel, sample, hold, hit, open, left: () => { picking = null; if (panel.parentNode !== wm) wm.append(panel); if (M.late) { M.late = false; UI.render(); } } };
       const placed = importing && M.s && M.at && !M.from;
       const center = placed ? [M.at[0] + M.s.w / 2, M.at[1] + M.s.h / 3, M.at[2] + M.s.l / 2]
         : T.box && T.y ? [(T.box[0] + T.box[2]) / 2, T.y[0], (T.box[1] + T.box[3]) / 2] : [v.x, 64, v.z];

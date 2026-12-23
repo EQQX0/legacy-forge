@@ -261,6 +261,22 @@
     text: (dim, p) => gateTagText(DIMS.find(d => d.id === dim), p),
     set: (dim, p, text) => gateTag(DIMS.find(d => d.id === dim), p, text, null, (label, fn) => S.session.edit(label, fn)),
   };
+  // The colors a hologram can have, for a dropdown.
+  const TEXT_COLORS = 'Black,Dark blue,Dark green,Dark aqua,Dark red,Purple,Gold,Gray,Dark gray,Blue,Green,Aqua,Red,Pink,Yellow,White'.split(',').map((name, i) => ({ id: PSE.catalog.colorCodes[i].code, name }));
+  let seen = {};
+  UI.holograms = {
+    COLORS: TEXT_COLORS, can: UI.gateTag.can,
+    // Read again only when the save has changed.
+    list(dim) {
+      const { file } = DIMS.find(d => d.id === dim), key = file + S.session.edits();
+      if (seen.session !== S.session || seen.key !== key) seen = { session: S.session, key, list: A().has(file) ? E.holograms(E.read(A().get(file))).map(({ pos, name }) => ({ pos, name })) : [] };
+      return seen.list;
+    },
+    set(dim, was, now) {
+      const { file } = DIMS.find(d => d.id === dim), text = UI.plain((now || was).name);
+      S.session.edit(`${!was ? 'Added' : now ? 'Changed' : 'Removed'} hologram "${text}"`, a => { const c = E.read(a.get(file)); E.setHologram(c, was, now); a.set(file, E.write(c)); });
+    },
+  };
   function blockPanel(d, box, redraw) {
     const b = S.blocks, w = b.world, B = PSE.blockInfo;
     // What is typed or clicked lives in box, so a click on the map does not wipe the other point.
@@ -522,8 +538,7 @@
         };
         type.onchange();
         const words = h('input', { placeholder: 'Text to show', maxLength: 60 });
-        const names = 'Black,Dark blue,Dark green,Dark aqua,Dark red,Purple,Gold,Gray,Dark gray,Blue,Green,Aqua,Red,Pink,Yellow,White'.split(',');
-        const color = UI.select(PSE.catalog.colorCodes.map((c, i) => ({ id: c.code, name: names[i] })), '§f');
+        const color = UI.select(TEXT_COLORS, '§f');
         const ground = hasBlocks && topAt(Math.floor(spot[0]), Math.floor(spot[1]));
         const height = num(ground ? ground.y + 1 : L.SpawnY, 'Height');
         const addTag = () => {

@@ -187,6 +187,9 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     // The knobs and arrows on the box, drawn over the picture.
     const over = opts.edit?.drag ? svg('svg', { class: 'w3-handles', 'aria-hidden': 'true' }) : null;
     if (over) stage.append(over);
+    // What the holograms say, written over the picture where they float.
+    const floating = opts.edit?.names ? h('div', { className: 'w3-names', 'aria-hidden': 'true' }) : null;
+    if (floating) stage.append(floating);
     const gl = cv.getContext('webgl2', { antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
     if (!gl) { el.replaceChildren(h('p', { className: 'note' }, 'Your browser has 3D turned off, so this view cannot open. Try Chrome or Edge.')); return el; }
     const program = (vs, fs) => {
@@ -360,6 +363,32 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     const spot = (p, w, ht) => {
       const [x, y, , d] = [0, 1, 2, 3].map(i => view[i] * p[0] + view[4 + i] * p[1] + view[8 + i] * p[2] + view[12 + i]);
       return d > .1 ? [(x / d + 1) / 2 * w, (1 - y / d) / 2 * ht] : null;
+    };
+    // The text of a hologram stands a block above its spot and is seen from 64 blocks away, as names are in the game.
+    let labels = [];
+    const tags = new Map();
+    function writeNames() {
+      if (!floating) return;
+      const w = cv.clientWidth, ht = cv.clientHeight, zoom = Math.hypot(view[1], view[5], view[9]) * ht / 2, used = new Set();
+      labels = [];
+      for (const x of live?.edit?.names?.() || []) {
+        const at = [x.pos[0], x.pos[1] + 1.1, x.pos[2]], far = Math.hypot(...at.map((n, i) => n - eye[i])), p = far < Math.max(64, cam.fly ? 0 : cam.dist * 1.5) && spot(at, w, ht);
+        if (!p || p[0] < -400 || p[0] > w + 400 || p[1] < -50 || p[1] > ht + 50) continue;
+        const key = x.name + '|' + x.pos.join();
+        let el = tags.get(key);
+        if (!el) { tags.set(key, el = h('span', {}, UI.colored(x.name))); floating.append(el); }
+        const size = Math.max(9, Math.min(120, zoom * .25 / far));
+        el.style.fontSize = size + 'px'; el.style.transform = `translate(-50%,-50%) translate(${p[0]}px,${p[1]}px)`; el.style.zIndex = String(1000 - Math.round(far));
+        used.add(key); labels.push({ x, el, far, spot: p, size });
+      }
+      for (const [key, el] of tags) if (!used.has(key)) { el.remove(); tags.delete(key); }
+      const on = aiming() && named();
+      for (const q of labels) q.el.classList.toggle('on', q === on);
+    }
+    // The hologram in the middle of the picture, unless a block is in front of it.
+    const named = () => {
+      const x = cv.clientWidth / 2, y = cv.clientHeight / 2, { eye: from } = rayAt(null), wall = hover ? Math.hypot(...hover.at.map((n, i) => n + .5 - from[i])) - .9 : Infinity;
+      return labels.filter(q => q.far < wall && Math.abs(q.spot[1] - y) < q.size * .8 && Math.abs(q.spot[0] - x) < q.el.offsetWidth / 2 + 4).sort((a, b) => a.far - b.far)[0] || null;
     };
     function knobs() {
       if (!over) return;
@@ -546,6 +575,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       gl.disable(gl.BLEND); gl.depthMask(true);
       outline(view);
       knobs();
+      writeNames();
       stats.frames++;
       // How soon the screen is ready for another one tells how heavy this one was, also when nothing more has to be drawn.
       if (distance === 'auto') requestAnimationFrame(next => { if (!dead && !document.hidden && governor.frame(next - t)) { save('view3d-step', governor.step); retune(); } });
@@ -776,6 +806,8 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       if (cam.fly && locked()) {
         if (tools && e.button === 1) { const on = aim(null); if (on) { settle(); act(() => live.edit.sample?.(on.at)); } return; }
         const hit = tools && (e.button === 0 || e.button === 2) && aim(null);
+        const tag = e.button !== 1 && named();
+        if (tag) { settle(); const opened = live.edit.onName(tag.x, e.button, regrab); if (opened) { resume = true; document.exitPointerLock(); } if (opened !== null) return; }
         if (hit) { settle(); if (live.edit.open?.(hit, e.button, regrab)) { resume = true; document.exitPointerLock(); return; } }
         if (hit) { settle(); act(() => live.edit.hit(met(hit), e.button)); }
         return;

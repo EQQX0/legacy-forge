@@ -1,7 +1,9 @@
 // Choosing a block the way creative mode does it: a window with tabs, a search box and a grid of slots.
 (() => {
   const PSE = globalThis.PSE, UI = PSE.ui, { h } = UI, B = PSE.blockInfo;
-  const AIR = { id: 0, data: 0, name: 'Air' }, keyOf = b => b.id + ':' + b.data + (b.gen ? ':' + JSON.stringify(b.gen) : '');
+  const AIR = { id: 0, data: 0, name: 'Air' }, keyOf = b => b.id + ':' + b.data + (b.gen ? ':' + JSON.stringify(b.gen) : b.holo ? ':holo' : '');
+  // A hologram is not a block: it floats at a spot. In the window and the hotbar it goes with the blocks, under a number it never gets in the world.
+  const HOLOGRAM = { id: 217, data: 0, holo: true, name: 'Hologram' };
   const names = text => new Set(text.split(', '));
   const TABS = B.tabs.map(([text, icon]) => ({ text, icon })), tabOf = B.tabOf;
   const all = [], place = new Map();
@@ -55,6 +57,7 @@
   }
   // A block as its item looks. Flat things use the item's own picture where there is one.
   UI.blockIcon = b => {
+    if (b.holo) return UI.icon('name_tag');
     if (b.gen) return h('span', { className: 'bp-gen', 'aria-hidden': 'true' }, UI.blockIcon({ id: 52, data: 0, name: 'Monster spawner' }), UI.icon(b.gen.items[0].id, b.gen.items[0].damage, b.gen.items[0]));
     const key = b.look ? keyOf(b) + '/' + b.look : keyOf(b), item = b.name.toLowerCase().replace(/ \(.*/, '').replace(/ /g, '_'), T = PSE.blockTextures.map;
     if (!b.id) return h('i', { className: 'bp-air', 'aria-hidden': 'true' });
@@ -150,19 +153,19 @@
   let lastTab = 0;
   // Resolves to the block picked, or null. With many = { picks, from } it is a list of blocks.
   UI.chooseBlock = async (title, now, many = null) => {
-    const made = many?.gens ? generators() : [];
-    const current = now && (now.gen ? now : now.id ? all.find(b => keyOf(b) === keyOf(now)) : AIR);
-    const { picked } = await UI.slotWindow({ label: title, tabs: TABS.map(t => ({ text: t.text, icon: () => UI.blockIcon(all.find(b => keyOf(b) === t.icon)) })), icon: UI.blockIcon, tabOf: b => (b.gen ? TABS.length - 1 : place.get(b)), all: [...all, ...made], first: [AIR],
-      current, at: current?.gen ? TABS.length - 1 : current?.id ? place.get(current) ?? lastTab : lastTab, key: keyOf, opened: t => { lastTab = t; } }, many && { most: 16, ...many });
+    const made = many?.gens ? [HOLOGRAM, ...generators()] : [];
+    const current = now && (now.gen || now.holo ? now : now.id ? all.find(b => keyOf(b) === keyOf(now)) : AIR);
+    const { picked } = await UI.slotWindow({ label: title, tabs: TABS.map(t => ({ text: t.text, icon: () => UI.blockIcon(all.find(b => keyOf(b) === t.icon)) })), icon: UI.blockIcon, tabOf: b => (b.gen || b.holo ? TABS.length - 1 : place.get(b)), all: [...all, ...made], first: [AIR],
+      current, at: current?.gen || current?.holo ? TABS.length - 1 : current?.id ? place.get(current) ?? lastTab : lastTab, key: keyOf, opened: t => { lastTab = t; } }, many && { most: 16, ...many });
     return picked;
   };
-  const named = b => (b.gen ? generators().find(x => keyOf(x) === keyOf(b)) || generator(b.gen) : b.id ? all.find(x => keyOf(x) === keyOf(b)) || { id: b.id, data: b.data, name: B.name(b.id) } : AIR);
+  const named = b => (b.holo ? HOLOGRAM : b.gen ? generators().find(x => keyOf(x) === keyOf(b)) || generator(b.gen) : b.id ? all.find(x => keyOf(x) === keyOf(b)) || { id: b.id, data: b.data, name: B.name(b.id) } : AIR);
   // Chooses the blocks of a mix together. Those that stay keep their share of it, and one that takes the place of another gets its share.
   UI.chooseBlocks = async ({ blocks, set }, from = null) => {
     const picks = blocks.map(named), got = await UI.chooseBlock('Blocks', from, { gens: true, picks, from: from && picks.find(p => keyOf(p) === keyOf(from)) });
     if (!got) return;
     const share = b => blocks.find(x => keyOf(named(x)) === keyOf(b.instead || b))?.pct;
-    set(got.map(b => ({ id: b.id, data: b.data, pct: share(b), ...(b.gen && { gen: structuredClone(b.gen) }) })));
+    set(got.map(b => ({ id: b.id, data: b.data, pct: share(b), ...(b.gen && { gen: structuredClone(b.gen) }), ...(b.holo && { holo: true }) })));
   };
   UI.namedBlock = named;
   // The button that shows the block in use and opens the window. onPick gets { id, data }.

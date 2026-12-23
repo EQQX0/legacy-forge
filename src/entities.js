@@ -91,6 +91,16 @@
     }
     throw new Error('That mob is no longer in the save');
   }
+  // Every hologram: a cloud that carries a name.
+  const holograms = c => list(c).filter(e => e.id === 'minecraft:area_effect_cloud' && e.name).map(({ ref, pos, name }) => ({ ref, pos, name }));
+  // Changes one hologram: was and now are { pos, name }. Without was it is new, and without now it is taken away.
+  function setHologram(c, was, now) {
+    const old = was && holograms(c).find(e => e.name === was.name && e.pos.every((n, i) => Math.abs(n - was.pos[i]) < .01));
+    if (was && !old) throw new Error('That hologram is no longer in the save');
+    if (!was) add(c, { id: 'minecraft:area_effect_cloud', pos: now.pos, name: now.name, hologram: true });
+    else if (!now) remove(c, old.ref);
+    else { move(c, old.ref, now.pos); setOptions(old.ref, { name: now.name }); }
+  }
   function move(c, ref, pos) {
     pos = PSE.limits.pos(pos);
     remove(c, ref);
@@ -158,5 +168,5 @@
     ref: e, raw: e, id: e.v.id?.v || '?', name: e.v.CustomName?.v || '',
     pos: (e.v.Pos?.v || []).map(x => x.v), health: e.v.Health ? Number(e.v.Health.v) : null,
   })));
-  PSE.entities = { read, write, add, remove, move, list, options, setOptions, duplicate, villager, setVillager, gear, setGear, canBaby };
+  PSE.entities = { holograms, setHologram, read, write, add, remove, move, list, options, setOptions, duplicate, villager, setVillager, gear, setGear, canBaby };
 })();

@@ -416,6 +416,7 @@
     if (hex) el.style.color = hex;
     return el;
   });
+  UI.colored = colored;
   const showTip = (at, it) => {
     hideTip();
     tip.replaceChildren(...PSE.variants.tooltip(it).map(l => h('div', { className: 't-' + l.kind + (l.kind === 'name' && it.ench?.length ? ' t-magic' : '') }, colored(l.text))));
