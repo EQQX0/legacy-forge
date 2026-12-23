@@ -100,7 +100,8 @@
         if (!inBox(dim, cx, cz)) { if (dim === 0) left++; continue; }
         let c;
         try { c = C.decode(tag, { dim, minY: tag.yPos !== undefined ? tag.yPos * 16 : (tag.Level?.Sections || tag.sections || []).reduce((m, s) => Math.min(m, s.Y * 16), 0) }); } catch { continue; }
-        if (!c || !c.any) continue;
+        // A finished chunk of nothing but air is kept: where a chunk is missing, the game makes new land.
+        if (!c || (!c.any && c.below)) continue;
         for (const n of c.unknown) unknown.set(n, (unknown.get(n) || 0) + 1);
         const lit = L.light(c.blocks, c.liquid);
         // Block entities carry world positions; the world has moved.

@@ -24,13 +24,13 @@ const file = (path, bytes) => ({ path, read: async () => new Uint8Array(bytes) }
 const S = N.Str, layer = (block, height) => N.C({ block: S('minecraft:' + block), height: N.I(height) });
 const flatGen = layers => N.C({ 'minecraft:overworld': N.C({ type: S('minecraft:overworld'), generator: N.C({ type: S('minecraft:flat'), settings: N.C({ biome: S('minecraft:desert'), layers: N.List(10, layers) }) }) }) });
 // A small Java world with ground from "low" up, and a gold block standing on it.
-function java({ low = 0, version = 1343, data = {}, more = [], ground = ['bedrock', 'dirt', 'dirt', 'grass_block'], upgraded = false }) {
+function java({ low = 0, version = 1343, data = {}, more = [], ground = ['bedrock', 'dirt', 'dirt', 'grass_block'], cleared = null }) {
   const names = ['air', ...new Set(ground), 'gold_block'], idx = Array(4096).fill(0);
   ground.forEach((g, y) => { for (let i = 0; i < 256; i++) idx[y * 256 + i] = names.indexOf(g); });
   idx[ground.length * 256] = names.indexOf('gold_block');
   const longs = { t: 12, v: Array.from({ length: 256 }, (_, i) => BigInt.asIntN(64, idx.slice(i * 16, i * 16 + 16).reduce((s, v, k) => s | (BigInt(v) << BigInt(k * 4)), 0n))) };
   const chunk = (x, z) => {
-    const pal = N.List(10, names.map(n => N.C({ Name: S('minecraft:' + n) }))), Y = N.B(low >> 4);
+    const pal = N.List(10, (cleared === `${x},${z}` ? names.map(() => 'air') : names).map(n => N.C({ Name: S('minecraft:' + n) }))), Y = N.B(low >> 4);
     const chest = N.C({ id: S('minecraft:chest'), x: N.I(x * 16 + 1), y: N.I(low + ground.length), z: N.I(z * 16), Items: N.List(10, []) });
     const pig = N.C({ id: S('minecraft:pig'), Pos: N.List(6, [N.D(x * 16 + 5), N.D(low + ground.length), N.D(z * 16 + 5)]) });
     return version >= 2860
@@ -72,6 +72,19 @@ test('since 26.1 the kind of world is in a file of its own', async () => {
   const src = await java({ more });
   assert.equal(src.seed, '4');
   assert.deepEqual(src.flat, { layers: [[7, 1], [2, 1]], biome: 2 });
+});
+test('a chunk that was cleared to air stays empty, so the game makes no land there', async () => {
+  for (const version of [1631, 2586]) {
+    const { back, world } = await onPS4(await java({ version, data: old('flat', ''), cleared: '1,0' }));
+    assert.equal(world.count(0), 4);
+    assert.ok(world.rawChunks().some(c => c.dim === 0 && c.x === 1 && c.z === 0));
+    for (const y of [0, 3, 4]) assert.equal(world.get(0, 25, y, 9).id, 0);
+    assert.deepEqual(column(world), [7, 3, 3, 2, 0]);
+    assert.deepEqual(world.selfCheck(), { bad: 0, chunks: 4 });
+    const again = await A.convert(back, 'java');
+    assert.equal(again.chunks, 4);
+    assert.equal((await onPS4(await A.open(new Blob([again.bytes])))).world.count(0), 4);
+  }
 });
 test('a normal Java world stays a normal world', async () => {
   const { tag } = await onPS4(await java({ data: old('default', '') }));

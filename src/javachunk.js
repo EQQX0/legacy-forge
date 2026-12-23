@@ -186,7 +186,7 @@
   // ---- A chunk ----
   // Whether the game had not finished making this one. It makes such a chunk anew, so what is in it is not part of the world yet.
   const unfinished = tag => /^(minecraft:)?(empty|structure_starts|structure_references|noise_biomes|biomes|noise|surface|carvers|liquid_carvers|terrain)$/.test((tag.Level || tag).Status || (tag.Level || tag).status || '');
-  // tag: the chunk's NBT as javaworld.nbt reads it. Returns { x, z, blocks, liquid, biomes, tiles, unknown } or null for a chunk with nothing in it.
+  // tag: the chunk's NBT as javaworld.nbt reads it. Returns { x, z, blocks, liquid, biomes, tiles, unknown, any: whether it has blocks, below: whether some are under 0 } or null for one that is not finished.
   function decode(tag, { dim = 0, minY = null } = {}) {
     const B = PSE.javablocks, level = tag.Level || tag;
     if (unfinished(tag)) return null;
@@ -273,7 +273,7 @@
       const c = tileFor(name, props, pos);
       if (c) tiles.push(c);
     }
-    return { x, z, blocks, liquid, biomes, tiles, unknown, any };
+    return { x, z, blocks, liquid, biomes, tiles, unknown, any, below: lowest < 0 };
   }
   PSE.javachunk = { decode, unfinished, item, tile, tileFor, plainText, biomeNamed, bitsFor, reader };
 })();
