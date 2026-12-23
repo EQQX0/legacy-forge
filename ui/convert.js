@@ -52,6 +52,7 @@
     }
     return out;
   }
+  UI.filesIn = filesIn;
   // The file window cannot offer folders and files at once, so a folder comes in by being dropped.
   async function take(data) {
     // Both have to be read before the first await: the browser empties the drop after that.

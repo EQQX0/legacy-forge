@@ -134,7 +134,8 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     for (const v of views.values()) v.drop();
     views.clear(); PSE.mesh.forget();
   };
-  // opts, for anything other than the Map tab: slot names the view, owner and key say when it has to be rebuilt, cam and dist place the camera.
+  // opts, for anything other than the Map tab: slot names the view, owner and key say when it has to be rebuilt, cam and dist place the camera,
+  // lid is the height it is shown up to and flat() goes back to the map.
   // The spot a view is looking at, as [x, z], or null when it is not up.
   // Whether the one 3D view of the world fills the screen.
   UI.wake3d = () => { const v = views.get('map'); v?.bar(); v?.wake(); };
@@ -144,7 +145,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
   // How high the blocks of this world are shown (see UI.lid). Only the opened save has a limit, not a building on its own.
   const lidOf = (world, dim) => (world && world === PSE.ui.state?.blocks?.world ? UI.lid(dim) : 255);
   UI.world3d = (world, dim, start, opts = {}) => {
-    const max = lidOf(world, dim);
+    const max = opts.lid ?? lidOf(world, dim);
     if (max < 255) { opts = { ...opts, owner: world, key: world.stamp() + '^' + max }; world = world.preview(dim, ...ALL, { max }); }
     const slot = opts.slot || 'map', owner = opts.owner || world, home = { ...START, dist: opts.dist || START.dist };
     const key = dim + ':' + (opts.key ?? world.stamp());
@@ -188,7 +189,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     distanceBox.onchange = () => { distance = distanceBox.value; save('view3d-distance', distance); retune(); };
     const el = h('div', { className: 'w3' }, stage,
       h('div', { className: 'row w3-bar' }, fullBtn,
-        h('button', { type: 'button', onclick: () => UI.flatMap() }, 'Top view'), status),
+        h('button', { type: 'button', onclick: () => (opts.flat || UI.flatMap)() }, 'Top view'), status),
       h('div', { className: 'row w3-tune' }, UI.field('Render distance', distanceBox)),
       tools ? h('details', { className: 'w3-help' }, h('summary', {}, 'Shortcuts'), h('dl', {}, SHORTCUTS.flatMap(([key, text]) => [h('dt', {}, key), h('dd', {}, text)]))) : null);
     // The knobs and arrows on the box, drawn over the picture.

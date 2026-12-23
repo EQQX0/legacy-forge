@@ -533,7 +533,11 @@ input[type=range]::-moz-range-thumb{width:10px;height:24px;border-radius:0;backg
 .world-cards{align-items:start}
 @media(max-width:1450px){body:not(.home) nav a{padding:6px 7px;font-size:14px;gap:5px}body:not(.home) .top{gap:8px;padding-left:10px;padding-right:10px}body:not(.home) .actions button,body:not(.home) .actions .btn{padding-left:10px;padding-right:10px}}
 body.alone main{width:min(760px,calc(100% - 32px))}
+body.alone.wide main{width:calc(100% - 32px);max-width:none}
 body.alone .brand span{display:inline}
+.j-go{margin-top:12px}
+.j-go label.f{flex:0 1 150px}
+.j-size{margin:0;font-weight:700}
 @media(max-width:1500px){body:not(.home) nav a[href="#start"]{display:none}body:not(.home) nav a img{width:20px;height:20px}body:not(.home) .brand img{width:40px;height:40px}}
 
 /* Buttons that sit side by side share one width and one height. */

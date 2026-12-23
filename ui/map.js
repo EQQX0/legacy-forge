@@ -29,38 +29,36 @@
   }
   // Both maps leave out what is above this height, so a roof such as the Nether's does not cover the world. 255 leaves out nothing.
   // The control at its top leaves out nothing either: a save can have blocks on top of the roof.
-  UI.lid = dim => {
-    const b = S.blocks;
+  // b: the world and what is remembered with it, { world, pictures }. The open save, unless another page shows a world of its own.
+  UI.lid = (dim, b = S.blocks) => {
     if (!b) return 255;
     const v = (b.lids ||= {})[dim] ??= b.world.under(dim);
     return v >= (b.highs?.[dim] ?? 255) ? 255 : v;
   };
-  // The control for it. A world with a roof is 128 blocks high, any other 256.
-  UI.lidField = dim => {
-    const b = S.blocks;
+  // The control for it. A world with a roof is 128 blocks high, any other 256. With b.offset it counts in the heights of the world that is shown.
+  UI.lidField = (dim, b = S.blocks) => {
     if (!b?.world.count(dim)) return null;
-    UI.lid(dim);
-    const high = (b.highs ||= {})[dim] ??= b.lids[dim] === 255 ? 255 : 127;
-    const box = h('input', { type: 'number', min: 1, max: high, step: 1, value: S.blocks.lids[dim] });
+    UI.lid(dim, b);
+    const high = (b.highs ||= {})[dim] ??= b.lids[dim] === 255 ? 255 : 127, up = b.offset?.[1] || 0;
+    const box = h('input', { type: 'number', min: 1 + up, max: high + up, step: 1, value: b.lids[dim] + up });
     const field = UI.slide(box, high, 'Hide above height'), el = h('div', { className: 'f wm-lid' }, 'Hide above', field);
     let timer = 0;
     field.addEventListener('change', e => {
-      const v = Math.max(1, Math.min(high, Math.round(+box.value) || S.blocks.lids[dim])), which = e.target.type;
+      const v = Math.max(1, Math.min(high, box.value === '' ? b.lids[dim] : Math.round(+box.value) - up)), which = e.target.type;
       clearTimeout(timer);
       // Held arrow keys send many changes: the maps are drawn again after the last one.
       timer = setTimeout(() => {
-        if (!el.isConnected || v === S.blocks?.lids[dim]) return;
-        S.blocks.lids[dim] = v; UI.render();
+        if (!el.isConnected || v === b.lids[dim]) return;
+        b.lids[dim] = v; UI.render();
         document.querySelector(`.wm-lid input[type=${which}]`)?.focus();
       }, 200);
     });
     return el;
   };
   // The terrain picture for one dimension, one pixel per block. Both flat maps draw it, and it is made again only when the blocks have changed.
-  UI.mapPicture = dim => {
-    const b = S.blocks;
+  UI.mapPicture = (dim, b = S.blocks) => {
     if (!b || !b.world.count(dim)) return null;
-    const lid = UI.lid(dim), stamp = b.world.stamp() + ':' + PSE.mappaint.version() + ':' + lid;
+    const lid = UI.lid(dim, b), stamp = b.world.stamp() + ':' + PSE.mappaint.version() + ':' + lid;
     if (b.pictures[dim]?.stamp === stamp) return b.pictures[dim];
     const map = PSE.mappaint.paint([...b.world.columns(dim, PSE.mappaint.hides, lid)]), { x, z, w, tops } = map;
     const cv = h('canvas', { className: 'wm-terrain', width: w, height: map.h });
@@ -68,7 +66,7 @@
     map.pixels = null; // the canvas holds them now
     // The height of the highest block in a column, or -1 where there is none.
     const top = (px, pz) => (px >= x && pz >= z && px < x + w && pz < z + map.h ? tops[(pz - z) * w + px - x] : -1);
-    return (b.pictures[dim] = { stamp, dim, cv, x, z, map, top, made: [...b.world.places(dim)].filter(p => p[2]).length, tiles: new Map() });
+    return (b.pictures[dim] = { stamp, dim, world: b.world, cv, x, z, map, top, made: [...b.world.places(dim)].filter(p => p[2]).length, tiles: new Map() });
   };
   // Close up, the chunks in view are drawn with their textures over the plain picture, a few at a time so that moving stays smooth.
   // g is a canvas of the given size, with "scale" of its pixels to a block and the block v.x, v.z in its middle. Says whether some are still to be made.
@@ -84,7 +82,7 @@
       let tile = pic.tiles.get(key);
       if (!tile) {
         if (made && performance.now() - from > 12) { waiting = true; continue; }
-        const pixels = PSE.mappaint.detail(pic.map, cx, cz, (x, y, z) => S.blocks.world.get(pic.dim, x, y, z));
+        const pixels = PSE.mappaint.detail(pic.map, cx, cz, (x, y, z) => pic.world.get(pic.dim, x, y, z));
         tile = h('canvas', { width: 256, height: 256 });
         tile.getContext('2d').putImageData(new ImageData(pixels, 256, 256), 0, 0);
         made++;

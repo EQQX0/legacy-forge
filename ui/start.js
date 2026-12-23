@@ -9,6 +9,7 @@
     ['filled_map', 'Put a picture on a map', 'maps'],
     ['clock', 'Change time and weather', 'world'],
     ['ender_pearl', 'Convert a world', 'convert'],
+    ['grass', 'Export from Java', 'java'],
   ];
   function start() {
     return h('div', {}, h('h1', {}, 'What do you want to do?'),

@@ -91,6 +91,7 @@
   const SLOTS = 18;
   const useBuild = i => { const b = M.builds[i] || {}; Object.assign(M, { build: i, s: b.s || null, file: b.file || '', from: b.from || null }); if (!b.s) M.at = null; };
   const addBuild = (s, file, from = null) => { if (M.builds.length >= SLOTS) { UI.toast(`There is room for ${SLOTS} buildings. Delete one first.`); return false; } M.builds.push({ s, file, from }); M.at = null; useBuild(M.builds.length - 1); return true; };
+  UI.addBuild = addBuild;
   const dropBuild = () => { M.builds.splice(M.build, 1); useBuild(Math.max(0, Math.min(M.build, M.builds.length - 1))); };
   const turnBuild = n => { while (n--) M.s = F.rotate(M.s); M.builds[M.build].s = M.s; };
   const num = v => v.toLocaleString('en-US');

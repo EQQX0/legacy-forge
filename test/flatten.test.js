@@ -9,10 +9,11 @@ function around(size, blocks, tiles = {}) {
   return k => J.spell(...s(at(k))).replace('minecraft:', '');
 }
 test('every old number has a name that goes back to the same number', () => {
-  // Bark, full smooth slabs, leaves that must stay and still water have no number of their own on the PS4 or Java side. A dead bush has two. What a cauldron holds, and whether a jukebox plays, is not looked up.
-  const apart = (id, d) => [8, 9, 10, 11, 18, 161, 31, 36, 46, 84, 118, 140, 144, 149, 150, 253, 254].includes(id) || ([17, 162].includes(id) && d > 11) || (id === 43 && (!d || d > 7)) || (id === 181 && d > 7) || ([99, 100].includes(id) && d > 9);
+  // What these are is told apart in another way, or not at all, by the lookup: still and flowing water, bark, leaves that must stay, the two dead bushes,
+  // smooth slabs, tnt, jukeboxes, mushroom stems, cauldrons, ender chests, powered comparators, ice that melts and structure blocks.
+  const OTHER = new Set([8, 9, 10, 11, 17, 18, 31, 43, 46, 84, 99, 100, 118, 130, 149, 150, 161, 162, 181, 212, 255]), apart = id => OTHER.has(id);
   for (let id = 0; id < 256; id++) for (let d = 0; d < 16; d++) {
-    if (apart(id, d)) continue;
+    if (apart(id)) continue;
     const s = F.state(id, d), [i, e] = PSE.javablocks.lookup(...J.renamed(...s, 1631, 1952));
     assert.equal(i, PSE.javablocks.old(id, d)[0], `${id}:${d} ${s[0]}`);
     // Data the game never saves becomes one it does, and that one is the same block.

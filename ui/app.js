@@ -169,7 +169,8 @@
       h('div', { className: 'hotbar', 'aria-hidden': 'true' }, shown.map(id => h('span', {}, UI.icon(id)))),
       h('div', { className: 'go' },
         h('button', { type: 'button', className: 'primary', onclick: () => input.click() }, 'Open my save'),
-        h('a', { className: 'btn', href: '#convert' }, 'Convert a world')),
+        h('a', { className: 'btn', href: '#convert' }, 'Convert a world'),
+        h('a', { className: 'btn', href: '#java' }, 'Export from Java')),
       h('label', { className: 'check' },
         h('input', { type: 'checkbox', role: 'switch', checked: backupOnOpen, onchange: e => remember.set(backupOnOpen = e.target.checked) }),
         'Download a backup when I open it'),
@@ -216,17 +217,19 @@
   const brand = document.querySelector('.brand'), brandText = h('span', {}, 'Legacy Forge');
   brand.append(UI.icon('grass'), brandText);
   UI.pixel(brandText, 2, '#ffffff');
+  const ALONE = new Set(['convert', 'java']);
   UI.render = () => {
     const open = !!S.session, key = location.hash.slice(1) in UI.pages ? location.hash.slice(1) : 'start';
     // While the 3D view fills the screen it stays, and only takes over what the new page would show in it. The page itself follows once it is left.
     if (open && key === 'map' && UI.full3d()) { UI.late = true; UI.pages.map[1](); UI.wake3d(); return; }
-    // The converter works without a save: a Java world needs no PS4 file.
-    const alone = !open && location.hash === '#convert';
+    // These two work without a save: a Java world needs no PS4 file.
+    const alone = !open && ALONE.has(key);
     nav.hidden = actions.hidden = !open;
     document.body.classList.toggle('home', !open && !alone);
     document.body.classList.toggle('alone', alone);
+    document.body.classList.toggle('wide', alone && key === 'java');
     if (alone) {
-      view.replaceChildren(UI.pages.convert[1]());
+      view.replaceChildren(UI.pages[key][1]());
       const title = view.querySelector('h1');
       if (title) UI.pixel(title, 3, '#3f3f3f');
       view.dataset.page = location.hash;
@@ -267,6 +270,7 @@
     const files = e.dataTransfer.files;
     // On the converter a world is not a save to open: it belongs on the converter itself.
     if (!S.session && location.hash === '#convert') return UI.toast('Drop the world on the converter box.');
+    if (location.hash === '#java') return UI.toast('Drop the world on the Export from Java box.');
     if (!S.session) return load(files);
     if (document.querySelector('dialog[open]') || !files.length) return;
     if (files.length > 1) return UI.toast('Drop one file at a time.');
