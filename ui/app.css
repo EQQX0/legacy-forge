@@ -169,7 +169,7 @@ div.wm-lid{flex:1 1 260px;max-width:420px}
 .wm-tools{margin-top:8px}
 .wm-need{margin-top:8px;display:grid;gap:8px;justify-items:start}
 .wm-need p{margin:0}
-.wm-flags{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}
+.wm-flags{display:grid;grid-template-columns:1fr;gap:0 8px}
 .wm-tp summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer}
 .wm-tp p{margin:0 0 10px}
 .wm-tp button{margin-top:10px}
