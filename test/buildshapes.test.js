@@ -117,3 +117,14 @@ test('the biggest box is built in a few seconds', () => {
   const size = [144, 144, 144], m = P.mask('sphere', size);
   for (const pattern of PATTERNS) { const t = performance.now(); P.build(m, size, mix, { pattern, length: 5, seed: 1 }); assert.ok(performance.now() - t < 5000, pattern); }
 });
+test('a block moved to another place in the mix takes its percentage along, and the gradient follows the new order', () => {
+  const S = PSE.shapes, a = { id: 1, data: 0, pct: 20 }, b = { id: 4, data: 0, pct: 30 }, c = { id: 13, data: 0, pct: 50 }, mix = [a, b, c];
+  assert.deepEqual(S.moved(mix, 0, 2), [b, c, a]);
+  assert.deepEqual(S.moved(mix, 2, 0), [c, a, b]);
+  assert.deepEqual(S.moved(mix, 0, 8), [b, c, a], 'an empty place is the end');
+  assert.deepEqual(S.moved(mix, 1, 1), mix);
+  assert.deepEqual(mix, [a, b, c], 'the old list stays as it was');
+  const ends = list => { const out = S.build(new Uint8Array(4 * 40 * 4).fill(1), [4, 40, 4], list, { pattern: 'gradient' }); return [out.blocks[0], out.blocks[out.blocks.length - 1]]; };
+  assert.deepEqual(ends(mix), [1, 13]);
+  assert.deepEqual(ends(S.moved(mix, 0, 2)), [4, 1]);
+});

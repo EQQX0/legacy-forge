@@ -362,7 +362,8 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     const regrab = () => { cv.focus({ preventScroll: true }); if (resume) { resume = false; grab(); } };
     const inventory = () => { if (live.edit.stock) return live.edit.stock(); const slot = tools.querySelector('.slot[aria-current=true]'); if (!slot) return; resume = locked(); if (resume) document.exitPointerLock(); slot.click(); };
     const bar = () => {
-      if (!tools || !full()) return;
+      // A slot that is being dragged has to stay, or the drag ends there.
+      if (!tools || !full() || UI.sorting()) return;
       tools.replaceChildren(...live.edit.bar(regrab));
       keyText.textContent = (live.edit.keys || '') + KEYS;
       if (live.edit.panel && live.edit.panel.parentNode !== side) side.replaceChildren(live.edit.modes, live.edit.panel);

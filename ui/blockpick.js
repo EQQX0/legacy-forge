@@ -109,10 +109,11 @@
     const count = amount && h('input', { type: 'number', min: 1, max: 127, value: amount });
     const heads = tabs.map((t, i) => { const el = h('button', { type: 'button', 'aria-label': t.text, onclick: () => { tab = i; search.value = ''; list(); } }, t.icon()); UI.nameTip(el, t.text); return el; });
     const finish = b => { picked = b; d.close(); };
-    // What is chosen, in slots like the hotbar's. A press on one takes it out.
+    const reorder = (from, to, keys) => { picks.splice(0, picks.length, ...PSE.shapes.moved(picks, from, to)); showBar(); if (keys) bar.children[to].focus(); };
+    // What is chosen, in slots like the hotbar's. A press on one takes it out, and dragging one changes the order.
     const showBar = () => {
-      const full = picks.map(b => { const el = h('button', { type: 'button', className: slotClass(b), 'aria-label': 'Remove ' + b.name, onclick: () => press(b) }, icon(b)); tip(el, b); return el; });
-      bar.replaceChildren(...full, ...Array.from({ length: Math.max(0, Math.min(9, many.most) - full.length) }, () => h('span', { className: 'slot', 'aria-hidden': 'true' })));
+      const full = picks.map((b, i) => { const el = h('button', { type: 'button', className: slotClass(b), 'aria-label': 'Remove ' + b.name, onclick: () => press(b) }, icon(b)); tip(el, b); return UI.sortSlot(el, i, picks.length, picks, reorder); });
+      bar.replaceChildren(...full, ...Array.from({ length: Math.max(0, Math.min(9, many.most) - full.length) }, (_, i) => UI.sortSlot(h('span', { className: 'slot', 'aria-hidden': 'true' }), full.length + i, full.length, picks, reorder)));
       ok.disabled = !picks.length; ok.textContent = picks.length > 1 ? `Done (${picks.length})` : 'Done';
     };
     const press = b => {

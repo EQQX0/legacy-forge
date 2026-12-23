@@ -213,5 +213,7 @@
     for (const b of [...out].sort((a, c) => c.rest - a.rest)) if (left-- > 0) b.pct++;
     return out.filter(b => b.pct).map(({ id, data: d, pct }) => ({ id, data: d, pct }));
   }
-  PSE.shapes = { mask, build, shares };
+  // The list with one thing taken to another place; what is between makes room. Past the end is the end.
+  const moved = (list, from, to) => { const out = [...list], [one] = out.splice(from, 1); out.splice(to, 0, one); return out; };
+  PSE.shapes = { mask, build, shares, moved };
 })();

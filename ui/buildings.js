@@ -596,6 +596,14 @@
       after('Redid the last block change');
     };
     // Full screen has the whole panel at its side, and along the bottom the blocks in use, as the hotbar has them. "back" hands the keyboard to the 3D view again.
+    // The order is the order of a gradient. What was in hand stays in hand.
+    const reorder = (from, to, keys) => {
+      const held = M.mix[M.slot];
+      M.mix = PSE.shapes.moved(M.mix, from, to);
+      if (held) M.slot = M.mix.indexOf(held);
+      refresh(); UI.wake3d();
+      if (keys) document.querySelector('.w3-hotbar')?.children[to]?.focus();
+    };
     const hotbar = back => {
       const mix = M.mix, slots = slotCount(), c = corners(), held = mix[M.slot];
       const open = async from => { await UI.chooseBlocks(wholeMix(), from); back(); };
@@ -605,7 +613,7 @@
           const el = h('button', { type: 'button', className: UI.slotClass(x), 'aria-current': String(i === M.slot), 'aria-label': x ? `Block ${i + 1}: ${name}${lone(x) ? '' : `, ${x.pct}%`}` : `Block ${i + 1}: empty`, onclick: () => { M.slot = i; open(b); } },
             x ? UI.blockIcon(b) : null, x && !lone(x) && solids().length > 1 ? h('span', { className: 'w3-pct' }, Math.round(x.pct) + '%') : null);
           UI.nameTip(el, name || 'Add blocks');
-          return el;
+          return UI.sortSlot(el, i, mix.length, M, reorder);
         }))];
     };
     // The block that was pointed at becomes the one to build with.

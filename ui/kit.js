@@ -449,8 +449,28 @@
     el.addEventListener('focus', () => { if (el.matches(':focus-visible')) show(); });
     el.addEventListener('pointerleave', hideTip); el.addEventListener('blur', hideTip);
   };
+  // A slot in a bar whose order can be changed: drag it onto another, or Shift and an arrow key. count is how many slots are filled, bar is what tells one bar from another.
+  let sorting = null;
+  UI.sorting = () => !!sorting;
+  UI.sortSlot = (el, i, count, bar, move) => {
+    const to = Math.min(i, count - 1), off = () => el.classList.remove('to-left', 'to-right'), here = () => sorting?.bar === bar && sorting.i !== to;
+    el.ondragover = e => { if (!here()) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; el.classList.add(to < sorting.i || i >= count ? 'to-left' : 'to-right'); };
+    el.ondragleave = off;
+    el.ondrop = e => { off(); if (!here()) return; e.preventDefault(); const from = sorting.i; sorting = null; move(from, to); };
+    if (i >= count) return el;
+    el.draggable = count > 1;
+    el.ondragstart = e => { hideTip(); sorting = { bar, i }; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)); };
+    el.ondragend = () => { sorting = null; UI.wake3d?.(); };
+    el.addEventListener('keydown', e => {
+      const next = i + ({ ArrowLeft: -1, ArrowRight: 1 }[e.key] || 0);
+      if (!e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || next === i) return;
+      e.preventDefault(); e.stopPropagation();
+      if (next >= 0 && next < count) move(i, next, true);
+    });
+    return el;
+  };
   // The game's own tooltip, with just a name in it.
-  UI.nameTip = (el, name) => tipOn(el, () => { hideTip(); tip.replaceChildren(h('div', { className: 't-name' }, name)); putTip(el); });
+  UI.nameTip = (el, name) => tipOn(el, () => { hideTip(); if (sorting) return; tip.replaceChildren(h('div', { className: 't-name' }, name)); putTip(el); });
   // The same with everything there is to say about an item. get gives the item, or null for none.
   UI.itemTip = (el, get) => { tipOn(el, () => { const it = get(); if (it) showTip(el, it); }); return el; };
   addEventListener('scroll', hideTip, true);
