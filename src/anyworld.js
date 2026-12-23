@@ -16,7 +16,8 @@
   };
   const fromLevel = files => {
     const L = levelOf(files);
-    return { name: L.LevelName || '', spawn: [L.SpawnX | 0, L.SpawnY || 64, L.SpawnZ | 0], seed: L.RandomSeed || '0', size: L.XZSize || 54, hell: L.HellScale || 3 };
+    return { name: L.LevelName || '', spawn: [L.SpawnX | 0, L.SpawnY || 64, L.SpawnZ | 0], seed: L.RandomSeed || '0', size: L.XZSize || 54, hell: L.HellScale || 3, flat: L.generatorName === 'flat',
+      play: { mode: L.GameType ?? 1, difficulty: L.Difficulty ?? 2, time: L.Time ?? 0, day: L.DayTime ?? 1000 } };
   };
   async function openPS4(main, blocks) {
     const archive = await PSE.archive.open(main), files = new Map(archive.names().map(n => [n, archive.get(n)]));
@@ -199,6 +200,9 @@
     let gone = { carried: null, others: 0 }, crowded = 0;
     const world = { chunks: r.chunks, spawn: r.spawn, name: src.name || 'World', seed: src.seed, maps: r.maps, frames: r.frames, mobs: r.mobs, onStray, pets: src.kind === 'java', onLost: () => { crowded++; }, onProgress: step };
     if (JAVA[to]) {
+      // The name in a PS4 save's level file is always "world". The one people see is beside it.
+      if (src.shell?.name) world.name = src.shell.name;
+      world.play = src.play; world.flat = src.flat;
       // From Java to Java everyone else has an id that still means them.
       const others = src.kind === 'java' ? src.world.people.map(o => ({ id: o.id, tag: PSE.carry.toJava(standing(PSE.carry.fromJava(o.tag, o.id), r.chunks), JAVA[to], r.spawn, lost) })) : [];
       if (there) { world.player = PSE.carry.toJava(there, JAVA[to], r.spawn, lost); gone.carried = { name: p.name, chests: 0 }; }

@@ -17,6 +17,28 @@ test('a PS4 chunk written as Java 1.12 reads back as the same blocks, through th
   assert.ok(same / total > 0.99, `${same}/${total}`);
 });
 
+test('blocks Java 1.12 lacks become the nearest one, and what stood in water leaves water', () => {
+  const hold = { x: 0, z: 0, blocks: new Uint16Array(65536), sky: new Uint8Array(65536), light: new Uint8Array(65536), heights: new Uint8Array(256), biomes: new Uint8Array(256) };
+  const WET = 0x800, rows = [[WET, 0, 9, 0], [WET | 9, 0, 9, 0], [WET | 258, 6, 9, 0], [WET | 270, 0, 9, 0], [WET | 263, 2, 9, 0], [263, 2, 0, 0], [WET | 44, 3, 44, 3], [WET | 54, 2, 54, 2], [WET | 312, 11, 44, 11],
+    [274, 13, 96, 13], [298, 8, 162, 8], [313, 9, 17, 13], [331, 7, 156, 7], [349, 1, 89, 0], [349, 0, 50, 5], [361, 4, 213, 0], [259, 3, 251, 14], [343, 3, 68, 3], [999, 0, 1, 0]];
+  rows.forEach(([id, d], i) => { hold.blocks[i] = (id << 4) | d; });
+  const orig = PSE.legacychunk.decode; PSE.legacychunk.decode = () => hold;
+  try {
+    const at = (v, i) => { const s = PSE.javawrite.chunkTag(new Uint8Array(0), v).tag.v.Level.v.Sections.v[0].v; return [s.Blocks.v[i], (s.Data.v[i >> 1] >> (i & 1 ? 4 : 0)) & 15]; };
+    rows.forEach(([id, d, want, data], i) => assert.deepEqual(at('1.12', i), [want, data], `${id & 0x7ff}:${d}`));
+    assert.deepEqual(at('1.7', 16), [35, 14]); assert.deepEqual(at('1.7', 15), [89, 0]);
+    assert.deepEqual(at('1.7', 11), [17, 13]);
+  } finally { PSE.legacychunk.decode = orig; }
+});
+
+test('a Java world keeps its name, mode, difficulty and time, in a folder of its own', async () => {
+  const files = await PSE.javawrite.build({ chunks: {}, name: 'My: <map>?', play: { mode: 2, difficulty: 0, time: '2670437', day: '6000' }, flat: true });
+  assert.deepEqual(files.map(f => f.name), ['My map converted/level.dat']);
+  const D = PSE.nbt.read(new Uint8Array(zlib.gunzipSync(files[0].bytes))).tag.v.Data.v, get = k => String(D[k].v);
+  assert.deepEqual(['LevelName', 'GameType', 'Difficulty', 'Time', 'DayTime', 'generatorName'].map(get), ['My: <map>?', '2', '0', '2670437', '6000', 'flat']);
+  for (const [name, want] of [['CON', 'CON world'], ['..', 'World'], ['', 'World'], ['\u00a7aIsland', 'Island']]) assert.equal((await PSE.javawrite.build({ chunks: {}, name }))[0].name, want + ' converted/level.dat');
+});
+
 test('older Java targets turn blocks they lack into stone and drop the data version', async () => {
   const W = PSE.javawrite;
   assert.ok(W.HAS['1.12'](255) && W.HAS['1.8'](197) && !W.HAS['1.8'](198));
@@ -31,12 +53,12 @@ test('older Java targets turn blocks they lack into stone and drop the data vers
     assert.deepEqual([t7.Blocks.v[0], t7.Blocks.v[1], t7.Data.v[0]], [1, 35, 5 << 4]);
     assert.equal(t12.Blocks.v[0], 169);
   } finally { PSE.legacychunk.decode = orig; }
-  const files = await W.build({ chunks: {}, version: '1.7' }), lv = files.find(f => f.name === 'World/level.dat');
+  const files = await W.build({ chunks: {}, version: '1.7' }), lv = files.find(f => f.name === 'World converted/level.dat');
   assert.ok(lv);
   const text = require('zlib').gunzipSync(Buffer.from(lv.bytes)).toString('latin1');
   assert.ok(!text.includes('DataVersion'));
   for (const [v, n] of [['1.9', 169], ['1.10', 510], ['1.11', 922]]) {
-    const f = (await W.build({ chunks: {}, version: v })).find(x => x.name === 'World/level.dat');
+    const f = (await W.build({ chunks: {}, version: v })).find(x => x.name === 'World converted/level.dat');
     assert.ok(require('zlib').gunzipSync(Buffer.from(f.bytes)).includes(Buffer.from([0, 0, n >> 8, n & 255])));
   }
   assert.ok((await W.build({ chunks: {}, version: '1.12' })).some(f => require('zlib').gunzipSync(Buffer.from(f.bytes)).toString('latin1').includes('DataVersion')));
