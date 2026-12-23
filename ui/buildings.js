@@ -422,18 +422,10 @@
         h('div', { className: 'b-pair' }, M.hollow && amount('Thickness', 'thick', 16), M.shape === 'cylinder' && choice('Direction', WAYS, 'dir')),
       M.hollow && tick('Empty the inside', 'empty', soon), tick('Preview', 'preview', soon));
 
-      // The first box picks the block; a second one appears for those that come in kinds.
-      const groups = [{ name: 'Air', variants: [{ id: 0, data: 0, name: 'Air' }] }, ...B.families], keyOf = x => value(x.id, x.data);
-      const blockChoice = (now, title, set) => {
-        const current = keyOf(now), family = groups.find(f => f.variants.some(x => keyOf(x) === current)) || groups[0];
-        const pick = key => { const [id, data] = key.split(':').map(Number); set({ id, data }); refresh(); };
-        const block = UI.blockPick(title, groups.map(f => ({ id: f.name, name: f.name, tile: keyOf(f.variants[0]) })), family.name, id => {
-          const picked = groups.find(f => f.name === id);
-          pick(picked ? keyOf(picked.variants[0]) : id);
-        }, B.list.map(x => ({ id: keyOf(x), name: x.name })), '');
-        const variant = family.variants.length > 1 ? UI.blockPick(title + ' variant', family.variants.map(x => ({ id: keyOf(x), name: x.name })), current, pick, [], '') : null;
-        return [block.el, variant?.el];
-      };
+      const keyOf = x => value(x.id, x.data);
+      // Blocks without kinds are in the list under one number, whichever way they are turned.
+      const listed = x => (x.id && B.kind(x.id, x.data) == null ? { id: x.id, data: B.list.find(o => o.id === x.id)?.data ?? 0 } : x);
+      const blockChoice = (now, title, set) => UI.blockPick(title, listed(now), to => { set(to); refresh(); });
       const mix = M.mix, many = mix.length > 1;
       const total = h('span', { role: 'status' }), fix = button('Make it 100%', () => { even(mix); refresh(); });
       const sum = () => { const n = Math.round(mix.reduce((t, x) => t + x.pct, 0) * 10) / 10; total.textContent = `Total ${n}%`; fix.hidden = n === 100; };

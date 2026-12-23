@@ -391,31 +391,6 @@
       cursor.style.width = cursor.style.height = `${Math.max(8, v.s)}px`;
     };
     const stage = h('div', { className: 'wm-stage', role: 'application', 'aria-label': 'World map seen from above. Drag to look around.' }, world);
-    // Rulers along the top and left edges, in blocks. The step grows as the map is zoomed out.
-    const rulers = h('canvas', { className: 'wm-rulers', 'aria-hidden': 'true' });
-    const ruler = () => {
-      const w = stage.clientWidth, high = stage.clientHeight, T = 20;
-      if (!w || !high) return;
-      const dpr = devicePixelRatio, W2 = Math.round(w * dpr), H2 = Math.round(high * dpr), g = rulers.getContext('2d');
-      if (rulers.width !== W2 || rulers.height !== H2) { rulers.width = W2; rulers.height = H2; }
-      g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      g.clearRect(0, 0, w, high);
-      g.fillStyle = 'rgba(20,22,28,.86)'; g.fillRect(0, 0, w, T); g.fillRect(0, T, T, high - T);
-      const step = [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048].find(n => n * v.s >= 70) || 4096, minor = step >= 16 ? step / 4 : step;
-      g.font = '12px system-ui, sans-serif';
-      const axis = (len, center, upright) => {
-        const mid = len / 2;
-        for (let n = Math.floor((center - mid / v.s) / minor) * minor; n <= center + mid / v.s; n += minor) {
-          const p = Math.round(mid + (n - center) * v.s), major = n % step === 0, long = major ? 10 : 5;
-          if (p < T) continue;
-          g.fillStyle = major ? '#fff' : '#9aa3b8';
-          if (upright) g.fillRect(T - long, p, long, 1); else g.fillRect(p, T - long, 1, long);
-          if (!major) continue;
-          if (upright) { g.save(); g.translate(12, p - 4); g.rotate(-Math.PI / 2); g.fillText(String(n), 0, 0); g.restore(); } else g.fillText(String(n), p + 4, 12);
-        }
-      };
-      axis(w, v.x, false); axis(high, v.z, true);
-    };
     // What the pointer is over: its chunk and block, the top block there and the biome.
     const tip = h('div', { className: 'wm-tip', hidden: true });
     let grid = null, gridOf = '';
@@ -430,10 +405,10 @@
       tip.replaceChildren(...[`Block ${x}, ${z}`, `Chunk ${x >> 4}, ${z >> 4}`, top && `${PSE.blockState.variant(top.id, top.data)}, Y ${top.y}`, state, biome && `Biome: ${biome}`].filter(Boolean).map(text => h('div', {}, text)));
       tip.hidden = false;
       const r = stage.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, w = tip.offsetWidth, high = tip.offsetHeight;
-      tip.style.left = `${px + 16 + w > r.width - 4 ? Math.max(24, px - 16 - w) : px + 16}px`;
-      tip.style.top = `${py + 16 + high > r.height - 4 ? Math.max(24, py - 16 - high) : py + 16}px`;
+      tip.style.left = `${px + 16 + w > r.width - 4 ? Math.max(4, px - 16 - w) : px + 16}px`;
+      tip.style.top = `${py + 16 + high > r.height - 4 ? Math.max(4, py - 16 - high) : py + 16}px`;
     };
-    stage.append(rulers, tip);
+    stage.append(tip);
     // Goes to a block or a chunk and marks it.
     const L3 = (M.locate ||= { mode: 'block', x: '', z: '' });
     const kind = UI.select([{ id: 'block', name: 'Block' }, { id: 'chunk', name: 'Chunk' }], L3.mode);
@@ -476,7 +451,6 @@
       stage.style.backgroundSize = `${g}px ${g}px`;
       stage.style.backgroundPosition = `calc(50% + ${g / 2 - v.x * v.s}px) calc(50% + ${g / 2 - v.z * v.s}px)`;
       outline();
-      ruler();
       textured();
     };
     let again = 0;
@@ -489,7 +463,7 @@
       if (UI.mapDetail(pic, g, v, wide, high, v.s * devicePixelRatio) && !again) again = requestAnimationFrame(() => { again = 0; if (stage.isConnected) textured(); });
     };
     // The page is put together after this runs, and can change size at any time.
-    new ResizeObserver(() => { ruler(); textured(); }).observe(stage);
+    new ResizeObserver(textured).observe(stage);
     const zoom = k => { UI.mapZoom(stage, v, k); draw(); };
 
     let spot = null;

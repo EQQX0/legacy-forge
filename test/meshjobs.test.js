@@ -71,7 +71,9 @@ test('chunks are built nearest first, two jobs to a worker and never one chunk t
   const first = f.made.flatMap(w => w.jobs.map(j => j.origin));
   assert.ok(first.every(([x, , z]) => Math.hypot(x + 1 - 64, z + 1 - 64) <= 24), JSON.stringify(first));
   const seen = new Set();
-  for (let n = 0; n < 200 && f.busy().length; n++) {
+  for (let n = 0; n < 400 && !all(s); n++) {
+    // On a busy computer the world is still being read here.
+    if (!f.busy().length) { await settle(); continue; }
     assert.ok(f.pool.inFlight <= 4);
     const w = f.busy()[0], key = w.jobs[0].origin.join();
     assert.ok(!seen.has(key), 'built twice: ' + key);

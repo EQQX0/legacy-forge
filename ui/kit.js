@@ -111,36 +111,6 @@
     }
     return el;
   };
-  // Choosing a block works like choosing an item, folded into one button until you press it. .choice is what was picked.
-  // extra: choices that only turn up when you search for them.
-  UI.blockPick = (label, options, value, onPick, extra = [], shown = label) => {
-    let chosen = options.find(o => String(o.id) === String(value)) || options[0];
-    const search = h('input', { type: 'search', placeholder: 'stone, glass, wool...', 'aria-label': label + ': search' });
-    const found = h('div', { className: 'picks' });
-    const body = h('div', { className: 'b-pick-body', hidden: true }, search, found);
-    const button = h('button', { type: 'button', className: 'b-pick', 'aria-label': label, 'aria-expanded': 'false', onclick: () => open(body.hidden) });
-    const show = () => button.replaceChildren(UI.blockTile(chosen.tile ?? chosen.id), h('span', {}, chosen.name));
-    const choose = o => { chosen = o; show(); open(false); button.focus(); onPick(o.id); };
-    function list() {
-      const q = search.value.trim().toLowerCase(), match = o => o.name.toLowerCase().includes(q), hits = options.filter(match);
-      if (q) hits.push(...extra.filter(e => match(e) && !hits.some(o => o.name === e.name)));
-      found.replaceChildren(...(hits.length ? hits.map(o => h('button', { type: 'button', 'aria-pressed': String(o === chosen), onclick: () => choose(o) }, UI.blockTile(o.tile ?? o.id), h('span', {}, o.name))) : [h('p', {}, 'No block with that name.')]));
-    }
-    function open(on) {
-      body.hidden = !on; button.setAttribute('aria-expanded', String(on));
-      if (on) { search.value = ''; list(); search.focus(); }
-    }
-    search.oninput = list;
-    search.onkeydown = e => {
-      if (e.key === 'Escape') { open(false); button.focus(); }
-      if (e.key !== 'Enter') return;
-      e.preventDefault();
-      const hit = PSE.blockInfo.find([...options, ...extra], search.value);
-      if (hit) choose(hit); else found.querySelector('button')?.click();
-    };
-    show();
-    return { el: h('div', { className: 'f' }, shown, button, body), get choice() { return chosen.id; } };
-  };
   UI.select = (options, value) => {
     const s = h('select', {}, options.map(o => h('option', { value: o.id }, o.name)));
     if (value != null) {
