@@ -252,7 +252,8 @@
     S.session.edit(text ? `Comment above the teleport block at ${p.join(' ')}` : `Removed the comment above the teleport block at ${p.join(' ')}`, a => {
       const c = E.read(a.get(d.file)), old = found(c);
       if (old) E.remove(c, old.ref);
-      if (text) E.add(c, { id: 'minecraft:area_effect_cloud', pos: at, name: '§f' + text, hologram: true });
+      // The same words keep the color they had.
+      if (text) E.add(c, { id: 'minecraft:area_effect_cloud', pos: at, name: old && UI.plain(old.name) === text ? old.name : '§f' + text, hologram: true });
       a.set(d.file, E.write(c));
     });
   }
@@ -261,6 +262,14 @@
     can: dim => A().has(DIMS.find(d => d.id === dim).file),
     text: (dim, p, tall) => gateTagText(DIMS.find(d => d.id === dim), p, tall),
     set: (dim, p, tall, text, was) => gateTag(DIMS.find(d => d.id === dim), p, tall, text, was),
+    // The comments above these teleport blocks go along to where the blocks went. gates: [[{ pos, tall }, its new place], ...].
+    carry(from, to, gates) {
+      const file = dim => DIMS.find(d => d.id === dim).file, list = A().has(file(from)) ? E.holograms(E.read(A().get(file(from)))).map(e => ({ ...e, id: 'minecraft:area_effect_cloud' })) : [];
+      const spots = gates.map(([g, pos]) => [tagAt(list, g.pos, g.tall)?.pos, tagSpot(pos, g.tall)]).filter(([at]) => at);
+      if (!spots.length) return false;
+      S.session.edit('Teleport comments moved', a => { E.moveHolograms(a, file(from), file(to), spots); });
+      return true;
+    },
   };
   // The colors a hologram can have, for a dropdown.
   const TEXT_COLORS = 'Black,Dark blue,Dark green,Dark aqua,Dark red,Purple,Gold,Gray,Dark gray,Blue,Green,Aqua,Red,Pink,Yellow,White'.split(',').map((name, i) => ({ id: PSE.catalog.colorCodes[i].code, name }));

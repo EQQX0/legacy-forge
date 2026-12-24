@@ -102,7 +102,7 @@
   const addBuild = (s, file, from = null) => { if (M.builds.length >= SLOTS) { UI.toast(`There is room for ${SLOTS} buildings. Delete one first.`, 'bad'); return false; } M.builds.push({ s, file, from }); M.at = null; M.fresh = true; useBuild(M.builds.length - 1); return true; };
   UI.addBuild = addBuild;
   const dropBuild = () => { M.builds.splice(M.build, 1); useBuild(Math.max(0, Math.min(M.build, M.builds.length - 1))); };
-  const turnBuild = n => { while (n--) M.s = F.rotate(M.s); M.builds[M.build].s = M.s; };
+  const turnBuild = n => { if (M.from) M.from.turns = (M.from.turns || 0) + n; while (n--) M.s = F.rotate(M.s); M.builds[M.build].s = M.s; };
   const num = v => v.toLocaleString('en-US');
   const art = { bmp: null, name: '', size: 64, standing: true, s: null, v: 0 };
   function picturePanel(done) {
@@ -403,13 +403,23 @@
         p.outside ? h('p', { className: 'note' }, `${num(p.outside)} blocks would be outside your saved world. Move it, or change Y so it fits between 0 and 255.`) : null,
         h('div', { className: 'row' },
           h('button', { type: 'button', className: 'primary b-go', disabled: !!p.outside, onclick: () => {
-            const from = M.from;
+            const from = M.from, gates = [];
             // The building held here was copied from the world, so it is only good while that stays as it was.
             if (from && from.stamp !== world.stamp()) { dropBuild(); M.at = null; refresh(); return UI.toast('The world has changed. Pick the building again.', 'bad'); }
+            // The whole teleport blocks in it, with where each one goes: a turn brings the far side of Z to the front of X.
+            if (from) for (const t of M.s.tiles) if (/end_gateway/.test(t.v.id?.v)) {
+              let [x, y, z] = [t.v.x.v, t.v.y.v, t.v.z.v], w = M.s.w, l = M.s.l;
+              const to = [M.at[0] + x, M.at[1] + y, M.at[2] + z];
+              // Back to where it was before it was turned.
+              for (let n = (from.turns || 0) % 4; n > 0; n--) { [x, z] = [z, w - 1 - x]; [w, l] = [l, w]; }
+              const was = [from.a[0] + x, from.a[1] + y, from.a[2] + z], g = world.gate(from.dim, ...was);
+              if (g && g.pos.every((v, i) => v === was[i]) && was[1] + g.tall - 1 <= from.b[1]) gates.push([g, to]);
+            }
             try {
               const options = { air: M.air, reach: UI.reach() };
               if (from ? !world.move(from.dim, from.a, from.b, M.dim, M.at, M.s, options) : !world.paste(M.dim, M.at, M.s, options)) return UI.toast('Nothing to place there', 'bad');
             } catch (e) { return UI.toast(e.message, 'bad'); }
+            if (from && UI.gateTag.carry(from.dim, M.dim, gates)) pairs.push([world.lastEdit(), S.session.lastEdit()]);
             if (from) { M.at = null; dropBuild(); return after(`Building moved: ${num(p.placed)} blocks`); }
             built();
             after(`Building placed: ${num(p.placed)} blocks`);
@@ -839,7 +849,8 @@
         return true;
       }
       if (M.mix[M.slot]?.id !== 209 || beside[1] < 0 || beside[1] > 255) return false;
-      openTeleport({ pos: beside, tall: M.tall, to: [null, null, null], note: '', fresh: true }, back);
+      // Text that floats there already becomes its comment, so it is not lost unseen.
+      openTeleport({ pos: beside, tall: M.tall, to: [null, null, null], note: UI.gateTag.text(T.dim, beside, 1), fresh: true }, back);
       return true;
     };
     // One block at a time, as in the game: left breaks the block pointed at, right puts the one in hand against it.

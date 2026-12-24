@@ -253,3 +253,14 @@ test('health comes with the most a mob can have: saved, normal for its kind, or 
   require('../data/catalog');
   assert.deepEqual(PSE.catalog.mobs.filter(m => E.normalHealth(m, 1) == null).map(m => m.slice(10)), ['donkey', 'horse', 'llama', 'mule', 'ender_crystal']);
 });
+test('the text above something goes along when it is moved, also to another world, with its color', () => {
+  const E = PSE.entities, empty = new Uint8Array(4), c = E.read(empty);
+  for (const [name, x] of [['§aHome', 5.5], ['§fStays', 9.5]]) E.setHologram(c, null, { pos: [x, 71, 5.5], name });
+  const files = new Map([['entities.dat', E.write(c)], ['DIM-1entities.dat', empty]]), a = { get: n => files.get(n), has: n => files.has(n), set: (n, b) => files.set(n, b) };
+  const text = n => E.holograms(E.read(a.get(n))).map(h => [h.name, ...h.pos]);
+  assert.equal(E.moveHolograms(a, 'entities.dat', 'entities.dat', [[[5.5, 71, 5.5], [300.5, 80, -40.5]]]), 1);
+  assert.deepEqual(text('entities.dat').sort(), [['§aHome', 300.5, 80, -40.5], ['§fStays', 9.5, 71, 5.5]]);
+  E.moveHolograms(a, 'entities.dat', 'DIM-1entities.dat', [[[300.5, 80, -40.5], [1.5, 60, 2.5]]]);
+  assert.deepEqual([text('entities.dat'), text('DIM-1entities.dat')], [[['§fStays', 9.5, 71, 5.5]], [['§aHome', 1.5, 60, 2.5]]]);
+  assert.equal(E.moveHolograms(a, 'entities.dat', 'entities.dat', [[[1, 1, 1], [2, 2, 2]]]), 0);
+});

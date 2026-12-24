@@ -101,6 +101,18 @@
     else if (!now) remove(c, old.ref);
     else { move(c, old.ref, now.pos); setOptions(old.ref, { name: now.name }); }
   }
+  // Takes holograms along to other places, in the same world or in another. a is the save, spots is [[where one is, where it goes], ...].
+  // Into a world whose file the save does not have they cannot go, and there the text is lost.
+  function moveHolograms(a, from, to, spots) {
+    const c = read(a.get(from)), there = from === to ? c : a.has(to) && read(a.get(to));
+    const found = spots.map(([at, pos]) => [holograms(c).find(e => e.pos.every((n, i) => Math.abs(n - at[i]) < .01)), pos]).filter(([e]) => e);
+    for (const [e] of found) remove(c, e.ref);
+    if (there) for (const [e, pos] of found) { e.ref.v.Pos = N.List(6, pos.map(N.D)); listFor(there, pos).push(e.ref); }
+    if (!found.length) return 0;
+    a.set(from, write(c));
+    if (there && there !== c) a.set(to, write(there));
+    return found.length;
+  }
   function move(c, ref, pos) {
     pos = PSE.limits.pos(pos);
     remove(c, ref);
@@ -179,5 +191,5 @@
     ref: e, raw: e, id: e.v.id?.v || '?', name: e.v.CustomName?.v || '',
     pos: (e.v.Pos?.v || []).map(x => x.v), health: e.v.Health ? Number(e.v.Health.v) : null,
   })));
-  PSE.entities = { normalHealth, holograms, setHologram, read, write, add, remove, move, list, options, setOptions, duplicate, villager, setVillager, gear, setGear, canBaby };
+  PSE.entities = { normalHealth, holograms, setHologram, moveHolograms, read, write, add, remove, move, list, options, setOptions, duplicate, villager, setVillager, gear, setGear, canBaby };
 })();
