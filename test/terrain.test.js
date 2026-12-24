@@ -514,3 +514,23 @@ test('two teleport blocks on top of each other that send to different places sta
   assert.deepEqual([w.gate(0, 5, 200, 7).tall, w.gate(0, 5, 201, 7).pos, w.gate(0, 5, 201, 7).tall], [1, [5, 201, 7], 1]);
   assert.equal(w.teleport(0, [5, 255, 7], [1, 2, 3], 2), false, 'there is nothing over 255');
 });
+test('making a teleport block short undoes in one step, with the light it changed in the chunks beside it', async () => {
+  require('../src/legacychunk.js');
+  const w = await T.open(files()), [cx, cz] = [...w.places(0)].find(([x, z]) => w.get(0, x * 16 - 1, 200, z * 16) && w.get(0, x * 16, 200, z * 16 - 1)), p = [cx * 16, 200, cz * 16];
+  w.teleport(0, p, [1, 2, 3], 2);
+  const bytes = () => [...w.rawChunks()].map(c => Buffer.from(c.raw).toString('base64')).sort().join(), was = bytes();
+  w.teleport(0, p, [1, 2, 3], 1);
+  assert.notEqual(bytes(), was);
+  w.undo();
+  assert.ok(bytes() === was);
+});
+test('a very big fill keeps the light that is stored, so it stays quick, and still sets the heights', async () => {
+  require('../src/legacychunk.js');
+  const L = PSE.legacychunk, w = await T.open(files()), places = [...w.places(0)], xs = places.map(p => p[0]), zs = places.map(p => p[1]);
+  const lights = () => new Map([...w.rawChunks()].filter(c => c.dim === 0).map(c => { const d = L.decode(c.raw); return [c.x + ',' + c.z, d]; })), was = lights();
+  assert.ok(places.length > 400);
+  w.fill(0, [Math.min(...xs) * 16, 230, Math.min(...zs) * 16], [Math.max(...xs) * 16 + 15, 230, Math.max(...zs) * 16 + 15], 1, 0);
+  const now = lights(), key = [...now.keys()][0];
+  assert.deepEqual(now.get(key).sky, was.get(key).sky);
+  assert.deepEqual([...now.get(key).heights], [...L.heights(now.get(key).blocks)]);
+});

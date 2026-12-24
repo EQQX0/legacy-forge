@@ -238,12 +238,23 @@
     for (const x of parts) { out.set(x, p); p += x.length; }
     return out;
   }
+  function withHeights(raw, heights) {
+    let at = HEAD + (((raw[0x1c] << 8) | raw[0x1d]) << 8);
+    for (let k = 0; k < 4; k++) at += 132 + raw[at + 3] * 128;
+    const out = raw.slice();
+    out.set(heights, at);
+    return out;
+  }
+  // The most chunks that are lit anew at once: 320 by 320 blocks.
+  const LIT = 400;
   const BESIDE = [[-1, 0], [1, 0], [0, -1], [0, 1]];
   // next: [[chunk, its new bytes], ...], by x and then z. chunkAt gives a chunk by its place. Gives the same list with the light worked out again, and with
   // the chunks beside them whose light this changes. Outside the overworld the game keeps no sky light of its own, so there it stays as it is.
   function relit(next, chunkAt) {
     const L = PSE.legacychunk;
     if (!L) return next;
+    // Light takes long over a big area, and there it stays as it is stored.
+    if (next.length > LIT) return next.map(([k, raw]) => { try { return [k, withHeights(raw, L.heights(shapeOf(raw).blocks))]; } catch { return [k, raw]; } });
     const fresh = new Map(next), room = 64 + 7 * new Set(next.map(([k]) => k.z)).size, alone = new Map(), same = new Set();
     const kept = (map, key, make) => {
       let v = map.get(key);
@@ -439,6 +450,12 @@
     };
     // Each step knows when it was made, so one Undo can cover these and the edits to players and settings in the order they happened.
     const record = step => { step.at = Date.now(); history.push(step); undone.length = 0; };
+    // The last two steps as one, when there are two since depth. What the first had of a chunk is the oldest.
+    const asOne = depth => {
+      if (history.length - depth !== 2) return;
+      const [first, second] = history.splice(-2), had = new Set(first.map(([k]) => k));
+      record([...first, ...second.filter(([k]) => !had.has(k))]);
+    };
     let undos = 0, runs = 0, flat, turn = performance.now();
     for (const f of files) {
       const dim = dimOf(f.name);
@@ -990,10 +1007,7 @@
         try {
           if (!this.paste(dim, origin, s, options)) { back(); return false; }
         } catch (e) { back(); throw e; }
-        if (history.length - depth === 2) {
-          const [first, second] = history.splice(-2);
-          record([...first, ...second.filter(([k]) => !first.some(([j]) => j === k))]);
-        }
+        asOne(depth);
         return true;
       },
       // tall: 1 or 2 blocks. Both halves send to the same place. Making a tall one short takes its upper half away. One undo step.
@@ -1001,8 +1015,7 @@
         const k = at(dim, pos[0], pos[2]), top = [pos[0], pos[1] + tall - 1, pos[2]], was = this.gate(dim, ...pos), depth = history.length;
         if (!k || !tilesIn(k.raw) || pos[1] < 0 || top[1] > 255 || !this.fill(dim, pos, top, 209, 0)) return false;
         if (was?.tall > tall) this.fill(dim, [pos[0], pos[1] + 1, pos[2]], [pos[0], pos[1] + 1, pos[2]], 0, 0);
-        // It is all in one chunk, so the first step already has what was there before.
-        history.splice(depth + 1);
+        asOne(depth);
         const N = PSE.nbt, int = N.I;
         k.raw = withExtras(k.raw, list => {
           list.it = 10;
