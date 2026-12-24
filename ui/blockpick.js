@@ -226,7 +226,7 @@
   // Resolves to { picked, amount }: picked is one { id, damage, name }, a list of them with many, or null.
   UI.chooseItem = (label, now, { many = null, amount = null, tab = null } = {}) => {
     // Head, chest, legs and feet open on a tab of their own, and have no use for a chest with a kit.
-    const kits = tab == null ? K.picks().map(x => ({ ...x, tab: L.OTHER })) : [], all = [...kits, ...L.all()], current = now?.id ? L.find(now.id, V.of(now.id)?.max ? 0 : now.damage, now) : null;
+    const kits = tab == null ? K.picks().map(x => ({ ...x, tab: L.OTHER })) : [], all = [...kits, ...L.all()], current = now?.inside?.length && kits.find(x => x.id === now.id && x.name === now.name) || (now?.id ? L.find(now.id, V.of(now.id)?.max ? 0 : now.damage, now) : null);
     for (const x of all) x.say ||= small(x.id).replace(/_/g, ' ');
     return UI.slotWindow({ label, tabs: groups(), icon: itemIcon, tip: (el, x) => UI.itemTip(el, () => UI.plainItem(x)), tabOf: x => x.tab, all, current, parts: t => (t === L.OTHER && kits.length ? [['Loadouts', x => x.kit], ['Other', x => !x.kit]] : null),
       at: current?.tab ?? tab ?? itemTab, key: itemKey, opened: t => { if (tab == null) itemTab = t; } }, many, amount);

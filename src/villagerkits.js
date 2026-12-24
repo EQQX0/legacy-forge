@@ -79,8 +79,6 @@
     },
     // Deletes a kit made here. A ready one goes back to how it came.
     remove(id) { const { [id]: gone, ...rest } = read(); return write(rest); },
-    // The price is one dirt until someone chooses another.
-    trade: (kit, price = item('dirt')) => ({ buy: structuredClone(price), buy2: null, sell: chest(kit) }),
     // The kits as the item picker shows them. An empty one is left out.
     picks: () => K.list().filter(k => k.items.length).map(kit => ({ id: 'minecraft:chest', damage: 0, name: kit.name, kit })),
   };

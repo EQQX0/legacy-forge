@@ -27,7 +27,7 @@ test('the ready loadouts are the five PvP kits', () => {
   assert.deepEqual(K.list().map(k => k.name), Object.keys(KITS));
 });
 for (const [name, items] of Object.entries(KITS)) test(`${name} is one chest for one dirt, with the whole kit inside`, () => {
-  const trades = sold([K.trade(named(name))]);
+  const trades = sold([{ buy: { id: 'minecraft:dirt', count: 1 }, sell: K.chest(named(name)) }]);
   assert.equal(trades.length, 1);
   const [{ buy, buy2, sell }] = trades;
   assert.deepEqual([buy.id, buy.count, buy2], ['minecraft:dirt', 1, null]);
