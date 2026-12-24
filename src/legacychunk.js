@@ -185,65 +185,64 @@
     349: 15, 361: 15, 117: 1 }).forEach(([id, v]) => { glow[id] = v; });
   const idOf = w => (w >> 4) & 0x7ff;
   // Sky and block light for a whole chunk. Neighbouring chunks are not looked at, so light stops at the edge of the chunk.
+  const ROUND = 131071, queue = new Int32Array(ROUND + 1);
+  // The number of layers from the bottom that hold anything. Above them is open sky.
+  const layers = (blocks, liquid) => { let i = 65535; while (i >= 0 && !blocks[i] && !(liquid && liquid[i])) i--; return (i >> 8) + 1; };
   function light(blocks, liquid) {
-    const sky = new Uint8Array(65536), lit = new Uint8Array(65536), op = new Uint8Array(65536);
-    for (let i = 0; i < 65536; i++) {
-      const w = blocks[i], id = idOf(w);
-      op[i] = liquid && liquid[i] && opacity[id] < 3 ? 3 : opacity[id];
+    const sky = new Uint8Array(65536), lit = new Uint8Array(65536), op = new Uint8Array(65536), top = layers(blocks, liquid) * 256;
+    let tail = 0;
+    for (let i = 0; i < top; i++) {
+      const id = idOf(blocks[i]), o = opacity[id], g = glow[id];
+      op[i] = liquid && liquid[i] && o < 3 ? 3 : o;
+      if (g) { lit[i] = g; queue[tail++] = i; }
     }
-    // Straight down from the sky, losing what each block takes.
-    for (let col = 0; col < 256; col++) {
-      let v = 15;
-      for (let y = 255; y >= 0; y--) {
-        const o = op[y * 256 + col];
-        if (o >= 15) v = 0; else if (o) v = Math.max(0, v - o);
-        sky[y * 256 + col] = v;
-      }
-    }
-    const queue = new Int32Array(65536 * 2);
-    const spread = (field, seeds) => {
-      let head = 0, tail = 0;
-      for (const i of seeds) queue[tail++] = i;
-      while (head < tail) {
-        const i = queue[head++], v = field[i];
+    const spread = field => {
+      const give = (j, v) => {
+        const o = op[j];
+        if (o >= 15) return;
+        const n = v - (o || 1);
+        if (n > field[j]) { field[j] = n; queue[tail++ & ROUND] = j; }
+      };
+      for (let head = 0; head < tail; head++) {
+        const i = queue[head & ROUND], v = field[i];
         if (v <= 1) continue;
-        const y = i >> 8, z = (i >> 4) & 15, x = i & 15;
-        for (let d = 0; d < 6; d++) {
-          let j;
-          if (d === 0) { if (x === 0) continue; j = i - 1; } else if (d === 1) { if (x === 15) continue; j = i + 1; }
-          else if (d === 2) { if (z === 0) continue; j = i - 16; } else if (d === 3) { if (z === 15) continue; j = i + 16; }
-          else if (d === 4) { if (y === 0) continue; j = i - 256; } else { if (y === 255) continue; j = i + 256; }
-          const o = op[j];
-          if (o >= 15) continue;
-          const n = v - Math.max(1, o);
-          if (n > field[j]) { field[j] = n; if (tail < queue.length) queue[tail++] = j; }
-        }
+        if (i & 15) give(i - 1, v);
+        if ((i & 15) < 15) give(i + 1, v);
+        if (i & 240) give(i - 16, v);
+        if ((i & 240) < 240) give(i + 16, v);
+        if (i > 255) give(i - 256, v);
+        if (i < 65280) give(i + 256, v);
       }
     };
+    spread(lit);
+    // Straight down from the sky, losing what each block takes.
+    sky.fill(15, top);
+    const level = new Uint8Array(256).fill(15);
+    for (let y = top - 256; y >= 0; y -= 256) for (let col = 0; col < 256; col++) {
+      const o = op[y + col];
+      let v = level[col];
+      if (o) level[col] = v = o >= 15 || o > v ? 0 : v - o;
+      sky[y + col] = v;
+    }
     // Sky light that is brighter than the light beside it spreads sideways under overhangs and into caves.
-    const seeds = [];
-    for (let i = 0; i < 65536; i++) {
-      if (sky[i] < 2) continue;
-      const x = i & 15, z = (i >> 4) & 15;
-      if ((x > 0 && sky[i - 1] < sky[i] - 1 && op[i - 1] < 15) || (x < 15 && sky[i + 1] < sky[i] - 1 && op[i + 1] < 15) ||
-        (z > 0 && sky[i - 16] < sky[i] - 1 && op[i - 16] < 15) || (z < 15 && sky[i + 16] < sky[i] - 1 && op[i + 16] < 15)) seeds.push(i);
+    tail = 0;
+    for (let i = 0; i < top; i++) {
+      const v = sky[i] - 1;
+      if (v < 1) continue;
+      const x = i & 15, z = i & 240;
+      if ((x > 0 && sky[i - 1] < v && op[i - 1] < 15) || (x < 15 && sky[i + 1] < v && op[i + 1] < 15) ||
+        (z > 0 && sky[i - 16] < v && op[i - 16] < 15) || (z < 240 && sky[i + 16] < v && op[i + 16] < 15)) queue[tail++] = i;
     }
-    spread(sky, seeds);
-    const emit = [];
-    for (let i = 0; i < 65536; i++) {
-      const g = glow[idOf(blocks[i])];
-      if (g) { lit[i] = g; emit.push(i); }
-    }
-    spread(lit, emit);
+    spread(sky);
     return { sky, light: lit };
   }
   // For each column, one more than the height of the highest block that stops light (a flower or a torch does not count).
   function heights(blocks) {
-    const out = new Uint8Array(256);
-    for (let col = 0; col < 256; col++) {
-      let top = 0;
-      for (let y = 255; y >= 0; y--) if (opacity[idOf(blocks[y * 256 + col])] > 0 && blocks[y * 256 + col]) { top = y + 1; break; }
-      out[col] = top > 255 ? 255 : top;
+    const out = new Uint8Array(256), done = new Uint8Array(256);
+    for (let y = layers(blocks) - 1, left = 256; y >= 0 && left; y--) for (let col = 0; col < 256; col++) {
+      if (done[col] || !opacity[idOf(blocks[y * 256 + col])] || !blocks[y * 256 + col]) continue;
+      done[col] = 1; left--;
+      out[col] = y > 254 ? 255 : y + 1;
     }
     return out;
   }

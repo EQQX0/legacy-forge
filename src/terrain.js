@@ -205,7 +205,8 @@
     return { blocks, liquid, shape };
   }
   // Light that comes in from the sides, over what is there already. around: the same light in the chunks west, east, north and south.
-  function flowIn(own, shape, around) {
+  // Gives own itself when nothing does. From layer `top` up no chunk has anything that this light could change.
+  function flowIn(own, shape, around, top) {
     let out = own; // copied once something does come in
     const queue = [], give = (i, v) => {
       if (v < 2) return;
@@ -216,7 +217,7 @@
     };
     [[0, 15], [15, 0], [0, 240], [240, 0]].forEach(([mine, theirs], s) => {
       const from = around[s];
-      if (from) for (let y = 0; y < 65536; y += 256) for (let i = 0; i < 16; i++) { const step = s < 2 ? i * 16 : i; give(y + mine + step, from[y + theirs + step]); }
+      if (from) for (let y = 0; y < top; y += 256) for (let i = 0; i < 16; i++) { const step = s < 2 ? i * 16 : i; give(y + mine + step, from[y + theirs + step]); }
     });
     for (let h = 0; h < queue.length; h++) {
       const i = queue[h], v = out[i];
@@ -258,59 +259,74 @@
     if (!L) return next;
     // Light takes long over a big area, and there it stays as it is stored.
     if (next.length > LIT) return next.map(([k, raw]) => { try { return [k, withHeights(raw, L.heights(shapeOf(raw).blocks))]; } catch { return [k, raw]; } });
-    const fresh = new Map(next), room = 64 + 7 * new Set(next.map(([k]) => k.z)).size, alone = new Map(), same = new Set();
-    const kept = (map, key, make) => {
-      let v = map.get(key);
-      if (v === undefined) { map.set(key, v = make()); if (map.size > room) map.delete(map.keys().next().value); }
+    const fresh = new Map(next), alone = new Map(), same = new Set();
+    // A chunk lit by itself. top: from there up it is open sky, with only the light of what is right below it.
+    const self = raw => {
+      let v = alone.get(raw);
+      if (v === undefined) {
+        try { const { blocks, liquid, shape } = shapeOf(raw); let i = 65535; while (i >= 0 && !shape[i]) i--; v = { shape, heights: L.heights(blocks), top: ((i >> 8) + 1) * 256, ...L.light(blocks, liquid) }; } catch { v = null; }
+        alone.set(raw, v);
+      }
       return v;
     };
-    const self = raw => kept(alone, raw, () => {
-      try { const { blocks, liquid, shape } = shapeOf(raw); return { shape, heights: L.heights(blocks), ...L.light(blocks, liquid) }; } catch { return null; }
-    });
-    // Light crosses at most two borders before it is gone, so each chunk is lit by itself first, then twice from the ones beside it.
-    const lighting = rawOf => {
-      const once = new Map(), own = (dim, x, z) => { const k = chunkAt(dim, x, z), raw = k && rawOf(k); return raw ? self(raw) : null; };
-      const mixed = (me, get, dim, x, z) => {
-        const around = BESIDE.map(([i, j]) => get(dim, x + i, z + j));
-        return { shape: me.shape, heights: me.heights, light: flowIn(me.light, me.shape, around.map(n => n?.light)), sky: dim ? me.sky : flowIn(me.sky, me.shape, around.map(n => n?.sky)) };
-      };
-      const first = (dim, x, z) => kept(once, x + ',' + z, () => { const me = own(dim, x, z); return me && mixed(me, own, dim, x, z); });
-      return k => { const me = first(k.dim, k.x, k.z); return me && mixed(me, first, k.dim, k.x, k.z); };
+    // Gives the light of these chunks as it is with rawOf's bytes. Light goes 14 blocks at most, so it all happens inside them and the chunks around them.
+    // There it flows over the borders until nothing changes any more.
+    const lighting = rawOf => list => {
+      const all = new Map(), id = (dim, x, z) => dim + ',' + x + ',' + z;
+      for (const k of list) for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) {
+        const key = id(k.dim, k.x + i, k.z + j);
+        if (all.has(key)) continue;
+        const c = i || j ? chunkAt(k.dim, k.x + i, k.z + j) : k, raw = c && rawOf(c), me = raw ? self(raw) : null;
+        all.set(key, me && { ...me, dim: k.dim, x: k.x + i, z: k.z + j });
+      }
+      let turn = new Set([...all.values()].filter(Boolean));
+      for (const c of turn) c.around = BESIDE.map(([i, j]) => all.get(id(c.dim, c.x + i, c.z + j)) || null);
+      while (turn.size) {
+        const later = new Set();
+        for (const c of turn) {
+          const top = Math.min(65536, Math.max(c.top, ...c.around.map(n => n?.top || 0)) + 15 * 256);
+          const light = flowIn(c.light, c.shape, c.around.map(n => n?.light), top), sky = c.dim ? c.sky : flowIn(c.sky, c.shape, c.around.map(n => n?.sky), top);
+          if (light === c.light && sky === c.sky) continue;
+          c.light = light; c.sky = sky;
+          for (const n of c.around) if (n) later.add(n);
+        }
+        turn = later;
+      }
+      return new Map(list.map(k => [k, all.get(id(k.dim, k.x, k.z))]));
     };
-    const now = lighting(k => fresh.get(k) || k.raw), before = lighting(k => k.raw);
+    const now = lighting(k => fresh.get(k) || k.raw), before = lighting(k => k.raw), lights = now(next.map(([k]) => k));
     const out = next.map(([k, raw]) => {
       // Stone that became wood changes nothing for the light, and then the game's own stays. In a big job that is not looked for: it takes time.
       if (next.length <= 64) {
         const a = self(k.raw)?.shape, b = self(raw)?.shape;
         if (a && b && a.every((v, i) => v === b[i])) { same.add(k); return [k, raw]; }
       }
-      const lit = now(k);
+      const lit = lights.get(k);
       return [k, lit ? withLight(raw, k.dim ? null : lit.sky, lit.light, lit.heights) : raw]; // a light list that cannot be read is left as it was
     });
     // From the edge of what changed outwards, for as long as the light at a border is another than before.
-    const seen = new Set(fresh.keys());
+    // One that was edited without a change to its own light can still get another from beside it.
+    const done = n => fresh.has(n) && !same.has(n), seen = new Set([...fresh.keys()].filter(done));
     const border = (a, b, s) => { for (let y = 0; y < 65536; y += 256) for (let i = 0; i < 16; i++) { const o = y + (s < 2 ? i * 16 + s * 15 : (s - 2) * 240 + i); if (a.light[o] !== b.light[o] || a.sky[o] !== b.sky[o]) return true; } return false; };
     const spread = (k, a, b) => BESIDE.map(([i, j], s) => { const n = chunkAt(k.dim, k.x + i, k.z + j); return n?.raw && !seen.has(n) && border(a, b, s) ? n : null; }).filter(Boolean);
-    let edge = [];
-    for (const [k] of next) {
-      if (same.has(k) || !BESIDE.some(([i, j]) => { const n = chunkAt(k.dim, k.x + i, k.z + j); return n && !fresh.has(n); })) continue;
-      const a = before(k), b = now(k);
-      if (a && b) edge.push(...spread(k, a, b));
-    }
-    while (edge.length) {
-      const further = [];
-      for (const k of edge) {
-        if (seen.has(k)) continue;
-        seen.add(k);
-        const a = before(k), b = now(k);
+    const rim = next.map(([k]) => k).filter(k => !same.has(k) && BESIDE.some(([i, j]) => { const n = chunkAt(k.dim, k.x + i, k.z + j); return n && !done(n); }));
+    const was = before(rim);
+    let edge = new Set();
+    for (const k of rim) { const a = was.get(k), b = lights.get(k); if (a && b) for (const n of spread(k, a, b)) edge.add(n); }
+    while (edge.size) {
+      const list = [...edge], old = before(list), is = now(list);
+      for (const k of list) seen.add(k);
+      edge = new Set();
+      for (const k of list) {
+        const a = old.get(k), b = is.get(k);
         if (!a || !b) continue;
         // Only the places that differ are written, over what the game had.
-        const { sky, light } = L.decode(k.raw);
+        const raw = fresh.get(k) || k.raw, { sky, light } = L.decode(raw);
         for (let i = 0; i < 65536; i++) { if (a.light[i] !== b.light[i]) light[i] = b.light[i]; if (a.sky[i] !== b.sky[i]) sky[i] = b.sky[i]; }
-        out.push([k, withLight(k.raw, k.dim ? null : sky, light, null)]);
-        further.push(...spread(k, a, b));
+        const lit = [k, withLight(raw, k.dim ? null : sky, light, null)], at = same.has(k) ? out.findIndex(o => o[0] === k) : -1;
+        if (at < 0) out.push(lit); else out[at] = lit;
+        for (const n of spread(k, a, b)) edge.add(n);
       }
-      edge = further;
     }
     return out;
   }
