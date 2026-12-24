@@ -53,3 +53,21 @@ test('the light worked out from the blocks is close to the game\'s', () => {
   assert.ok(same / all > 0.95, `sky light agrees on only ${same / all}`);
   assert.ok(sameB / all > 0.95, `block light agrees on only ${sameB / all}`);
 });
+test('a chunk too full for the plain form is packed, and reads back exactly', () => {
+  const full = (kinds, wet) => {
+    const blocks = new Uint16Array(65536), liquid = new Uint16Array(65536);
+    for (let i = 0; i < 65536; i++) {
+      // The upper half has two kinds everywhere, so the lower half may have many.
+      blocks[i] = 16 + ((i * 7 + (i >> 4) * 3 + (i >> 8) * 5) % (i < 32768 ? kinds : 2)) * 16;
+      if (wet && i < 32768 && !(i % 3)) { blocks[i] |= 0x8000; liquid[i] = 8 << 4; }
+    }
+    return { x: 3, z: -4, blocks, liquid, sky: new Uint8Array(65536), light: new Uint8Array(65536), heights: new Uint8Array(256), biomes: new Uint8Array(256), tiles: [], time: 1 };
+  };
+  for (const [kinds, wet] of [[2, false], [4, false], [7, false], [16, false], [2, true], [6, true]]) {
+    const c = full(kinds, wet), b = L.decode(L.encode(c));
+    assert.deepStrictEqual(Buffer.from(b.blocks.buffer), Buffer.from(c.blocks.buffer), `${kinds} ${wet}`);
+    assert.deepStrictEqual(Buffer.from(b.liquid.buffer), Buffer.from(c.liquid.buffer), `${kinds} ${wet}`);
+  }
+  // More kinds than any packing has room for.
+  assert.throws(() => L.encode(full(60, false)), /too big/);
+});
