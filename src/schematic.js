@@ -26,8 +26,14 @@
     // A chest or sign that does not say where it is cannot be put anywhere.
     const tiles = (tag.TileEntities?.v || []).filter(t => ['x', 'y', 'z'].every(k => Number.isInteger(t.v?.[k]?.v)));
     for (const t of tiles) if (OLD[t.v.id?.v]) t.v.id = N.Str('minecraft:' + OLD[t.v.id.v]);
-    return { w, h, l, blocks, data, tiles };
+    const bits = tag[WET]?.v;
+    if (!bits || bits.length !== Math.ceil(n / 8)) return { w, h, l, blocks, data, tiles };
+    const wet = new Uint8Array(n);
+    for (let i = 0; i < n; i++) wet[i] = (bits[i >> 3] >> (i & 7)) & 1;
+    return { w, h, l, blocks, data, tiles, wet };
   }
+  // The blocks that stand in water, a bit each. The format has no place for it, so it goes under a name other programs pass over.
+  const WET = 'LegacyForgeWater';
   function write(s) {
     const v = { Width: N.S(s.w), Height: N.S(s.h), Length: N.S(s.l), Materials: N.Str('Alpha'),
       Blocks: { t: 7, v: new Uint8Array(s.blocks) }, Data: { t: 7, v: s.data },
@@ -37,39 +43,57 @@
       s.blocks.forEach((b, i) => { add[i >> 1] |= (b >> 8) << (i & 1 ? 0 : 4); });
       v.AddBlocks = { t: 7, v: add };
     }
+    if (s.wet) {
+      const bits = new Uint8Array(Math.ceil(s.wet.length / 8));
+      s.wet.forEach((on, i) => { if (on) bits[i >> 3] |= 1 << (i & 7); });
+      v[WET] = { t: 7, v: bits };
+    }
     return pipe(N.write('Schematic', N.C(v)), new CompressionStream('gzip'));
   }
   // How each kind of block stores the way it faces, for one quarter turn to the right.
   const turn = new Map();
   const on = (ids, fn) => ids.forEach(id => turn.set(id, fn));
   const cycle = (mask, order) => d => { const i = order.indexOf(d & mask); return i < 0 ? d : (d & ~mask) | order[(i + 1) % order.length]; };
-  on([53, 67, 108, 109, 114, 128, 134, 135, 136, 156, 163, 164, 180, 203], cycle(3, [0, 2, 1, 3]));
-  on([50, 75, 76, 77, 143], cycle(7, [1, 3, 2, 4]));
+  const span = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  on([53, 67, 108, 109, 114, 128, 134, 135, 136, 156, 163, 164, 180, 203, 291, 292, 293, ...span(323, 336)], cycle(3, [0, 2, 1, 3]));
+  on([50, 75, 76, 77, 143, ...span(306, 310)], cycle(7, [1, 3, 2, 4]));
   on([69], d => { const k = d & 7, m = { 1: 3, 3: 2, 2: 4, 4: 1, 5: 6, 6: 5, 7: 0, 0: 7 }; return (d & 8) | m[k]; });
-  on([23, 29, 33, 34, 54, 61, 62, 65, 68, 130, 146, 154, 158, 177, 198, 218, 260, ...Array.from({ length: 16 }, (_, i) => 219 + i)], cycle(7, [2, 5, 3, 4]));
-  on([17, 162, 170, 216], cycle(12, [4, 8]));
+  on([23, 29, 33, 34, 54, 61, 62, 65, 68, 130, 137, 144, 146, 154, 158, 177, 198, 210, 211, 218, 260, 352, 355, 362, ...span(219, 234), ...span(342, 346)], cycle(7, [2, 5, 3, 4]));
+  on([17, 162, 170, 202, 216, ...span(295, 300)], cycle(12, [4, 8]));
   on([155], cycle(15, [3, 4]));
+  on([90], cycle(3, [1, 2]));
+  // Coral fans on a wall: west, north, east, south.
+  on([266, 267, 268], cycle(12, [0, 8, 4, 12]));
+  // The cap of a big mushroom is numbered as a square of three by three, from the north west.
+  on([99, 100], d => { const i = [1, 2, 3, 6, 9, 8, 7, 4].indexOf(d); return i < 0 ? d : [3, 6, 9, 8, 7, 4, 1, 2][i]; });
   on([64, 71, 193, 194, 195, 196, 197], d => (d & 8 ? d : (d & ~3) | ((d + 1) & 3)));
-  on([26, 86, 91, 93, 94, 107, 120, 127, 131, 145, 149, 150, 183, 184, 185, 186, 187, ...Array.from({ length: 16 }, (_, i) => 235 + i)], d => (d & ~3) | ((d + 1) & 3));
-  on([96, 167], cycle(3, [0, 3, 1, 2]));
-  on([63, 176], d => (d + 4) & 15);
+  on([26, 86, 91, 93, 94, 107, 120, 127, 131, 145, 149, 150, 183, 184, 185, 186, 187, 348, 350, 354, 359, 360, 361, ...span(235, 250)], d => (d & ~3) | ((d + 1) & 3));
+  on([96, 167, ...span(274, 278)], cycle(3, [0, 3, 1, 2]));
+  on([63, 176, ...span(337, 341)], d => (d + 4) & 15);
   on([106], d => ((d << 1) | (d >> 3)) & 15);
   const straight = [[0, 1], [2, 5, 3, 4]];
   const rail = (mask, groups) => d => { for (const g of groups) if (g.includes(d & mask)) return cycle(mask, g)(d); return d; };
   on([66], rail(15, [...straight, [6, 7, 8, 9]]));
   on([27, 28, 157], rail(7, straight));
   function rotate(s) {
-    const w = s.l, l = s.w, blocks = new Uint16Array(s.blocks.length), data = new Uint8Array(s.data.length), turned = [];
+    const w = s.l, l = s.w, blocks = new Uint16Array(s.blocks.length), data = new Uint8Array(s.data.length), wet = s.wet && new Uint8Array(s.wet.length), turned = [];
     // Every way a kind of block can face, turned once.
     for (const [id, fn] of turn) turned[id] = Uint8Array.from({ length: 16 }, (_, d) => fn(d));
     for (let y = 0, from = 0; y < s.h; y++) for (let z = 0; z < s.l; z++) for (let x = 0; x < s.w; x++, from++) {
       const to = (y * l + x) * w + (s.l - 1 - z), id = s.blocks[from], t = turned[id];
       blocks[to] = id; data[to] = t ? t[s.data[from] & 15] : s.data[from];
+      if (wet) wet[to] = s.wet[from];
     }
-    const tiles = s.tiles.map(t => { const c = structuredClone(t), x = t.v.x.v, z = t.v.z.v; c.v.x = N.I(s.l - 1 - z); c.v.z = N.I(x); return c; });
+    const tiles = s.tiles.map(t => {
+      const c = structuredClone(t), x = t.v.x.v, z = t.v.z.v;
+      c.v.x = N.I(s.l - 1 - z); c.v.z = N.I(x);
+      // A head on the ground keeps the way it looks beside it, in sixteenths.
+      if (c.v.SkullType && c.v.Rot) c.v.Rot = N.B((c.v.Rot.v + 4) & 15);
+      return c;
+    });
     // A build with no door has no front of its own, so the side its arrow marks is carried round with it.
     const facing = { south: 'west', west: 'north', north: 'east', east: 'south' }[s.facing || 'south'];
-    return { w, h: s.h, l, blocks, data, tiles, ...(facing !== 'south' && { facing }), ...(s.converted && { converted: s.converted }) };
+    return { w, h: s.h, l, blocks, data, tiles, ...(wet && { wet }), ...(facing !== 'south' && { facing }), ...(s.converted && { converted: s.converted }) };
   }
   // A building as something the 3D view can draw: its bottom layer at y 1, on a patch of grass. layers cuts it off from the top.
   const numbers = new WeakMap();
