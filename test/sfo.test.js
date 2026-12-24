@@ -17,6 +17,14 @@ test('renaming touches nothing outside the name', async () => {
   assert.deepEqual(out, a.bytes);
   assert.equal(PSE.sfo.rename(a.bytes, 'A much longer world name').length, a.bytes.length);
 });
+test('files that take more than the save was made for are told with both sizes', async () => {
+  const [, b] = await open(), MB = 1048576;
+  assert.equal(PSE.sfo.over(1, 16 * MB, b.bytes), null);
+  assert.equal(PSE.sfo.over(1, 21.1 * MB, b.bytes), 'Your .1 files are 21.1 MB, but your save was made for 16 MB.');
+  assert.equal(PSE.sfo.over(1, 21.1 * MB, PSE.sfo.blocks(b.bytes, 1024)), null);
+  assert.equal(PSE.sfo.over(1, 16 * MB + 1), 'Your .1 files are 16.1 MB, but saves are made for 16 MB.');
+  assert.equal(PSE.sfo.over(1, 16 * MB, PSE.sfo.blocks(b.bytes, 0)), null);
+});
 test('Arabic names survive', async () => {
   const [a] = await open();
   assert.equal(PSE.sfo.name(PSE.sfo.rename(a.bytes, 'عالمي')), 'عالمي');

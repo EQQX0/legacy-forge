@@ -53,6 +53,13 @@
     max: (b, key) => find(b, key).max,
     // How big the save is, in blocks of 32 KB.
     blocks(b, n) { const f = find(b, 'SAVEDATA_BLOCKS'), out = b.slice(); new DataView(out.buffer).setBigUint64(f.at, BigInt(n), true); return out; },
+    // One sentence when the files of a half take more than the save was made for, or null. b: its param.sfo, if there is one: without it, the size the game gives its saves.
+    over(slot, used, b) {
+      let made = 0;
+      try { const f = find(b, 'SAVEDATA_BLOCKS'); made = Number(new DataView(b.buffer, b.byteOffset, b.byteLength).getBigUint64(f.at, true)) * 32768; } catch { /* no size in it */ }
+      const mb = n => (Math.ceil(n / 104857.6) / 10).toLocaleString('en');
+      return used > (made || 16777216) ? `Your .${slot} files are ${mb(used)} MB, but ${made ? 'your save was' : 'saves are'} made for ${mb(made || 16777216)} MB.` : null;
+    },
     rename: (b, to) => set(b, 'SUBTITLE', to + (/ - World Data \d+$/.exec(name(b))?.[0] || '')),
   };
 })();

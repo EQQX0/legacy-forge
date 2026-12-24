@@ -379,10 +379,11 @@
         h('div', { className: 'row' }, h('button', { type: 'button', onclick: () => { turnBuild(1); refresh(); } }, 'Turn right'),
           h('button', { type: 'button', onclick: () => { turnBuild(3); refresh(); } }, 'Turn left'),
           h('button', { type: 'button', className: 'danger', onclick: () => { dropBuild(); refresh(); } }, M.from ? 'Cancel' : 'Delete')));
-      const odd = M.s.converted?.unknown || [];
-      if (odd.length) out.push(h('p', { className: 'note', role: 'status' }, `These blocks are not on the PS4, so they became stone: ${odd.slice(0, 8).join(', ')}${odd.length > 8 ? `, and ${odd.length - 8} more` : ''}.`));
+      const odd = (names, text) => { if (names?.length) out.push(h('p', { className: 'note', role: 'status' }, `${text}: ${names.slice(0, 8).join(', ')}${names.length > 8 ? `, and ${names.length - 8} more` : ''}.`)); };
+      odd(M.s.converted?.unknown, 'These blocks are not on the PS4, so they became stone');
+      odd(M.s.converted?.gone, 'These blocks are not on the PS4, so they are left out');
       const big = M.s.converted?.from;
-      if (big) out.push(h('p', { className: 'note', role: 'status' }, `Made smaller to fit the PS4: ${big.map(num).join(' x ')} became ${[M.s.w, M.s.h, M.s.l].map(num).join(' x ')}.`));
+      if (big) out.push(h('p', { className: 'note', role: 'status' }, `Made smaller to fit the PS4: ${big.map(num).join(' x ')} became ${[M.s.w, M.s.h, M.s.l].map(num).join(' x ')}.${M.s.converted.emptied ? ' Signs are gone and chests are empty.' : ''}`));
       if (!M.at) return [...out, h('p', { className: 'note' }, M.from ? 'Now click the map where it should move to.' : 'Now click the map where it should go.')];
       out.push(h('div', { className: 'wm-xyz' }, xyz(M.at, (k, n) => { M.at[k] = n; })),
         h('label', { className: 'check' }, h('input', { type: 'checkbox', role: 'switch', checked: M.air, onchange: e => { M.air = e.target.checked; refresh(); } }), 'Clear what is inside its empty space'),

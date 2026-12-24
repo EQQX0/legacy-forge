@@ -341,6 +341,13 @@
     } }, `Show ${ch.length - 3} more`);
     return h('div', {}, h('ol', { className: 'steps' }, items), more || null);
   }
+  // The block files as they go out, packed once for each state of the world.
+  let packed = null;
+  function blockFiles(w) {
+    const key = w.stamp();
+    if (packed?.w !== w || packed.key !== key) { const p = packed = { w, key, files: w.export() }; p.files.catch(() => { if (packed === p) packed = null; }); }
+    return packed.files;
+  }
   function exportPage() {
     const s = S.session, ch = s.changes(), w = S.blocks?.world;
     const sfo = S.sfo || [], main = sfo.find(f => f.slot === '0');
@@ -348,6 +355,15 @@
     try { was = main && PSE.sfo.name(main.bytes); } catch { /* an unreadable name file just hides the box */ }
     const renamed = was != null && S.worldName != null, blocks = !!w?.edits();
     const zero = !!ch.length || renamed, one = blocks || (renamed && sfo.some(f => f.slot === '1'));
+    const tooBig = (slot, used) => PSE.sfo.over(slot, used, sfo.find(f => f.slot === String(slot))?.bytes);
+    const heavy = h('p', { className: 'note', role: 'status', hidden: true });
+    if (blocks) blockFiles(w).then(files => { heavy.textContent = tooBig(1, w.size(files)) || ''; heavy.hidden = !heavy.textContent; }, () => {}); // a download says what is wrong
+    // Says it once more when the files are too big, and gives whether to go on.
+    const goOn = async files => {
+      const zero = files.filter(f => /\/(GAMEDATA|THUMB)$/.test(f.name)).reduce((n, f) => n + Math.ceil(f.bytes.length / 32768) * 32768, 0);
+      const text = [tooBig(0, zero), blocks && tooBig(1, w.size(await blockFiles(w)))].filter(Boolean).join(' ');
+      return !text || new Promise(done => UI.screen('error', 'This may not fit in your save', { text, actions: [['Go on', () => done(true)], ['Back to editing', () => done(false)]] }));
+    };
     // Every file the bot needs, named as the folder for its half of the save wants it.
     const collect = async () => {
       const files = [], add = (slot, name, bytes) => files.push({ name: `send with your .${slot} files/${name}`, bytes });
@@ -356,7 +372,7 @@
       const menu = Object.fromEntries(['Difficulty', 'GameType', 'WorldSize'].filter(k => L['LF' + k] != null).map(k => [k, L['LF' + k]]));
       const picture = S.thumb && Object.keys(menu).length ? PSE.thumb.write(S.thumb, menu) : null;
       if (picture) add(0, 'THUMB', picture);
-      if (blocks) for (const f of await w.export()) add(1, f.name, f.bytes);
+      if (blocks) for (const f of await blockFiles(w)) add(1, f.name, f.bytes);
       if (renamed) for (const f of sfo) if (f.slot === '0' || f.slot === '1') add(f.slot, 'param.sfo', PSE.sfo.rename(f.bytes, S.worldName));
       return files;
     };
@@ -369,7 +385,7 @@
         await UI.screen.painted();
         const files = await collect();
         if (!files.length) { UI.screen.close(); UI.toast('There is nothing to download yet'); }
-        else {
+        else if (await goOn(files)) {
           download(PSE.zip.make(files), 'My-edited-save.zip');
           UI.screen('success', 'Your save is ready', { text: 'My-edited-save.zip', actions: [['Back to editing'], ['HTOS Discord', () => open('https://discord.com/invite/htos', '_blank', 'noopener,noreferrer')]] });
         }
@@ -387,6 +403,7 @@
         await UI.screen.painted();
         const files = await collect();
         if (!files.length) { UI.screen.close(); return UI.toast('There is nothing to upload yet'); }
+        if (!await goOn(files)) return;
         const groups = [0, 1].map(slot => ({ name: `Legacy Forge .${slot} files`, files: files.filter(f => f.name.startsWith(`send with your .${slot} files/`)).map(f => ({ name: f.name.split('/')[1], bytes: f.bytes })) })).filter(g => g.files.length);
         const say = (n, total) => UI.screen('loading', 'Uploading to Google Drive', { text: `${n} / ${total}` });
         say(0, files.length);
@@ -431,6 +448,7 @@
       ch.length ? changeList(ch) : h('p', { className: 'dim' }, blocks ? 'You changed blocks. They are in the download below.' : renamed ? 'You renamed your world. That is in the download below.' : 'Edit something and it shows up here.'),
       rename,
       h('p', {}),
+      heavy,
       h('div', { className: 'row pair' }, go, up),
       h('p', { className: 'dim' }, 'Anyone with the Google Drive link can open those files.'),
       links,
