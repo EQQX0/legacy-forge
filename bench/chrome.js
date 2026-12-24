@@ -24,7 +24,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function launch() {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'lf-chrome-'));
-  const proc = spawn(CHROME, [`--user-data-dir=${profile}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--window-size=1400,1000', '--window-position=2600,209',
+  // Without a window, so that it never takes the focus or the mouse from whoever is at the computer. SHOW=1 opens one, on monitor 2.
+  const hidden = process.env.SHOW !== '1';
+  const proc = spawn(CHROME, [...(hidden ? ['--headless=new'] : []), `--user-data-dir=${profile}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--window-size=1400,1000', '--window-position=2600,209',
     '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-features=CalculateNativeWinOcclusion', 'about:blank'], { stdio: 'ignore' });
   const portFile = path.join(profile, 'DevToolsActivePort');
   for (let i = 0; i < 200 && !(fs.existsSync(portFile) && fs.readFileSync(portFile, 'utf8').includes('\n')); i++) await sleep(100);
@@ -54,7 +56,7 @@ async function launch() {
     });
     await call('Page.enable'); await call('Runtime.enable'); await call('DOM.enable'); await call('Performance.enable');
     if (inject) await call('Page.addScriptToEvaluateOnNewDocument', { source: inject });
-    await call('Page.bringToFront');
+    if (process.env.SHOW === '1') await call('Page.bringToFront');
     await call('Page.navigate', { url });
     const run = async expression => {
       const r = await call('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
