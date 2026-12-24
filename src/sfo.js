@@ -3,12 +3,16 @@
   const PSE = (globalThis.PSE ||= {});
   function find(b, key = 'SUBTITLE') {
     const d = new DataView(b.buffer, b.byteOffset, b.byteLength);
-    if (d.getUint32(0, true) !== 0x46535000) throw new Error('That is not a param.sfo file');
+    if (b.length < 20 || d.getUint32(0, true) !== 0x46535000) throw new Error('That is not a param.sfo file');
     const keys = d.getUint32(8, true), data = d.getUint32(12, true);
     for (let i = 0, n = d.getUint32(16, true); i < n; i++) {
-      const e = 20 + i * 16, k = keys + d.getUint16(e, true);
+      const e = 20 + i * 16;
+      if (e + 16 > b.length) break;
+      const k = keys + d.getUint16(e, true);
       if (new TextDecoder().decode(b.subarray(k, b.indexOf(0, k))) !== key) continue;
-      return { e, len: d.getUint32(e + 4, true), max: d.getUint32(e + 8, true), at: data + d.getUint32(e + 12, true) };
+      const f = { e, len: d.getUint32(e + 4, true), max: d.getUint32(e + 8, true), at: data + d.getUint32(e + 12, true) };
+      if (f.len > f.max || f.at + f.max > b.length) throw new Error('That param.sfo file is damaged');
+      return f;
     }
     throw new Error(key === 'SUBTITLE' ? 'This save has no name in it' : `This save has no ${key} in it`);
   }

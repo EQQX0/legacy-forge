@@ -2,14 +2,25 @@
   const PSE = (globalThis.PSE ||= {});
   const pipe = async (bytes, stream) =>
     new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+  // Far more than any save holds: the biggest seen unpacks to under 1 MB. It keeps a file made to fill the memory from doing so.
+  const MOST = 256 * 2 ** 20;
+  async function unpack(bytes) {
+    const from = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate')).getReader(), parts = [];
+    let n = 0, p = 0;
+    for (let x; !(x = await from.read()).done; parts.push(x.value)) if ((n += x.value.length) > MOST) { from.cancel().catch(() => {}); throw new Error('too big'); }
+    const out = new Uint8Array(n);
+    for (const x of parts) { out.set(x, p); p += x.length; }
+    return out;
+  }
   const bad = () => new Error('This is not a decrypted GAMEDATA file. Decrypt your save with the bot first, unzip it, and drop the file named GAMEDATA from the folder ending in .0');
   async function open(bytes) {
     if (bytes.length < 16 || bytes[0] || bytes[1] || bytes[2] || bytes[3] || bytes[8] !== 0x78) throw bad();
     let data;
-    try { data = await pipe(bytes.subarray(8), new DecompressionStream('deflate')); } catch { throw bad(); }
+    try { data = await unpack(bytes.subarray(8)); } catch { throw bad(); }
+    if (data.length < 12) throw bad();
     const d = new DataView(data.buffer);
     const off = d.getUint32(0, true), count = d.getUint32(4, true);
-    if (off + count * 144 > data.length) throw bad();
+    if (!count || off + count * 144 > data.length) throw bad();
     const version = data.slice(8, 12), entries = [], utf16 = new TextDecoder('utf-16le');
     for (let i = 0; i < count; i++) {
       const e = off + i * 144, size = d.getUint32(e + 128, true), at = d.getUint32(e + 132, true);
@@ -47,8 +58,9 @@
       },
       remove: n => { entries.splice(entries.indexOf(find(n)), 1); },
       // The whole file with its name and date, so that a removed one can be put back as it was.
-      entry: n => structuredClone(find(n)),
-      restore: e => { entries.push(structuredClone(e)); },
+      // at: its place among the others, where it goes back to.
+      entry: n => { const e = find(n); return { ...structuredClone(e), at: entries.indexOf(e) }; },
+      restore: ({ at = Infinity, ...e }) => { entries.splice(at, 0, structuredClone(e)); },
       inflated,
       async pack() {
         const raw = inflated(), z = await pipe(raw, new CompressionStream('deflate'));

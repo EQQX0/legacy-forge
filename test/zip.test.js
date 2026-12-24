@@ -24,3 +24,32 @@ test('a zip with no GAMEDATA in it is refused', async () => {
 test('a zip that was cut off is refused', async () => {
   await assert.rejects(Z.openSave(zip().slice(0, 5000)), /not a zip|damaged/i);
 });
+const pair = (...more) => [{ name: 'a.0_C/GAMEDATA', bytes: new Uint8Array([1, 2, 3, 4, 5, 6]) }, { name: 'a.1_C/GAMEDATA_00000000', bytes: new Uint8Array([4, 0, 0, 0, 9]) }, ...more];
+test('one changed byte anywhere in the files of a zip is noticed', async () => {
+  const good = zip(), size = good.length;
+  for (let n = 1; n < 20; n++) {
+    const z = good.slice();
+    z[Math.floor(size * n / 21)] ^= 0x41;
+    await assert.rejects(Z.openSave(z), /That zip is damaged\. Download it again from the bot\./, 'byte ' + Math.floor(size * n / 21));
+  }
+});
+test('a zip that was opened and kept before is not refused for a checksum, so work on it can go on', async () => {
+  const z = Z.make(pair());
+  z[z.indexOf(9)] = 8;
+  await assert.rejects(Z.openSave(z), /damaged/);
+  assert.equal((await Z.openSave(z, { trusted: true })).blocks[0].bytes[4], 8);
+});
+test('the same file twice in one save is refused by name', async () => {
+  await assert.rejects(Z.openSave(Z.make(pair({ name: 'b.1_C/GAMEDATA_00000000', bytes: new Uint8Array(8) }))), /GAMEDATA_00000000 in it twice/);
+  await assert.rejects(Z.openSave(Z.make(pair({ name: 'b.0_C/GAMEDATA', bytes: new Uint8Array(8) }))), /more than one world/);
+});
+test('an empty block file has no chunks and does not stop the save', async () => {
+  assert.deepEqual((await Z.openSave(Z.make(pair({ name: 'a.1_C/GAMEDATA_00000001', bytes: new Uint8Array(0) })))).blocks.map(f => f.name), ['GAMEDATA_00000000']);
+});
+test('a file that unpacks to more than it says, or a zip that says it is huge, is stopped', async () => {
+  const zlib = require('zlib'), big = zlib.deflateRawSync(Buffer.alloc(5e6)), z = Z.make([{ name: 'GAMEDATA', bytes: new Uint8Array(big) }]), d = new DataView(z.buffer), c = Buffer.from(z).lastIndexOf('PK\x01\x02');
+  d.setUint16(c + 10, 8, true); d.setUint32(c + 24, 100, true);
+  await assert.rejects(Z.openSave(z), /damaged/);
+  d.setUint32(c + 24, 0xfffffff0, true);
+  await assert.rejects(Z.openSave(z), /too big/);
+});

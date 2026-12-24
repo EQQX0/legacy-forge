@@ -25,3 +25,9 @@ test('a name that does not fit is refused', async () => {
   const [a] = await open();
   assert.throws(() => PSE.sfo.rename(a.bytes, 'x'.repeat(200)), /too long/);
 });
+test('a name file with a place or length outside of it is called damaged', async () => {
+  const b = PSE.sfo.blank('CUSA00744'), d = new DataView(b.buffer);
+  for (let i = 0; i < 12; i++) d.setUint32(20 + i * 16 + 8, 1e9, true);
+  assert.throws(() => PSE.sfo.name(b), /damaged/);
+  assert.throws(() => PSE.sfo.name(new Uint8Array(3)), /not a param\.sfo/);
+});

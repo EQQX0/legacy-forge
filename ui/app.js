@@ -15,7 +15,7 @@
     Object.assign(S.map, { dim: 0, sel: null, view: null, box: null });
   };
   async function openZip(zip, saved, bases) {
-    const found = await PSE.zip.openSave(zip);
+    const found = await PSE.zip.openSave(zip, { trusted: !!saved });
     const session = saved ? await PSE.save.resume(found.main.bytes, saved.session) : await PSE.save.open(found.main.bytes);
     const top = await PSE.layers.open(found.blocks, saved?.blocks, bases);
     UI.drop3d();
@@ -79,7 +79,7 @@
     try {
       UI.screen('loading', 'Loading world');
       await UI.screen.painted();
-      if (old && saved && !await PSE.save.belongs((await PSE.zip.openSave(zip)).main.bytes, saved.session)) saved = undefined;
+      if (old && saved && !await PSE.save.belongs((await PSE.zip.openSave(zip, { trusted: true })).main.bytes, saved.session)) saved = undefined;
       if (saved && PSE.layers.half(saved)) saved = undefined;
       await openZip(zip, saved, bases);
       UI.screen.close('loading');
@@ -235,7 +235,7 @@
   UI.pixel(brandText, 2, '#ffffff');
   const ALONE = new Set(['convert', 'java']);
   UI.render = () => {
-    const open = !!S.session, key = location.hash.slice(1) in UI.pages ? location.hash.slice(1) : 'start';
+    const open = !!S.session, key = Object.hasOwn(UI.pages, location.hash.slice(1)) ? location.hash.slice(1) : 'start';
     // While the 3D view fills the screen it stays, and only takes over what the new page would show in it. The page itself follows once it is left.
     if (open && key === 'map' && UI.full3d()) { UI.late = true; UI.pages.map[1](); UI.wake3d(); return; }
     // These two work without a save: a Java world needs no PS4 file.
