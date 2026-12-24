@@ -725,7 +725,7 @@
     // The block whose settings are open, and the teleport block waiting for a click on where it sends.
     let tuning = null, picking = null;
     // How far X, Y and Z go in this world.
-    const reach = k => (k === 1 ? [0, 255] : PSE.world.span(PSE.world.readLevel(S.session.archive.get('level.dat')), T.dim));
+    const limit = k => (k === 1 ? [0, 255] : PSE.world.span(PSE.world.readLevel(S.session.archive.get('level.dat')), T.dim));
     // A window at the side with the settings of one block. title and fields are asked again when "again" is called; save says whether it may close.
     const settings = (title, fields, save, back) => {
       const d = h('dialog', { className: 'b-gen' });
@@ -752,7 +752,7 @@
       gate.saved ||= { to: [...gate.to], tall: gate.tall, note: gate.note }; tuning = { pos: gate.pos, gate };
       const d = settings(() => 'Teleport block', again => {
         const xyz = ['X', 'Y', 'Z'].map((t, k) => {
-          const i = h('input', { type: 'number', step: 1, required: true, min: reach(k)[0], max: reach(k)[1], value: gate.to[k] ?? '' });
+          const i = h('input', { type: 'number', step: 1, required: true, min: limit(k)[0], max: limit(k)[1], value: gate.to[k] ?? '' });
           i.oninput = () => { gate.to[k] = i.value === '' ? null : Math.round(+i.value); show3(); };
           return UI.field(t, i);
         });
@@ -787,7 +787,7 @@
       const read = () => { now.name = color.value + words.value.trim(); show3(); };
       words.oninput = color.onchange = read;
       const xyz = ['X', 'Y', 'Z'].map((t, k) => {
-        const i = h('input', { type: 'number', step: 'any', required: true, min: reach(k)[0], max: reach(k)[1], value: now.pos[k] });
+        const i = h('input', { type: 'number', step: 'any', required: true, min: limit(k)[0], max: limit(k)[1], value: now.pos[k] });
         i.oninput = () => { if (i.value !== '') { now.pos[k] = +i.value; show3(); } };
         return UI.field(t, i);
       });

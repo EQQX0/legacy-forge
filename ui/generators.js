@@ -161,8 +161,8 @@
     };
 
     // ---- the world
-    const [lo, hi] = PSE.world.span(PSE.world.readLevel(S.session.archive.get('level.dat')), G.dim);
-    const at = [0, 1, 2].map(k => { const i = h('input', { type: 'number', step: 1, min: k === 1 ? 0 : lo, max: k === 1 ? 255 : hi, value: G.at[k] ?? '' }); i.oninput = () => { G.at[k] = i.value === '' ? null : Math.round(+i.value); }; return i; });
+    const [first, last] = PSE.world.span(PSE.world.readLevel(S.session.archive.get('level.dat')), G.dim);
+    const at = [0, 1, 2].map(k => { const i = h('input', { type: 'number', step: 1, min: k === 1 ? 0 : first, max: k === 1 ? 255 : last, value: G.at[k] ?? '' }); i.oninput = () => { G.at[k] = i.value === '' ? null : Math.round(+i.value); }; return i; });
     const dim = UI.select(dims, G.dim);
     dim.onchange = () => { G.dim = +dim.value; G.at = null; UI.render(); };
     const placed = w.spawners(G.dim).map(p => ({ pos: p.pos, s: GN.read(p.tile, p.pos) })).filter(p => p.s);
