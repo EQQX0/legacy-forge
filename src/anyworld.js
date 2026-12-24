@@ -112,9 +112,9 @@
     let left = 0;
     if (size !== src.size) {
       const inside = n => c => c.x >= -half(n) && c.x < n - half(n) && c.z >= -half(n) && c.z < n - half(n);
-      const before = chunks[0].length;
+      const before = chunks[0].length + chunks[-1].length;
       chunks = { 0: chunks[0].filter(inside(size)), '-1': chunks[-1].filter(inside(Math.floor(size / hell))), 1: chunks[1] };
-      left = before - chunks[0].length;
+      left = before - chunks[0].length - chunks[-1].length;
     }
     const strays = new Map();
     return { mobs: PSE.mobs.fromConsole(src.files, strays), strays, chunks, unknown: new Map(), spawn: src.spawn, size, hell, left, maps: PSE.wallmaps.consoleMaps(src.files), frames: PSE.wallmaps.consoleFrames(src.files) };

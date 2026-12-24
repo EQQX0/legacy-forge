@@ -52,3 +52,14 @@ test('chunks outside the world size are left out, and a cancel stops the job', a
   assert.equal(r.chunks, 1);
   await assert.rejects(PSE.javaconvert.convert(w, { cancelled: () => true }), e => e.cancelled);
 });
+test('the Nether is centred on an eighth of the spawn, and Nether and End land outside the size is told', async () => {
+  // Spawn chunk 100: Java's Nether for it is chunk 12.
+  const w = async (nether, end) => PSE.javaworld.open({ files: [...world([1608, 70, 1608], []).files.slice(0, 1), file('World/region/r.3.3.mca', region([[100, 100, chunkNbt(100, 100, 10)]])),
+    file('World/DIM-1/region/r.0.0.mca', region(nether.map(([x, z]) => [x, z, chunkNbt(x, z, 10)]))), file('World/DIM1/region/r.0.0.mca', region(end.map(([x, z]) => [x, z, chunkNbt(x, z, 10)])))] });
+  const go = async (...a) => PSE.javaconvert.convert(await w(...a), { size: 54, keepRaw: true });
+  const r = await go([[12, 12], [4, 20]], [[0, 0]]);
+  assert.deepEqual(r.raws[-1].map(c => [c.x, c.z]).sort(), [[-8, 8], [0, 0]]); assert.equal(r.left, 0);
+  assert.deepEqual(r.moved(-1), [-192, -192]);
+  assert.equal((await go([[12, 12], [30, 12]], [[0, 0]])).left, 1);
+  assert.equal((await go([[12, 12]], [[0, 0], [15, 0]])).left, 1);
+});
