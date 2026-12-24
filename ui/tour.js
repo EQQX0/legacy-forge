@@ -5,7 +5,10 @@
   const field = text => [...document.querySelectorAll('#view label.f')].find(l => l.firstChild?.textContent.trim() === text);
   const stage = () => $('#view .w3-stage');
   const edits = () => S.session.edits() + (S.blocks?.world.stamp() ?? '') + JSON.stringify(UI.loot().get(), (k, v) => (typeof v === 'bigint' ? String(v) : v));
-  const held = x => UI.hotbar().findIndex(b => (x === 'holo' ? b.holo : b.id === x)), key = x => { const n = held(x) + 1; return n ? `Press ${n}, then right click ${x === 'holo' ? 'another spot' : 'the ground'}.` : 'Press Esc and choose it under Blocks first.'; };
+  const held = x => UI.hotbar().findIndex(b => (x === 'holo' ? b.holo : b.id === x)), key = x => { const n = held(x) + 1; return n ? `${n > 9 ? 'Turn the mouse wheel to it' : `Press ${n}`}, then right click ${x === 'holo' ? 'another spot' : 'the ground'}.` : 'Press Esc and choose it under Blocks first.'; };
+  // What is still missing before one can be placed: [what to say, where].
+  const ready = x => (S.map.tool !== 'edit' ? ['Click Edit blocks.', button('Edit blocks')] : !stage() ? ['Click 3D view.', button('3D view')] : held(x) < 0 && !document.fullscreenElement ? [`Click the block. In the last tab choose ${x === 'holo' ? 'Hologram' : 'Teleport block'}, then Done.`, $('#view .b-pick')] : ['Click Full screen.', wide()]);
+  const placing = (x, then) => () => (!document.fullscreenElement ? ready(x)[0] : S.map.tool === 'edit' ? key(x) + then : 'Press Esc to leave full screen.');
   const wide = () => [...document.querySelectorAll('#view .w3-stage button')].find(b => /^Full screen/.test(b.textContent.trim() || b.getAttribute('aria-label') || ''));
   // page: where it happens. full: goes on in full screen. at: what to use there. now: something that is another value once it is done. Without it there is only something to see.
   const STEPS = [
@@ -14,8 +17,8 @@
     { page: 'map', name: 'World map', title: 'See it in 3D', text: 'Click 3D view.', at: () => button('3D view') || stage(), now: () => !!stage(), done: () => !!stage() },
     { page: 'map', name: 'World map', title: 'Look around', text: 'Hold the mouse on the world and drag.', at: () => stage() || button('3D view'), now: () => dragged },
     { page: 'map', name: 'World map', title: 'Teleports and holograms', text: 'Click the block. In the last tab choose Teleport block and Hologram, then Done.', at: () => $('#view .b-pick') || button('Edit blocks'), now: () => held(209) >= 0 && held('holo') >= 0, done: () => held(209) >= 0 && held('holo') >= 0 },
-    { page: 'map', name: 'World map', full: true, title: 'Place a teleport block', text: () => (document.fullscreenElement ? key(209) + ' Type where it sends players and save.' : 'Click Full screen.'), at: () => wide() || button('3D view'), now: () => S.blocks.world.gateways(0).length },
-    { page: 'map', name: 'World map', full: true, title: 'Place a hologram', text: () => (document.fullscreenElement ? key('holo') + ' Type a text and save.' : 'Click Full screen.'), at: () => wide() || button('3D view'), now: () => UI.holograms.list(0).length },
+    { page: 'map', name: 'World map', full: true, title: 'Place a teleport block', text: placing(209, ' Type where it sends players and save.'), at: () => ready(209)[1], now: () => S.blocks.world.gateways(0).length },
+    { page: 'map', name: 'World map', full: true, title: 'Place a hologram', text: placing('holo', ' Type a text and save.'), at: () => ready('holo')[1], now: () => UI.holograms.list(0).length },
     { page: 'generators', name: 'Generators', title: 'Endless diamonds', text: 'Give yourself a generator. It drops items all the time.', at: () => button('Give generator'), now: edits },
     { page: 'loot', name: 'Spawn loot', title: 'A gift for new players', text: 'Put an item in. Everyone who joins starts with it.', at: () => $('#view .slot[aria-label^="Empty slot"]'), now: edits },
     { page: 'loadouts', name: 'Loadouts', title: 'Ready-made kits', text: 'Click a kit to see what is in it.', at: () => $('#view .list'), now: () => kits },
@@ -41,6 +44,8 @@
   const link = s => $(`#nav a[href="#${s.page}"]`) || (s.page === 'export' ? $('#exportLink') : null);
   function go(n) {
     i = Math.max(0, n); start = null; shown = ''; clearTimeout(leaving); leaving = null;
+    // The keys go on working in the 3D view.
+    if (document.fullscreenElement) stage()?.querySelector('canvas')?.focus({ preventScroll: true });
     follow();
   }
   function forward() {
@@ -95,7 +100,7 @@
     }
     if (screen) { ring.hidden = true; Object.assign(card.style, { left: '', top: '' }); } else place(el);
   }
-  let own = null;
-  function stop() { if (own) { UI.hotbar(own); own = null; } document.body.append(card); i = -1; clearTimeout(timer); clearTimeout(leaving); leaving = null; card.hidden = ring.hidden = true; }
-  UI.tour = { start: () => { dragged = 0; own ||= UI.hotbar(); UI.hotbar([{ id: 1, data: 0, pct: 100 }]); S.map.tool = undefined; S.map.see3d = false; go(0); next.focus({ preventScroll: true }); }, stop, steps: STEPS };
+  let own = null, builds = null;
+  function stop() { if (own) { UI.hotbar(own); UI.builds(builds); own = null; } document.body.append(card); i = -1; clearTimeout(timer); clearTimeout(leaving); leaving = null; card.hidden = ring.hidden = true; }
+  UI.tour = { start: () => { dragged = 0; if (!own) { own = UI.hotbar(); builds = [...UI.builds()]; } UI.hotbar([{ id: 1, data: 0, pct: 100 }]); S.map.tool = undefined; S.map.see3d = false; go(0); next.focus({ preventScroll: true }); }, stop, steps: STEPS };
 })();

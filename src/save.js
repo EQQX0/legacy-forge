@@ -106,7 +106,8 @@
         return archive.pack((n, b) => own(n, /entities\.dat$/.test(n) ? E?.mend(b) ?? b : N.four(b, 0, b.length) < 0 ? b : N.mend(b)));
       },
       // Everything needed to carry on after a refresh.
-      dump: async () => ({ now: await archive.pack(), history }),
+      // The steps as they are now, also when something changes while the save is packed.
+      dump: () => { const steps = history.map(h => ({ ...h, before: new Map(h.before) })); return archive.pack().then(now => ({ now, history: steps })); },
     };
   }
   // Whether kept work was made on this save: a world keeps its seed. A conversion brings the seed of the other world, so the oldest settings count.

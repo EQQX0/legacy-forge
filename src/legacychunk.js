@@ -47,7 +47,23 @@
   }
   // Whether everything decode() needs is there, without reading it all.
   function whole(c) {
-    try { for (let k = 0, p = HEAD + (((c[0x1c] << 8) | c[0x1d]) << 8); k < 4; k++) p = store(c, p).end; return true; } catch { return false; }
+    try {
+      for (let s = 0; s < 16; s++) {
+        if (!c[0x3e + s]) continue;
+        const base = HEAD + ((c[0x1e + s * 2] << 8) | c[0x1f + s * 2]);
+        for (let g = 0; g < 64; g++) {
+          const b1 = c[base + g * 2 + 1], f = b1 >> 4, at = base + 128 + ((((b1 & 15) << 8) | c[base + g * 2]) * 4);
+          if (b1 === undefined || f && f < 14 && !BITS[f] || f && at + (f === 15 ? 256 : f === 14 ? 128 : (2 << BITS[f]) + BITS[f] * (f & 1 ? 16 : 8)) > c.length) return false;
+        }
+      }
+      let p = HEAD + (((c[0x1c] << 8) | c[0x1d]) << 8);
+      for (let k = 0; k < 4; k++) p = store(c, p).end;
+      return true;
+    } catch { return false; }
+  }
+  // Whether the list of chests, signs and the like of a whole chunk can be read.
+  function listed(c) {
+    try { let p = HEAD + (((c[0x1c] << 8) | c[0x1d]) << 8); for (let k = 0; k < 4; k++) p = store(c, p).end; if (c.length > p + 514) PSE.nbt.read(c.subarray(p + 514)); return true; } catch { return false; }
   }
   function decode(c) {
     const v = new DataView(c.buffer, c.byteOffset, c.byteLength);
@@ -251,5 +267,5 @@
     return out;
   }
 
-  PSE.legacychunk = { encode, decode, whole, light, heights, section, planes, opacity, glow, grid, cell };
+  PSE.legacychunk = { encode, decode, whole, listed, light, heights, section, planes, opacity, glow, grid, cell };
 })();

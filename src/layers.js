@@ -24,8 +24,9 @@
       const all = chain(top), over = all.filter(l => l.made).map(l => ({ n: l.made.n, ...l.world.dump() }));
       return { ...(all[0].made ? {} : all[0].world.dump()), ...(over.length && { over }) };
     },
-    async open(files, saved, bases = []) {
-      const world = files.length ? await PSE.terrain.open(files) : null;
+    // kept: this world was opened here before, so what it was opened with is good enough now.
+    async open(files, saved, bases = [], kept = !!saved) {
+      const world = files.length ? await PSE.terrain.open(files, { trusted: kept }) : null;
       if (world && saved?.now) world.restore(saved);
       let top = world && { world, pictures: {} };
       for (const { n, ...edits } of saved?.over || []) {

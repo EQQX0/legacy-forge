@@ -111,10 +111,11 @@
       return { chunks: r.raws, unknown: r.unknown, spawn: r.spawn, size, hell, left: r.left, lift: r.lift, lost: r.lost, outside: r.outside, maps, frames: r.frames, mobs: r.mobs, strays: r.strays };
     }
     const size = Math.min(src.size, room ? room.size : classic ? 54 : src.size), hell = room ? room.hell : size === src.size ? src.hell : 3;
-    let chunks, damaged = 0;
+    let chunks, damaged = 0, bare = 0;
     if (src.kind === 'ps4') {
       chunks = { 0: [], '-1': [], 1: [] };
-      for (const c of await src.raws()) if (PSE.legacychunk.whole(c.raw)) chunks[c.dim]?.push(c); else damaged++;
+      for (const c of await src.raws()) if (PSE.legacychunk.whole(c.raw)) { chunks[c.dim]?.push(c); if (!PSE.legacychunk.listed(c.raw)) bare++; } else damaged++;
+      src.bare = bare;
       src.damaged = damaged + (src.unread?.() || 0);
     } else chunks = (await PSE.consolesave.convert(src.save, { ...opts, size: src.size, hellScale: src.hell, keepRaw: true })).raws;
     let left = 0;

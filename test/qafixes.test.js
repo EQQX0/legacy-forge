@@ -75,7 +75,7 @@ test('Java items keep what they add, their patterns, fireworks, effects and spaw
 });
 test('signs and books of a Java .schematic show words, not code', async () => {
   const sign = t => N.C({ id: N.Str('Sign'), x: N.I(0), y: N.I(0), z: N.I(0), ...Object.fromEntries(t.map((l, i) => ['Text' + (i + 1), N.Str(l)])) });
-  const read = async t => { const s = await PSE.schematic.read(await PSE.schematic.write({ w: 1, h: 1, l: 1, blocks: Uint16Array.of(63), data: Uint8Array.of(0), tiles: [sign(t)] })); return [1, 2, 3, 4].map(i => s.tiles[0].v['Text' + i].v); };
+  const read = async t => { const s = await PSE.schematic.read(N.write('Schematic', N.C({ Width: N.S(1), Height: N.S(1), Length: N.S(1), Materials: N.Str('Alpha'), Blocks: { t: 7, v: Uint8Array.of(63) }, Data: { t: 7, v: Uint8Array.of(0) }, Entities: N.List(10, []), TileEntities: N.List(10, [sign(t)]) }))); return [1, 2, 3, 4].map(i => s.tiles[0].v['Text' + i].v); };
   assert.deepEqual(await read(['{"text":"Shop"}', '""', 'null', '{"text":"","extra":[{"text":"Open"}]}']), ['Shop', '', '', 'Open']);
   assert.deepEqual(await read(['"Shop"', '', 'hi', '']), ['"Shop"', '', 'hi', '']);
 });
@@ -98,4 +98,73 @@ test('filling a very big area lights it like a small one', async () => {
 test('a PS4 save without its .0 half says which half is missing', async () => {
   const file = { path: 'save/GAMEDATA_0000abcd', size: 4, read: async () => new Uint8Array(4) };
   await assert.rejects(PSE.anyworld.openFiles({ files: [file] }), /GAMEDATA/);
+});
+
+test('a generator cut out of a Java world keeps its drop spot, also from a deep one', async () => {
+  const cutOne = async (at, base) => {
+    const j = { id: 'minecraft:mob_spawner', x: at[0], y: at[1], z: at[2], ...plain(N.C(G.fields(set, at))) };
+    const tag = { DataVersion: 3465, xPos: at[0] >> 4, zPos: at[2] >> 4, Status: 'minecraft:full', sections: [{ Y: at[1] >> 4, block_states: { palette: [{ Name: 'minecraft:spawner' }] } }], block_entities: [j] };
+    const w = { list: () => [{ kind: 'region', rx: at[0] >> 9, rz: at[2] >> 9 }], chunks: async () => [{ x: at[0] >> 4, z: at[2] >> 4, tag }] };
+    const s = await PSE.javacut.cut(w, { dim: 0, a: at, b: at });
+    return G.read(s.tiles[0].v, [0, 0, 0]).drop;
+  };
+  assert.deepEqual(await cutOne([340, 66, 340]), [2, 1, 0]);
+  assert.deepEqual(await cutOne([5, -30, 5]), [2, 1, 0]);
+});
+
+test('a PS4 chunk with a damaged block grid or block list does not count as whole', async () => {
+  const w = await save(), c = w.rawChunks().find(c => c.dim === 0 && c.raw[0x3e]);
+  assert.equal(L.whole(c.raw), true);
+  const grid = c.raw.slice(), base = 0x4e + ((grid[0x1e] << 8) | grid[0x1f]); grid[base + 1] = 0x10;
+  assert.equal(L.whole(grid), false);
+  // With only its list of chests damaged, its blocks are still good.
+  const d = L.decode(c.raw), list = c.raw.slice(); list.fill(0xff, list.length - d.nbt.length + 1); assert.deepEqual([L.whole(list), L.listed(list), L.listed(c.raw)], [true, false, true]);
+});
+
+test('words that look like code stay as they were written', async () => {
+  const t = lines => C.tile({ id: 'minecraft:sign', x: 1, y: 60, z: 1, ...Object.fromEntries(lines.map((x, i) => ['Text' + (i + 1), x])) }, [1, 60, 1]).v;
+  const v = t(['"[1]"', '{"text":"{}"}', '"\\"hi\\""', '{"text":"","extra":["[2]",{"text":"a"}]}']);
+  assert.deepEqual([1, 2, 3, 4].map(n => v['Text' + n].v), ['[1]', '{}', '"hi"', '[2]a']);
+  assert.equal(t(['"12345678901234\u{1F600}x"'.replace('\\u{1F600}', '\u{1F600}'), '""', '""', '""']).Text1.v, '12345678901234');
+  assert.deepEqual(item({ id: 'minecraft:writable_book', Count: 1, Damage: 0, tag: { pages: ['"hello"', '[1,2]'], display: { Name: '[7]' } } })[0].tag, { pages: ['"hello"', '[1,2]'], display: { Name: '[7]' } });
+  assert.equal(item({ id: 'minecraft:written_book', Count: 1, Damage: 0, tag: { title: 'a', author: 'b', pages: ['{"text":"[1]"}'] } })[0].tag.pages[0], '[1]');
+  const sign = { v: Object.fromEntries([['id', N.Str('minecraft:sign')], ['x', N.I(0)], ['y', N.I(0)], ['z', N.I(0)], ...['[1]', '{}', '"x"', 'null'].map((x, i) => ['Text' + (i + 1), N.Str(x)])]), t: 10 };
+  const own = await PSE.schematic.read(await PSE.schematic.write({ w: 1, h: 1, l: 1, blocks: Uint16Array.of(63), data: Uint8Array.of(0), tiles: [sign] }));
+  assert.deepEqual([1, 2, 3, 4].map(n => own.tiles[0].v['Text' + n].v), ['[1]', '{}', '"x"', 'null']);
+});
+
+test('a spawner item from an older Java keeps its mob', () => {
+  const mob = box => item({ id: 'minecraft:mob_spawner', Count: 1, Damage: 0, tag: { BlockEntityTag: box } })[0].tag.BlockEntityTag.SpawnData.id;
+  assert.equal(mob({ EntityId: 'Zombie' }), 'minecraft:zombie');
+  assert.equal(mob({ SpawnPotentials: [{ Weight: 1, Entity: { id: 'minecraft:creeper' } }] }), 'minecraft:creeper');
+});
+
+test('a region file that is cut off right at its start is counted', () => {
+  let bad = 0; assert.deepEqual(PSE.javaworld.region(new Uint8Array(500), () => bad++), []); assert.equal(bad, 1);
+  PSE.javaworld.region(new Uint8Array(0), () => bad++); assert.equal(bad, 1);
+});
+
+test('a kept world whose block file ends too soon still opens, a new one does not', async () => {
+  const s = await PSE.zip.openSave(new Uint8Array(fs.readFileSync(path.join(__dirname, 'fixtures', 'decrypted.zip')))), files = s.blocks.map(f => ({ ...f, bytes: f.bytes.subarray(0, Math.floor(f.bytes.length * .9)) }));
+  await assert.rejects(PSE.layers.open(files), /damaged/);
+  const top = await PSE.layers.open(files, undefined, [], true); assert.ok(top.world.rawChunks().length);
+});
+
+test('the zip of a conversion knows the size and the name of its .1 save', async () => {
+  const s = await PSE.zip.openSave(new Uint8Array(fs.readFileSync(path.join(__dirname, 'fixtures', 'decrypted.zip')))), root = '2 - CUSA00265-261222220519.1/';
+  const z = PSE.zip.make([{ name: '1 - CUSA00265-261222220519.0/files/GAMEDATA', bytes: s.main.bytes }, { name: root + 'sce_sys/param.sfo', bytes: PSE.sfo.blank('CUSA00265') }, { name: root + 'sce_sys/keystone', bytes: new Uint8Array(96) }, { name: root + 'files/GAMEDATA_00030000', bytes: new Uint8Array(5) }, ...s.blocks.map(b => ({ name: root + 'files/' + b.name, bytes: b.bytes }))]);
+  const got = await PSE.zip.openSave(z instanceof Uint8Array ? z : new Uint8Array(await z.arrayBuffer()));
+  assert.deepEqual([got.sfo.map(f => f.slot), got.half.name, got.half.sys.map(f => f.name), got.half.odd.map(f => f.name)], [['1'], 'CUSA00265-261222220519.1', ['keystone'], ['GAMEDATA_00030000']]);
+});
+
+test('work that is kept while the save is packed holds one moment', async () => {
+  const s = await PSE.zip.openSave(new Uint8Array(fs.readFileSync(path.join(__dirname, 'fixtures', 'decrypted.zip')))), v = await PSE.save.open(s.main.bytes);
+  const kept = v.dump(); v.edit('later', a => a.set('level.dat', PSE.world.writeLevel ? a.get('level.dat').slice() : a.get('level.dat').slice().fill(1, 0, 1)));
+  assert.equal((await kept).history.length, 0);
+});
+
+test('a generator from an older building file that says where it once was drops on top of itself', async () => {
+  const w = await save(), at = [20, 60, 20]; w.spawner(0, at, G.fields(set, at));
+  const old = structuredClone(w.copy(0, at, at)); N.spotMoved(old.tiles[0].v, [5, 14, 9]);
+  w.paste(0, [36, 60, 20], old, {}); assert.deepEqual(gens(w).find(([p]) => p[0] === 36)?.[1], [0, 0, 0]);
 });

@@ -344,7 +344,7 @@
     const bigger = files => {
       if (!tooBig(1, w.size(files))) return null;
       const one = sfo.find(f => f.slot === '1')?.bytes, name = S.worldName ?? was ?? W.readLevel(s.archive.get('level.dat')).LevelName;
-      return PSE.ps4save.bigger(S.half, one && renamed ? PSE.sfo.rename(one, S.worldName) : one, w.files(files), name);
+      return PSE.ps4save.bigger(S.half, one && renamed ? PSE.sfo.rename(one, S.worldName) : one, [...w.files(files), ...S.half?.odd || []], name);
     };
     const ways = h('ol', { className: 'steps' });
     let grown = null;
@@ -446,7 +446,7 @@
     };
     const fill = () => {
       const steps = [];
-      if (zero || !one) part(steps, 0, [ch.length || !zero ? 'GAMEDATA' : null, picture ? 'THUMB' : null, renamed ? 'param.sfo' : null].filter(Boolean).join(' and '));
+      if (zero || !one) part(steps, 0, [half || !zero ? 'GAMEDATA' : null, picture ? 'THUMB' : null, renamed ? 'param.sfo' : null].filter(Boolean).join(' and '));
       if (one) part(steps, 1, [blocks ? 'the GAMEDATA_ files' : null, renamed ? 'param.sfo' : null].filter(Boolean).join(' and '));
       ways.replaceChildren(h('li', {}, 'Unzip My-edited-save.zip on your PC.'), ...steps,
         h('li', {}, zero && one ? 'Put both new saves the bot gives you on your USB.' : 'Put the new save the bot gives you on your USB, next to the files you did not change.'),
@@ -456,9 +456,9 @@
     const placed = S.blocks?.world.edits() || 0, all = ch.length + placed;
     return h('div', {},
       h('h1', {}, 'Export'),
-      h('h2', {}, all ? `Your changes (${all})` : blocks || renamed ? 'No player or map changes' : 'No changes yet'),
+      h('h2', {}, all ? `Your changes (${all})` : s.repairs().length ? 'The host has the right name now' : blocks || renamed ? 'No player or map changes' : 'No changes yet'),
       placed ? h('p', {}, `Block changes: ${placed}`) : '',
-      ch.length ? changeList(ch) : placed ? '' : h('p', { className: 'dim' }, blocks ? 'You changed blocks. They are in the download below.' : renamed ? 'You renamed your world. That is in the download below.' : 'Edit something and it shows up here.'),
+      ch.length ? changeList(ch) : placed || s.repairs().length ? '' : h('p', { className: 'dim' }, blocks ? 'You changed blocks. They are in the download below.' : renamed ? 'You renamed your world. That is in the download below.' : 'Edit something and it shows up here.'),
       rename,
       h('p', {}),
       heavy,

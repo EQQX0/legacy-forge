@@ -10,11 +10,14 @@
     return x + n >= x0 && x <= x1 && z + n >= z0 && z <= z1;
   });
 
+  // A generator's own spot goes along with its spawner.
+  const dropped = (d, by) => (d?.Pos?.length === 3 ? { ...d, Pos: [...d.Pos].map((n, i) => (i === 1 ? n - by : n)) } : d);
+  const lower = (t, by) => ({ ...t, y: t.y - by, ...(t.SpawnData && { SpawnData: t.SpawnData.entity ? { ...t.SpawnData, entity: dropped(t.SpawnData.entity, by) } : dropped(t.SpawnData, by) }) });
   // A chunk with its heights moved down by base, since only 0 to 255 of one is read.
   function lift(tag, base) {
     const level = tag.Level || tag, sections = tag.sections || level.Sections, up = base >> 4;
     if (!sections) return tag;
-    const moved = sections.filter(s => s.Y >= up).map(s => ({ ...s, Y: s.Y - up })), at = (tag.block_entities || level.TileEntities || level.tile_entities || []).map(t => ({ ...t, y: t.y - base }));
+    const moved = sections.filter(s => s.Y >= up).map(s => ({ ...s, Y: s.Y - up })), at = (tag.block_entities || level.TileEntities || level.tile_entities || []).map(t => lower(t, base));
     return tag.Level ? { ...tag, Level: { ...level, Sections: moved, TileEntities: at } } : { ...tag, sections: moved, block_entities: at };
   }
 
@@ -54,7 +57,10 @@
           }
           for (const t of c.tiles) {
             const p = [t.v.x.v, t.v.y.v + base, t.v.z.v];
-            if (p.every((n, i) => n >= a[i] && n <= b[i])) tiles.push(N.C({ ...t.v, x: N.I(p[0] - a[0]), y: N.I(p[1] - a[1]), z: N.I(p[2] - a[2]) }));
+            if (!p.every((n, i) => n >= a[i] && n <= b[i])) continue;
+            const own = structuredClone(t);
+            N.spotMoved(own.v, [-a[0], base - a[1], -a[2]]);
+            tiles.push(N.C({ ...own.v, x: N.I(p[0] - a[0]), y: N.I(p[1] - a[1]), z: N.I(p[2] - a[2]) }));
           }
         }
         strangers(tag, cx, cz, a, b, unknown);

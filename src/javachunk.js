@@ -43,17 +43,15 @@
     mending: 70, vanishing_curse: 71 };
   const VARIANTS = new Set([1, 3, 5, 6, 12, 17, 18, 19, 24, 31, 35, 38, 43, 95, 97, 98, 125, 139, 155, 159, 160, 161, 162, 168, 171, 175, 179, 181, 204, 251, 252, 259, 263, 311, 313]);
   const SLABS = new Set([44, 126, 182, 205, 312]);
+  // The words in a text that is code. Only the outside is read as code: words in it that look like code are words.
+  const wordsIn = v => (v == null ? '' : Array.isArray(v) ? v.map(wordsIn).join('') : typeof v === 'object' ? (v.text ?? v.translate ?? '') + (v.extra ? wordsIn(v.extra) : '') : String(v));
   const plainText = v => {
-    if (v == null) return '';
-    if (typeof v === 'string') {
-      const t = v.trim();
-      if (t[0] === '{' || t[0] === '[' || t[0] === '"') { try { return plainText(JSON.parse(t)); } catch { return v; } }
-      return v;
-    }
-    if (Array.isArray(v)) return v.map(plainText).join('');
-    if (typeof v === 'object') return (v.text ?? v.translate ?? '') + (v.extra ? plainText(v.extra) : '');
-    return String(v);
+    if (typeof v !== 'string') return wordsIn(v);
+    if (/^\s*[{["]/.test(v)) { try { return wordsIn(JSON.parse(v)); } catch { /* plain words */ } }
+    return v;
   };
+  // The first n letters, without half an emoji at the end.
+  const cutOff = (s, n) => s.slice(0, n).replace(/[\ud800-\udbff]$/, '');
   const num = v => (typeof v === 'bigint' ? Number(v) : +v || 0);
   // Since 1.20.5 what an item carries is in components. This gives them back as the tag they were before.
   function tagOf(j) {
@@ -134,8 +132,8 @@
     const t = {}, d = tag.display || {};
     if (ench.length) t.ench = Nn.List(10, ench.map(e => Nn.C({ id: Nn.S(e.id), lvl: Nn.S(Math.min(255, num(e.lvl))) })));
     const disp = {};
-    if (d.Name !== undefined) disp.Name = Nn.Str(plainText(d.Name));
-    if (d.Lore?.length) disp.Lore = Nn.List(8, d.Lore.map(x => Nn.Str(plainText(x))));
+    if (d.Name !== undefined) disp.Name = Nn.Str(flat ? plainText(d.Name) : wordsIn(d.Name));
+    if (d.Lore?.length) disp.Lore = Nn.List(8, d.Lore.map(x => Nn.Str(flat ? plainText(x) : wordsIn(x))));
     if (d.color !== undefined) disp.color = Nn.I(d.color);
     if (Object.keys(disp).length) t.display = Nn.C(disp);
     if (tag.Potion) t.Potion = Nn.Str(tag.Potion);
@@ -147,7 +145,7 @@
     if (attrs.length) t.AttributeModifiers = Nn.List(10, attrs);
     if (num(tag.Unbreakable)) t.Unbreakable = Nn.B(1);
     if (num(tag.RepairCost)) t.RepairCost = Nn.I(num(tag.RepairCost));
-    if (tag.pages?.length) t.pages = Nn.List(8, tag.pages.map(x => Nn.Str(plainText(x))));
+    if (tag.pages?.length) t.pages = Nn.List(8, tag.pages.map(x => Nn.Str(name === 'writable_book' ? wordsIn(x) : plainText(x))));
     for (const k of ['title', 'author']) if (tag[k]) t[k] = Nn.Str(tag[k]);
     if (tag.EntityTag?.id) t.EntityTag = Nn.C({ id: Nn.Str(tag.EntityTag.id) });
     if (tag.Fireworks) t.Fireworks = Nn.C({ Flight: Nn.B(tag.Fireworks.Flight || 1), Explosions: Nn.List(10, (tag.Fireworks.Explosions || []).map(explosion)) });
@@ -161,7 +159,7 @@
       if (box.base_color) be.Base = Nn.I(15 - COLORS.indexOf(box.base_color)); else if (box.Base !== undefined) be.Base = Nn.I(flat ? 15 - num(box.Base) : num(box.Base));
     }
     // A spawner to put down, with its mob or as a generator.
-    if (name === 'mob_spawner' && box?.SpawnData) { const { id: own, ...rest } = spawner(box, {}).v; Object.assign(be, rest); }
+    if (name === 'mob_spawner' && (box?.SpawnData || box?.EntityId || box?.SpawnPotentials?.length)) { const { id: own, ...rest } = spawner(box, {}).v; Object.assign(be, rest); }
     if (Object.keys(be).length) t.BlockEntityTag = Nn.C(be);
     const c = { Slot: Nn.B(j.Slot ?? 0), id: out, Damage: Nn.S(damage), Count: Nn.B(Math.max(1, Math.min(127, num(count)))) };
     if (Object.keys(t).length) c.tag = Nn.C(t);
@@ -215,7 +213,7 @@
     return G.fields({ items, perSecond: 20 / (num(t.MinSpawnDelay) || 20), range: t.RequiredPlayerRange === undefined ? undefined : num(t.RequiredPlayerRange), drop: p }, at || null);
   }
   function spawner(t, base) {
-    const Nn = N(), data = t.SpawnData?.entity || t.SpawnData || {}, given = data.id || t.EntityId, id = given && (/^(minecraft:)?(ender_dragon|EnderDragon)$/.test(given) ? 'ender_dragon' : PSE.mobs ? PSE.mobs.named(given) : String(given).replace(/^minecraft:/, ''));
+    const Nn = N(), data = t.SpawnData?.entity || t.SpawnData || {}, one = t.SpawnPotentials?.[0] || {}, given = data.id || t.EntityId || one.data?.entity?.id || one.Entity?.id || one.Type, id = given && (/^(minecraft:)?(ender_dragon|EnderDragon)$/.test(given) ? 'ender_dragon' : PSE.mobs ? PSE.mobs.named(given) : String(given).replace(/^minecraft:/, ''));
     const made = generator(t, data, base);
     if (made) return Nn.C({ id: Nn.Str('minecraft:mob_spawner'), ...base, ...made });
     if (given && !id && gone) { const n = String(given).replace(/^minecraft:/, '') + ' spawner'; gone.set(n, (gone.get(n) || 0) + 1); }
@@ -247,7 +245,7 @@
     if (id === 'sign' || id === 'hanging_sign') {
       const lines = t.front_text?.messages || [t.Text1, t.Text2, t.Text3, t.Text4];
       const o = { id: named('sign'), ...base };
-      for (let i = 0; i < 4; i++) o['Text' + (i + 1)] = Nn.Str(plainText(lines[i] ?? '').slice(0, 15));
+      for (let i = 0; i < 4; i++) o['Text' + (i + 1)] = Nn.Str(cutOff(plainText(lines[i] ?? ''), 15));
       return Nn.C(o);
     }
     if (id === 'bed' && t.color !== undefined) return Nn.C({ id: named('bed'), color: Nn.I(t.color), ...base });
@@ -398,5 +396,5 @@
     }
     return { x, z, blocks, liquid, biomes, tiles, unknown, any, below: lowest < 0, above, boxes };
   }
-  PSE.javachunk = { decode, unfinished, item, losing, loot, tile, tileFor, plainText, biomeNamed, bitsFor, reader };
+  PSE.javachunk = { decode, unfinished, item, losing, loot, tile, tileFor, plainText, cutOff, biomeNamed, bitsFor, reader };
 })();

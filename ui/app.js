@@ -19,7 +19,7 @@
   async function openZip(zip, saved, bases) {
     const found = await PSE.zip.openSave(zip, { trusted: !!saved });
     const session = saved ? await PSE.save.resume(found.main.bytes, saved.session) : await PSE.save.open(found.main.bytes);
-    const top = await PSE.layers.open(found.blocks, saved?.blocks, bases);
+    const top = await PSE.layers.open(found.blocks, saved?.blocks, bases, !!saved);
     UI.drop3d();
     if (S.practice) fresh();
     S.practice = false;
@@ -413,15 +413,17 @@
   });
   undo.onclick = () => {
     const w = S.blocks?.world;
-    // Whichever was changed last, the blocks or the rest of the save.
-    if (w?.lastEdit() && w.lastEdit() >= S.session.lastEdit()) { w.undo(); S.blocks.pictures = {}; UI.toast('Undid the last block change', 'ok'); }
+    // Blocks and the comments of their teleports go in one step. Otherwise whichever was changed last, the blocks or the rest of the save.
+    if (UI.pairs.undo(w, S.session)) { S.blocks.pictures = {}; UI.toast('Undid the last block change', 'ok'); }
+    else if (w?.lastEdit() && w.lastEdit() >= S.session.lastEdit()) { w.undo(); S.blocks.pictures = {}; UI.toast('Undid the last block change', 'ok'); }
     else { const l = S.session.undo(); UI.showBlocks(PSE.layers.undone(S.blocks, l)); if (l) UI.toast('Undid: ' + l, 'ok'); }
     UI.render();
   };
   redo.onclick = () => {
     const w = S.blocks?.world;
     // Whichever was undone last comes back first.
-    if (w?.redos() && w.lastUndo() >= S.session.lastUndo()) { w.redo(); S.blocks.pictures = {}; UI.toast('Redid the last block change', 'ok'); }
+    if (UI.pairs.redo(w, S.session)) { S.blocks.pictures = {}; UI.toast('Redid the last block change', 'ok'); }
+    else if (w?.redos() && w.lastUndo() >= S.session.lastUndo()) { w.redo(); S.blocks.pictures = {}; UI.toast('Redid the last block change', 'ok'); }
     else { const l = S.session.redo(); UI.showBlocks(PSE.layers.redone(S.blocks, l)); if (l) UI.toast('Redid: ' + l, 'ok'); }
     UI.render();
   };

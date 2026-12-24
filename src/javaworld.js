@@ -79,7 +79,7 @@
   // bad(x, z) is told of each one that cannot be read.
   function region(bytes, bad = () => {}) {
     const out = [], d = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    if (bytes.length < 8192) return out;
+    if (bytes.length < 8192) { if (bytes.length) bad(0, 0); return out; }
     for (let i = 0; i < 1024; i++) {
       const e = d.getUint32(i * 4), at = (e >>> 8) * 4096;
       if (!e) continue;

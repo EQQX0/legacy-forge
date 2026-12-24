@@ -85,6 +85,12 @@
   // The comment of a teleport block is kept with the entities, not with the blocks. These say which change of the one belongs to which of the other,
   // so one undo takes both: [time of the block change, time of the comment change]. A change of a hologram has no block with it: null.
   let pairs = [], unpaired = [];
+  const isPair = (list, a, b) => !!a && !!b && list.some(([x, y]) => x === a && y === b);
+  // Takes back, or does again, an edit to blocks and the one to the save that belongs to it. False when the last one stands alone.
+  UI.pairs = {
+    undo(w, s) { if (!w?.edits() || !isPair(pairs, w.lastEdit(), s.lastEdit())) return false; w.undo(); s.undo(); unpaired.push([w.lastUndo(), s.lastUndo()]); return true; },
+    redo(w, s) { if (!w?.redos() || !isPair(unpaired, w.lastUndo(), s.lastUndo())) return false; w.redo(); s.redo(); pairs.push([w.lastEdit(), s.lastEdit()]); return true; },
+  };
   let owner = null;
   const MAX = PSE.schematic.MAX;
   const counted = new WeakMap();
@@ -158,6 +164,8 @@
   let shared = {};
   // The blocks in the hotbar, for the tutorial: gives them, or puts these there.
   UI.hotbar = mix => { if (mix) { M.mix = mix; M.slot = 0; } return M.mix; };
+  // The buildings in hand, for the tutorial too.
+  UI.builds = list => { if (list) { M.builds = list; useBuild(0); } return M.builds; };
   UI.buildPage = (mode, tools, map) => { shared = map; M.mode = mode; if (map.dim != null) M.dim = map.dim; return page(tools); };
   function page(tools) {
     const title = h('h1', {}, 'World map');
@@ -417,14 +425,17 @@
               const was = [from.a[0] + x, from.a[1] + y, from.a[2] + z], g = world.gate(from.dim, ...was);
               if (g && g.pos.every((v, i) => v === was[i]) && was[1] + g.tall - 1 <= from.b[1]) gates.push([g, to]);
             }
+            // Teleport blocks that stand where it goes. Their comments go when they do.
+            const under = commented(M.at, M.at.map((n, i) => n + [M.s.w, M.s.h, M.s.l][i] - 1)).filter(g => !from || from.dim !== M.dim || !gates.some(([x]) => x.pos.join() === g.pos.join()));
             try {
               const options = { air: M.air, reach: UI.reach() };
               if (from ? !world.move(from.dim, from.a, from.b, M.dim, M.at, M.s, options) : !world.paste(M.dim, M.at, M.s, options)) return UI.toast('Nothing to place there', 'bad');
             } catch (e) { return UI.toast(e.message, 'bad'); }
             // A cut building has the comments of its teleport blocks with it.
             const said = from ? [] : M.s.tiles.filter(t => t.note).map(t => ({ ...t.note, pos: ['x', 'y', 'z'].map((k, i) => M.at[i] + t.v[k].v) })).filter(g => world.gate(M.dim, ...g.pos));
-            if (said.length && UI.gateTag.can(M.dim)) { UI.gateTag.add(M.dim, said); pairs.push([world.lastEdit(), S.session.lastEdit()]); }
-            if (from && UI.gateTag.carry(from.dim, M.dim, gates)) pairs.push([world.lastEdit(), S.session.lastEdit()]);
+            const [gone, more] = settled(under);
+            if (!from && UI.gateTag.can(M.dim) && said.length + gone.length + more.length) { UI.gateTag.swap(M.dim, gone, [...more, ...said]); pairs.push([world.lastEdit(), S.session.lastEdit()]); }
+            if (from && UI.gateTag.carry(from.dim, M.dim, gates, gone, more)) pairs.push([world.lastEdit(), S.session.lastEdit()]);
             if (from) { M.at = null; dropBuild(); return after(`Building moved: ${num(p.placed)} blocks`); }
             built();
             after(`Building placed: ${num(p.placed)} blocks`);
@@ -433,7 +444,17 @@
     }
     // The comments of the teleport blocks in a box, and taking away those whose block is gone.
     const commented = (a, b) => UI.gateTag.inside(T.dim, a.map((n, i) => Math.min(n, b[i])), a.map((n, i) => Math.max(n, b[i])));
-    const uncomment = said => { const gone = said.filter(g => !world.gate(T.dim, ...g.pos)); if (gone.length) { UI.gateTag.clear(T.dim, gone); pairs.push([world.lastEdit(), S.session.lastEdit()]); } };
+    // Of these comments, those that have to go, and those to put above what is left of a teleport block that lost a half.
+    const settled = said => {
+      const gone = [], more = [];
+      for (const g of said) {
+        const left = Array.from({ length: g.tall }, (_, i) => world.gate(T.dim, g.pos[0], g.pos[1] + i, g.pos[2])).find(Boolean);
+        if (left?.pos.join() === g.pos.join() && left.tall === g.tall) continue;
+        gone.push(g); if (left) more.push({ pos: left.pos, tall: left.tall, name: g.name });
+      }
+      return [gone, more];
+    };
+    const uncomment = said => { const [gone, more] = settled(said); if (gone.length) { UI.gateTag.swap(T.dim, gone, more); pairs.push([world.lastEdit(), S.session.lastEdit()]); } };
     let cut = null;
     function exportPanel() {
       cut = null;
@@ -571,13 +592,16 @@
       });
       search.oninput = () => { const q = search.value.trim().toLowerCase(); for (const t of ticks) t.row.hidden = !t.name.toLowerCase().includes(q); };
       const kinds = () => chosen.size ? [...chosen].map(k => { const [id, data] = k.split(':').map(Number); return { id, data: k.includes(':') ? data : null, mask: B.mask(id) }; }) : { id: null };
-      const run = (verb, id, only) => {
+      const run = async (verb, id, only) => {
         if (id == null && !solids().length) return UI.toast('These are placed one at a time, with a right click in full screen', 'bad');
         const m = shaped([a, b]);
         const said = commented(a, b);
+        // So many blocks take a few seconds, light and all.
+        const long = (b[0] - a[0] + 1) * (b[1] - a[1] + 1) * (b[2] - a[2] + 1) > 1e6 && !UI.full3d();
+        if (long) { UI.screen('loading', 'Changing the blocks'); await UI.screen.painted(); }
         let n;
         // A chunk has only so much room, and a fill that would not fit changes nothing.
-        try { n = world.fill(T.dim, a, b, id, 0, only, m.s); } catch (e) { return UI.toast(e.message, 'bad'); }
+        try { n = world.fill(T.dim, a, b, id, 0, only, m.s); } catch (e) { return UI.toast(e.message, 'bad'); } finally { if (long) UI.screen.close('loading'); }
         if (!n) return UI.toast('Nothing to change there', 'bad');
         uncomment(said);
         built();
@@ -915,6 +939,8 @@
     const options = in3d && UI.mapOptions(T.dim, worlds());
     const view3 = () => UI.view3(T.dim, { options, box: clicked, area: footprint, gates: () => (editing ? world.gateways(T.dim).map(g => g.pos) : []), pick: pick3, sides: !importing, drag: dragBox, undo: undoLast, redo: redoLast, reset: () => { if (footprint()) { unplace(); refresh(); } }, high: () => highUp(true), go: () => panel.querySelector('.b-go')?.click(), turn, zones, names, onName, ghost,
       bar: editing ? hotbar : importing ? buildBar : () => [h('p', { className: 'w3-now' }, label)], modes: UI.mapModes(M.mode), panel, keys: KEYS[M.mode], ...(editing ? { clear: () => panel.querySelector('.b-clear')?.click(), sample, hold, open, hit } : importing ? { hit: pick3, hold: holdBuild, stock: () => panel.querySelector('input[type=file]').click(), clear: () => { M.at = null; refresh(); } } : { hit: pick3 }),
+      // Esc while the spot is picked goes back to the window, with everything typed in it.
+      escape: back => { if (!picking) return false; const gate = picking; picking = null; openTeleport(gate, back); return true; },
       left: () => { picking = null; if (panel.parentNode !== wm) wm.append(panel); } });
     // Where the 3D view opens: at what is being worked on, or where the flat map was.
     const spot3 = () => { const f = footprint(); if (!f) return [v.x, Math.max(0, topAt(Math.floor(v.x), Math.floor(v.z))) + 1, v.z, 60]; const [a, b] = f; return [...a.map((n, i) => (n + b[i] + 1) / 2), Math.max(50, ...b.map((n, i) => (n - a[i] + 1) * 2))]; };

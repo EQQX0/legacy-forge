@@ -32,11 +32,11 @@
       const name = path.split(/[/\\]/).pop();
       const entry = { name, method: d.getUint16(p + 10, true), crc: d.getUint32(p + 16, true), size: d.getUint32(p + 20, true), full: d.getUint32(p + 24, true), at: d.getUint32(p + 42, true), locked: d.getUint16(p + 8, true) & 1 };
       if ((total += entry.full) > MOST && !trusted) throw new Error('That zip is too big to be a PS4 save.');
-      const slot = /\.(\d+)_[^/\\]*[/\\]sce_sys[/\\]param\.sfo$/i.exec(path)?.[1];
-      // The bot names the folder of each half after the save it came from.
-      half ||= /(?:^|[/\\])dec_((CUSA\d{5})-\d+\.1)_[^/\\]*[/\\]/.exec(path)?.slice(1, 3) || null;
-      if (/\.1_[^/\\]*[/\\]sce_sys[/\\](icon0\.png|keystone|sce_icon0png\d|sce_paramsfo\d)$/i.test(path)) sys.push(entry);
-      if (/\.0_[^/\\]*[/\\]THUMB$/i.test(path)) thumbs.push(entry);
+      const slot = /\.(\d+)(?:_[^/\\]*)?[/\\]sce_sys[/\\]param\.sfo$/i.exec(path)?.[1];
+      // The bot names the folder of each half after the save it came from, and so does a conversion made here.
+      half ||= /(?:^|[/\\])(?:dec_|\d - )((CUSA\d{5})-\d+\.1)(?:_[^/\\]*)?[/\\]/.exec(path)?.slice(1, 3) || null;
+      if (/\.1(?:_[^/\\]*)?[/\\]sce_sys[/\\](icon0\.png|keystone|sce_icon0png\d|sce_paramsfo\d)$/i.test(path)) sys.push(entry);
+      if (/\.0(?:_[^/\\]*)?[/\\](?:files[/\\])?THUMB$/i.test(path)) thumbs.push(entry);
       else if (slot) sfos.push({ ...entry, slot });
       else if (/^GAMEDATA(_[0-9a-f]{8})?$/i.test(name)) found.push(entry);
       else if (name) others.push(entry);
@@ -71,7 +71,9 @@
     let thumb = null;
     for (const f of thumbs) thumb = await side(f) || thumb;
     // A block file too short to say its own size has no chunks in it.
-    return { sfo, thumb, half: half && { name: half[0], title: half[1], sys: kit }, main: files.find(f => f.name.toUpperCase() === 'GAMEDATA'), blocks: files.filter(f => f.name.includes('_') && f.bytes.length >= 4) };
+    // What the world has no use for still belongs in a new save of that half.
+    const odd = files.filter(f => f.name.includes('_') && (f.bytes.length < 4 || !/_000[0-2]/i.test(f.name)));
+    return { sfo, thumb, half: half && { name: half[0], title: half[1], sys: kit, odd }, main: files.find(f => f.name.toUpperCase() === 'GAMEDATA'), blocks: files.filter(f => f.name.includes('_') && f.bytes.length >= 4) };
   }
   // A zip with the files stored as they are. Save files are already compressed.
   function make(files) {
