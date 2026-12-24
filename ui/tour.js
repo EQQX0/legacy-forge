@@ -25,8 +25,8 @@
   const ring = h('div', { className: 'tour-ring', hidden: true, 'aria-hidden': 'true' });
   const count = h('span', { className: 'tour-count' }), title = h('h2', {}), text = h('p', {});
   const back = h('button', { type: 'button', onclick: () => go(i - 1) }, 'Back'), next = h('button', { type: 'button', className: 'primary', onclick: () => forward() }, 'Next');
-  const card = h('section', { className: 'tour', hidden: true, 'aria-label': 'Tour' },
-    h('div', { className: 'tour-top' }, count, h('button', { type: 'button', className: 'tour-x', 'aria-label': 'Leave the tour', onclick: () => UI.practice.close() }, '\u00d7')),
+  const card = h('section', { className: 'tour', hidden: true, 'aria-label': 'Tutorial' },
+    h('div', { className: 'tour-top' }, count, h('button', { type: 'button', className: 'tour-x', 'aria-label': 'Leave the tutorial', onclick: () => UI.practice.close() }, '\u00d7')),
     h('div', { 'aria-live': 'polite' }, title, text), h('div', { className: 'row' }, back, next));
   document.body.append(ring, card);
 

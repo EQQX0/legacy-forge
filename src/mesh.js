@@ -872,8 +872,14 @@
   // dir is 0 up, 1 east, 2 west, 3 south, 4 north, 5 down, and 6 for anything at an angle.
   // The faces come in as six corners each, a b c a c d, and are kept as the four different ones; corners() has the order to draw them in. A part's
   // first and count are still counted in the six.
-  function split(bytes) {
+  // x and z say where the mesh is, in blocks. A corner is a 16-bit number of sixteenths, which reaches 2,048 blocks from the middle of the world
+  // and starts again past that. So the corners are kept from a base near the mesh, in steps of 2,048 blocks, and the view adds that base.
+  // The bytes given are changed when the base is not the middle. The boxes are in blocks of the world.
+  function split(bytes, x = 0, z = 0) {
     const p = new Int16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2), groups = new Map(), faces = bytes.length / 96;
+    const base = [Math.round(x / 2048) * 2048, Math.round(z / 2048) * 2048], add = [base[0], 0, base[1]];
+    // 2,048 blocks is half of all the numbers there are, so moving by an odd count of them flips the highest bit.
+    for (let k = 0; k < 3; k += 2) if (add[k] / 2048 & 1) for (let i = k; i < p.length; i += 8) p[i] ^= 0x8000;
     for (let f = 0; f < faces; f++) {
       const a = f * 48, b = a + 8, c = a + 16, d = a + 40;
       const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
@@ -886,7 +892,7 @@
       const box = g.box;
       for (let i = a; ; i = i === a ? b : i === b ? c : d) {
         for (let k = 0; k < 3; k++) {
-          const v = p[i + k] / 16;
+          const v = p[i + k] / 16 + add[k];
           if (v < box[k]) box[k] = v;
           if (v > box[k + 3]) box[k + 3] = v;
         }
@@ -900,7 +906,7 @@
       parts.push({ dir: g.dir, glass: g.glass, box: g.box, first: n * 6, count: g.faces.length * 6 });
       for (const f of g.faces) { out.set(bytes.subarray(f * 96, f * 96 + 48), n * 64); out.set(bytes.subarray(f * 96 + 80, f * 96 + 96), n++ * 64 + 48); }
     }
-    return { bytes: out, parts };
+    return { bytes: out, parts, base };
   }
   function corners(faces) {
     const out = new Uint32Array(faces * 6);

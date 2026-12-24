@@ -232,7 +232,7 @@
       return UI.field(t, el);
     });
     function controls() {
-      const out = [h('h2', {}, 'Export a building')];
+      const out = [h('h2', {}, 'Export a build')];
       if (!P.box) return [...out, h('p', {}, P.in3d ? 'Left click one corner, right click the other.' : 'Drag a box around the building.')];
       const [w, tall, l] = P.box[1].map((n, i) => n - P.box[0][i] + 1), big = w * tall * l > PSE.schematic.MAX;
       const name = h('input', { value: P.name });

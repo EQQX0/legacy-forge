@@ -113,7 +113,7 @@
       try { art.bmp = await createImageBitmap(f); } catch { return UI.toast('That file is not a picture I can read. Try a PNG or JPG.', 'bad'); }
       art.name = f.name; UI.render();
     };
-    const out = [h('h2', {}, 'Image converter'),
+    const out = [h('h2', {}, 'Image to pixel art'),
       h('button', { type: 'button', className: art.bmp ? '' : 'primary', onclick: () => input.click() }, art.bmp ? 'Choose another picture' : 'Choose a picture'), input];
     if (!art.bmp) return h('div', { className: 'card b-art' }, out, h('p', {}, 'Pick a photo, logo or drawing. It becomes colored blocks you can place in your world.'));
     const cv = h('canvas', { className: 'b-art-view', role: 'img', 'aria-label': 'Preview of the converted image' });
@@ -371,7 +371,7 @@
         } catch (e) { UI.toast(e.message, 'bad'); }
         if (got) UI.render();
       };
-      const out = [h('h2', {}, 'Import a building'),
+      const out = [h('h2', {}, 'Import a build'),
         h('button', { type: 'button', className: M.s ? '' : 'primary', onclick: () => pickFile.click() }, M.s ? 'Add more buildings' : 'Choose building files'), pickFile,
         M.builds.length > 1 ? h('div', { className: 'w3-hotbar b-builds' }, buildSlots(M.builds.length, null)) : null];
       if (!M.s) return [...out, h('p', {}, 'Use a building you exported here, or download one from ', site(), '.'), h('p', { className: 'dim' }, '.schematic, .schem and .litematic work. A .schem or .litematic is converted for the PS4 by itself, and scaled down if it is too big.'), h('p', { className: 'dim' }, 'Nothing changes in your world until you press Place.')];
@@ -429,7 +429,7 @@
     let cut = null;
     function exportPanel() {
       cut = null;
-      const out = [h('h2', {}, editing ? 'Edit blocks' : 'Export a building')];
+      const out = [h('h2', {}, editing ? 'Edit blocks' : 'Export a build')];
       if (editing && (!T.box || !T.y)) return [...out, h('p', {}, in3d ? 'Left click one corner and right click the other. In full screen they are R and F.' : 'Hold left click on the map and drag a box around the part to change.'), ...editTools()];
       if (!T.box || !T.y) return [...out, h('p', {}, 'Hold left click on the map and drag a box around the building.'), h('p', { className: 'dim' }, 'Right click and drag to move the map. Scroll to zoom.')];
       if (editing && T.y[0] > T.y[1]) T.y.reverse();
@@ -690,7 +690,7 @@
     };
     // The buildings at hand. An empty place brings in more of them.
     const buildSlots = (n, back) => Array.from({ length: n }, (_, i) => {
-      const b = M.builds[i], el = h('button', { type: 'button', className: 'slot', 'aria-current': String(!!b && i === M.build), 'aria-label': b ? `Building ${i + 1}: ${b.file}` : 'Add a building', onclick: () => {
+      const b = M.builds[i], el = h('button', { type: 'button', className: 'slot', 'aria-current': String(!!b && i === M.build), 'aria-label': b ? `Building ${i + 1}: ${b.file}` : 'Import a build', onclick: () => {
         if (!b) return panel.querySelector('input[type=file]').click();
         useBuild(i); refresh(); UI.wake3d(); back?.();
       } });
@@ -699,7 +699,7 @@
         const top = b.look.cv, k = 40 / Math.max(top.width, top.height), cv = h('canvas', { width: 40, height: 40 }), g = cv.getContext('2d');
         g.imageSmoothingEnabled = k < 1; g.drawImage(top, (40 - top.width * k) / 2, (40 - top.height * k) / 2, top.width * k, top.height * k); el.append(cv);
       }
-      UI.nameTip(el, b?.file || 'Add a building');
+      UI.nameTip(el, b?.file || 'Import a build');
       return el;
     });
     const buildBar = back => [h('p', { className: 'w3-now', role: 'status' }, M.s ? `${M.file}  ${[M.s.w, M.s.h, M.s.l].join(' x ')}` : label), h('div', { className: 'w3-hotbar' }, buildSlots(Math.max(9, Math.min(SLOTS, M.builds.length + 1)), back))];
@@ -893,9 +893,9 @@
     };
     const BOX = 'Hold left click on a handle: size or move   Arrows, Page Up, Page Down: move   T: turn';
     const KEYS = { edit: 'E: blocks   Left click: break   Right click: place   Middle click: pick block   Wheel, 1-9: change block\nR: first corner   F: second corner   X: remove corners   Enter: fill   Backspace: clear\n' + BOX,
-      import: 'E: add buildings   Right click: put it there   Wheel, 1-9: change building   Enter: place   Backspace: take back\n' + BOX.replace('size or move', 'move'),
+      import: 'E: import builds   Right click: put it there   Wheel, 1-9: change building   Enter: place   Backspace: take back\n' + BOX.replace('size or move', 'move'),
       export: 'R: first corner   F: second corner   X: remove corners   Enter: export\n' + BOX };
-    const label = importing ? 'Add a building' : 'Copy a building';
+    const label = importing ? 'Import a build' : 'Export a build';
     const worlds = () => { const dim = UI.select(dims, T.dim); dim.onchange = () => { Object.assign(T, { dim: +dim.value, box: null, y: null }); shared.view = null; if (T === M) { M.at = null; shared.dim = T.dim; } UI.render(); }; return dim; };
     const options = in3d && UI.mapOptions(T.dim, worlds());
     const view3 = () => UI.view3(T.dim, { options, box: clicked, area: footprint, gates: () => (editing ? world.gateways(T.dim).map(g => g.pos) : []), pick: pick3, sides: !importing, drag: dragBox, undo: undoLast, redo: redoLast, reset: () => { if (footprint()) { unplace(); refresh(); } }, high: () => highUp(true), go: () => panel.querySelector('.b-go')?.click(), turn, zones, names, onName, ghost,

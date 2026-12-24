@@ -160,7 +160,7 @@
         S.practice = true; kept = owner = null; lost = false;
         UI.screen.close('loading');
         UI.tour.start();
-      } catch (e) { UI.screen('error', 'The tour could not start', { text: e.message, actions: [['OK']] }); }
+      } catch (e) { UI.screen('error', 'The tutorial could not start', { text: e.message, actions: [['OK']] }); }
     },
     close(done) {
       UI.tour.stop();
@@ -215,7 +215,7 @@
   // What the site can do, one block per page with a picture of it, shown as the reader scrolls down.
   const INSIDE = [
     ['players', 'Players', 'mob/player', ['Fill inventories and ender chests', 'Enchant, rename and boost items', 'Set hearts, XP and effects', 'Turn on fly, creative and more', 'Teleport anyone']],
-    ['map', 'World map', 'compass', ['Move players and mobs', 'Add mobs and set villager trades', 'Edit and fill blocks', 'Place teleport blocks and holograms', 'Import and copy buildings', 'Turn a picture into blocks', 'Look around in 3D']],
+    ['map', 'World map', 'compass', ['Move players and mobs', 'Add mobs and set villager trades', 'Edit and fill blocks', 'Place teleport blocks and holograms', 'Import and export builds', 'Turn an image into pixel art', 'Look around in 3D']],
     ['generators', 'Item generators', 'diamond', ['Pick what drops', 'Set how often and how close', 'Give it to a player as an item']],
     ['loot', 'Spawn loot', 'golden_apple', ['Items for players when they first join', 'Items for players who already joined']],
     ['maps', 'Map pictures', 'filled_map', ['Put your picture on a map', 'Hand it to players']],
@@ -274,7 +274,7 @@
       h('div', { className: 'hotbar', 'aria-hidden': 'true' }, shown.map(id => h('span', {}, UI.icon(id)))),
       h('div', { className: 'go' },
         h('button', { type: 'button', className: 'primary', onclick: () => input.click() }, 'Open my save'),
-        h('button', { type: 'button', onclick: () => UI.practice.open() }, 'Take the tour'),
+        h('button', { type: 'button', onclick: () => UI.practice.open() }, 'Tutorial'),
         h('a', { className: 'btn', href: '#convert' }, 'Convert a world'),
         h('a', { className: 'btn', href: '#java' }, 'Export from Java')),
       h('label', { className: 'check' },
@@ -383,7 +383,7 @@
     if (files.length > 1) return UI.toast('Drop one file at a time.', 'bad');
     const f = files[0], ok = [...view.querySelectorAll('input[type=file]')].filter(i => PSE.drop.fits(i.accept, f.name, f.type));
     const card = e.target.closest?.('.card'), input = ok.find(i => card?.contains(i)) || (ok.length === 1 ? ok[0] : null);
-    if (!input) return UI.toast(ok.length ? 'Drop the picture right on the map you want it on.' : 'This page does not take that file. Pictures go on Map pictures, or on World map > Image converter. Buildings go on World map > Add a building.', 'bad');
+    if (!input) return UI.toast(ok.length ? 'Drop the picture right on the map you want it on.' : 'This page does not take that file. Pictures go on Map pictures, or on World map > Image to pixel art. Buildings go on World map > Import a build.', 'bad');
     const box = new DataTransfer();
     box.items.add(f);
     input.files = box.files;

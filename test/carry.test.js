@@ -21,7 +21,8 @@ const ground = (pillar = false) => {
   return out;
 };
 const PLAYERS = { 'P_0a_1_Ann.dat': file(ITEMS, ENDER, [5.5, 4, -6.5]), 'N_0b_2_Bob.dat': file([item(0, 'apple', 3)], [], [0, 4, 0]), 'N_0c_3_Cid.dat': file([], [], [0, 4, 0]) };
-const save = (host = null) => ({ kind: 'ps4', files: new Map([['level.dat', A.level({ name: 'Flat', spawn: [3, 4, 3] })], ...Object.entries(PLAYERS)]), host, times: [['level.dat', 1e6], ['P_0a_1_Ann.dat', 1e6], ['N_0b_2_Bob.dat', 1e6]], raws: async () => ground(), name: 'Flat', spawn: [3, 4, 3], seed: '0', size: 54, hell: 3 });
+// host: who saved the world on their own console.
+const save = (host = 'Ann') => ({ kind: 'ps4', files: new Map([['level.dat', A.level({ name: 'Flat', spawn: [3, 4, 3] })], ...Object.entries(PLAYERS)]), times: [['level.dat', 1e6], ['P_0a_1_Ann.dat', host === 'Ann' ? 1e6 : 1], ['N_0b_2_Bob.dat', 1e6]], raws: async () => ground(), name: 'Flat', spawn: [3, 4, 3], seed: '0', size: 54, hell: 3 });
 const reopen = out => A.open(new Blob([out.bytes]));
 // Every chest in a world: [x, y, z, items].
 async function chests(src) {

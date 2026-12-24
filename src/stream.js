@@ -120,7 +120,7 @@
     // Puts a mesh on the card. The one it replaces is let go after, so nothing is missing from the screen in between.
     self.put = (key, level, split, box, extra = {}) => {
       if (PSE.caves) for (const p of split.parts) p.span ??= PSE.caves.span(p);
-      const made = make(split), m = { ...extra, ...made, key, level, parts: split.parts, box, bytes: split.bytes.byteLength, glass: split.parts.some(p => p.glass), seen: false };
+      const made = make(split), m = { ...extra, ...made, key, level, parts: split.parts, base: split.base || [0, 0], box, bytes: split.bytes.byteLength, glass: split.parts.some(p => p.glass), seen: false };
       const was = self.byKey.get(key), before = was && (was[0] || was[1]), opened = self.opened;
       self.drop(key, level);
       // opened counts the changes that can bring something hidden into sight. A chunk that is new, or built again as it was, is not one.
@@ -249,7 +249,7 @@
       },
       build(t) {
         const m = PSE.lod.ground({ ...o.landOf(t), color });
-        return o.finish(t, m.count ? PSE.mesh.split(m.bytes) : null);
+        return o.finish(t, m.count ? PSE.mesh.split(m.bytes, t.tx * tile * 16, t.tz * tile * 16) : null);
       },
       // The land of a tile, to be made into a mesh here or in a worker, and what to do with the mesh.
       landOf(t) { const size = tile * 16, at = { x0: t.tx * size, z0: t.tz * size, size, step: o.step }; return { ...at, ...PSE.lod.columns({ ...at, heightAt, idAt, dataAt, biomeAt, depthAt, aloneAt }) }; },

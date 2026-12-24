@@ -27,10 +27,12 @@ precision highp sampler2DArray;
 `;
   const VS = HEAD + `in vec3 pos; in uint tile; in vec4 uvlf; in vec4 tint;
 uniform mat4 cam;
+// Where the corners of this mesh are counted from (see mesh.split).
+uniform vec2 base;
 out vec3 vuv, vtint, vworld; out float vao, vdepth, vglass; flat out int vface, vflags;
 const vec3 OUT[7] = vec3[7](vec3(0,1,0), vec3(1,0,0), vec3(-1,0,0), vec3(0,0,1), vec3(0,0,-1), vec3(0,-1,0), vec3(0,1,0));
 void main(){
-  vec4 w = vec4(pos / 16., 1.);
+  vec4 w = vec4(pos / 16. + vec3(base.x, 0., base.y), 1.);
   // Writing lies on the face of its sign, lifted a hair so the board does not show through it.
   if (tile >= 32768u && tile < 65535u) w.xyz += OUT[int(uvlf.w) & 7] * .012;
   gl_Position = cam * w;
@@ -253,7 +255,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       multi = gl.getExtension('WEBGL_multi_draw');
       main = program(VS, FS); U = n => gl.getUniformLocation(main, n);
       // Asked for once: each asking makes a new object.
-      AT = Object.fromEntries(['tex', 'signs', 'mask', 'useMask', 'maskOrigin', 'maskSize', 'cam', 'sun', 'sunColor', 'skyLight', 'sky', 'fogFrom', 'fogTo', 'zones', 'zoneCount', 'ghost'].map(n => [n, U(n)]));
+      AT = Object.fromEntries(['base', 'tex', 'signs', 'mask', 'useMask', 'maskOrigin', 'maskSize', 'cam', 'sun', 'sunColor', 'skyLight', 'sky', 'fogFrom', 'fogTo', 'zones', 'zoneCount', 'ghost'].map(n => [n, U(n)]));
       gl.enable(gl.DEPTH_TEST);
       atlas = gl.createTexture();
       ready = false;
@@ -553,11 +555,14 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     }
     // Only what can show up is drawn: not what is behind or beside the camera, not faces turned away, not what the fog hides.
     function drawMeshes(list, planes, far, glass, cam = view, from = eye) {
+      let bx = 0, bz = 0;
+      gl.uniform2f(AT.base, 0, 0);
       for (let i = 0; i < list.length; i++) {
         const m = list[i];
         if (!m.seen || (glass && !m.glass)) continue;
         const n = PSE.mesh.ranges(m.parts, planes, cam, from, far, glass, m.sight, m.box);
         if (!n) continue;
+        if (m.base[0] !== bx || m.base[1] !== bz) { [bx, bz] = m.base; gl.uniform2f(AT.base, bx, bz); }
         gl.bindVertexArray(m.vao);
         const drawn = PSE.mesh.drawn;
         if (multi && n > 1) {

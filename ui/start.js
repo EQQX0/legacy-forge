@@ -5,7 +5,7 @@
   const CHOICES = [
     ['mob/player', 'Edit a player', 'players'],
     ['golden_apple', 'Spawn loot', 'loot'],
-    ['chest', 'Add a building', 'map', 'import'],
+    ['chest', 'Import a build', 'map', 'import'],
     ['filled_map', 'Put a picture on a map', 'maps'],
     ['clock', 'Change time and weather', 'world'],
     ['ender_pearl', 'Convert a world', 'convert'],

@@ -56,15 +56,15 @@
   }
   // The build itself, the same code in a worker and in the fallback. loose: not part of the world, so nothing is under it and no cave is looked for.
   function run({ s, origin, signs, level = 0, land = null, loose = false }) {
-    if (land) { const m = PSE.lod.ground({ ...land, color: PSE.lod.faceColor }); return { split: m.count ? PSE.mesh.split(m.bytes) : null, count: m.count }; }
+    if (land) { const m = PSE.lod.ground({ ...land, color: PSE.lod.faceColor }); return { split: m.count ? PSE.mesh.split(m.bytes, land.x0, land.z0) : null, count: m.count }; }
     const links = PSE.caves && !loose ? PSE.caves.links(s) : undefined;
     if (level === 1) {
       const m = PSE.lod.blocks(s, { origin, color: PSE.lod.faceColor });
-      return { split: m.count ? PSE.mesh.split(m.bytes) : null, count: m.count, links };
+      return { split: m.count ? PSE.mesh.split(m.bytes, origin[0], origin[2]) : null, count: m.count, links };
     }
     const layers = new Map(signs);
     const m = PSE.mesh.build(s, { origin, tex: PSE.blockTextures, color: PSE.blockColor, ground: !loose, sign: lines => layers.get(lines.join('\n')) ?? -1 });
-    return { split: m.count ? PSE.mesh.split(m.bytes) : null, count: m.count, links };
+    return { split: m.count ? PSE.mesh.split(m.bytes, origin[0], origin[2]) : null, count: m.count, links };
   }
 
   // Said by take() when it has used up its time and has more to do.

@@ -308,7 +308,7 @@
   }
 
   // Buildings are worked on from this page too: the same row of tools switches to them.
-  const TOOLS = [['move', 'Players and mobs'], ['edit', 'Edit blocks'], ['import', 'Add a building'], ['export', 'Copy a building'], ['picture', 'Image converter']];
+  const TOOLS = [['move', 'Players and mobs'], ['edit', 'Edit blocks'], ['import', 'Import a build'], ['export', 'Export a build'], ['picture', 'Image to pixel art']];
   const BUILD = new Set(['edit', 'import', 'export', 'picture']);
   UI.mapTool = k => { M.tool = k; M.sel = null; UI.render(); };
   // One 3D view of the world for all tools, which stays on while you change them. look says where it opens, as X, Y, Z and how far from it.
@@ -331,7 +331,7 @@
     return h('div', { className: 'card w3-options' }, UI.field('World', world), UI.lidField(dim), ...more,
       h('form', { onsubmit: go }, UI.field('X', x), UI.field('Z', z), h('button', { type: 'submit' }, 'Go')));
   };
-  // The same tools in full screen, above the settings. The image converter has no use for the world.
+  // The same tools in full screen, above the settings. Image to pixel art has no use for the world.
   UI.mapModes = tool => h('div', { className: 'card w3-modes', role: 'group', 'aria-label': 'Tool' }, TOOLS.filter(([k]) => k !== 'picture').map(([k, text]) =>
     h('button', { type: 'button', className: tool === k ? 'primary' : '', 'aria-pressed': String(tool === k), onclick: () => UI.mapTool(k) }, text)));
   const toolRow = tool => h('div', { className: 'row wm-tools', role: 'group', 'aria-label': 'Tool' }, TOOLS.map(([k, text]) =>
