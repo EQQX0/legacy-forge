@@ -121,6 +121,13 @@
     if (there && there !== c) a.set(to, write(there));
     return found.length;
   }
+  // The comments of teleport blocks: gone are the spots of those to take away, more are { pos, name } of those to put there.
+  function comments(a, file, gone, more = []) {
+    const c = read(a.get(file)), found = gone.map(at => holograms(c).find(e => e.pos.every((n, i) => Math.abs(n - at[i]) < .01))).filter(Boolean);
+    for (const e of found) remove(c, e.ref);
+    for (const { pos, name } of more) add(c, { id: 'minecraft:area_effect_cloud', pos, name, hologram: true });
+    a.set(file, write(c));
+  }
   function move(c, ref, pos) {
     pos = PSE.limits.pos(pos);
     remove(c, ref);
@@ -199,5 +206,5 @@
     ref: e, raw: e, id: e.v.id?.v || '?', name: e.v.CustomName?.v || '',
     pos: (e.v.Pos?.v || []).map(x => x.v), health: e.v.Health ? Number(e.v.Health.v) : null,
   })));
-  PSE.entities = { mend, normalHealth, holograms, setHologram, moveHolograms, read, write, add, remove, move, list, options, setOptions, duplicate, villager, setVillager, gear, setGear, canBaby };
+  PSE.entities = { mend, normalHealth, holograms, setHologram, moveHolograms, comments, read, write, add, remove, move, list, options, setOptions, duplicate, villager, setVillager, gear, setGear, canBaby };
 })();

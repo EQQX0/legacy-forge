@@ -150,7 +150,7 @@
   function columns({ x0, z0, size, step = 1, heightAt, idAt, dataAt = null, biomeAt = null, depthAt = null, aloneAt = null }) {
     // Tints of columns with one biome all around, by kind, biome and depth: nearly all of them are.
     const known = new Map();
-    const n = Math.ceil(size / step), m = n + 2, H = new Int16Array(m * m).fill(-1), ID = new Uint16Array(m * m), T = new Uint32Array(m * m);
+    const n = Math.ceil(size / step), m = n + 2, H = new Int16Array(m * m).fill(-1), ID = new Uint16Array(m * m), T = new Uint32Array(m * m), D = new Uint8Array(m * m);
     for (let j = -1; j <= n; j++) for (let i = -1; i <= n; i++) {
       let best = -1, id = 0, bx = 0, bz = 0;
       for (let dz = 0; dz < step; dz++) for (let dx = 0; dx < step; dx++) {
@@ -159,10 +159,10 @@
       }
       // Tall grass and ferns from this far are the grass they stand on, not a dead bush or a flower.
       if (best >= 0 && dataAt && (id === 31 || id === 175)) { const d = dataAt(bx, bz); if (id === 31 ? d : (d & 7) === 2 || (d & 7) === 3) id = 2; }
-      const k = (j + 1) * m + i + 1, kind = kindOf(id, 0, 0);
-      H[k] = best; ID[k] = id;
+      const d = best >= 0 && dataAt && id !== 2 ? dataAt(bx, bz) & 15 : 0, k = (j + 1) * m + i + 1, kind = kindOf(id, d, 0);
+      H[k] = best; ID[k] = id; D[k] = d;
       if (kind) {
-        const depth = kind === 3 && depthAt ? depthAt(bx, bz) : 0, one = aloneAt ? aloneAt(bx, bz) : biomeAt ? -1 : 255, tag = one < 0 ? -1 : (depth * 256 + one) * 4 + kind;
+        const depth = kind === 3 && depthAt ? depthAt(bx, bz) : 0, one = aloneAt ? aloneAt(bx, bz) : biomeAt ? -1 : 255, tag = one < 0 ? -1 : (depth * 256 + one) * 8 + kind;
         let t = tag < 0 ? undefined : known.get(tag);
         if (t === undefined) {
           const shade = depth ? PSE.mesh.deep(depth).shade : 1;
@@ -172,21 +172,28 @@
         T[k] = t;
       }
     }
-    return { H, ID, T };
+    return { H, ID, T, D };
   }
-  function ground({ x0, z0, size, step = 1, heightAt, idAt, biomeAt, depthAt, color, H, ID, T }) {
-    if (!H) ({ H, ID, T } = columns({ x0, z0, size, step, heightAt, idAt, biomeAt, depthAt }));
+  function ground({ x0, z0, size, step = 1, heightAt, idAt, biomeAt, depthAt, dataAt, color, H, ID, T, D }) {
+    if (!H) ({ H, ID, T, D } = columns({ x0, z0, size, step, heightAt, idAt, dataAt, biomeAt, depthAt }));
     const n = Math.ceil(size / step), m = n + 2, out = writer(), { liquid, PLAIN } = PSE.mesh;
     const cell = (i, j) => (j + 1) * m + i + 1, px = v => v * 16;
     // The colour of a cell's top (0) or side (1). A grass block's side is mostly dirt, which takes no tint.
-    const rgb = (id, face, t) => (t && !(face && id === 2) ? tinted(color(id, 0, face), t) : color(id, 0, face));
+    const rgb = (id, face, [t, d]) => (t && !(face && id === 2) ? tinted(color(id, d, face), t) : color(id, d, face));
+    // The data value of a column, where it gives another colour: wool has many, and the ways a log can lie only a few.
+    const plain = new Map(), dataOf = k => {
+      const d = D?.[k] || 0, key = ID[k] * 16 + d;
+      if (!d) return 0;
+      if (!plain.has(key)) plain.set(key, [0, 1].some(f => String(color(ID[k], d, f)) !== String(color(ID[k], 0, f))) ? d : 0);
+      return plain.get(key);
+    };
     // How far a liquid's surface sits below the top of its block.
     const sunk = id => (liquid[id] ? 2 : 0);
-    const top = new Int32Array(n * n), tints = [0], number = new Map([[0, 0]]);
+    const top = new Int32Array(n * n), tints = [[0, 0]], number = new Map([[0, 0]]);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const k = cell(i, j), t = T?.[k] || 0;
-      let at = number.get(t);
-      if (at === undefined) { at = tints.length < 512 ? tints.push(t) - 1 : 0; number.set(t, at); }
+      const k = cell(i, j), t = T?.[k] || 0, d = dataOf(k), look = t * 16 + d;
+      let at = number.get(look);
+      if (at === undefined) { at = tints.length < 2048 ? tints.push([t, d]) - 1 : 0; number.set(look, at); }
       // Height, then tint, then block.
       top[j * n + i] = H[k] < 0 ? 0 : (H[k] + 1) * 4194304 + at * 2048 + ID[k] + 1;
     }
@@ -201,19 +208,22 @@
         let run = null;
         const flush = () => {
           if (!run) return;
-          const lo = run.bottom, hi = run.top, rgbv = rgb(run.id, 1, run.tint);
+          const lo = run.bottom, hi = run.top, rgbv = rgb(run.id, 1, [run.tint, run.data]);
           if (dx) { const x = px(x0 + (run.at + (dx > 0 ? 1 : 0)) * step); out.quad(fi, [x, lo, px(z0 + run.from * step)], [x, hi, px(z0 + (run.to + 1) * step)], rgbv); }
           else { const z = px(z0 + (run.at + (dz > 0 ? 1 : 0)) * step); out.quad(fi, [px(x0 + run.from * step), lo, z], [px(x0 + (run.to + 1) * step), hi, z], rgbv); }
           run = null;
         };
         for (let along = 0; along < n; along++) {
           const i = dx ? line : along, j = dx ? along : line, k = cell(i, j), height = H[k];
-          const next = cell(i + dx, j + dz), nh = H[next], hi = px(height + 1) - sunk(ID[k]), lo = Math.max(0, px(nh + 1) - (nh < 0 ? 0 : sunk(ID[next])));
+          const next = cell(i + dx, j + dz), nh = H[next];
+          // Where chunks meet, the other one can be drawn from near by, with gaps under its leaves. The wall there goes all the way down, also between two of one height, where it starts a little lower so that nobody sees it from above.
+          const border = ((dx + dz > 0 ? line + 1 : line) * step) % 16 === 0 && !(liquid[ID[k]] && liquid[ID[next]]);
+          const hi = px(height + 1) - sunk(ID[k]) - (border && nh === height ? 8 : 0), lo = border ? 0 : Math.max(0, px(nh + 1) - (nh < 0 ? 0 : sunk(ID[next])));
           if (!(height >= 0 && nh <= height && hi > lo)) { flush(); continue; }
-          const tint = T?.[k] || 0, same = run && run.top === hi && run.bottom === lo && run.id === ID[k] && run.tint === tint;
+          const tint = T?.[k] || 0, data = dataOf(k), same = run && run.top === hi && run.bottom === lo && run.id === ID[k] && run.tint === tint && run.data === data;
           if (same) { run.to = along; continue; }
           flush();
-          run = { at: line, from: along, to: along, top: hi, bottom: lo, id: ID[k], tint };
+          run = { at: line, from: along, to: along, top: hi, bottom: lo, id: ID[k], tint, data };
         }
         flush();
       }

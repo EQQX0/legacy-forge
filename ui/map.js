@@ -262,6 +262,22 @@
     can: dim => A().has(DIMS.find(d => d.id === dim).file),
     text: (dim, p, tall) => gateTagText(DIMS.find(d => d.id === dim), p, tall),
     set: (dim, p, tall, text, was) => gateTag(DIMS.find(d => d.id === dim), p, tall, text, was),
+    // Of the teleport blocks in a box: [{ pos, tall, name, at }], those with a comment, which floats at "at".
+    inside(dim, lo, hi) {
+      const { file } = DIMS.find(d => d.id === dim), w = S.blocks.world, seen = new Set(), out = [];
+      if (!A().has(file)) return out;
+      const list = E.holograms(E.read(A().get(file))).map(e => ({ ...e, id: 'minecraft:area_effect_cloud' }));
+      if (list.length) for (const { pos } of w.gateways(dim)) {
+        if (!pos.every((v, i) => v >= lo[i] && v <= hi[i])) continue;
+        const g = w.gate(dim, ...pos), key = g?.pos.join(), e = g && !seen.has(key) && tagAt(list, g.pos, g.tall);
+        seen.add(key);
+        if (e) out.push({ pos: g.pos, tall: g.tall, name: e.name, at: e.pos });
+      }
+      return out;
+    },
+    // Takes these away, or puts them above teleport blocks: [{ pos, tall, name }].
+    clear(dim, list) { const { file } = DIMS.find(d => d.id === dim); S.session.edit('Teleport comments removed', a => E.comments(a, file, list.map(g => g.at))); },
+    add(dim, list) { const { file } = DIMS.find(d => d.id === dim); S.session.edit('Teleport comments placed', a => E.comments(a, file, [], list.map(g => ({ pos: tagSpot(g.pos, g.tall), name: g.name })))); },
     // The comments above these teleport blocks go along to where the blocks went. gates: [[{ pos, tall }, its new place], ...].
     carry(from, to, gates) {
       const file = dim => DIMS.find(d => d.id === dim).file, list = A().has(file(from)) ? E.holograms(E.read(A().get(file(from)))).map(e => ({ ...e, id: 'minecraft:area_effect_cloud' })) : [];

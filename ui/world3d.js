@@ -134,7 +134,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
   // A closed world takes its views, their workers and its built chunks with it.
   UI.drop3d = () => {
     for (const v of views.values()) v.drop();
-    views.clear(); PSE.mesh.forget();
+    views.clear(); PSE.mesh.forget(); written.clear();
   };
   // opts, for anything other than the Map tab: slot names the view, owner and key say when it has to be rebuilt, cam and dist place the camera,
   // lid is the height it is shown up to and flat() goes back to the map.
@@ -355,7 +355,8 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       for (const z of zones) { gl.uniform3fv(L('at'), z.center.map(n => n - .5)); gl.uniform3fv(L('ink'), [1, .15, .15]); gl.uniform3fv(L('grow'), [z.range * 2, z.range * 2, z.range * 2]); gl.drawArrays(gl.LINES, (CUBE.length + SIDES.length) / 3, RINGS.length / 3); }
       gl.disable(gl.DEPTH_TEST);
       for (const z of zones) {
-        cube(z.drop, [.1, 1, .2], 1.02); cube(z.drop, [.1, 1, .2], 1.05);
+        const size = [1, z.tall || 1, 1], at = [z.drop[0], z.drop[1] + (size[1] - 1) / 2, z.drop[2]];
+        cube(at, [.1, 1, .2], 1.02, size); cube(at, [.1, 1, .2], 1.05, size);
         gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.uniform1f(L('clear'), .72);
         gl.drawArrays(gl.TRIANGLES, CUBE.length / 3, SIDES.length / 3);
         gl.uniform1f(L('clear'), 0); gl.disable(gl.BLEND);
@@ -717,16 +718,15 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     });
     const ovl = PSE.stream.residency(gl, overviewLedger, { name: slot + ':overview', rank: () => null });
     const hiddenNow = () => !cv.isConnected || el.hidden;
-    // Glass blends in the order it is drawn: nearest first, as chosen when the view started. A chunk built again after a change goes behind.
-    let change = 0, glassed = [], glassAt = -1;
-    const from = { x: cam.x, z: cam.z };
+    // Glass and water blend over what was drawn before them, so the farthest go first. They are put in order again when the camera has moved a little.
+    let glassed = [], glassAt = { version: -1, x: 1e9, z: 0 };
     function glassOrder() {
-      if (glassAt === res.version) return glassed;
-      glassAt = res.version;
+      if (glassAt.version === res.version && Math.hypot(eye[0] - glassAt.x, eye[2] - glassAt.z) < 4) return glassed;
+      glassAt = { version: res.version, x: eye[0], z: eye[2] };
       glassed = glassed.filter(m => !m.gone);
-      const had = glassed.length;
       for (const m of res.list) if (m.glass && !m.listed) { m.listed = true; glassed.push(m); }
-      return glassed.length === had ? glassed : glassed.sort((a, b) => a.change - b.change || a.far - b.far || a.index - b.index);
+      for (const m of glassed) m.behind = (m.x * 16 + 8 - eye[0]) ** 2 + (m.z * 16 + 8 - eye[2]) ** 2;
+      return glassed.sort((a, b) => b.behind - a.behind);
     }
     function remove(c, level) {
       const key = c.x + ',' + c.z;
@@ -734,10 +734,10 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       paint();
     }
     function show(c, { split, box, links }, index, level = 0) {
-      const key = c.x + ',' + c.z, again = !!res.get(key, level);
+      const key = c.x + ',' + c.z;
       let high = 0;
       for (const t of c.tops) if (t > high) high = t;
-      res.put(key, level, split, box, { links, slices: Math.ceil(box[4] / 16), x: c.x, z: c.z, high, index, change: again ? change : 0, far: Math.hypot(c.x * 16 - from.x, c.z * 16 - from.z) });
+      res.put(key, level, split, box, { links, slices: Math.ceil(box[4] / 16), x: c.x, z: c.z, high });
       // Going from detail to flat colour: the flat mesh is in place, so the detailed one can go. Going the other way is done by the view.
       if (level === 1 && res.get(key, 0) && (targets.get(key) ?? 2) >= 1) { res.drop(key, 0); chunks.evicted(key, 0); }
       if (level === 0 && res.get(key, 1)) { res.drop(key, 1); chunks.evicted(key, 1); }
@@ -855,7 +855,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     function refresh(next, nextWorld, nextCam) {
       world = nextWorld;
       if (nextCam) cam = live.cam = nextCam;
-      live.key = next; hover = null; change++;
+      live.key = next; hover = null;
       chunks.refresh(world);
       // Tiles whose chunks changed are built again; the old ones stay up until then.
       if (overviewState) {

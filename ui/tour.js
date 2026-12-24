@@ -5,12 +5,17 @@
   const field = text => [...document.querySelectorAll('#view label.f')].find(l => l.firstChild?.textContent.trim() === text);
   const stage = () => $('#view .w3-stage');
   const edits = () => S.session.edits() + (S.blocks?.world.stamp() ?? '') + JSON.stringify(UI.loot().get(), (k, v) => (typeof v === 'bigint' ? String(v) : v));
-  // page: where it happens. at: what to use there. now: something that is another value once it is done. Without it there is only something to see.
+  const held = x => UI.hotbar().findIndex(b => (x === 'holo' ? b.holo : b.id === x)), key = x => { const n = held(x) + 1; return n ? `Press ${n}, then right click ${x === 'holo' ? 'another spot' : 'the ground'}.` : 'Press Esc and choose it under Blocks first.'; };
+  const wide = () => [...document.querySelectorAll('#view .w3-stage button')].find(b => /^Full screen/.test(b.textContent.trim() || b.getAttribute('aria-label') || ''));
+  // page: where it happens. full: goes on in full screen. at: what to use there. now: something that is another value once it is done. Without it there is only something to see.
   const STEPS = [
     { page: 'players', name: 'Players', title: 'Give yourself an item', text: 'Click an empty slot and choose something.', at: () => $('#view .slot[aria-label^="Empty slot"]'), now: edits },
     { page: 'map', name: 'World map', title: 'Build and change blocks', text: 'Click Edit blocks.', at: () => button('Edit blocks'), now: () => S.map.tool === 'edit', done: () => S.map.tool === 'edit' },
     { page: 'map', name: 'World map', title: 'See it in 3D', text: 'Click 3D view.', at: () => button('3D view') || stage(), now: () => !!stage(), done: () => !!stage() },
     { page: 'map', name: 'World map', title: 'Look around', text: 'Hold the mouse on the world and drag.', at: () => stage() || button('3D view'), now: () => dragged },
+    { page: 'map', name: 'World map', title: 'Teleports and holograms', text: 'Click the block. In the last tab choose Teleport block and Hologram, then Done.', at: () => $('#view .b-pick') || button('Edit blocks'), now: () => held(209) >= 0 && held('holo') >= 0, done: () => held(209) >= 0 && held('holo') >= 0 },
+    { page: 'map', name: 'World map', full: true, title: 'Place a teleport block', text: () => (document.fullscreenElement ? key(209) + ' Type where it sends players and save.' : 'Click Full screen.'), at: () => wide() || button('3D view'), now: () => S.blocks.world.gateways(0).length },
+    { page: 'map', name: 'World map', full: true, title: 'Place a hologram', text: () => (document.fullscreenElement ? key('holo') + ' Type a text and save.' : 'Click Full screen.'), at: () => wide() || button('3D view'), now: () => UI.holograms.list(0).length },
     { page: 'generators', name: 'Generators', title: 'Endless diamonds', text: 'Give yourself a generator. It drops items all the time.', at: () => button('Give generator'), now: edits },
     { page: 'loot', name: 'Spawn loot', title: 'A gift for new players', text: 'Put an item in. Everyone who joins starts with it.', at: () => $('#view .slot[aria-label^="Empty slot"]'), now: edits },
     { page: 'loadouts', name: 'Loadouts', title: 'Ready-made kits', text: 'Click a kit to see what is in it.', at: () => $('#view .list'), now: () => kits },
@@ -66,25 +71,31 @@
     if (!S.practice) return stop();
     timer = setTimeout(follow, 120);
     // A window that is open, or the full screen, has the floor.
-    const busy = !!$('dialog[open]') || !!document.fullscreenElement;
+    const s = STEPS[i], on = s && there(s), screen = document.fullscreenElement, busy = !!$('dialog[open]');
+    // Only what is inside the full screen shows there.
+    const home = screen || document.body;
+    if (card.parentNode !== home) home.append(card);
+    card.classList.toggle('full', !!screen);
     card.hidden = busy; if (busy) { ring.hidden = true; return; }
-    const s = STEPS[i], on = s && there(s), key = i + (on ? 'on' : 'off');
+    const say = !s ? 'Now open your own world.' : screen && !s.full ? 'Press Esc to leave full screen.' : on ? typeof s.text === 'function' ? s.text() : s.text : link(s) ? `Click ${s.name}.` : 'Press Next to go there.';
+    const key = i + (on ? 'on' : 'off') + say;
     const el = !s ? null : on ? s.at() : link(s);
     if (key !== shown) {
       shown = key; card.classList.remove('done');
       count.textContent = s ? `${i + 1} / ${STEPS.length}` : '';
       title.textContent = !s ? 'You have seen it all' : on ? s.title : s.name;
-      text.textContent = !s ? 'Now open your own world.' : on ? s.text : link(s) ? `Click ${s.name}.` : 'Press Next to go there.';
+      text.textContent = say;
       back.hidden = !i; next.textContent = !s ? 'Finish' : on && s.now && !s.done?.() ? 'Skip' : 'Next'; // done already, from trying things out or going back
-      if (on) start = s.now?.();
-      if (el) { const r = el.getBoundingClientRect(); if (r.top < 90 || r.bottom > innerHeight - 40) { el.scrollIntoView({ block: r.height > innerHeight * .6 ? 'start' : 'center' }); const top = el.getBoundingClientRect().top; if (top < 130) scrollBy(0, top - 130); } }
+      if (on && (start === null || !s.full)) start = s.now?.();
+      if (el && !screen) { const r = el.getBoundingClientRect(); if (r.top < 90 || r.bottom > innerHeight - 40) { el.scrollIntoView({ block: r.height > innerHeight * .6 ? 'start' : 'center' }); const top = el.getBoundingClientRect().top; if (top < 130) scrollBy(0, top - 130); } }
     }
-    if (on && s.now && !leaving && s.now() !== start) {
+    if (on && s.now && !leaving && start !== null && s.now() !== start) {
       card.classList.add('done'); title.textContent = 'Done!'; next.textContent = 'Next';
       leaving = setTimeout(() => go(i + 1), 1400);
     }
-    place(el);
+    if (screen) { ring.hidden = true; Object.assign(card.style, { left: '', top: '' }); } else place(el);
   }
-  function stop() { i = -1; clearTimeout(timer); clearTimeout(leaving); leaving = null; card.hidden = ring.hidden = true; }
-  UI.tour = { start: () => { dragged = 0; S.map.tool = undefined; S.map.see3d = false; go(0); next.focus({ preventScroll: true }); }, stop, steps: STEPS };
+  let own = null;
+  function stop() { if (own) { UI.hotbar(own); own = null; } document.body.append(card); i = -1; clearTimeout(timer); clearTimeout(leaving); leaving = null; card.hidden = ring.hidden = true; }
+  UI.tour = { start: () => { dragged = 0; own ||= UI.hotbar(); UI.hotbar([{ id: 1, data: 0, pct: 100 }]); S.map.tool = undefined; S.map.see3d = false; go(0); next.focus({ preventScroll: true }); }, stop, steps: STEPS };
 })();

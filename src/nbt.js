@@ -137,7 +137,9 @@
   }
   const clamp = (lo, hi) => x => Math.min(hi, Math.max(lo, Math.round(Number(x) || 0)));
   const cb = clamp(-128, 127), cs = clamp(-32768, 32767), ci = clamp(-2147483648, 2147483647);
-  PSE.nbt = { mend, four,
+  // A spawner can name the spot its mob appears at. That spot is counted from the world's middle, so it goes along when the spawner does. v: the tag of the block.
+  const spotMoved = (v, by) => { const p = v.SpawnData?.v?.Pos; if (p?.v?.length === 3) p.v = p.v.map((n, i) => ({ ...n, v: n.v + by[i] })); };
+  PSE.nbt = { spotMoved, mend, four,
     read, write, text,
     B: x => ({ t: 1, v: cb(x) }), S: x => ({ t: 2, v: cs(x) }), I: x => ({ t: 3, v: ci(x) }),
     L: x => ({ t: 4, v: BigInt(x) }), F: x => ({ t: 5, v: +x }), D: x => ({ t: 6, v: +x }),

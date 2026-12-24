@@ -23,12 +23,12 @@
   };
   async function openPS4(main, blocks) {
     const archive = await PSE.archive.open(main), files = new Map(archive.names().map(n => [n, archive.get(n)]));
-    return { kind: 'ps4', files, times: archive.names().map(n => [n, archive.time(n)]), raws: async () => (await PSE.terrain.open(blocks)).rawChunks(), blocks, ...fromLevel(files) };
+    return { kind: 'ps4', files, times: archive.names().map(n => [n, archive.time(n)]), async raws() { const w = await PSE.terrain.open(blocks); this.unread = w.unread; return w.rawChunks(); }, blocks, ...fromLevel(files) };
   }
   // The save that is open on the site, with its edits.
   function openSession(archive, world) {
     const files = new Map(archive.names().map(n => [n, archive.get(n)]));
-    return { kind: 'ps4', files, times: archive.names().map(n => [n, archive.time(n)]), raws: async () => world.rawChunks(), ...fromLevel(files) };
+    return { kind: 'ps4', files, times: archive.names().map(n => [n, archive.time(n)]), unread: () => world.unread?.() || 0, raws: async () => world.rawChunks(), ...fromLevel(files) };
   }
   async function openConsole(bytes) {
     const save = await PSE.consolesave.open(bytes);
@@ -46,6 +46,7 @@
       for (const f of source.files) if (BLOCKS.test(base(f.path))) blocks.push({ name: base(f.path), bytes: await f.read() });
       return blocks.length ? { ...await openPS4(main, blocks), shell: await PSE.ps4save.shell(source).catch(() => null) } : openConsole(main);
     }
+    if (source.files.some(f => BLOCKS.test(base(f.path))) && !source.files.some(f => /^level\.dat$/i.test(base(f.path)))) throw new Error('That is only the .1 half of the save. GAMEDATA, the .0 half, is missing.');
     const bedrock = source.files.some(f => /(^|\/)db\/[^/]+$/.test(f.path));
     const world = await (bedrock ? PSE.bedrockworld : PSE.javaworld).open(source);
     return { kind: bedrock ? 'bedrock' : 'java', world, files: new Map(), name: world.name, spawn: world.spawn, seed: world.seed || '0', version: world.version, play: world.play, flat: world.flat || null };
@@ -110,10 +111,11 @@
       return { chunks: r.raws, unknown: r.unknown, spawn: r.spawn, size, hell, left: r.left, lift: r.lift, lost: r.lost, outside: r.outside, maps, frames: r.frames, mobs: r.mobs, strays: r.strays };
     }
     const size = Math.min(src.size, room ? room.size : classic ? 54 : src.size), hell = room ? room.hell : size === src.size ? src.hell : 3;
-    let chunks;
+    let chunks, damaged = 0;
     if (src.kind === 'ps4') {
       chunks = { 0: [], '-1': [], 1: [] };
-      for (const c of await src.raws()) chunks[c.dim]?.push(c);
+      for (const c of await src.raws()) if (PSE.legacychunk.whole(c.raw)) chunks[c.dim]?.push(c); else damaged++;
+      src.damaged = damaged + (src.unread?.() || 0);
     } else chunks = (await PSE.consolesave.convert(src.save, { ...opts, size: src.size, hellScale: src.hell, keepRaw: true })).raws;
     let left = 0;
     if (size !== src.size) {
@@ -122,8 +124,15 @@
       chunks = { 0: chunks[0].filter(inside(size)), '-1': chunks[-1].filter(inside(Math.floor(size / hell))), 1: chunks[1] };
       left = before - chunks[0].length - chunks[-1].length;
     }
+    // A spawn in land that did not come along goes to the nearest land that did.
+    let spawn = src.spawn;
+    const [sx, sz] = [spawn[0] >> 4, spawn[2] >> 4], off = c => (c.x - sx) ** 2 + (c.z - sz) ** 2;
+    if (left && chunks[0].length && !chunks[0].some(c => !off(c))) {
+      const c = chunks[0].reduce((a, b) => (off(b) < off(a) ? b : a));
+      spawn = [c.x * 16 + 8, 0, c.z * 16 + 8];
+    }
     const strays = new Map();
-    return { lost: new Map(), outside: null, mobs: PSE.mobs.fromConsole(src.files, strays), strays, chunks, unknown: new Map(), spawn: src.spawn, size, hell, left, maps: PSE.wallmaps.consoleMaps(src.files), frames: PSE.wallmaps.consoleFrames(src.files) };
+    return { lost: new Map(), outside: null, mobs: PSE.mobs.fromConsole(src.files, strays), strays, chunks, unknown: new Map(), spawn, size, hell, left, maps: PSE.wallmaps.consoleMaps(src.files), frames: PSE.wallmaps.consoleFrames(src.files) };
   }
 
   // ---- Writing ----
@@ -179,7 +188,7 @@
     if (spawn[1] > 0 && spawn[1] < 255) return spawn;
     const c = chunks[0].find(c => c.x === spawn[0] >> 4 && c.z === spawn[2] >> 4);
     const top = c ? PSE.legacychunk.heights(PSE.legacychunk.decode(c.raw).blocks)[(spawn[2] & 15) * 16 + (spawn[0] & 15)] : 0;
-    return [spawn[0], top || 64, spawn[2]];
+    return [spawn[0], Math.min(254, top) || 64, spawn[2]];
   }
 
   // A player stays where they stood, unless nothing of that place came along.

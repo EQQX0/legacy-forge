@@ -51,7 +51,7 @@
     }
     return low > high ? up : 0;
   }
-  const lifted = (tag, up) => ({ ...tag, yPos: (tag.yPos ?? 0) + up / 16, sections: (tag.sections || []).map(s => ({ ...s, Y: s.Y + up / 16 })), block_entities: (tag.block_entities || []).map(t => ({ ...t, y: t.y + up })) });
+  const lifted = (tag, up) => ({ ...tag, yPos: (tag.yPos ?? 0) + up / 16, sections: (tag.sections || []).map(s => ({ ...s, Y: s.Y + up / 16 })), block_entities: (tag.block_entities || []).map(t => ({ ...t, y: t.y + up, ...(t.SpawnData?.entity?.Pos?.length === 3 && { SpawnData: { ...t.SpawnData, entity: { ...t.SpawnData.entity, Pos: [...t.SpawnData.entity.Pos].map((n, i) => (i === 1 ? n + up : n)) } } }) })) });
 
   // world: from PSE.javaworld.open. opts: { size: chunks across the overworld, hellScale, onProgress(done, total, text), cancelled() }.
   // opts.stay keeps every block where it was and centres the limits on the spawn instead.
@@ -101,7 +101,7 @@
         const cx = x + bx, cz = z + bz;
         if (!inBox(dim, cx, cz)) { if (!C.unfinished(own)) left++; continue; }
         let c;
-        try { c = C.losing(lost, () => C.decode(tag, { dim, minY: tag.yPos !== undefined ? tag.yPos * 16 : (tag.Level?.Sections || tag.sections || []).reduce((m, s) => Math.min(m, s.Y * 16), 0) })); } catch { continue; }
+        try { c = C.losing(lost, () => C.decode(tag, { dim, minY: tag.yPos !== undefined ? tag.yPos * 16 : (tag.Level?.Sections || tag.sections || []).reduce((m, s) => Math.min(m, s.Y * 16), 0) })); } catch { world.damaged?.add(`${dim}:${x}:${z}`); continue; }
         if (!c) continue;
         outside.below ||= c.below; outside.above ||= c.above; outside.boxes += c.boxes;
         // A finished chunk of nothing but air is kept: where a chunk is missing, the game makes new land.
@@ -109,9 +109,13 @@
         for (const [n, blocks] of c.unknown) unknown.set(n, (unknown.get(n) || 0) + blocks);
         const lit = L.light(c.blocks, c.liquid);
         // Block entities carry world positions; the world has moved.
-        for (const t of c.tiles) { t.v.x = N.I(t.v.x.v + bx * 16); t.v.z = N.I(t.v.z.v + bz * 16); }
+        for (const t of c.tiles) { t.v.x = N.I(t.v.x.v + bx * 16); t.v.z = N.I(t.v.z.v + bz * 16); N.spotMoved(t.v, [bx * 16, 0, bz * 16]);
+          // Where a teleport block sends moved along too.
+          const to = t.v.ExitPortal?.v;
+          if (to) { to.X = N.I(to.X.v + bx * 16); to.Y = N.I(to.Y.v + (dim === 0 ? lift : 0)); to.Z = N.I(to.Z.v + bz * 16); }
+        }
         const raw = L.encode({ x: cx, z: cz, blocks: c.blocks, liquid: c.liquid, sky: lit.sky, light: lit.light, heights: L.heights(c.blocks), biomes: c.biomes, tiles: c.tiles, time: BigInt(world.time || 0) });
-        out[dim].push({ x: cx, z: cz, time, bytes: await stored(raw), ...(keepRaw ? { raw } : {}) });
+        out[dim].push({ x: cx, z: cz, time, raw });
         hang(dim, own);
         count++;
       }
@@ -121,6 +125,17 @@
       if (cancelled()) throw Object.assign(new Error('Cancelled'), { cancelled: true });
       await idle();
       for (const { tag } of await world.chunks(e)) hang(dim, tag);
+    }
+    // Each chunk was lit by itself. The light over their borders comes now that all of them are there, a square of chunks at a time.
+    for (const dim of [0, -1, 1]) {
+      const by = new Map(out[dim].map(c => [c.x + ':' + c.z, Object.assign(c, { dim })])), all = new Map(out[dim].map(c => [c, c.raw])), parts = new Map();
+      for (const c of out[dim]) { const key = (c.x >> 4) + ':' + (c.z >> 4); if (!parts.has(key)) parts.set(key, []); parts.get(key).push(c); }
+      if (PSE.terrain?.relit) for (const part of parts.values()) {
+        if (cancelled()) throw Object.assign(new Error('Cancelled'), { cancelled: true });
+        await idle();
+        for (const [c, raw] of PSE.terrain.relit(part.map(c => [c, c.raw]), (d, x, z) => by.get(x + ':' + z), all)) c.lit = raw;
+      }
+      for (const c of out[dim]) { c.raw = c.lit || c.raw; c.bytes = await stored(c.raw); delete c.lit; delete c.dim; if (!keepRaw) delete c.raw; }
     }
     for (const dim of [0, -1, 1]) files.push(...regionFiles(dim, out[dim]));
     onProgress(total, total, `${count} chunks`);
