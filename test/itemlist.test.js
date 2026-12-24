@@ -19,7 +19,7 @@ test('the tabs are the PS4 program\'s own, in its order', () => {
   assert.deepEqual([221, 52, 60, 38], [0, 2, 3, 4].map(t => all.filter(x => x.tab === t).length));
 });
 test('what the game leaves out of its menu has a tab of its own', () => {
-  for (const n of ['Command block', 'Barrier', 'Structure block', 'Dragon egg', 'Iron golem spawn egg', 'Ender dragon spawner', 'Potion']) assert.equal(named(n)?.tab, L.OTHER, n);
+  for (const n of ['Command block', 'Barrier', 'Structure block', 'Water block', 'Lava block', 'Dragon egg', 'Iron golem spawn egg', 'Ender dragon spawner', 'Potion']) assert.equal(named(n)?.tab, L.OTHER, n);
   assert.equal(L.TABS[L.OTHER][1], 'command_block');
 });
 test('spawn eggs and potions say what they are and keep it in the save', () => {
@@ -64,7 +64,7 @@ test('every item that is a block can be placed, each as another block, and the r
   assert.deepEqual([at('Smooth stone'), at('Stripped oak wood'), at('Zombie head')], [{ id: 322, data: 0 }, { id: 313, data: 8 }, { id: 144, data: 1, kind: 2 }]);
   // What was a block with a picture in the item window is only left out here when that is said.
   const lost = all.filter(x => !x.brew && !x.mob && !x.spawns && L.block(x.id, x.damage) && !L.placed(x)).map(x => x.id.slice(10) + ':' + x.damage);
-  assert.deepEqual(lost.sort(), ['quartz_block:3', 'wheat:0']);
+  assert.deepEqual(lost.sort(), ['lava:0', 'quartz_block:3', 'water:0', 'wheat:0']);
 });
 
 // Kinds that look the same in the game too: infested blocks, patterns that are one sheet of paper and leaves, which are told apart by their tint.

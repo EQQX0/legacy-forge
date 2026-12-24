@@ -7,7 +7,7 @@
   const PSE = (globalThis.PSE ||= {});
   // Rules name items by number.
   const ids = new Map(Object.entries({
-    anvil: 145, apple: 260, armor_stand: 416, arrow: 262, barrier: 166, beacon: 138, bed: 355, bedrock: 7, blaze_rod: 369, boat: 333, bone: 352, bookshelf: 47, bow: 261, bread: 297,
+    anvil: 145, apple: 260, armor_stand: 416, arrow: 262, barrier: 166, beacon: 138, bed: 355, bedrock: 7, water: 9, lava: 11, blaze_rod: 369, boat: 333, bone: 352, bookshelf: 47, bow: 261, bread: 297,
     brewing_stand: 379, brick_block: 45, bucket: 325, cactus: 81, cake: 354, chest: 54, chorus_fruit: 432, clock: 347, coal: 263, coal_block: 173, cobblestone: 4, command_block: 137,
     compass: 345, cooked_beef: 364, cooked_chicken: 366, cooked_porkchop: 320, cookie: 357, crafting_table: 58, diamond: 264, diamond_block: 57, dirt: 3, dispenser: 23, dragon_egg: 122,
     dropper: 158, egg: 344, elytra: 443, emerald: 388, emerald_block: 133, enchanting_table: 116, end_portal_frame: 120, end_stone: 121, ender_chest: 130, ender_eye: 381,

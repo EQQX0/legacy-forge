@@ -11,7 +11,7 @@
       golden_apple apple bread cooked_beef cooked_porkchop cooked_chicken golden_carrot cake cookie melon sweet_berries chorus_fruit
       potion splash_potion lingering_potion experience_bottle milk_bucket water_bucket lava_bucket bucket snowball egg fire_charge fireworks
       diamond emerald gold_ingot iron_ingot coal redstone quartz nether_star blaze_rod ghast_tear slime_ball gunpowder bone string feather leather
-      barrier command_block bedrock mob_spawner end_portal_frame dragon_egg structure_block beacon
+      barrier command_block water lava bedrock mob_spawner end_portal_frame dragon_egg structure_block beacon
       dirt grass stone cobblestone planks log glass stained_glass stained_glass_pane glass_pane wool sand gravel obsidian tnt pumpkin lit_pumpkin melon_block
       glowstone sea_lantern sponge slime bookshelf crafting_table furnace chest ender_chest trapped_chest anvil enchanting_table brewing_stand
       ladder torch redstone_torch lever stone_button stone_pressure_plate piston sticky_piston dispenser dropper hopper observer noteblock jukebox

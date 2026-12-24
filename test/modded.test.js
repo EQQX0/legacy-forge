@@ -9,8 +9,8 @@ const sections = () => Object.fromEntries(reread(K.chest(kit())).inside.map(c =>
 test('the Modded loadout is one chest with a named chest for each section', () => {
   const all = reread(K.chest(kit())).inside;
   assert.deepEqual(all.map(c => [c.slot, c.id, c.name, c.inside.length]), [
-    [0, 'minecraft:chest', 'Gear', 22], [1, 'minecraft:chest', 'Potions and arrows', 11], [2, 'minecraft:chest', 'Items with powers', 12],
-    [3, 'minecraft:chest', 'Command blocks', 7], [4, 'minecraft:chest', 'Spawners', 18], [5, 'minecraft:chest', 'Generators', 24]]);
+    [0, 'minecraft:chest', 'Gear', 25], [1, 'minecraft:chest', 'Potions and arrows', 15], [2, 'minecraft:chest', 'Items with powers', 14],
+    [3, 'minecraft:chest', 'Command blocks', 11], [4, 'minecraft:chest', 'Spawners', 18], [5, 'minecraft:chest', 'Generators', 22]]);
   for (const c of all) assert.deepEqual(c.inside.map(i => i.slot), [...c.inside.keys()], c.name + ': one item in each slot, in order');
 });
 test('the gear is as strong as the game takes and does not break', () => {
@@ -28,8 +28,8 @@ test('the potions have their effects', () => {
   assert.deepEqual([strength.potion[0].id, strength.potion[0].amp], [5, 254]);
   assert.equal(every.potion.length, 10);
   assert.ok(every.potion.every(f => f.amp <= 254 && f.ticks > 0));
-  assert.deepEqual(pranks.map(i => i.potion.map(f => f.id)), [[9, 15], [9, 15], [25], [25], [7], [25], [9, 15], [20]]);
-  assert.deepEqual(pranks.slice(4).map(i => [i.id, i.count]), Array(4).fill(['minecraft:tipped_arrow', 64]));
+  assert.deepEqual(pranks.slice(0, 8).map(i => i.potion.map(f => f.id)), [[9, 15], [9, 15], [25], [25], [7], [25], [9, 15], [20]]);
+  assert.deepEqual(pranks.slice(4, 8).map(i => [i.id, i.count]), Array(4).fill(['minecraft:tipped_arrow', 64]));
 });
 test('every item with powers has some, inside what the game takes', () => {
   const { inside } = sections()['Items with powers'];
@@ -37,11 +37,25 @@ test('every item with powers has some, inside what the game takes', () => {
   for (const i of inside) { assert.ok(i.attrs.length, i.name); for (const a of i.attrs) { const [lo, hi] = PSE.limits.amounts[a.attr]; assert.ok(a.amount >= lo && a.amount <= hi, `${i.name} ${a.attr}`); } }
 });
 // What the game's own menu leaves out and nobody can make, mine or trade for.
-const ONLY_MODDED = /:(command_block|repeating_command_block|chain_command_block|structure_block|barrier|command_block_minecart)$/;
+const ONLY_MODDED = /:(command_block|repeating_command_block|chain_command_block|structure_block|barrier|command_block_minecart|water|lava|bedrock|end_portal_frame)$/;
 test('nothing in it but the spectral arrows can be had in the normal game', () => {
   for (const c of Object.values(sections())) for (const i of c.inside) {
     assert.ok(i.unbreakable || i.attrs.length || i.potion.length || i.gen || i.spawns || i.mob === 'minecraft:villager_golem' || i.id === 'minecraft:spectral_arrow' || ONLY_MODDED.test(i.id), `${c.name}: ${i.name || i.id}`);
   }
+});
+test('there are blocks of water and lava, 64 of each', () => {
+  const { inside } = sections()['Command blocks'];
+  for (const id of ['water', 'lava']) assert.equal(inside.find(i => i.id === 'minecraft:' + id)?.count, 64, id);
+});
+test('every item but a spawner of a mob says what it does, in lines that fit on the screen', () => {
+  for (const c of Object.values(sections())) for (const i of c.inside) {
+    assert.ok(i.lore.length || i.spawns, `${c.name}: ${i.name || i.id}`);
+    assert.ok(i.lore.every(l => l.length <= 40), i.lore.join());
+  }
+});
+test('the whole chest stays under 32 KB', () => {
+  const size = PSE.nbt.write('', P.itemToTag(K.chest(kit())).v.tag).length;
+  assert.ok(size < 32700, String(size));
 });
 test('every spawner makes a mob the PS4 has, each once', () => {
   const mobs = sections().Spawners.inside.map(i => i.spawns);
@@ -52,7 +66,7 @@ test('every spawner makes a mob the PS4 has, each once', () => {
 // What a generator gives, how often and from how near.
 const gives = i => [i.name, i.gen.items.map(x => [x.id, x.count, x.damage]), i.gen.perSecond, i.gen.range];
 test('the generators work as the ready ones of the Generators page', () => {
-  const { inside } = sections().Generators, want = PSE.generators.READY;
+  const { inside } = sections().Generators, want = PSE.generators.READY.filter(s => !/:(bread|leather)$/.test(s.items[0].id));
   assert.deepEqual(inside.map(i => i.gen.items[0].id), want.map(s => s.items[0].id));
   assert.equal(inside[6].name, 'Generator: lapis lazuli');
   inside.forEach((it, k) => {

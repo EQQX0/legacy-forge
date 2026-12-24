@@ -59,7 +59,7 @@
     fireworks: 'Firework rocket', firework_charge: 'Firework star', turtle_shell_piece: 'Scute', nautilus_core: 'Heart of the sea', nautilus: 'Nautilus shell', chorus_fruit_popped: 'Popped chorus fruit', fish_bucket: 'Bucket of cod', salmon_bucket: 'Bucket of salmon',
     puffer_bucket: 'Bucket of pufferfish', tropical_bucket: 'Bucket of tropical fish', undyed_shulker_box: 'Shulker box', silver_shulker_box: 'Light gray shulker box', experience_bottle: "Bottle o' enchanting", ender_eye: 'Eye of ender', writable_book: 'Book and quill',
     beef: 'Raw beef', porkchop: 'Raw porkchop', chicken: 'Raw chicken', mutton: 'Raw mutton', rabbit: 'Raw rabbit', cooked_beef: 'Steak', chest_minecart: 'Minecart with chest', furnace_minecart: 'Minecart with furnace', tnt_minecart: 'Minecart with TNT',
-    hopper_minecart: 'Minecart with hopper', command_block_minecart: 'Minecart with command block', map: 'Empty map', filled_map: 'Map', quartz: 'Nether quartz', structure_block: 'Structure block', barrier: 'Barrier', clay_ball: 'Clay ball', grass: 'Grass block', slime_ball: 'Slimeball', slime: 'Slime block', totem_of_undying: 'Totem of undying' };
+    hopper_minecart: 'Minecart with hopper', command_block_minecart: 'Minecart with command block', map: 'Empty map', filled_map: 'Map', quartz: 'Nether quartz', structure_block: 'Structure block', water: 'Water block', lava: 'Lava block', barrier: 'Barrier', clay_ball: 'Clay ball', grass: 'Grass block', slime_ball: 'Slimeball', slime: 'Slime block', totem_of_undying: 'Totem of undying' };
   for (const w of ['spruce', 'birch', 'acacia', 'jungle', 'dark_oak']) NAMES['sign_' + w] = w.charAt(0).toUpperCase() + w.slice(1).replace('_', ' ') + ' sign';
   for (const r of '11 13 blocks cat chirp far mall mellohi stal strad wait ward'.split(' ')) NAMES['record_' + r] = `Music disc (${r})`;
   // The variants whose names are more than "variant, then item".
@@ -156,7 +156,8 @@
   // Seeds, buckets and the like become a block under another name when they are used.
   const PLACES = { redstone: 55, string: 132, wheat_seeds: 59, melon_seeds: 105, pumpkin_seeds: 104, beetroot_seeds: 207, carrot: 141, potato: 142, sweet_berries: 363, water_bucket: 9, lava_bucket: 11 };
   // Named like a block, but not put down. Of smooth quartz it is not known which block the game makes of it.
-  const HELD = new Set(['wheat', 'beetroot', 'quartz_block:3']);
+  // Water and lava are put down with their buckets here.
+  const HELD = new Set(['wheat', 'beetroot', 'quartz_block:3', 'water', 'lava']);
   // Beds, heads and banners keep their color or their sort beside the block: "kind".
   const KINDS = { bed: [26, 0], skull: [144, 1], banner: [176, 0] };
   // The block an item becomes in the world, as { id, data, kind }, or null for one that cannot be placed.
