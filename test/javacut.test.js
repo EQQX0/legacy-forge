@@ -74,8 +74,8 @@ test('land that was never made is air, and a box with none at all says so', asyn
   assert.equal(c.count, 1); assert.deepEqual(at(c, 40, 0, 0), [1, 0]);
   await assert.rejects(J.cut(w, { a: [5000, 0, 0], b: [5001, 1, 1] }), /no blocks/);
   await assert.rejects(J.cut(w, { a: [0, 0, 0], b: [999, 255, 999] }), /too big/);
-  await assert.rejects(J.cut(w, { a: [0, 0, 0], b: [299, 133, 299] }), /too big/);
-  assert.equal((await J.cut(w, { a: [0, 0, 0], b: [299, 131, 299] })).count, 1);
+  await assert.rejects(J.cut(w, { a: [0, 0, 0], b: [649, 255, 649] }), /too big/);
+  assert.equal((await J.cut(w, { a: [0, 0, 0], b: [619, 255, 619] })).count, 1);
 });
 test('it can be stopped', async () => {
   await assert.rejects(J.cut(await world(chunks({ '0,64,0': 'stone' })), { a: [0, 64, 0], b: [0, 64, 0], cancelled: () => true }), e => e.cancelled);
