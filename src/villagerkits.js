@@ -1,4 +1,4 @@
-// PvP kits, for the item picker and for villagers to sell: ready-made ones and the ones people make in their own browser.
+// Kits, for the item picker and for villagers to sell: ready-made ones and the ones people make in their own browser.
 // A kit is handed over as one chest with everything inside.
 (() => {
   const PSE = (globalThis.PSE ||= {});
@@ -49,6 +49,8 @@
       splash('Speed 2', 1, 1, 1),
       ...times(18, () => item('splash_potion', 1, { brew: 'minecraft:strong_healing' })),
     ],
+    // The three OP chests, full, inside one chest.
+    'OP chests': PSE.lootkits.opChest(),
   };
   const read = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); return v && typeof v === 'object' ? v : {}; } catch { return {}; } };
   const write = v => { try { localStorage.setItem(KEY, JSON.stringify(v)); return true; } catch { return false; } };
@@ -56,7 +58,7 @@
   const plain = ({ raw, inside, ...i }) => ({ ...structuredClone(i), inside: (inside || []).map(plain) });
   const isVillager = id => /^minecraft:villager(_v2)?$/.test(id);
   // What stands for each ready kit in a list. The ones made here are a chest.
-  const ICONS = { 'Arabic UHC': 'lava_bucket', 'Classic PvP': 'diamond_sword', Gapple: 'golden_apple:1', 'Build UHC': 'diamond_pickaxe', 'Pot PvP': 'ender_pearl' };
+  const ICONS = { 'Arabic UHC': 'lava_bucket', 'Classic PvP': 'diamond_sword', Gapple: 'golden_apple:1', 'Build UHC': 'diamond_pickaxe', 'Pot PvP': 'ender_pearl', 'OP chests': 'nether_star' };
   const icon = id => { const [name, damage = 0] = (ICONS[id] || 'chest').split(':'); return { id: 'minecraft:' + name, damage: +damage }; };
   const chest = kit => item('chest', 1, { name: kit.name, inside: structuredClone(kit.items) });
   const K = PSE.villagerkits = {

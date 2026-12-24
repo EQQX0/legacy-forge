@@ -1,5 +1,6 @@
 const test = require('node:test'), assert = require('node:assert');
 require('./helpers');
+require('../src/lootkits.js');
 require('../src/villagerkits.js');
 const E = PSE.entities, K = PSE.villagerkits;
 const named = name => K.list().find(k => k.name === name);
@@ -23,8 +24,9 @@ const KITS = {
     ...times(2, '1 cobblestone'), ...times(2, '1 lava_bucket'), ...times(2, '1 water_bucket')],
   'Pot PvP': ['1 diamond_helmet! 0=4', '1 diamond_chestplate! 0=4', '1 diamond_leggings! 0=4', '1 diamond_boots! 0=4', '1 diamond_sword! 16=5', '64 cooked_beef', ...times(2, '16 ender_pearl'), '1 splash_potion fx1/1/36000', ...times(18, '1 splash_potion strong_healing')],
 };
-test('the ready loadouts are the five PvP kits', () => {
-  assert.deepEqual(K.list().map(k => k.name), Object.keys(KITS));
+const READY = [...Object.keys(KITS), 'OP chests'];
+test('the ready loadouts are the five PvP kits and the OP chests', () => {
+  assert.deepEqual(K.list().map(k => k.name), READY);
 });
 for (const [name, items] of Object.entries(KITS)) test(`${name} is one chest for one dirt, with the whole kit inside`, () => {
   const trades = sold([{ buy: { id: 'minecraft:dirt', count: 1 }, sell: K.chest(named(name)) }]);
@@ -36,6 +38,14 @@ for (const [name, items] of Object.entries(KITS)) test(`${name} is one chest for
   for (const i of sell.inside.filter(i => i.potion.length)) assert.equal(i.tint, { 1: 0x7cafc6, 5: 0x932423 }[i.potion[0].id], 'the bottle has its color');
   assert.ok(sell.inside.length <= 27, 'fits in a chest');
   assert.deepEqual(sell.inside.map(i => i.slot), [...items.keys()], 'one item in each slot, in order');
+});
+test('OP chests is one chest with the three full OP chests inside', () => {
+  const [{ sell }] = sold([{ buy: { id: 'minecraft:dirt', count: 1 }, sell: K.chest(named('OP chests')) }]);
+  assert.deepEqual([sell.id, sell.count, sell.name], ['minecraft:chest', 1, 'OP chests']);
+  assert.deepEqual(sell.inside.map(i => [i.slot, i.id, i.name, i.inside.length]), [
+    [0, 'minecraft:chest', 'OP chest', 27], [1, 'minecraft:chest', 'OP chest 2', 6], [2, 'minecraft:chest', 'OP chest 3 (items with powers)', 12]]);
+  const all = c => c.inside.map(i => [i.slot, line(i), i.name, i.attrs.length, i.spawns || '']);
+  assert.deepEqual(sell.inside.map(all), PSE.lootkits.opChest().map(c => all(PSE.players.itemFromTag(PSE.players.itemToTag(c)))), 'the same items as the OP chests players get');
 });
 // A browser's storage, for the length of one test.
 function withStorage(fn) {
@@ -50,7 +60,7 @@ test('a changed ready kit is kept, and can be put back', () => withStorage(() =>
   assert.ok(K.save(id, { name: 'My gapple', items: [{ ...apple, raw: { big: 1n } }] }));
   const mine = K.list().find(k => k.id === id);
   assert.deepEqual([mine.name, mine.ready, mine.changed, mine.items], ['My gapple', true, true, [apple]]);
-  assert.equal(K.list().length, 5, 'still in its own place');
+  assert.equal(K.list().length, 6, 'still in its own place');
   K.remove(id);
   assert.equal(named('Gapple').items.length, 9);
 }));
@@ -59,21 +69,21 @@ test('a new kit is added after the ready ones, and can be deleted', () => withSt
   assert.notEqual(a, b, 'two kits can share a name');
   K.save(a, { name: 'Mine', items: [apple] });
   const l = K.list();
-  assert.deepEqual(l.slice(5).map(k => [k.id, k.ready, k.items.length]), [[a, false, 1], [b, false, 0]]);
+  assert.deepEqual(l.slice(6).map(k => [k.id, k.ready, k.items.length]), [[a, false, 1], [b, false, 0]]);
   K.remove(a);
-  assert.deepEqual(K.list().slice(5).map(k => k.id), [b]);
+  assert.deepEqual(K.list().slice(6).map(k => k.id), [b]);
 }));
 test('storage that cannot be read or written does no harm', () => {
   globalThis.localStorage = { getItem: () => '{"x":', setItem: () => { throw new Error('full'); } };
   try {
-    assert.equal(K.list().length, 5);
+    assert.equal(K.list().length, 6);
     assert.equal(K.save('x', { name: 'x', items: [] }), false);
     assert.equal(K.add('x'), null);
   } finally { delete globalThis.localStorage; }
 });
 test('the item picker offers each kit that has something in it, as a full chest', () => withStorage(() => {
   const id = K.add('Mine');
-  assert.deepEqual(K.picks().map(x => x.name), Object.keys(KITS), 'an empty kit is not offered');
+  assert.deepEqual(K.picks().map(x => x.name), READY, 'an empty kit is not offered');
   K.save(id, { name: 'Mine', items: [apple] });
   const x = K.picks().at(-1), chest = K.chest(x.kit);
   assert.deepEqual([x.id, x.damage, x.name, x.kit.icon.id], ['minecraft:chest', 0, 'Mine', 'minecraft:chest']);
