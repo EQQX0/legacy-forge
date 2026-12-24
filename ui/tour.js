@@ -1,0 +1,90 @@
+// The tour: goes through every page of the site in a practice world, with one thing to try on each.
+(() => {
+  const PSE = globalThis.PSE, UI = PSE.ui, { h } = UI, S = UI.state;
+  const $ = q => document.querySelector(q), button = text => [...document.querySelectorAll('#view button')].find(b => b.textContent.trim() === text);
+  const field = text => [...document.querySelectorAll('#view label.f')].find(l => l.firstChild?.textContent.trim() === text);
+  const stage = () => $('#view .w3-stage');
+  const edits = () => S.session.edits() + (S.blocks?.world.stamp() ?? '') + JSON.stringify(UI.loot().get(), (k, v) => (typeof v === 'bigint' ? String(v) : v));
+  // page: where it happens. at: what to use there. now: something that is another value once it is done. Without it there is only something to see.
+  const STEPS = [
+    { page: 'players', name: 'Players', title: 'Give yourself an item', text: 'Click an empty slot and choose something.', at: () => $('#view .slot[aria-label^="Empty slot"]'), now: edits },
+    { page: 'map', name: 'World map', title: 'Build and change blocks', text: 'Click Edit blocks.', at: () => button('Edit blocks'), now: () => S.map.tool === 'edit' },
+    { page: 'map', name: 'World map', title: 'See it in 3D', text: 'Click 3D view.', at: () => button('3D view') || stage(), now: () => !!stage() },
+    { page: 'map', name: 'World map', title: 'Look around', text: 'Hold the mouse on the world and drag.', at: () => stage() || button('3D view'), now: () => dragged },
+    { page: 'generators', name: 'Generators', title: 'Endless diamonds', text: 'Place a generator. It drops items all the time.', at: () => button('Place generator'), now: edits },
+    { page: 'loot', name: 'Spawn loot', title: 'A gift for new players', text: 'Put an item in. Everyone who joins starts with it.', at: () => $('#view .slot[aria-label^="Empty slot"]'), now: edits },
+    { page: 'loadouts', name: 'Loadouts', title: 'Ready-made kits', text: 'Click a kit to see what is in it.', at: () => $('#view .list'), now: () => $('#view .list [aria-current]')?.textContent },
+    { page: 'maps', name: 'Map pictures', title: 'Your picture on a map', text: 'Make a new map. Then any picture can go on it.', at: () => button('New map'), now: edits },
+    { page: 'world', name: 'World', title: 'Make it night', text: 'Choose another time of day.', at: () => field('Time'), now: edits },
+    { page: 'world', name: 'World', title: 'Changed your mind?', text: 'Undo takes back every change, one by one.', at: () => $('#undo'), now: () => S.session.redos() + (S.blocks?.world.redos() || 0) },
+    { page: 'convert', name: 'Convert a world', title: 'PS4 and Java', text: 'Turns a PS4 world into a Java one, and back.', at: () => $('#view select') },
+    { page: 'java', name: 'Export from Java', title: 'Buildings from Java', text: 'Cuts a building out of a Java world for your PS4 world.', at: () => button('Choose or drop world') },
+    { page: 'export', name: 'Export', title: 'Back to your PS4', text: 'Downloads your edited world and shows how to put it on your PS4.', at: () => $('#view .primary') },
+  ];
+  let i = -1, start = null, dragged = 0, shown = '', timer = null, leaving = null;
+  const ring = h('div', { className: 'tour-ring', hidden: true, 'aria-hidden': 'true' });
+  const count = h('span', { className: 'tour-count' }), title = h('h2', {}), text = h('p', {});
+  const back = h('button', { type: 'button', onclick: () => go(i - 1) }, 'Back'), next = h('button', { type: 'button', className: 'primary', onclick: () => forward() }, 'Next');
+  const card = h('section', { className: 'tour', hidden: true, 'aria-label': 'Tour' },
+    h('div', { className: 'tour-top' }, count, h('button', { type: 'button', className: 'tour-x', 'aria-label': 'Leave the tour', onclick: () => UI.practice.close() }, '\u00d7')),
+    h('div', { 'aria-live': 'polite' }, title, text), h('div', { className: 'row' }, back, next));
+  document.body.append(ring, card);
+
+  const here = () => location.hash.slice(1) || 'start';
+  // On another page than the step's own, the step is to go there.
+  const there = s => here() === s.page;
+  const link = s => $(`#nav a[href="#${s.page}"]`) || (s.page === 'export' ? $('#exportLink') : null);
+  function go(n) {
+    i = Math.max(0, n); start = null; shown = ''; clearTimeout(leaving); leaving = null;
+    follow();
+  }
+  function forward() {
+    const s = STEPS[i];
+    if (!s) return UI.practice.close(true);
+    if (!there(s)) { location.hash = '#' + s.page; return; }
+    go(i + 1);
+  }
+  addEventListener('pointerup', e => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 20) dragged++; down = null; }, true);
+  let down = null;
+  addEventListener('pointerdown', e => { down = e.target.closest?.('.w3-stage') ? [e.clientX, e.clientY] : null; }, true);
+
+  function place(el) {
+    const r = el?.getBoundingClientRect(), W = document.documentElement.clientWidth, H = innerHeight, w = card.offsetWidth, t = card.offsetHeight, gap = 14;
+    ring.hidden = !r?.width;
+    if (!r?.width) { Object.assign(card.style, { left: (W - w) / 2 + 'px', top: (H - t) / 2 + 'px' }); return; }
+    Object.assign(ring.style, { left: r.left - 6 + 'px', top: r.top - 6 + 'px', width: r.width + 12 + 'px', height: r.height + 12 + 'px' });
+    const fit = (v, most) => Math.max(gap, Math.min(most - gap, v)), mid = fit(r.left + r.width / 2 - w / 2, W - w);
+    // Beside what it is about, wherever there is room: under it, over it, right or left of it, or else in its corner.
+    const [x, y] = r.bottom + gap + t < H - 8 ? [mid, r.bottom + gap] : r.top - gap - t > 8 ? [mid, r.top - gap - t]
+      : r.right + gap + w < W ? [r.right + gap, fit(r.top, H - t)] : r.left - gap - w > 0 ? [r.left - gap - w, fit(r.top, H - t)] : [fit(r.right - w - gap, W - w), fit(r.top + gap, H - t)];
+    Object.assign(card.style, { left: x + 'px', top: y + 'px' });
+  }
+  function follow() {
+    clearTimeout(timer);
+    if (i < 0) return;
+    if (!S.practice) return stop();
+    timer = setTimeout(follow, 120);
+    // A window that is open, or the full screen, has the floor.
+    const busy = !!$('dialog[open]') || !!document.fullscreenElement;
+    card.hidden = busy; if (busy) { ring.hidden = true; return; }
+    const s = STEPS[i], on = s && there(s), key = i + (on ? 'on' : 'off');
+    // A step that is done already, from trying things out or going back, only asks to go on.
+    const el = !s ? null : on ? s.at() : link(s);
+    if (key !== shown) {
+      shown = key; card.classList.remove('done');
+      count.textContent = s ? `${i + 1} / ${STEPS.length}` : '';
+      title.textContent = !s ? 'You have seen it all' : on ? s.title : s.name;
+      text.textContent = !s ? 'Now open your own world.' : on ? s.text : link(s) ? `Click ${s.name}.` : 'Press Next to go there.';
+      back.hidden = !i; next.textContent = !s ? 'Finish' : on && s.now ? 'Skip' : 'Next';
+      if (on) start = s.now?.();
+      if (el) { const r = el.getBoundingClientRect(); if (r.top < 90 || r.bottom > innerHeight - 40) el.scrollIntoView({ block: r.height > innerHeight * .6 ? 'start' : 'center' }); }
+    }
+    if (on && s.now && !leaving && s.now() !== start) {
+      card.classList.add('done'); title.textContent = 'Done!'; next.textContent = 'Next';
+      leaving = setTimeout(() => go(i + 1), 1400);
+    }
+    place(el);
+  }
+  function stop() { i = -1; clearTimeout(timer); clearTimeout(leaving); leaving = null; card.hidden = ring.hidden = true; }
+  UI.tour = { start: () => { dragged = 0; S.map.tool = undefined; S.map.see3d = false; go(0); next.focus({ preventScroll: true }); }, stop, steps: STEPS };
+})();

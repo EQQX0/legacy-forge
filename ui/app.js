@@ -19,6 +19,7 @@
     const session = saved ? await PSE.save.resume(found.main.bytes, saved.session) : await PSE.save.open(found.main.bytes);
     const top = await PSE.layers.open(found.blocks, saved?.blocks, bases);
     UI.drop3d();
+    S.practice = false;
     S.session = session; S.blocks = top;
     S.sfo = found.sfo; S.thumb = found.thumb; S.worldName = saved?.worldName ?? null;
     if (saved?.loot?.length) UI.loot().put(saved.loot);
@@ -34,7 +35,7 @@
     if (files.length > 1 || !/\.zip$/i.test(files[0].name)) return failed('This site opens one .zip: the Decrypted-Saves zip the bot sends you.');
     // The world this tab had can still be on its way back, and it may have come back while the file was being picked.
     await back;
-    if (S.session && !await leave()) return;
+    if (S.session && !S.practice && !await leave()) return;
     try {
       UI.screen('loading', 'Loading world');
       await UI.screen.painted();
@@ -141,7 +142,33 @@
     fill();
     return box;
   }
+  // The tour has a world of its own. It is never kept, and nothing in it is worth a question.
+  UI.practice = {
+    async open() {
+      await back;
+      if (S.session) return;
+      try {
+        UI.screen('loading', 'Making a practice world');
+        await UI.screen.painted();
+        await openZip(await PSE.practice.zip());
+        S.practice = true; kept = owner = null; lost = false;
+        UI.screen.close('loading');
+        UI.tour.start();
+      } catch (e) { UI.screen('error', 'The tour could not start', { text: e.message, actions: [['OK']] }); }
+    },
+    close(done) {
+      UI.tour.stop();
+      if (!S.practice) return;
+      S.practice = false;
+      UI.drop3d();
+      S.session = null; S.blocks = null; S.sfo = []; S.thumb = null; S.worldName = null; kept = owner = null;
+      history.replaceState(null, '', location.pathname);
+      UI.render(); window.scrollTo(0, 0);
+      if (done) view.querySelector('.go .primary')?.focus();
+    },
+  };
   document.getElementById('close').onclick = async () => {
+    if (S.practice) return UI.practice.close();
     const unsaved = S.session.changes().length || S.blocks?.world.edits() || S.worldName != null;
     if (unsaved && !await UI.confirm('Close this world?', 'Your changes are deleted from this browser. Export first if you want to keep them.', 'Close it')) return;
     lost = true;
@@ -240,6 +267,7 @@
       h('div', { className: 'hotbar', 'aria-hidden': 'true' }, shown.map(id => h('span', {}, UI.icon(id)))),
       h('div', { className: 'go' },
         h('button', { type: 'button', className: 'primary', onclick: () => input.click() }, 'Open my save'),
+        h('button', { type: 'button', onclick: () => UI.practice.open() }, 'Take the tour'),
         h('a', { className: 'btn', href: '#convert' }, 'Convert a world'),
         h('a', { className: 'btn', href: '#java' }, 'Export from Java')),
       h('label', { className: 'check' },
@@ -371,6 +399,7 @@
   addEventListener('hashchange', () => { UI.render(); window.scrollTo(0, 0); });
   // Asks only while there are changes that are not on disk yet, and goes on writing them meanwhile.
   addEventListener('beforeunload', e => {
+    if (S.practice) return;
     if (!S.session?.changes().length && !S.blocks?.world.edits() && S.worldName == null) return;
     keepWork();
     if (lost || state() !== kept) e.preventDefault();
