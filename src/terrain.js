@@ -334,9 +334,11 @@
       await Promise.all(jobs);
     }
     if (opts.replace) {
-      for (const k of chunks.values()) k.original = null;
+      for (const k of chunks.values()) { k.opened = k.raw; k.original = null; }
       for (const name of opts.blank || []) if (!regions.some(r => r.name === name)) regions.push({ name, bytes: new Uint8Array(8192), chunks: [], forced: true });
     }
+    // A chunk of a world that replaces another has no original in the save, only what it was when it came in.
+    const asOpened = k => k.opened || k.original;
     const at = (dim, x, z) => chunks.get(`${dim}:${x >> 4}:${z >> 4}`);
     const regionFor = name => {
       let r = regions.find(r => r.name === name);
@@ -1011,15 +1013,13 @@
       rawChunks: () => [...chunks.values()].filter(k => k.raw).map(k => ({ dim: k.dim, x: k.x, z: k.z, raw: placed(k.raw, k.x, k.z), time: k.time || 0 })),
       // The changed chunks and the undo steps, to carry on after a refresh. A chunk as it was opened is stored as null.
       dump() {
-        // A converted world is too big to keep after a refresh, so a refresh goes back to the save that was opened.
-        if (opts.replace) return { added: [], now: [], history: [] };
         // In a step, 0 stands for "was not there" and null for "as it was opened".
-        const id = k => `${k.dim}:${k.x}:${k.z}`, keep = (k, raw) => (!raw ? 0 : raw === k.original ? null : raw);
+        const id = k => `${k.dim}:${k.x}:${k.z}`, keep = (k, raw) => (!raw ? 0 : raw === asOpened(k) ? null : raw);
         const made = [...chunks.values()].filter(k => k.base);
         return {
           added: made.map(k => [k.x, k.z]),
           base: made[0]?.base,
-          now: [...chunks.values()].filter(k => k.raw !== (k.base || k.original)).map(k => [id(k), k.raw]),
+          now: [...chunks.values()].filter(k => k.raw !== (k.base || asOpened(k))).map(k => [id(k), k.raw]),
           times: history.map(step => step.at || 0),
           history: history.map(step => step.map(([k, raw]) => [id(k), keep(k, raw)])),
         };
@@ -1031,7 +1031,7 @@
           for (const [x, z] of saved.added) if (!chunks.has(`0:${x}:${z}`)) add(x, z, saved.base, null, ground, time);
         }
         for (const [key, raw] of saved.now) { const k = get(key); k.raw = raw; k.surface = null; }
-        history.splice(0, history.length, ...saved.history.map(step => step.map(([key, raw]) => [get(key), raw === 0 ? null : raw || get(key).original])));
+        history.splice(0, history.length, ...saved.history.map(step => step.map(([key, raw]) => [get(key), raw === 0 ? null : raw || asOpened(get(key))])));
         history.forEach((step, k) => { step.at = saved.times?.[k] || 0; });
       },
       // Changes whenever the blocks might have, for anything that caches a picture of them.

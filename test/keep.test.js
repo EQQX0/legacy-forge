@@ -82,3 +82,20 @@ test('a zip opened while the last world is still being looked up stays the one o
   assert.equal(await looking, null);
   assert.deepEqual(await two.refresh().keep.start(), { zip: 'zip B', work: undefined });
 });
+test('a converted world is kept beside the work, written once, and goes when it is not used any more', async () => {
+  const b = browser(), one = b.tab(), bases = () => [...b.data.keys()].filter(k => /^base/.test(k));
+  await one.keep.open('zip A');
+  await one.keep.work(one.keep.id(), 'edits', [{ n: 'x', files: 'big' }]);
+  const at = b.data.get(bases()[0]).at; b.clock.now += 1000;
+  await one.keep.work(one.keep.id(), 'more', [{ n: 'x', files: 'big' }]);
+  assert.equal(b.data.get(bases()[0]).at, at, 'not written again');
+  assert.deepEqual(await one.refresh().keep.start(), { zip: 'zip A', work: 'more', bases: [{ n: 'x', files: 'big' }] });
+  const two = b.tab();
+  assert.deepEqual(await two.keep.start(), { zip: 'zip A', work: 'more', bases: [{ n: 'x', files: 'big' }] }, 'a copy has it too');
+  await two.keep.work(two.keep.id(), 'undone', []);
+  assert.equal(bases().length, 1);
+  await two.keep.close();
+  const again = b.tab({ id: one.keep.id() });
+  await again.keep.close();
+  assert.equal(bases().length, 0);
+});

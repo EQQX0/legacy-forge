@@ -89,11 +89,10 @@
         r = await A.into(src, { size: L.XZSize || 54, hell: L.HellScale || 3 }, opts);
         show('Building the map');
         await UI.screen.painted();
-        const world = await PSE.terrain.open(r.files, { replace: true, blank: S.blocks?.world.names() });
-        UI.drop3d();
-        S.blocks = { world, pictures: {} };
-        Object.assign(S.map, { dim: 0, sel: null, view: null, box: null });
-        S.session.edit('Converted a world', a => a.set('level.dat', A.settle(a.get('level.dat'), r)));
+        const top = await PSE.layers.over(S.blocks, r.files);
+        // Always a step of its own, also when the settings come out the same: undoing it brings the old blocks back.
+        S.session.edit(PSE.layers.LABEL, a => a.set('level.dat', A.settle(a.get('level.dat'), r)), null, () => false);
+        UI.showBlocks(top);
         UI.screen('success', 'World converted', { text: summary(r) + carried(r), actions: [['OK']] });
       } else {
         r = await A.convert(src, to, { ...opts, shell: to !== 'ps4' || src.kind === 'ps4' ? null : picked.game === 'other' ? picked.shell : PSE.ps4save.blank(picked.game) });

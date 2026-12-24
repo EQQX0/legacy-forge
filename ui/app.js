@@ -7,18 +7,24 @@
     set(on) { try { localStorage.setItem('backupOnOpen', on ? '1' : '0'); } catch {} },
   };
   let backupOnOpen = remember.get();
-  async function openZip(zip, saved) {
+  // Another world in the place of the one on the map.
+  UI.showBlocks = top => {
+    if (top === S.blocks) return;
+    UI.drop3d();
+    S.blocks = top;
+    Object.assign(S.map, { dim: 0, sel: null, view: null, box: null });
+  };
+  async function openZip(zip, saved, bases) {
     const found = await PSE.zip.openSave(zip);
     const session = saved ? await PSE.save.resume(found.main.bytes, saved.session) : await PSE.save.open(found.main.bytes);
-    const world = found.blocks.length ? await PSE.terrain.open(found.blocks) : null;
-    if (world && saved?.blocks) world.restore(saved.blocks);
+    const top = await PSE.layers.open(found.blocks, saved?.blocks, bases);
     UI.drop3d();
-    S.session = session; S.blocks = world && { world, pictures: {} };
+    S.session = session; S.blocks = top;
     S.sfo = found.sfo; S.thumb = found.thumb; S.worldName = saved?.worldName ?? null;
     if (saved?.loot?.length) UI.loot().put(saved.loot);
     S.file = null; Object.assign(S.map, { dim: 0, sel: null, view: null, box: null });
     UI.render();
-    return world;
+    return top;
   }
   async function load(list) {
     const files = [...list];
@@ -51,22 +57,23 @@
     keeping = true;
     try {
       // All of it is taken at once: another world may be opened while the save is being packed.
-      const id = UI.keep.id(), rest = { blocks: S.blocks?.world.dump(), worldName: S.worldName, loot: UI.loot().get() };
-      await UI.keep.work(id, { session: await S.session.dump(), ...rest });
+      const id = UI.keep.id(), bases = PSE.layers.bases(S.blocks), rest = { blocks: PSE.layers.dump(S.blocks), worldName: S.worldName, loot: UI.loot().get() };
+      await UI.keep.work(id, { session: await S.session.dump(), ...rest }, bases);
       kept = now;
     } catch { noKeep(); }
     keeping = false;
   }
   setInterval(keepWork, 700);
   async function resume() {
-    let zip, saved, old;
-    try { ({ zip, work: saved, old } = await UI.keep.start() || {}); } catch { return; }
+    let zip, saved, old, bases;
+    try { ({ zip, work: saved, old, bases } = await UI.keep.start() || {}); } catch { return; }
     if (!zip || S.session) return;
     try {
       UI.screen('loading', 'Loading world');
       await UI.screen.painted();
       if (old && saved && !await PSE.save.belongs((await PSE.zip.openSave(zip)).main.bytes, saved.session)) saved = undefined;
-      await openZip(zip, saved);
+      if (saved && PSE.layers.half(saved)) saved = undefined;
+      await openZip(zip, saved, bases);
       UI.screen.close('loading');
       UI.toast('Your world is back where you left it.');
     } catch {
@@ -290,14 +297,14 @@
     const w = S.blocks?.world;
     // Whichever was changed last, the blocks or the rest of the save.
     if (w?.lastEdit() && w.lastEdit() >= S.session.lastEdit()) { w.undo(); S.blocks.pictures = {}; UI.toast('Undid the last block change'); }
-    else { const l = S.session.undo(); if (l) UI.toast('Undid: ' + l); }
+    else { const l = S.session.undo(); UI.showBlocks(PSE.layers.undone(S.blocks, l)); if (l) UI.toast('Undid: ' + l); }
     UI.render();
   };
   redo.onclick = () => {
     const w = S.blocks?.world;
     // Whichever was undone last comes back first.
     if (w?.redos() && w.lastUndo() >= S.session.lastUndo()) { w.redo(); S.blocks.pictures = {}; UI.toast('Redid the last block change'); }
-    else { const l = S.session.redo(); if (l) UI.toast('Redid: ' + l); }
+    else { const l = S.session.redo(); UI.showBlocks(PSE.layers.redone(S.blocks, l)); if (l) UI.toast('Redid: ' + l); }
     UI.render();
   };
   addEventListener('hashchange', () => { UI.render(); window.scrollTo(0, 0); });

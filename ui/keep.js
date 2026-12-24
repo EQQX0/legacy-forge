@@ -18,20 +18,28 @@
   const WEEK = 7 * 864e5;
   UI.keeper = ({ db, hold, free, memory, newId, now }) => {
     const wrap = value => ({ at: now(), value });
-    const drop = async id => { await db.remove('zip:' + id); await db.remove('work:' + id); if (await db.get('last') === id) await db.remove('last'); };
+    const basesOf = async id => (await db.keys()).filter(k => k.startsWith(`base:${id}:`));
+    const drop = async id => { for (const k of ['zip:' + id, 'work:' + id, ...await basesOf(id)]) await db.remove(k); if (await db.get('last') === id) await db.remove('last'); };
     // Worlds of tabs that were closed long ago. The one that was last is what a new tab opens.
     async function tidy() {
-      const last = await db.get('last'), ids = new Set((await db.keys()).map(k => /^(?:zip|work):(.+)$/.exec(k)?.[1]).filter(Boolean));
+      const last = await db.get('last'), ids = new Set((await db.keys()).map(k => /^(?:zip|work|base):([^:]+)/.exec(k)?.[1]).filter(Boolean));
       for (const id of ids) {
         if (id === last || id === memory.get() || !await free(id)) continue;
         const at = Math.max(0, ...(await Promise.all(['zip:', 'work:'].map(k => db.get(k + id)))).map(x => x?.at || 0));
         if (now() - at > WEEK) await drop(id);
       }
     }
-    async function put(id, zip, work) {
+    // The worlds that were converted into this one. They are big and never change, so each is written once, and before the work that needs it.
+    async function putBases(id, bases) {
+      const there = await basesOf(id), wanted = bases.map(b => `base:${id}:${b.n}`);
+      for (const [i, k] of wanted.entries()) if (!there.includes(k)) await db.set(k, wrap(bases[i]));
+      return there.filter(k => !wanted.includes(k));
+    }
+    async function put(id, zip, work, bases = []) {
       memory.set(id);
       await hold(id);
       await db.set('zip:' + id, wrap(zip));
+      await putBases(id, bases);
       if (work !== undefined) await db.set('work:' + id, wrap(work));
       await db.set('last', id);
     }
@@ -56,10 +64,11 @@
         const id = own ?? await db.get('last');
         if (id == null) return null;
         const alone = await hold(id), zip = (await db.get('zip:' + id))?.value, work = (await db.get('work:' + id))?.value;
+        const bases = await Promise.all((await basesOf(id)).map(async k => (await db.get(k)).value));
         if (!zip || overtaken()) return null;
         // Another tab is at work on it, so this one goes on with a copy.
-        if (alone) memory.set(id); else await put(newId(), zip, work);
-        return { zip, work };
+        if (alone) memory.set(id); else await put(newId(), zip, work, bases);
+        return { zip, work, ...(bases.length && { bases }) };
       },
       // The number changes before anything is written, so work on the world before this one cannot land here.
       async open(zip) {
@@ -68,7 +77,13 @@
         if (before) await drop(before);
         await put(id, zip);
       },
-      work: async (id, value) => { if (!id) return; await db.set('work:' + id, wrap(value)); if (id === memory.get()) await db.set('last', id); },
+      async work(id, value, bases = []) {
+        if (!id) return;
+        const unused = await putBases(id, bases);
+        await db.set('work:' + id, wrap(value));
+        for (const k of unused) await db.remove(k);
+        if (id === memory.get()) await db.set('last', id);
+      },
       async close() { const id = memory.get(); memory.set(''); if (id) await drop(id); },
     };
   };
