@@ -2,16 +2,17 @@ const test = require('node:test'), assert = require('node:assert');
 require('./helpers');
 for (const f of ['../src/gamerules', '../data/catalog', '../data/textures', '../data/blocktex', '../src/variants', '../src/mesh', '../src/items', '../ui/blocks', '../src/itemlist', '../src/generators', '../src/modded', '../src/villagerkits']) require(f + '.js');
 const P = PSE.players, K = PSE.villagerkits;
-const kit = () => K.list().find(k => k.id === 'Modded');
+const kit = (id = 'Modded') => K.list().find(k => k.id === id);
 const reread = i => P.itemFromTag(P.itemToTag(i));
 // The sections by name, as they come out of a save.
-const sections = () => Object.fromEntries(reread(K.chest(kit())).inside.map(c => [c.name, c]));
-test('the Modded loadout is one chest with a named chest for each section', () => {
+const sections = () => ({ ...Object.fromEntries(reread(K.chest(kit())).inside.map(c => [c.name, c])), Generators: reread(K.chest(kit('Generators'))) });
+test('the Modded loadout is one chest with a named shulker box for each section, and the generators are apart', () => {
   const all = reread(K.chest(kit())).inside;
   assert.deepEqual(all.map(c => [c.slot, c.id, c.name, c.inside.length]), [
-    [0, 'minecraft:chest', 'Gear', 25], [1, 'minecraft:chest', 'Potions and arrows', 15], [2, 'minecraft:chest', 'Items with powers', 14],
-    [3, 'minecraft:chest', 'Command blocks', 11], [4, 'minecraft:chest', 'Spawners', 18], [5, 'minecraft:chest', 'Generators', 22]]);
-  for (const c of all) assert.deepEqual(c.inside.map(i => i.slot), [...c.inside.keys()], c.name + ': one item in each slot, in order');
+    [0, 'minecraft:red_shulker_box', 'Gear', 25], [1, 'minecraft:purple_shulker_box', 'Potions and arrows', 15], [2, 'minecraft:yellow_shulker_box', 'Items with powers', 14],
+    [3, 'minecraft:orange_shulker_box', 'Command blocks', 11], [4, 'minecraft:black_shulker_box', 'Spawners', 18]]);
+  assert.equal(sections().Generators.inside.length, 22);
+  for (const c of [...all, sections().Generators]) assert.deepEqual(c.inside.map(i => i.slot), [...c.inside.keys()], c.name + ': one item in each slot, in order');
 });
 test('the gear is as strong as the game takes and does not break', () => {
   const { inside } = sections().Gear, by = n => inside.filter(i => i.id === 'minecraft:' + n);
@@ -53,9 +54,11 @@ test('every item but a spawner of a mob says what it does, in lines that fit on 
     assert.ok(i.lore.every(l => l.length <= 40), i.lore.join());
   }
 });
-test('the whole chest stays under 32 KB', () => {
-  const size = PSE.nbt.write('', P.itemToTag(K.chest(kit())).v.tag).length;
-  assert.ok(size < 32700, String(size));
+test('no chest is heavier than 20 KB, so it does not slow the game down as one of 32 KB did', () => {
+  for (const id of ['Modded', 'Generators']) {
+    const size = PSE.nbt.write('', P.itemToTag(K.chest(kit(id))).v.tag).length;
+    assert.ok(size < 20000, `${id}: ${size}`);
+  }
 });
 test('every spawner makes a mob the PS4 has, each once', () => {
   const mobs = sections().Spawners.inside.map(i => i.spawns);
@@ -79,7 +82,7 @@ test('generators still work after the kit is changed and kept in the browser', (
   const mem = {}, before = sections().Generators.inside.map(gives);
   globalThis.localStorage = { getItem: k => mem[k] ?? null, setItem: (k, v) => { mem[k] = v; } };
   try {
-    assert.ok(K.save('Modded', { name: 'Mine', items: reread(K.chest(kit())).inside }));
+    assert.ok(K.save('Generators', { name: 'Mine', items: reread(K.chest(kit('Generators'))).inside }));
     const gen = sections().Generators.inside;
     assert.deepEqual(gen.map(gives), before);
     assert.deepEqual(P.itemToTag(gen[0]).v.tag.v.BlockEntityTag, PSE.generators.held(PSE.generators.READY[0], 0).v.tag.v.BlockEntityTag);

@@ -1,4 +1,5 @@
-// The Modded loadout: only things the normal game does not give (and spectral arrows for the bows), in one chest for each section.
+// The Modded loadout: only things the normal game does not give (and spectral arrows for the bows), in one chest with a shulker box for each section.
+// A chest is as heavy for the game as everything in it, however it is packed. So the generators, almost half of it all, are a loadout of their own.
 (() => {
   const PSE = (globalThis.PSE ||= {});
   const item = (id, count = 1, extra = {}) => ({ id: 'minecraft:' + id, count, damage: 0, name: '', lore: [], ench: [], unbreakable: false, potion: [], attrs: [], inside: [], ...extra });
@@ -94,10 +95,11 @@
   const SPAWNED = { ender_dragon: 'Ender dragon', wither: 'Wither', giant: 'Giant', villager_golem: 'Iron golem', snowman: 'Snow golem', elder_guardian: 'Elder guardian', evocation_illager: 'Evoker', vindication_illager: 'Vindicator', vex: 'Vex',
     shulker: 'Shulker', ghast: 'Ghast', wither_skeleton: 'Wither skeleton', witch: 'Witch', enderman: 'Enderman', creeper: 'Creeper', slime: 'Slime', zombie_horse: 'Zombie horse', skeleton_horse: 'Skeleton horse' };
   const spawners = () => Object.entries(SPAWNED).map(([mob, name]) => item('mob_spawner', 64, { name: name + ' spawner', spawns: 'minecraft:' + mob }));
-  // All the ready ones but two of little use: each takes 650 bytes, and the whole chest is kept under 32 KB.
+  // All the ready ones but two of little use: each takes 650 bytes.
   const generators = () => PSE.generators.READY.filter(s => !/:(bread|leather)$/.test(s.items[0].id)).map(PSE.generators.item);
   PSE.modded = {
-    chests: () => Object.entries({ Gear: gearItems, 'Potions and arrows': potions, 'Items with powers': powers, 'Command blocks': commandBlocks, Spawners: spawners, Generators: generators })
-      .map(([name, items]) => item('chest', 1, { name, inside: items().map((it, slot) => ({ ...it, slot })) })),
+    boxes: () => [['Gear', 'red', gearItems], ['Potions and arrows', 'purple', potions], ['Items with powers', 'yellow', powers], ['Command blocks', 'orange', commandBlocks], ['Spawners', 'black', spawners]]
+      .map(([name, color, items]) => item(color + '_shulker_box', 1, { name, inside: items().map((it, slot) => ({ ...it, slot })) })),
+    generators,
   };
 })();

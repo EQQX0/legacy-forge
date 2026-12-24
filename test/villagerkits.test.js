@@ -25,8 +25,8 @@ const KITS = {
     ...times(2, '1 cobblestone'), ...times(2, '1 lava_bucket'), ...times(2, '1 water_bucket')],
   'Pot PvP': ['1 diamond_helmet! 0=4', '1 diamond_chestplate! 0=4', '1 diamond_leggings! 0=4', '1 diamond_boots! 0=4', '1 diamond_sword! 16=5', '64 cooked_beef', ...times(2, '16 ender_pearl'), '1 splash_potion fx1/1/36000', ...times(18, '1 splash_potion strong_healing')],
 };
-const READY = [...Object.keys(KITS), 'Modded'];
-test('the ready loadouts are the five PvP kits and the modded one', () => {
+const READY = [...Object.keys(KITS), 'Modded', 'Generators'];
+test('the ready loadouts are the five PvP kits, the modded one and the generators', () => {
   assert.deepEqual(K.list().map(k => k.name), READY);
 });
 for (const [name, items] of Object.entries(KITS)) test(`${name} is one chest for one dirt, with the whole kit inside`, () => {
@@ -53,7 +53,7 @@ test('a changed ready kit is kept, and can be put back', () => withStorage(() =>
   assert.ok(K.save(id, { name: 'My gapple', items: [{ ...apple, raw: { big: 1n } }] }));
   const mine = K.list().find(k => k.id === id);
   assert.deepEqual([mine.name, mine.ready, mine.changed, mine.items], ['My gapple', true, true, [apple]]);
-  assert.equal(K.list().length, 6, 'still in its own place');
+  assert.equal(K.list().length, 7, 'still in its own place');
   K.remove(id);
   assert.equal(named('Gapple').items.length, 9);
 }));
@@ -62,14 +62,14 @@ test('a new kit is added after the ready ones, and can be deleted', () => withSt
   assert.notEqual(a, b, 'two kits can share a name');
   K.save(a, { name: 'Mine', items: [apple] });
   const l = K.list();
-  assert.deepEqual(l.slice(6).map(k => [k.id, k.ready, k.items.length]), [[a, false, 1], [b, false, 0]]);
+  assert.deepEqual(l.slice(7).map(k => [k.id, k.ready, k.items.length]), [[a, false, 1], [b, false, 0]]);
   K.remove(a);
-  assert.deepEqual(K.list().slice(6).map(k => k.id), [b]);
+  assert.deepEqual(K.list().slice(7).map(k => k.id), [b]);
 }));
 test('storage that cannot be read or written does no harm', () => {
   globalThis.localStorage = { getItem: () => '{"x":', setItem: () => { throw new Error('full'); } };
   try {
-    assert.equal(K.list().length, 6);
+    assert.equal(K.list().length, 7);
     assert.equal(K.save('x', { name: 'x', items: [] }), false);
     assert.equal(K.add('x'), null);
   } finally { delete globalThis.localStorage; }
