@@ -56,13 +56,11 @@
   }
 
   // A spawner block as an item a player can hold and place, carrying the generator in its block tag.
-  function held(settings, slot) {
+  const held = (settings, slot) => PSE.players.itemToTag({ ...item(settings), slot });
+  function item(settings) {
     const s = clean(settings), per = Math.round(s.perSecond * s.items.reduce((n, i) => n + i.count, 0) * 10) / 10, first = s.items[0];
     const name = s.items.length > 1 ? `Generator: ${s.items.length} items` : `Generator: ${first.count > 1 ? first.count + ' ' : ''}${first.id.replace('minecraft:', '').replace(/_/g, ' ')}`;
-    return N.C({
-      Slot: N.B(slot), id: N.Str('minecraft:mob_spawner'), Count: N.B(1), Damage: N.S(0),
-      tag: N.C({ display: N.C({ Name: N.Str(name), Lore: N.List(8, [N.Str(`${per} items per second, within ${s.range} blocks`)]) }), BlockEntityTag: N.C(fields(s, null)) }),
-    });
+    return { id: 'minecraft:mob_spawner', count: 1, damage: 0, name, lore: [`${per} items per second, within ${s.range} blocks`], gen: s };
   }
 
   // The settings of a spawner made here, or null for any other spawner.
@@ -86,5 +84,5 @@
   // What a generator standing at pos does to the world around it: the block its items drop in, and the ball a player has to be in for it to work.
   const reach = (settings, pos) => { const s = clean(settings); return { pos: [...pos], drop: pos.map((n, i) => n + s.drop[i]), center: pos.map(n => n + .5), range: s.range }; };
 
-  PSE.generators = { LIMITS, DEFAULTS, READY, clean, ticks, fields, held, read, reach };
+  PSE.generators = { LIMITS, DEFAULTS, READY, clean, ticks, fields, item, held, read, reach };
 })();

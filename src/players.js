@@ -47,9 +47,12 @@
       spawns: tag.BlockEntityTag?.v.SpawnData?.v.id?.v || '',
       // What is in a bottle or on an arrow, and the mob in a spawn egg.
       brew: tag.Potion?.v || '', tint: tag.CustomPotionColor ? num(tag.CustomPotionColor) & 0xffffff : null, mob: tag.EntityTag?.v.id?.v || '',
+      // A monster spawner that is an item generator, with its settings.
+      ...generator(tag.BlockEntityTag?.v),
       raw: c,
     };
   }
+  const generator = be => { const gen = be?.SpawnData?.v.NoAI && !be.SpawnData.v.Pos && PSE.generators?.read(be, null); return gen ? { gen } : null; };
   function itemToTag(it, withSlot = true) {
     const old = it.raw ? itemFromTag(it.raw) : null;
     let full = { slot: 0, count: 1, damage: 0, name: '', lore: [], ench: [], unbreakable: false, potion: [], attrs: [], inside: [], spawns: '', brew: '', tint: null, mob: '', ...it };
@@ -77,10 +80,13 @@
     if (!/spawn_egg$/.test(full.id)) full.mob = '';
     if (changed('brew')) put(tag, 'Potion', full.brew, () => N.Str(full.brew));
     if (changed('mob')) { const e = tag.v.EntityTag || N.C({}); if (full.mob) e.v.id = N.Str(full.mob); put(tag, 'EntityTag', full.mob, () => e); }
-    if (changed('inside') || changed('spawns')) {
+    // Given another mob to make, it is no generator any more.
+    const gen = /mob_spawner$/.test(full.id) && /^(minecraft:villager)?$/.test(full.spawns) && changed('gen') && full.gen;
+    if (changed('inside') || changed('spawns') || gen) {
       const be = tag.v.BlockEntityTag || N.C({});
       if (changed('inside')) put(be, 'Items', full.inside.length, () => N.List(10, full.inside.map(i => itemToTag(i))));
       if (changed('spawns')) put(be, 'SpawnData', full.spawns, () => N.C({ id: N.Str(full.spawns) }));
+      if (gen) Object.assign(be.v, PSE.generators.fields(gen, null));
       put(tag, 'BlockEntityTag', Object.keys(be.v).length, () => be);
     }
     if (Object.keys(tag.v).length) c.v.tag = tag; else if (!it.raw || !it.raw.v.tag) delete c.v.tag;

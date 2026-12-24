@@ -109,7 +109,7 @@
   }
   // What the site can do, one block per page with a picture of it, shown as the reader scrolls down.
   const INSIDE = [
-    ['players', 'Players', 'mob/player', ['Fill inventories and ender chests', 'Enchant, rename and boost items', 'Give OP chests', 'Set hearts, XP and effects', 'Turn on fly, creative and more', 'Teleport anyone']],
+    ['players', 'Players', 'mob/player', ['Fill inventories and ender chests', 'Enchant, rename and boost items', 'Set hearts, XP and effects', 'Turn on fly, creative and more', 'Teleport anyone']],
     ['map', 'World map', 'compass', ['Move players and mobs', 'Add mobs and set villager trades', 'Edit and fill blocks', 'Place teleport blocks and holograms', 'Import and copy buildings', 'Turn a picture into blocks', 'Look around in 3D']],
     ['generators', 'Item generators', 'diamond', ['Pick what drops', 'Set how often and how close', 'Give it to a player as an item']],
     ['loot', 'Spawn loot', 'golden_apple', ['Items for players when they first join', 'Items for players who already joined']],

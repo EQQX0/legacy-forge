@@ -70,7 +70,7 @@ body.home main{background:none;border:0;box-shadow:none;color:#fff}
 .grid{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:3px;max-width:600px}
 .gear{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:3px;max-width:600px;margin-bottom:14px}
 .slot{position:relative;aspect-ratio:1;min-height:0;min-width:0;padding:8%;background:var(--slot);border:0;box-shadow:inset 3px 3px 0 #373737,inset -3px -3px 0 var(--hi);font-size:11px;font-weight:600;line-height:1.1;overflow:hidden;text-shadow:none}
-.slot:hover{filter:none;background:#a8a8a8}.give{margin-top:16px}
+.slot:hover{filter:none;background:#a8a8a8}
 .slot.to-left::after,.slot.to-right::after{content:'';position:absolute;z-index:2;top:0;bottom:0;width:6px;background:#fff;box-shadow:0 0 0 2px #000}
 .slot.to-left::after{left:0}
 .slot.to-right::after{right:0}

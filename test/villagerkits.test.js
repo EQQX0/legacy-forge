@@ -1,6 +1,7 @@
 const test = require('node:test'), assert = require('node:assert');
 require('./helpers');
-require('../src/lootkits.js');
+require('../src/generators.js');
+require('../src/modded.js');
 require('../src/villagerkits.js');
 const E = PSE.entities, K = PSE.villagerkits;
 const named = name => K.list().find(k => k.name === name);
@@ -24,8 +25,8 @@ const KITS = {
     ...times(2, '1 cobblestone'), ...times(2, '1 lava_bucket'), ...times(2, '1 water_bucket')],
   'Pot PvP': ['1 diamond_helmet! 0=4', '1 diamond_chestplate! 0=4', '1 diamond_leggings! 0=4', '1 diamond_boots! 0=4', '1 diamond_sword! 16=5', '64 cooked_beef', ...times(2, '16 ender_pearl'), '1 splash_potion fx1/1/36000', ...times(18, '1 splash_potion strong_healing')],
 };
-const READY = [...Object.keys(KITS), 'OP chests'];
-test('the ready loadouts are the five PvP kits and the OP chests', () => {
+const READY = [...Object.keys(KITS), 'Modded'];
+test('the ready loadouts are the five PvP kits and the modded one', () => {
   assert.deepEqual(K.list().map(k => k.name), READY);
 });
 for (const [name, items] of Object.entries(KITS)) test(`${name} is one chest for one dirt, with the whole kit inside`, () => {
@@ -38,14 +39,6 @@ for (const [name, items] of Object.entries(KITS)) test(`${name} is one chest for
   for (const i of sell.inside.filter(i => i.potion.length)) assert.equal(i.tint, { 1: 0x7cafc6, 5: 0x932423 }[i.potion[0].id], 'the bottle has its color');
   assert.ok(sell.inside.length <= 27, 'fits in a chest');
   assert.deepEqual(sell.inside.map(i => i.slot), [...items.keys()], 'one item in each slot, in order');
-});
-test('OP chests is one chest with the three full OP chests inside', () => {
-  const [{ sell }] = sold([{ buy: { id: 'minecraft:dirt', count: 1 }, sell: K.chest(named('OP chests')) }]);
-  assert.deepEqual([sell.id, sell.count, sell.name], ['minecraft:chest', 1, 'OP chests']);
-  assert.deepEqual(sell.inside.map(i => [i.slot, i.id, i.name, i.inside.length]), [
-    [0, 'minecraft:chest', 'OP chest', 27], [1, 'minecraft:chest', 'OP chest 2', 6], [2, 'minecraft:chest', 'OP chest 3 (items with powers)', 12]]);
-  const all = c => c.inside.map(i => [i.slot, line(i), i.name, i.attrs.length, i.spawns || '']);
-  assert.deepEqual(sell.inside.map(all), PSE.lootkits.opChest().map(c => all(PSE.players.itemFromTag(PSE.players.itemToTag(c)))), 'the same items as the OP chests players get');
 });
 // A browser's storage, for the length of one test.
 function withStorage(fn) {

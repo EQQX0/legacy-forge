@@ -111,19 +111,6 @@
     const items = key => next => edit(`${name}: ${next.label}`, a => a.set(n, P.setItems(a.get(n), key, next.items)));
     const inv = UI.inventory(p.items, (list, label) => items('Inventory')({ items: list, label }));
     const end = UI.inventory(p.ender, (list, label) => items('EnderItems')({ items: list, label }), { ender: true });
-    // The three OP chests go into the free slots. Each keeps its own slot when that one is free.
-    const giveKit = () => {
-      const used = new Set(p.items.map(i => i.slot)), order = [...Array(27).keys()].map(i => i + 9).concat([...Array(9).keys()]);
-      const placed = [], skipped = [];
-      for (const it of PSE.lootkits.opChest()) {
-        const s = !used.has(it.slot) ? it.slot : order.find(x => !used.has(x));
-        if (s === undefined) { skipped.push(it); continue; }
-        used.add(s); placed.push({ ...it, slot: s });
-      }
-      if (!placed.length) return UI.toast(`${name} has no free slot`);
-      edit(`${name}: got the OP chests`, a => a.set(n, P.setItems(a.get(n), 'Inventory', [...p.items, ...placed])));
-      if (skipped.length) UI.toast(`${skipped.length} did not fit in ${name}'s inventory`);
-    };
     const clearAll = async () => {
       if (!await UI.confirm('Clear all players?', `This removes all ${last.size} players from the save, you included. Each joins as a new player: empty inventory and ender chest, at spawn. You can undo it.`, 'Clear everyone')) return;
       edit(`Cleared all ${last.size} players`, a => files.forEach(f => a.remove(f)));
@@ -141,7 +128,6 @@
           // What they carry on the left, everything about them on the right; one column when narrow.
           h('div', { className: 'p-cols' }, h('div', {},
           h('h2', {}, 'Inventory'), inv,
-          h('div', { className: 'row give' }, h('button', { type: 'button', className: 'primary', onclick: giveKit }, 'Give op chests')),
           h('h2', {}, 'Ender chest'), end), h('div', {},
           h('h2', {}, 'Teleport'),
           h('div', { className: 'wm-xyz' }, UI.field('X', x), UI.field('Y', y), UI.field('Z', z)),
