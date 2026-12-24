@@ -59,7 +59,7 @@
   const held = (settings, slot) => PSE.players.itemToTag({ ...item(settings), slot });
   function item(settings) {
     const s = clean(settings), per = Math.round(s.perSecond * s.items.reduce((n, i) => n + i.count, 0) * 10) / 10, first = s.items[0];
-    const name = s.items.length > 1 ? `Generator: ${s.items.length} items` : `Generator: ${first.count > 1 ? first.count + ' ' : ''}${first.id.replace('minecraft:', '').replace(/_/g, ' ')}`;
+    const name = s.items.length > 1 ? `Generator: ${s.items.length} items` : `Generator: ${first.count > 1 ? first.count + ' ' : ''}${first.id === 'minecraft:dye' && first.damage === 4 ? 'lapis lazuli' : first.id.replace('minecraft:', '').replace(/_/g, ' ')}`;
     return { id: 'minecraft:mob_spawner', count: 1, damage: 0, name, lore: [`${per} items per second, within ${s.range} blocks`], gen: s };
   }
 
