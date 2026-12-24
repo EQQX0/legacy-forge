@@ -5,6 +5,7 @@ const add = (kind, name, id = '') => { if (name && !/^Block \d+$/.test(name)) (o
 for (const x of itemList.all()) add(x.mob ? 'egg' : x.spawns ? 'spawner' : x.brew ? 'brew' : 'item', x.name, x.mob || x.spawns || x.brew || x.id.slice(10) + ':' + x.damage);
 for (const [name] of itemList.TABS) add('tab', name);
 for (const v of blockInfo.list) add('block', v.name, v.id + ':' + v.data);
+add('block', 'Air', '0:0');
 for (const f of blockInfo.families) { add('family', f.name); for (const v of f.variants) add('variant', v.label || v.name); }
 for (const id of variants.ids) for (const [n, name] of variants.of(id).list) add('kind', name, id + ':' + n);
 for (const a of variants.attributes) add('attribute', a.name, a.id);

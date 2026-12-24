@@ -65,7 +65,7 @@
       const q = (S.query = box.value).trim().toLowerCase();
       let shown = 0;
       for (const r of rows) {
-        const byName = !q || r.name.includes(q) || (q === 'mod' && r.mod), hit = byName ? null : r.items.find(i => i.text.toLowerCase().includes(q) || i.id.includes(q));
+        const byName = !q || r.name.includes(q) || (q === 'mod' && r.mod), hit = byName ? null : r.items.find(i => i.text.toLowerCase().includes(q) || i.id.includes(q) || i.id.replace(/_/g, ' ').includes(q));
         r.b.hidden = !byName && !hit;
         r.has.hidden = !hit;
         r.has.textContent = hit ? UI.t(hit.place, hit.text) : '';

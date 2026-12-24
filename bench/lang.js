@@ -20,6 +20,8 @@ const FITS = `(() => { const out = [], de = document.documentElement;
     if (e.scrollWidth > e.clientWidth + 2 && s.display !== 'inline' && !/auto|scroll/.test(s.overflowX) && e.localName !== 'select') out.push(e.localName + '.' + (e.className?.split?.(' ')[0] || '') + ' cut or over its edge by ' + (e.scrollWidth - e.clientWidth) + ': ' + e.textContent.trim().slice(0, 60));
     else if ((r.right > box.right + 2 || r.left < box.left - 2) && !e.closest('.w3-stage,.wm-map')) out.push(e.localName + ' outside its box: ' + e.textContent.trim().slice(0, 60));
   }
+  for (const e of document.querySelectorAll('input[placeholder]')) { if (!e.checkVisibility() || !e.placeholder) continue; const s = getComputedStyle(e), g = document.createElement('canvas').getContext('2d'); g.font = s.fontSize + ' ' + s.fontFamily; const over = g.measureText(e.placeholder).width - (e.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)); if (over > 1) out.push('placeholder too long by ' + Math.round(over) + ': ' + e.placeholder); }
+  for (const e of document.querySelectorAll('.slot .hint')) if (e.checkVisibility() && (e.scrollWidth > e.parentElement.clientWidth + 1 || e.getBoundingClientRect().width > e.parentElement.clientWidth + 1)) out.push('slot hint too wide: ' + e.textContent);
   return [...new Set(out)]; })()`;
 async function walk(c, url, code, width) {
   const marks = code === 'marks', found = [], seen = new Set(), p = await c.open(url);
@@ -40,7 +42,7 @@ async function walk(c, url, code, width) {
   const shut = () => p.run(`document.querySelectorAll('dialog[open]').forEach(d => d.close())`);
   await look('home');
   await click(`document.getElementById('language')`); await look('languages'); await shut();
-  await p.run('PSE.ui.practice.open()'); await p.until('PSE.ui.state.session', 30000); await sleep(600);
+  await p.run('PSE.ui.practice.open()'); await p.until('PSE.ui.state.session', 30000); await p.run('PSE.ui.tour.stop()'); await sleep(600);
   for (const page of ['start', 'players', 'loot', 'maps', 'world', 'generators', 'loadouts', 'convert', 'java', 'export']) { await p.run(`location.hash = '#${page}'`); await sleep(400); await look(page); }
   // Every step of the tutorial, on its own page and off it.
   await p.run(`PSE.ui.tour.start()`);
@@ -59,14 +61,55 @@ async function walk(c, url, code, width) {
   found.push(...p.errors.map(e => `${code} console: ${e}`));
   return found;
 }
+// The same things done in this language, and what the save looks like after that: a hash of every file in it.
+async function edits(c, url, code) {
+  const p = await c.open(url);
+  await p.until('globalThis.PSE?.ui?.practice && document.querySelector(".primary")');
+  await p.run(`PSE.lang.set('${code}')`);
+  // The practice player is named in the language of the page. Here it has one name, and the clock and the dice stand still.
+  return p.run(`(async () => { const UI = PSE.ui, S = UI.state, wait = n => new Promise(r => setTimeout(r, n)), page = async n => { location.hash = '#' + n; await wait(350); };
+    const click = key => { const b = [...document.querySelectorAll('#view button, dialog[open] button')].find(b => b.textContent.trim() === key); if (!b) throw new Error('no button ' + key); b.click(); return wait(250); };
+    for (const l of Object.values(PSE.lang.names)) delete l.You;
+    let dice = 0; crypto.getRandomValues = a => a.map(() => ++dice % 251); crypto.randomUUID = () => '00000000-0000-4000-8000-' + String(++dice).padStart(12, '0'); Math.random = () => .5; Date.now = () => 1.7e12;
+    await UI.practice.open(); await wait(500); UI.tour.stop();
+    const kits = PSE.villagerkits || Object.values(PSE).find(v => v?.picks);
+    UI.loot().put(kits.picks().slice(0, 20).map((k, i) => ({ id: k.id, damage: k.damage, count: 1, slot: i, name: k.name, inside: structuredClone(k.kit.items), enchants: [], lore: [] })));
+    await page('loot'); await click(PSE.tn('pages.give_to_all', 1));
+    await page('generators'); await click(PSE.t('gui.give_generator'));
+    await page('world'); for (const s of document.querySelectorAll('#view select')) { s.selectedIndex = s.options.length - 1; s.dispatchEvent(new Event('change', { bubbles: true })); await wait(250); if (document.querySelector('dialog[open]')) document.querySelector('dialog[open] .solid')?.click(); await wait(100); }
+    await page('maps'); await click(PSE.t('gui.new_map'));
+    document.querySelectorAll('dialog[open]').forEach(d => d.close());
+    UI.gateTag.swap(0, [], [{ pos: [4, 5, 4], tall: false, name: 'There' }]);
+    S.blocks.world.fill(0, [2, 5, 2], [4, 6, 4], 1, 0, { id: null }, null);
+    const bytes = [['GAMEDATA', await S.session.export()], ...(await S.blocks.world.export()).map((f, i) => [f.name ?? String(i), f.bytes ?? f])], out = { steps: S.session.changes().length };
+    for (const [n, b] of bytes) out[n] = [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 24);
+    return out; })()`);
+}
+// The three pages beside the site itself, in every language: all of their text is there, in that language.
+async function others(c, url) {
+  const found = [], english = {};
+  for (const code of ['en_us', 'fr_fr', 'es_es', 'de_de', 'ar_sa']) for (const file of ['404.html', 'privacy.html', 'terms.html']) {
+    const p = await c.open(url.replace(/\/$/, '') + '/' + file, `localStorage.setItem('language', '${code}')`);
+    await p.until('globalThis.PSE?.lang?.now.code === "' + code + '"'); await sleep(300);
+    const lines = await p.run(`[document.title, ...[...document.querySelectorAll('h1,p,a')].filter(e => e.checkVisibility()).map(e => e.innerText.trim())]`);
+    if (code === 'en_us') english[file] = lines;
+    else { if (lines.length !== english[file].length + (file === '404.html' ? 0 : 1)) found.push(`${code} ${file}: ${lines.length} texts`); for (const l of lines) if (/[a-z]{3} /.test(l) && english[file].includes(l)) found.push(`${code} ${file}: ${l}`); }
+    if (await p.run('document.documentElement.scrollWidth > innerWidth')) found.push(`${code} ${file}: wider than the window`);
+    const { data } = await p.call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(path.join(OUT, `${code}-${file.replace('.html', '')}.png`), Buffer.from(data, 'base64'));
+    found.push(...p.errors.map(e => `${code} ${file} console: ${e}`));
+  }
+  return found;
+}
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const args = process.argv.slice(2), widths = (args.find(a => a.startsWith('width='))?.slice(6) || '1280').split(',').map(Number), codes = args.filter(a => !a.includes('='));
-  const all = codes.length ? codes : ['marks', 'en_us', 'fr_fr', 'es_es', 'de_de', 'ar_sa'], s = await serve();
+  const all = codes.length ? codes : ['marks', 'saves', 'pages', 'en_us', 'fr_fr', 'es_es', 'de_de', 'ar_sa'], s = await serve();
   // A browser each, a few at a time, because the picked language is remembered.
-  const jobs = all.flatMap(code => (code === 'marks' ? [1280] : widths).map(w => [code, w])), found = [];
-  const work = async () => { for (let j; (j = jobs.shift());) { const c = await launch(); try { found.push(...await walk(c, s.url, ...j)); } catch (e) { found.push(`${j[0]} stopped: ${e.message}`); } finally { await c.close(); } } };
-  await Promise.all([work(), work(), work()]);
+  const jobs = all.flatMap(code => (code === 'marks' || code === 'saves' || code === 'pages' ? [1280] : widths).map(w => [code, w])), found = [];
+  const work = async () => { for (let j; (j = jobs.shift());) { const c = await launch(); try { if (j[0] === 'pages') found.push(...await others(c, s.url)); else if (j[0] !== 'saves') found.push(...await walk(c, s.url, ...j));
+    else { const a = await edits(c, s.url, 'en_us'), b = await edits(c, s.url, 'ar_sa'); console.log('saves', JSON.stringify(a)); if (JSON.stringify(a) !== JSON.stringify(b)) found.push('the same edits give another save in Arabic: ' + JSON.stringify(b)); } } catch (e) { found.push(`${j[0]} stopped: ${e.message}`); } finally { await c.close(); } } };
+  await Promise.all([work(), work(), work(), work(), work()]);
   s.close();
   console.log(found.length ? found.join('\n') : 'All of it fits, and nothing is left in English.');
   process.exitCode = found.length ? 1 : 0;

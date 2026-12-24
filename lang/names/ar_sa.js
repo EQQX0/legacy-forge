@@ -1091,6 +1091,7 @@ PSE.lang.putNames('ar_sa', {
   'Bubble column': 'عمود فقاعات',
   'Bamboo sapling': 'بتيلة خيزران',
   'Sweet berry bush': 'شجيرة التوت الحلو',
+  'Air': 'هواء',
   'Snow': 'ثلج',
   'Sign': 'لافتة',
   'White': 'أبيض',

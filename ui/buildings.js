@@ -154,7 +154,7 @@
     return h('div', { className: 'card b-list' },
       h('h2', {}, UI.t('buildings.blocks_in_it', num(total))),
       h('div', { className: 'b-scroll' }, h('table', {},
-        h('thead', {}, h('tr', {}, h('th', {}, UI.t('gui.block')), h('th', {}, 'ID'), h('th', {}, UI.t('buildings.how_many')))),
+        h('thead', {}, h('tr', {}, h('th', {}, UI.t('gui.block')), h('th', {}, UI.t('buildings.id')), h('th', {}, UI.t('buildings.how_many')))),
         h('tbody', {}, rows.map(([id, n]) => h('tr', {},
           h('td', {}, h('i', { className: 'b-swatch', style: `background:${B.colors[id] || '#9a8f7f'}` }), UI.blockName(id), onPs4(id) ? '' : h('span', { className: 'b-bad' }, ' ' + UI.t('buildings.not_on_ps4'))),
           h('td', {}, String(id)), h('td', {}, num(n))))))));
@@ -515,7 +515,8 @@
     // Builds a shape in the box out of a mix of blocks, or replaces or clears what is there in that shape. Without a box yet, everything can be set but nothing done.
     function editTools(a, b) {
       const value = (id, data) => (data == null ? String(id) : id + ':' + data);
-      const label = (id, data) => { const x = B.list.find(x => x.id === id && (data == null || B.kind(id, x.data) === data)); return x ? UI.nm(x.name) : UI.blockName(id); };
+      const inList = (id, data) => B.list.find(x => x.id === id && (data == null || B.kind(id, x.data) === data));
+      const label = (id, data) => { const x = inList(id, data); return x ? UI.nm(x.name) : UI.blockName(id); };
       // A box can be millions of blocks, so they are counted by number first and named once for each number.
       const tally = new Uint32Array(2048 * 16), seen = [];
       for (let i = 0; cut && i < cut.blocks.length; i++) {
@@ -523,11 +524,11 @@
         if (!tally[n]++) seen.push(n);
       }
       // How many there are of each kind, air included.
-      const there = new Map(), found = new Map();
+      const there = new Map(), found = new Map(), english = new Map([['0', 'air']]);
       for (const n of seen) {
         const id = n >> 4, key = id ? value(id, B.kind(id, n & 15)) : '0';
         found.set(key, (found.get(key) || 0) + tally[n]);
-        if (id && !there.has(key)) there.set(key, label(id, B.kind(id, n & 15)));
+        if (id && !there.has(key)) { there.set(key, label(id, B.kind(id, n & 15))); english.set(key, (inList(id, B.kind(id, n & 15))?.name || '').toLowerCase()); }
       }
       const group = (...kids) => h('div', { className: 'b-group' }, ...kids);
       const button = (text, onclick, more = {}) => h('button', { type: 'button', onclick, ...more }, text);
@@ -580,7 +581,7 @@
       // What to replace: any number of kinds, or All.
       const chosen = new Set([...(M.only || [])].filter(k => k === '0' || there.has(k)));
       const search = h('input', { type: 'search', placeholder: UI.t('buildings.type_to_find'), 'aria-label': UI.t('buildings.find_a_block_to_replace') });
-      const ticks = [['all', UI.t('buildings.all')], ['0', 'Air'], ...[...there].sort((p, q) => found.get(q[0]) - found.get(p[0]))].map(([key, name]) => {
+      const ticks = [['all', UI.t('buildings.all')], ['0', UI.nm('Air')], ...[...there].sort((p, q) => found.get(q[0]) - found.get(p[0]))].map(([key, name]) => {
         const box = h('input', { type: 'checkbox', checked: key === 'all' ? !chosen.size : chosen.has(key) });
         box.onchange = () => {
           if (key === 'all') chosen.clear(); else box.checked ? chosen.add(key) : chosen.delete(key);
@@ -590,7 +591,7 @@
         const count = key === 'all' ? '' : num(found.get(key) || 0);
         return { key, name, box, row: h('label', { className: 'check' }, box, key === 'all' ? null : UI.blockTile(key), h('span', {}, name), h('span', { className: 'dim b-count' }, count)) };
       });
-      search.oninput = () => { const q = search.value.trim().toLowerCase(); for (const t of ticks) t.row.hidden = !t.name.toLowerCase().includes(q) && !t.key.includes(q); };
+      search.oninput = () => { const q = search.value.trim().toLowerCase(); for (const t of ticks) t.row.hidden = !t.name.toLowerCase().includes(q) && !english.get(t.key)?.includes(q) && !t.key.includes(q); };
       const kinds = () => chosen.size ? [...chosen].map(k => { const [id, data] = k.split(':').map(Number); return { id, data: k.includes(':') ? data : null, mask: B.mask(id) }; }) : { id: null };
       const run = async (key, id, only) => {
         if (id == null && !solids().length) return UI.toast(UI.t('buildings.these_are_placed_one_at_a'), 'bad');

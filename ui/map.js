@@ -538,7 +538,7 @@
         };
         const HOLOGRAMS = true;
         panel.replaceChildren(
-          ...(HOLOGRAMS ? [h('h2', {}, 'Hologram'),
+          ...(HOLOGRAMS ? [h('h2', {}, UI.t('map.hologram')),
             UI.field(UI.t('gui.text'), words), UI.field(UI.t('gui.color'), color), UI.field(UI.t('gui.height'), height),
             h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', disabled: !A().has(d.file), onclick: addTag }, UI.t('map.add_hologram')))] : []),
           h('h2', {}, UI.t('map.add_a_mob_here')),

@@ -594,7 +594,7 @@
     };
     if (ender || slots) return h('div', { className: 'grid' }, range(0, slots || 27).map(s => cell(s)));
     return h('div', {},
-      h('div', { className: 'gear' }, cell(103, UI.t('kit.head')), cell(102, UI.t('kit.chest')), cell(101, UI.t('kit.legs')), cell(100, UI.t('kit.feet')), cell(-106, UI.t('gui.off_hand'))),
+      h('div', { className: 'gear' }, cell(103, UI.t('kit.head')), cell(102, UI.t('kit.chest')), cell(101, UI.t('kit.legs')), cell(100, UI.t('kit.feet')), cell(-106, UI.t('kit.off_hand_slot'))),
       h('div', { className: 'grid' }, range(9, 27).map(s => cell(s))),
       h('h2', {}, UI.t('kit.hotbar')),
       h('div', { className: 'grid' }, range(0, 9).map(s => cell(s))));

@@ -416,7 +416,7 @@
     // Blocks and the comments of their teleports go in one step. Otherwise whichever was changed last, the blocks or the rest of the save.
     if (UI.pairs.undo(w, S.session)) { S.blocks.pictures = {}; UI.toast(UI.t('gui.undid_the_last_block_change'), 'ok'); }
     else if (w?.lastEdit() && w.lastEdit() >= S.session.lastEdit()) { w.undo(); S.blocks.pictures = {}; UI.toast(UI.t('gui.undid_the_last_block_change'), 'ok'); }
-    else { const l = S.session.undo(); UI.showBlocks(PSE.layers.undone(S.blocks, l)); if (l) UI.toast('Undid: ' + l, 'ok'); }
+    else { const l = S.session.undo(); UI.showBlocks(PSE.layers.undone(S.blocks, l)); if (l) UI.toast(UI.t('gui.undid', UI.step(l)), 'ok'); }
     UI.render();
   };
   redo.onclick = () => {
@@ -424,7 +424,7 @@
     // Whichever was undone last comes back first.
     if (UI.pairs.redo(w, S.session)) { S.blocks.pictures = {}; UI.toast(UI.t('gui.redid_the_last_block_change'), 'ok'); }
     else if (w?.redos() && w.lastUndo() >= S.session.lastUndo()) { w.redo(); S.blocks.pictures = {}; UI.toast(UI.t('gui.redid_the_last_block_change'), 'ok'); }
-    else { const l = S.session.redo(); UI.showBlocks(PSE.layers.redone(S.blocks, l)); if (l) UI.toast('Redid: ' + l, 'ok'); }
+    else { const l = S.session.redo(); UI.showBlocks(PSE.layers.redone(S.blocks, l)); if (l) UI.toast(UI.t('gui.redid', UI.step(l)), 'ok'); }
     UI.render();
   };
   addEventListener('hashchange', () => { UI.render(); window.scrollTo(0, 0); });

@@ -1091,6 +1091,7 @@ PSE.lang.putNames('es_es', {
   'Bubble column': 'Columna de burbujas',
   'Bamboo sapling': 'Esqueje de bambú',
   'Sweet berry bush': 'Arbusto de bayas dulces',
+  'Air': 'Aire',
   'Snow': 'Capa de nieve',
   'Sign': 'Cartel',
   'White': 'Blanco',

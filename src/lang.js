@@ -19,9 +19,11 @@
   const alone = v => (now.rtl ? '\u2068' + v + '\u2069' : String(v));
   const LATIN_FIRST = /^[^\p{L}]*(?!\p{Script=Arabic})\p{L}/u;
   const turn = text => (now.rtl && (LATIN_FIRST.test(text) || /^[^\p{L}%]*%/u.test(text)) ? '\u200f' + text : text);
+  // .zip, /encrypt and Latin words in quotes stay the way they are written, dot and slash in front.
+  const latin = text => (now.rtl ? text.replace(/(?<=«)[\x20-\x7e]+(?=»)|(?<![\w%$])[./][\w%$./]*[\w$]/g, '\u2066$&\u2069') : text);
   // The text cut at its places: strings, and the number of what goes in between.
   function cut(key) {
-    const text = turn(String(has(key) ?? key)), out = [];
+    const text = latin(turn(String(has(key) ?? key))), out = [];
     let at = 0, next = 0;
     for (const m of text.matchAll(/%(?:(\d+)\$)?([s%])/g)) {
       out.push(text.slice(at, m.index));
@@ -67,10 +69,12 @@
   // What is written in the page itself: data-t is its text, data-t-title and data-t-label its tooltip and its name for screen readers.
   function apply() {
     page.documentElement.lang = now.tag;
-    for (const el of page.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
+    // Elements in it go where its %s are.
+    for (const el of page.querySelectorAll('[data-t]')) { kids.has(el) || kids.set(el, [...el.children]); el.replaceChildren(...parts(el.dataset.t, ...kids.get(el))); }
     for (const el of page.querySelectorAll('[data-t-title]')) el.title = t(el.dataset.tTitle);
     for (const el of page.querySelectorAll('[data-t-label]')) el.setAttribute('aria-label', t(el.dataset.tLabel));
   }
+  const kids = new WeakMap();
   const load = src => new Promise((done, fail) => { const s = page.createElement('script'); s.src = src; s.onload = done; s.onerror = () => { s.remove(); fail(new Error(src)); }; page.head.append(s); });
   // Another language, at once. The page is drawn again by whoever listens for "language".
   async function set(code) {

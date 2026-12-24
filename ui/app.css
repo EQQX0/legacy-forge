@@ -24,6 +24,7 @@ button img,.btn img{width:28px;height:28px}
 .primary{background:var(--green);box-shadow:inset 2px 2px 0 var(--green-hi),inset -2px -4px 0 var(--green-lo)}
 .danger{background:var(--danger)}
 .discord{background:#4752c4}
+.links{display:flex;gap:8px}
 .language{width:44px;padding:0;flex:none}
 .language::before{content:"";width:30px;height:30px;background:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAA8AAAAPCAMAAAAMCGV4AAAANlBMVEUAAAA8UcvQ0NA6yBIrN7Tk6v////9y4Ug1NTUevQBcd+QyQ8AlK6YAsQCDn/Xc4//S2v/I0P6vQXaqAAAAAXRSTlMAQObYZgAAAFJJREFUeF5tzUcCwCAIRNEM2EvK/S+bEEVd+Fe82XBsIteiwSDJ0Gkua9EHIeA9alBXPpl5OiYA2QwjgfNqIMZSmkkGez9FH7rlfzf9KeWYqfa9n5wDHRbB9r0AAAAASUVORK5CYII=) 0 0/100% 100%;image-rendering:pixelated}
 .languages .list button{justify-content:center;width:100%}
@@ -605,6 +606,8 @@ body.alone .brand span{display:inline}
 .tour-x{width:44px;height:44px;margin:-8px -12px 0 0;padding:0;background:none;border:0;box-shadow:none;font-size:22px;color:#fff}
 /* What the block tools do stays in reach of the map. */
 .wm .b-actions.ready{position:sticky;bottom:0;z-index:2;padding-bottom:12px;background:var(--gui-in)}
+html:is(:lang(fr),:lang(es)) .slot .hint{font-size:9px}
+html:lang(ar) .slot .hint{font-size:16px;line-height:1}
 /* As in the game, Arabic runs from right to left inside its line and everything else stays where it is. Under 16px its letters fall apart. */
 html:lang(ar) body *{unicode-bidi:plaintext}
 html:lang(ar) body{text-align:left}
