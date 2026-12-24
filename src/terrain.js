@@ -69,18 +69,33 @@
     const len = f === 14 ? 128 : f === 15 ? 256 : (2 << bits) + bits * 8 * (f & 1 ? 2 : 1);
     return { f, data: c.subarray(at, at + len) };
   }
+  // The kinds of block in a grid, and which one each place has. Gives the bits a number takes, or 0 when there are more than 16 kinds.
+  const kinds = new Uint16Array(16), which = new Uint8Array(128);
+  let few = 0;
+  function sortOut(blocks, liquid) {
+    few = 0;
+    for (let i = 0; i < (liquid ? 128 : 64); i++) {
+      const v = i < 64 ? blocks[i] : liquid[i - 64];
+      let k = 0;
+      while (k < few && kinds[k] !== v) k++;
+      if (k === few) { if (few === 16) return 0; kinds[few++] = v; }
+      which[i] = k;
+    }
+    return liquid || few > 8 ? 4 : few > 4 ? 3 : few > 2 ? 2 : 1;
+  }
   function encodeGrid({ blocks, liquid, packed }, tight) {
-    if (packed && !tight) return packed;
+    if (packed && !(tight && packed.data)) return packed;
     const wet = liquid && liquid.some(v => v);
     if (!wet && blocks[0] < 0x1000 && blocks.every(v => v === blocks[0])) return { f: 0, b0: blocks[0] & 255, b1: blocks[0] >> 8, data: null };
-    if (tight && !wet) {
+    if (tight) {
       // The way the game packs them: the kinds in the order they turn up, the places left over as ffff, then a bit of every block's number at a time.
-      const kinds = [...new Set(blocks)], bits = [1, 2, 3, 4].find(b => kinds.length <= 1 << b);
+      // For blocks in water the game's saves show one small form, with room for 16 kinds: the kinds of both, then the numbers of the blocks and of the water.
+      const n = wet ? 128 : 64, bits = sortOut(blocks, wet ? liquid : null);
       if (bits) {
-        const data = new Uint8Array((2 << bits) + bits * 8).fill(255, 0, 2 << bits);
-        kinds.forEach((v, k) => { data[k * 2] = v & 255; data[k * 2 + 1] = v >> 8; });
-        for (let i = 0; i < 64; i++) { const k = kinds.indexOf(blocks[i]); for (let b = 0; b < bits; b++) if (k >> b & 1) data[(2 << bits) + b * 8 + (i >> 3)] |= 128 >> (i & 7); }
-        return { f: bits * 2, data };
+        const data = new Uint8Array((2 << bits) + bits * n / 8).fill(255, 0, 2 << bits);
+        for (let k = 0; k < few; k++) { data[k * 2] = kinds[k] & 255; data[k * 2 + 1] = kinds[k] >> 8; }
+        for (let i = 0; i < n; i++) for (let b = 0, k = which[i], at = (2 << bits) + (i >> 6) * bits * 8 + ((i & 63) >> 3); b < bits; b++) if (k >> b & 1) data[at + b * 8] |= 128 >> (i & 7);
+        return { f: bits * 2 + (wet ? 1 : 0), data };
       }
     }
     const data = new Uint8Array(wet ? 256 : 128);
@@ -91,8 +106,9 @@
     return { f: wet ? 15 : 14, data };
   }
   // Rebuilds a chunk with some grids replaced. changed: Map of section*64+grid -> {blocks, liquid}. Everything after the blocks is kept as is.
-  // tight: packs the new grids small, for a chunk that would not fit otherwise.
-  function rebuild(c, changed, tight = false) {
+  // tight: packs small the new grids and those an earlier edit left loose, for a chunk that would not fit otherwise.
+  // More than 510 loose ones never fit, so then it is not tried.
+  function rebuild(c, changed, tight = changed.size > 510) {
     const oldSize = ((c[0x1c] << 8) | c[0x1d]) << 8, parts = [], head = c.slice(0, HEAD);
     let addr = 0;
     for (let s = 0; s < 16; s++) {
@@ -104,7 +120,7 @@
       let size = 128;
       for (let g = 0; g < 64; g++) {
         const ch = changed.get(s * 64 + g);
-        const e = ch ? encodeGrid(ch, tight) : base < 0 ? { f: 0, b0: 0, b1: 0, data: null } : gridBytes(c, base, g);
+        const e = ch ? encodeGrid(ch, tight) : base < 0 ? { f: 0, b0: 0, b1: 0, data: null } : tight && c[base + g * 2 + 1] >> 4 >= 14 ? encodeGrid(readGrid(c, base, g), true) : gridBytes(c, base, g);
         grids.push(e);
         if (e.data) size += e.data.length;
       }
@@ -164,8 +180,127 @@
     out.set(c.subarray(0, e.at)); out.set(tail, e.at);
     return out;
   }
-  // The top block of every column. Read from the top down, and a part of 4 by 4 columns is done as soon as each of them has its block.
   const cells = new Uint16Array(64);
+  // ---- Light and heights, worked out again for chunks whose blocks changed ----
+  // What a chunk is to light: for each block how much it takes away, and in the upper four bits how bright it shines.
+  function shapeOf(raw) {
+    const { opacity, glow } = PSE.legacychunk, blocks = new Uint16Array(65536), liquid = new Uint16Array(65536), shape = new Uint8Array(65536);
+    for (let s = 0; s < 16; s++) {
+      const base = section(raw, s);
+      if (base >= 0) for (let g = 0; g < 64; g++) {
+        if (!raw[base + g * 2] && !raw[base + g * 2 + 1]) continue;
+        const f = raw[base + g * 2 + 1] >> 4, wet = f === 15 || (BITS[f] && f & 1) ? readGrid(raw, base, g).liquid : null, from = (s * 16 + (g & 3) * 4) * 256 + ((g >> 2) & 3) * 64 + (g >> 4) * 4;
+        readBlocks(raw, base, g, cells);
+        for (let i = 0; i < 64; i++) {
+          const at = from + (i & 3) * 256 + ((i >> 2) & 3) * 16 + (i >> 4), id = (cells[i] >> 4) & 0x7ff, o = opacity[id];
+          blocks[at] = cells[i];
+          if (wet) liquid[at] = wet[i];
+          shape[at] = (wet?.[i] && o < 3 ? 3 : o) | glow[id] << 4;
+        }
+      }
+    }
+    return { blocks, liquid, shape };
+  }
+  // Light that comes in from the sides, over what is there already. around: the same light in the chunks west, east, north and south.
+  function flowIn(own, shape, around) {
+    let out = own; // copied once something does come in
+    const queue = [], give = (i, v) => {
+      if (v < 2) return;
+      const o = shape[i] & 15, n = v - (o || 1);
+      if (o === 15 || n <= out[i]) return;
+      if (out === own) out = own.slice();
+      out[i] = n; queue.push(i);
+    };
+    [[0, 15], [15, 0], [0, 240], [240, 0]].forEach(([mine, theirs], s) => {
+      const from = around[s];
+      if (from) for (let y = 0; y < 65536; y += 256) for (let i = 0; i < 16; i++) { const step = s < 2 ? i * 16 : i; give(y + mine + step, from[y + theirs + step]); }
+    });
+    for (let h = 0; h < queue.length; h++) {
+      const i = queue[h], v = out[i];
+      if (v < 2) continue;
+      if (i & 15) give(i - 1, v);
+      if ((i & 15) < 15) give(i + 1, v);
+      if (i & 240) give(i - 16, v);
+      if ((i & 240) < 240) give(i + 16, v);
+      if (i > 255) give(i - 256, v);
+      if (i < 65280) give(i + 256, v);
+    }
+    return out;
+  }
+  // The same chunk with this light and these heights. What is null stays as it was.
+  function withLight(raw, sky, light, heights) {
+    const L = PSE.legacychunk, at = [HEAD + (((raw[0x1c] << 8) | raw[0x1d]) << 8)];
+    for (let k = 0; k < 4; k++) at.push(at[k] + 132 + raw[at[k] + 3] * 128);
+    const parts = [raw.subarray(0, at[0]), ...(sky ? [L.planes(sky, 0), L.planes(sky, 32768)] : [raw.subarray(at[0], at[2])]), L.planes(light, 0), L.planes(light, 32768),
+      heights || raw.subarray(at[4], at[4] + 256), raw.subarray(at[4] + 256)];
+    const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+    let p = 0;
+    for (const x of parts) { out.set(x, p); p += x.length; }
+    return out;
+  }
+  const BESIDE = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+  // next: [[chunk, its new bytes], ...], by x and then z. chunkAt gives a chunk by its place. Gives the same list with the light worked out again, and with
+  // the chunks beside them whose light this changes. Outside the overworld the game keeps no sky light of its own, so there it stays as it is.
+  function relit(next, chunkAt) {
+    const L = PSE.legacychunk;
+    if (!L) return next;
+    const fresh = new Map(next), room = 64 + 7 * new Set(next.map(([k]) => k.z)).size, alone = new Map(), same = new Set();
+    const kept = (map, key, make) => {
+      let v = map.get(key);
+      if (v === undefined) { map.set(key, v = make()); if (map.size > room) map.delete(map.keys().next().value); }
+      return v;
+    };
+    const self = raw => kept(alone, raw, () => {
+      try { const { blocks, liquid, shape } = shapeOf(raw); return { shape, heights: L.heights(blocks), ...L.light(blocks, liquid) }; } catch { return null; }
+    });
+    // Light crosses at most two borders before it is gone, so each chunk is lit by itself first, then twice from the ones beside it.
+    const lighting = rawOf => {
+      const once = new Map(), own = (dim, x, z) => { const k = chunkAt(dim, x, z), raw = k && rawOf(k); return raw ? self(raw) : null; };
+      const mixed = (me, get, dim, x, z) => {
+        const around = BESIDE.map(([i, j]) => get(dim, x + i, z + j));
+        return { shape: me.shape, heights: me.heights, light: flowIn(me.light, me.shape, around.map(n => n?.light)), sky: dim ? me.sky : flowIn(me.sky, me.shape, around.map(n => n?.sky)) };
+      };
+      const first = (dim, x, z) => kept(once, x + ',' + z, () => { const me = own(dim, x, z); return me && mixed(me, own, dim, x, z); });
+      return k => { const me = first(k.dim, k.x, k.z); return me && mixed(me, first, k.dim, k.x, k.z); };
+    };
+    const now = lighting(k => fresh.get(k) || k.raw), before = lighting(k => k.raw);
+    const out = next.map(([k, raw]) => {
+      // Stone that became wood changes nothing for the light, and then the game's own stays. In a big job that is not looked for: it takes time.
+      if (next.length <= 64) {
+        const a = self(k.raw)?.shape, b = self(raw)?.shape;
+        if (a && b && a.every((v, i) => v === b[i])) { same.add(k); return [k, raw]; }
+      }
+      const lit = now(k);
+      return [k, lit ? withLight(raw, k.dim ? null : lit.sky, lit.light, lit.heights) : raw]; // a light list that cannot be read is left as it was
+    });
+    // From the edge of what changed outwards, for as long as the light at a border is another than before.
+    const seen = new Set(fresh.keys());
+    const border = (a, b, s) => { for (let y = 0; y < 65536; y += 256) for (let i = 0; i < 16; i++) { const o = y + (s < 2 ? i * 16 + s * 15 : (s - 2) * 240 + i); if (a.light[o] !== b.light[o] || a.sky[o] !== b.sky[o]) return true; } return false; };
+    const spread = (k, a, b) => BESIDE.map(([i, j], s) => { const n = chunkAt(k.dim, k.x + i, k.z + j); return n?.raw && !seen.has(n) && border(a, b, s) ? n : null; }).filter(Boolean);
+    let edge = [];
+    for (const [k] of next) {
+      if (same.has(k) || !BESIDE.some(([i, j]) => { const n = chunkAt(k.dim, k.x + i, k.z + j); return n && !fresh.has(n); })) continue;
+      const a = before(k), b = now(k);
+      if (a && b) edge.push(...spread(k, a, b));
+    }
+    while (edge.length) {
+      const further = [];
+      for (const k of edge) {
+        if (seen.has(k)) continue;
+        seen.add(k);
+        const a = before(k), b = now(k);
+        if (!a || !b) continue;
+        // Only the places that differ are written, over what the game had.
+        const { sky, light } = L.decode(k.raw);
+        for (let i = 0; i < 65536; i++) { if (a.light[i] !== b.light[i]) light[i] = b.light[i]; if (a.sky[i] !== b.sky[i]) sky[i] = b.sky[i]; }
+        out.push([k, withLight(k.raw, k.dim ? null : sky, light, null)]);
+        further.push(...spread(k, a, b));
+      }
+      edge = further;
+    }
+    return out;
+  }
+  // The top block of every column. Read from the top down, and a part of 4 by 4 columns is done as soon as each of them has its block.
   // A chunk's surface with nothing above max, kept until its bytes or the height change.
   function lowered(k, field, max) {
     const raw = k[field], kept = (k.lowered ||= {})[field];
@@ -308,7 +443,7 @@
     for (const f of files) {
       const dim = dimOf(f.name);
       if (dim === undefined) continue;
-      const bytes = unpack(f.bytes), d = new DataView(bytes.buffer), region = { name: f.name, bytes, chunks: [] };
+      const bytes = unpack(f.bytes), d = new DataView(bytes.buffer), region = { name: f.name, size: f.bytes.length, bytes, chunks: [] };
       regions.push(region);
       const jobs = [];
       for (let e = 0; e < 1024 && e * 4 + 4 <= bytes.length; e++) {
@@ -340,6 +475,7 @@
     // A chunk of a world that replaces another has no original in the save, only what it was when it came in.
     const asOpened = k => k.opened || k.original;
     const at = (dim, x, z) => chunks.get(`${dim}:${x >> 4}:${z >> 4}`);
+    const chunkOf = (dim, x, z) => chunks.get(`${dim}:${x}:${z}`);
     const regionFor = name => {
       let r = regions.find(r => r.name === name);
       if (!r) regions.push(r = { name, bytes: new Uint8Array(8192), chunks: [], fresh: true });
@@ -582,11 +718,11 @@
         }
         if (!n) return 0;
         const inside = t => { const p = [t.v.x.v, t.v.y.v, t.v.z.v]; return p.every((v, i) => v >= lo[i] && v <= hi[i]) && (!written || !!written[cell(...p)]); };
-        const next = [...per].map(([k, changed]) => [k, withExtras(rebuild(k.raw, changed), list => {
+        const next = relit([...per].map(([k, changed]) => [k, withExtras(rebuild(k.raw, changed), list => {
           const keep = list.v.filter(t => !inside(t)), removed = keep.length !== list.v.length;
           list.v = keep;
           return removed;
-        })]);
+        })]), chunkOf);
         record(next.map(([k]) => [k, k.raw]));
         for (const [k, raw] of next) { k.raw = raw; k.surface = null; }
         return n;
@@ -622,6 +758,8 @@
                 for (let y = ya; y <= yb; y++, o += l * w) {
                   const q = (x & 3) * 16 + (z & 3) * 4 + (y & 3), v = cells[q];
                   if (!v || v === 0xffff) continue;
+                  // Nothing but water is water.
+                  if (liquid && isWater((liquid[q] >> 4) & 0x7ff) && !((v >> 4) & 0x7ff)) { blocks[o] = 9; continue; }
                   if (liquid && isWater((liquid[q] >> 4) & 0x7ff)) (wet ||= new Uint8Array(w * h * l))[o] = 1;
                   blocks[o] = (v >> 4) & 0x7ff; data[o] = v & 15;
                 }
@@ -745,6 +883,9 @@
               const o = (y * s.l + z) * s.w + x, id = known(s.blocks[o]) ? s.blocks[o] : 0, q = (p[1] * out.l + p[2]) * out.w + p[0];
               if (!id && !air && !s.mask?.[o]) continue;
               out.blocks[q] = id; out.data[q] = id ? s.data[o] : 0;
+              const wet = id && s.wet?.[o] ? 1 : 0;
+              if (wet) out.wet ||= new Uint8Array(out.blocks.length);
+              if (out.wet) out.wet[q] = wet;
             }
             return out;
           },
@@ -806,8 +947,10 @@
                 changed.set(key, g = gridFrom(k.raw, key));
               }
               const i = (x & 3) * 16 + (z & 3) * 4 + (y & 3);
-              g.blocks[i] = id ? (id << 4) | data[o] : 0;
-              if (g.liquid) g.liquid[i] = 0;
+              // A block that stood in water where it came from stands in water here.
+              const wet = id && s.wet?.[o];
+              g.blocks[i] = id ? ((wet ? id | 0x800 : id) << 4) | data[o] : 0;
+              if (wet) (g.liquid ||= new Uint16Array(64))[i] = 8 << 4; else if (g.liquid) g.liquid[i] = 0;
             }
           });
         });
@@ -822,7 +965,7 @@
           incoming.get(k).push(c);
         }
         // Every chunk is rebuilt before any is replaced, so a failure leaves the world as it was.
-        const next = [...per].map(([k, changed]) => {
+        const next = relit([...per].map(([k, changed]) => {
           const add = incoming.get(k) || [], built = rebuild(k.raw, changed);
           if (add.length && !extras(built)) throw new Error('A chest or sign in this building cannot be saved at that spot');
           return [k, withExtras(built, list => {
@@ -832,7 +975,7 @@
             if (add.length) list.it = 10;
             return touched;
           })];
-        });
+        }), chunkOf);
         // A chunk made for this building is taken away again by the same undo.
         record(next.map(([k]) => [k, made.includes(k) ? null : k.raw]));
         for (const [k, raw] of next) { k.raw = raw; k.surface = null; }
@@ -1056,6 +1199,9 @@
           const parts = [];
           let sector = 2;
           const table = r.bytes.slice(0, 8192), d = new DataView(table.buffer);
+          // A place whose chunk lay past the end of a cut off file would point into another chunk now.
+          const held = new Set(r.chunks.map(k => k.e));
+          for (let e = 0; e < 1024; e++) if (!held.has(e)) { d.setUint32(e * 4, 0, true); d.setUint32(4096 + e * 4, 0, true); }
           for (const k of r.chunks) {
             let stored = k.stored;
             // A generated chunk that has not been edited since was compressed when it was made.
@@ -1072,6 +1218,12 @@
           out.push({ name: r.name, bytes: pack(bytes) });
         }
         return out;
+      },
+      // How big the block files of the whole save are with these exported ones in it, the way a save counts: in blocks of 32 KB.
+      size(exported) {
+        const all = new Map(regions.filter(r => r.size).map(r => [r.name, r.size]));
+        for (const f of exported) all.set(f.name, f.bytes.length);
+        return [...all.values()].reduce((n, v) => n + Math.ceil(v / 32768) * 32768, 0);
       },
     };
   }
