@@ -96,8 +96,9 @@
       changes: () => history.map(h => ({ label: h.label, files: [...h.before.keys()] })),
       export: async () => {
         await check();
-        const { nbt: N, entities: E } = PSE;
-        return archive.pack((n, b) => (/entities\.dat$/.test(n) ? E?.mend(b) ?? b : N.four(b, 0, b.length) < 0 ? b : N.mend(b)));
+        const { nbt: N, entities: E, players: P } = PSE, named = new Map(P?.handed?.(archive));
+        const own = (n, b) => (named.has(n) ? P.patch(b, v => { v.UUID = N.Str(named.get(n)); }) : b);
+        return archive.pack((n, b) => own(n, /entities\.dat$/.test(n) ? E?.mend(b) ?? b : N.four(b, 0, b.length) < 0 ? b : N.mend(b)));
       },
       // Everything needed to carry on after a refresh.
       dump: async () => ({ now: await archive.pack(), history }),

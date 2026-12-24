@@ -26,10 +26,9 @@
     return { kind: 'ps4', files, times: archive.names().map(n => [n, archive.time(n)]), raws: async () => (await PSE.terrain.open(blocks)).rawChunks(), blocks, ...fromLevel(files) };
   }
   // The save that is open on the site, with its edits.
-  // host: the name picked on the Players page, if any.
-  function openSession(archive, world, host = null) {
+  function openSession(archive, world) {
     const files = new Map(archive.names().map(n => [n, archive.get(n)]));
-    return { kind: 'ps4', files, host, times: archive.names().map(n => [n, archive.time(n)]), raws: async () => world.rawChunks(), ...fromLevel(files) };
+    return { kind: 'ps4', files, times: archive.names().map(n => [n, archive.time(n)]), raws: async () => world.rawChunks(), ...fromLevel(files) };
   }
   async function openConsole(bytes) {
     const save = await PSE.consolesave.open(bytes);
@@ -69,7 +68,7 @@
   function people(src) {
     if (src.people) return src.people;
     const C = PSE.carry, w = src.world;
-    if (!w) return (src.people = C.console(src.files, src.times, src.host));
+    if (!w) return (src.people = C.console(src.files, src.times));
     const all = [];
     const add = (read, more) => { try { const p = { ...read(), ...more }; if (C.has(p)) all.push(p); } catch { /* a damaged player is left out */ } };
     if (w.player) add(() => (src.kind === 'bedrock' ? C.fromBedrock(w.player) : C.fromJava(w.player)), { main: true });

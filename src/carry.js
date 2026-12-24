@@ -36,12 +36,12 @@
     const items = [...each(v.Inventory, s => s), ...each(v.Armor?.slice(0, 4), (s, i) => 103 - i), ...each(v.Offhand?.slice(0, 1), () => -106)];
     return { name: 'Player', main: true, items, ender: each(v.EnderChestInventory, s => s), pos: v.Pos?.length === 3 ? [v.Pos[0], v.Pos[1] - 1.62001, v.Pos[2]] : null, rot: v.Rotation?.length === 2 ? v.Rotation : [0, 0], dim: v.DimensionId === 1 ? -1 : v.DimensionId === 2 ? 1 : 0, xp: v.PlayerLevel || 0, xpPart: v.PlayerLevelProgress || 0, health: 20, food: 20 };
   }
-  // Everyone in a console save who has something, the host first. times: [[file, when it was written]]. host: a name that is known to be theirs.
-  function console_(files, times = [], host = null) {
+  // Everyone in a console save who has something, the host first. times: [[file, when it was written]].
+  function console_(files, times = []) {
     const when = new Map(times), names = [...files.keys()].filter(n => FILE.test(n)), last = [...PSE.players.latest(names, f => when.get(f) || 0)];
     const all = [];
     for (const f of last) { try { all.push({ ...fromConsole(files.get(f), nameIn(f)), own: /^P_/.test(f), at: when.get(f) || 0 }); } catch { /* a damaged player file is left out */ } }
-    const sure = all.some(p => p.name === host) ? host : PSE.players.guessHost(times), rank = p => (p.name === sure ? 2 : p.own ? 1 : 0);
+    const sure = PSE.players.guessHost(times), rank = p => (p.name === sure ? 2 : p.own ? 1 : 0);
     return all.filter(has).sort((a, b) => rank(b) - rank(a) || b.at - a.at || b.items.length - a.items.length).map((p, i) => ({ ...p, main: i === 0 }));
   }
 

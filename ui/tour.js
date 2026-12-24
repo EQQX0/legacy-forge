@@ -11,7 +11,7 @@
     { page: 'map', name: 'World map', title: 'Build and change blocks', text: 'Click Edit blocks.', at: () => button('Edit blocks'), now: () => S.map.tool === 'edit', done: () => S.map.tool === 'edit' },
     { page: 'map', name: 'World map', title: 'See it in 3D', text: 'Click 3D view.', at: () => button('3D view') || stage(), now: () => !!stage(), done: () => !!stage() },
     { page: 'map', name: 'World map', title: 'Look around', text: 'Hold the mouse on the world and drag.', at: () => stage() || button('3D view'), now: () => dragged },
-    { page: 'generators', name: 'Generators', title: 'Endless diamonds', text: 'Place a generator. It drops items all the time.', at: () => button('Place generator'), now: edits },
+    { page: 'generators', name: 'Generators', title: 'Endless diamonds', text: 'Give yourself a generator. It drops items all the time.', at: () => button('Give generator'), now: edits },
     { page: 'loot', name: 'Spawn loot', title: 'A gift for new players', text: 'Put an item in. Everyone who joins starts with it.', at: () => $('#view .slot[aria-label^="Empty slot"]'), now: edits },
     { page: 'loadouts', name: 'Loadouts', title: 'Ready-made kits', text: 'Click a kit to see what is in it.', at: () => $('#view .list'), now: () => kits },
     { page: 'maps', name: 'Map pictures', title: 'Your picture on a map', text: 'Make a new map. Then any picture can go on it.', at: () => button('New map'), now: edits },

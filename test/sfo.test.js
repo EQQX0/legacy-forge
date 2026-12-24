@@ -22,7 +22,9 @@ test('files that take more than the save was made for are told with both sizes',
   assert.equal(PSE.sfo.over(1, 16 * MB, b.bytes), null);
   assert.equal(PSE.sfo.over(1, 21.1 * MB, b.bytes), 'Your .1 files are 21.1 MB, but your save was made for 16 MB.');
   assert.equal(PSE.sfo.over(1, 21.1 * MB, PSE.sfo.blocks(b.bytes, 1024)), null);
-  assert.equal(PSE.sfo.over(1, 16 * MB + 1), 'Your .1 files are 16.1 MB, but saves are made for 16 MB.');
+  assert.equal(PSE.sfo.over(1, 32 * MB), null, 'a real PS4 opened 32 MB of blocks');
+  assert.equal(PSE.sfo.over(1, 32 * MB + 1), 'Your .1 files are 32.1 MB, but saves are made for 32 MB.');
+  assert.equal(PSE.sfo.over(0, 16 * MB + 1), 'Your .0 files are 16.1 MB, but saves are made for 16 MB.');
   assert.equal(PSE.sfo.over(1, 16 * MB, PSE.sfo.blocks(b.bytes, 0)), null);
 });
 test('Arabic names survive', async () => {

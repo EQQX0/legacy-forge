@@ -19,8 +19,9 @@ test('the only player saved together with the world is the host', () => {
 test('no guess when several joined players were saved with the world and no local one', () => {
   assert.equal(PSE.players.guessHost([['level.dat', t0], ['N_cc_3_EQQX2.dat', t0 - 1900], ['N_bb_2_a_ogm5.dat', t0 - 2500]]), null);
 });
-test('no guess when nobody was saved with the world, or there is no level.dat', () => {
-  assert.equal(PSE.players.guessHost([['level.dat', t0], ['P_cc_3_EQQX2.dat', t0 - week]]), null);
+test('when nobody was saved with the world, the last one who hosted it is the host', () => {
+  assert.equal(PSE.players.guessHost([['level.dat', t0], ['P_aa_1_iReachBeBo.dat', t0 - 4 * week], ['P_cc_3_EQQX2.dat', t0 - week]]), 'EQQX2');
+  assert.equal(PSE.players.guessHost([['level.dat', t0], ['N_cc_3_EQQX2.dat', t0 - week]]), null);
   assert.equal(PSE.players.guessHost([['P_cc_3_EQQX2.dat', t0]]), null);
 });
 test('when the host has two files, the one saved last comes first', () => {
@@ -40,8 +41,8 @@ const guess = at => PSE.players.guessHost([['level.dat', 1000000], ...Object.ent
 test('the host is still found when other players are in the world at save time', () => {
   assert.equal(guess({ 'N_bb_2_Zed.dat': 999000, 'P_aa_1_Eq.dat': 999500, 'N_cc_3_Bo.dat': 998000 }), 'Eq');
 });
-test('two local players saved together leave the host unpicked', () => {
-  assert.equal(guess({ 'P_aa_1_Eq.dat': 999500, 'P_aa_2_Guest.dat': 999500 }), null);
+test('of two local players saved together, the last one written is the host', () => {
+  assert.equal(guess({ 'P_aa_1_Eq.dat': 999500, 'P_aa_2_Bo.dat': 999400 }), 'Eq');
 });
 test('a host file from an earlier session does not count', () => {
   assert.equal(guess({ 'P_aa_1_Old.dat': 1000, 'N_bb_2_Zed.dat': 999000 }), 'Zed');

@@ -64,11 +64,7 @@
     if (data.files.length > 1) return UI.toast('Drop one world at a time.', 'bad');
     return entry?.isDirectory ? read(async () => A.openFiles(PSE.javaworld.fromFiles(await filesIn(entry)))) : read(() => A.open(file));
   }
-  const mine = () => {
-    let host = null;
-    try { host = localStorage.getItem('legacy-forge-host'); } catch { /* no name was kept */ }
-    return A.openSession(S.session.archive, S.blocks.world, host);
-  };
+  const mine = () => A.openSession(S.session.archive, S.blocks.world);
   // Someone who plays alone has no name, and a Java server knows people by a long id.
   const label = p => (/^[0-9a-f]{8}-?[0-9a-f]{4}/.test(p.name) ? 'Player ' + p.name.slice(0, 8) : p.name);
   const called = p => (p.name === 'Player' ? 'The player’s' : label(p) + '’s');

@@ -134,15 +134,19 @@
   PSE.players = {
     maxHealth,
     itemFromTag, itemToTag, fxToTag, fxFromTag, patch, setMaxHealth, baseAttrs,
-    // Player files with the host's first. The save does not say who that is, so the name comes from the person using the site.
+    // Player files with the host's first. The save does not say who that is outright, so it is worked out from the files.
     // The game writes the players who are in the world when it saves it, next to level.dat in [file, time].
     // The game names a file P_ only for the first user of the console that is saving; joined and split-screen players get N_.
     // So the P_ file written with the world is the host's.
+    // When two were saved together it is the one written last, and when nobody was, the last one who hosted.
     guessHost(times) {
-      const world = times.find(([n]) => n === 'level.dat')?.[1];
-      const near = times.filter(([n, t]) => /^[PN]_.*\.dat$/.test(n) && Math.abs(t - world) < 60000).map(([n]) => n);
-      const local = near.filter(n => n[0] === 'P');
-      const names = new Set((local.length ? local : near).map(n => n.replace(/^[PN]_[0-9a-f]+_\d+_/, '').replace(/\.dat$/, '')));
+      const world = times.find(([n]) => n === 'level.dat')?.[1], all = times.filter(([n]) => /^[PN]_.*\.dat$/.test(n));
+      if (world == null) return null;
+      const near = all.filter(([, t]) => Math.abs(t - world) < 60000), local = l => l.filter(([n]) => n[0] === 'P').sort((a, b) => b[1] - a[1]);
+      const name = ([n]) => n.replace(/^[PN]_[0-9a-f]+_\d+_/, '').replace(/\.dat$/, '');
+      const [first] = local(near.length ? near : all);
+      if (first) return name(first);
+      const names = new Set(near.map(name));
       return names.size === 1 ? [...names][0] : null;
     },
     // One file per name: the one the game wrote last. A save keeps an older file for a player who joined from another console or account slot.
@@ -163,31 +167,19 @@
       const mine = f => f.replace(/^[PN]_[0-9a-f]+_\d+_/, '').replace(/\.dat$/, '') === host;
       return [...files.filter(mine).sort((a, b) => time(b) - time(a)), ...files.filter(f => !mine(f))];
     },
-    // Makes `to` the host in place of `from`: they get the host's file, and the old host joins as new. Returns the new file's name.
-    // The game gives a new host the P_ file it finds, whoever's it is. Left with the old host's name in it, the old host is matched
-    // to the same file on joining, and two players with one name freeze the game.
-    giveHost(a, from, to) {
-      to = String(to).trim();
-      if (!/^[a-z][\w-]{2,15}$/i.test(to)) throw new Error('That is not a PSN name. It has 3 to 16 letters, numbers, - or _, and starts with a letter.');
-      if (to.toLowerCase() === from.toLowerCase()) throw new Error(`${from} is already the host`);
-      const parts = f => /^[PN]_([0-9a-f]+_\d+)_(.*)\.dat$/.exec(f) || [], who = f => parts(f)[2];
-      const all = a.names().filter(f => who(f)), newest = list => list.sort((x, y) => a.time(y) - a.time(x))[0];
-      const mine = all.filter(f => who(f) === from), theirs = all.filter(f => who(f).toLowerCase() === to.toLowerCase());
-      if (!mine.length) throw new Error(`${from} is not in this save`);
-      const known = newest(theirs), bytes = patch(a.get(newest(mine)), v => { v.UUID = N.Str(known ? who(known) : to); });
-      // Made-up console and user numbers for someone new to the map: the old host's own could match them to the file again.
-      const [r, q, u] = crypto.getRandomValues(new Uint32Array(3));
-      const ids = known ? parts(known)[1] : `${(r.toString(16) + q.toString(16).padStart(8, '0')).padStart(12, '0').slice(-12)}_${1e8 + u % 9e8}`;
-      const made = `P_${ids}_${known ? who(known) : to}.dat`;
-      for (const f of [...mine, ...theirs]) a.remove(f);
-      // Only the host has a P_ file. The others keep theirs under the name of someone who joins.
-      for (const f of all.filter(f => f[0] === 'P' && a.has(f))) {
-        const as = f.replace('P', 'N'), taken = a.has(as);
-        if (!taken || a.time(f) > a.time(as)) { if (taken) a.remove(as); a.add(as, a.get(f), f); }
-        a.remove(f);
+    // Hosts who got the file of another host, as happens when a save goes to another account: [[file, the name it should hold], ...].
+    // The game knows someone by console and user number, so with the same numbers it is one player who changed their name.
+    handed(a) {
+      const parts = f => /^[PN]_([0-9a-f]+_\d+)_(.*)\.dat$/.exec(f), files = a.names().filter(parts);
+      if (!a.has('level.dat')) return [];
+      const world = a.time('level.dat'), out = [];
+      for (const f of files) {
+        const [, ids, name] = parts(f);
+        if (f[0] !== 'P' || !name || Math.abs(a.time(f) - world) >= 60000) continue;
+        let held; try { held = N.read(a.get(f)).tag.v.UUID?.v; } catch { continue; }
+        if (held && held !== name && files.some(o => parts(o)[2] === held && parts(o)[1] !== ids)) out.push([f, name]);
       }
-      a.add(made, bytes, 'level.dat');
-      return made;
+      return out;
     },
     read(bytes) {
       const v = N.read(bytes).tag.v;

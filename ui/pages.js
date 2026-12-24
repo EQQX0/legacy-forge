@@ -5,24 +5,9 @@
   const who = n => n.replace(/^[PN]_[0-9a-f]+_\d+_/, '').replace(/\.dat$/, '');
   const A = () => S.session.archive;
   const label = f => A().names().filter(o => isPlayer(o) && who(o) === who(f)).length > 1 ? `${who(f)} (${f.split('_')[2].slice(-4)})` : who(f);
-  // Who "me" is: the name picked with the button (remembered in this browser), or else whoever the save says was hosting.
-  let host = null, picked = null, denied = null;
-  try { picked = localStorage.getItem('legacy-forge-host'); } catch {}
-  let touring = false;
-  const findHost = () => {
-    // Who was picked in the tour is nobody in a real world.
-    if (S.practice) touring = true;
-    else if (touring) { touring = false; try { picked = localStorage.getItem('legacy-forge-host'); } catch { picked = null; } }
-    const files = A().names().filter(isPlayer);
-    if (files.some(f => who(f) === picked)) return picked;
-    return denied === S.session ? null : P.guessHost(A().names().map(n => [n, A().time(n)]));
-  };
-  const setHost = name => {
-    picked = name; denied = name ? null : S.session;
-    if (!S.practice) try { if (name) localStorage.setItem('legacy-forge-host', name); else localStorage.removeItem('legacy-forge-host'); } catch {}
-    UI.toast(name ? `You are ${name}` : 'Nobody is picked as you', 'ok');
-    UI.render();
-  };
+  // Who hosts the world, worked out from its files.
+  let host = null;
+  const findHost = () => P.guessHost(A().names().map(n => [n, A().time(n)]));
   const playerFiles = () => (host = findHost(), P.hostFirst(A().names().filter(isPlayer).sort((a, b) => (b[0] === 'P') - (a[0] === 'P') || who(a).localeCompare(who(b))), host, f => A().time(f)));
   const edit = (label, fn, key, same) => {
     try { S.session.edit(label, fn, key, same); UI.toast(label, 'ok'); } catch (e) { UI.toast('That did not work: ' + e.message, 'bad'); }
@@ -123,13 +108,6 @@
       if (!await UI.confirm('Clear all players?', `This removes all ${last.size} players from the save, you included. Each joins as a new player: empty inventory and ender chest, at spawn. You can undo it.`, 'Clear everyone')) return;
       edit(`Cleared all ${last.size} players`, a => files.forEach(f => a.remove(f)));
     };
-    const giveHost = () => UI.ask('Give host to a friend', `They get everything ${name} has. ${name} joins as a new player.`, 'PSN name of your friend', 'Give host', to => {
-      let made;
-      S.session.edit(`Host given from ${name} to ${to}`, a => { made = P.giveHost(a, name, to); });
-      S.file = made;
-      UI.toast(`${who(made)} is now the host`, 'ok');
-      UI.render();
-    });
     return h('div', {},
       h('h1', {}, 'Players'),
       h('div', { className: 'split' },
@@ -137,9 +115,7 @@
           playerList(files, n),
           h('p', {}), h('button', { type: 'button', className: 'danger', onclick: clearAll }, `Clear all ${last.size} players`)),
         h('div', { className: 'card' },
-          h('div', { className: 'row p-head' }, h('h1', {}, S.showOld ? label(n) : name), name === host
-            ? h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', onclick: giveHost }, 'Give host to a friend'), h('button', { type: 'button', onclick: () => setHost(null) }, 'This is not me'))
-            : h('button', { type: 'button', onclick: () => setHost(name) }, 'This is me')),
+          h('div', { className: 'row p-head' }, h('h1', {}, S.showOld ? label(n) : name)),
           // What they carry on the left, everything about them on the right; one column when narrow.
           h('div', { className: 'p-cols' }, h('div', {},
           h('h2', {}, 'Inventory'), inv,

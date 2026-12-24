@@ -550,8 +550,6 @@ input[type=range]::-moz-range-thumb{width:10px;height:24px;border-radius:0;backg
 @media(max-width:600px){.feature ul{grid-template-columns:minmax(0,1fr)}.feature h3{margin:0}}
 
 .dlg>.f{flex:none}
-.ask-error{margin:0;color:#7a0c0c;font-weight:700}
-.ask-error:empty{display:none}
 .start-page{display:grid;justify-items:center;color:#fff;text-align:center;padding-bottom:24px}
 .feature>img{image-rendering:auto;justify-self:center;width:auto;max-width:100%;object-fit:contain}
 .guide summary,.getfile summary,.wm-more summary,.b-panel summary{list-style:none;gap:8px}

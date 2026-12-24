@@ -144,23 +144,6 @@
     d.oncancel = () => done(false);
     d.showModal();
   });
-  // Asks for one line of text. done(text) does the work; what it throws is shown under the box, which stays open.
-  UI.ask = (title, text, label, yes, done) => {
-    const d = dlg(), box = h('input', { type: 'text', autocomplete: 'off', spellcheck: false, 'aria-describedby': 'ask-error' });
-    const wrong = h('p', { id: 'ask-error', className: 'ask-error', role: 'alert' });
-    const go = e => {
-      e.preventDefault();
-      try { done(box.value.trim()); } catch (x) { wrong.textContent = x.message; box.setAttribute('aria-invalid', 'true'); return box.focus(); }
-      d.close();
-    };
-    box.oninput = () => { wrong.textContent = ''; box.removeAttribute('aria-invalid'); };
-    d.replaceChildren(h('form', { className: 'dlg', noValidate: true, onsubmit: go }, h('h2', {}, title), h('p', {}, text), UI.field(label, box), wrong,
-      h('div', { className: 'foot' },
-        h('button', { type: 'button', onclick: () => d.close() }, 'Cancel'),
-        h('button', { type: 'submit', className: 'primary' }, yes))));
-    d.oncancel = null;
-    d.showModal(); box.focus();
-  };
   // The number in a box when someone starts to change it.
   const typed = new WeakMap();
   document.addEventListener('focusin', e => { if (e.target.type === 'number' && e.target.value !== '') typed.set(e.target, e.target.value); });

@@ -1,11 +1,9 @@
 // The Generators page: pick what a generator gives, how fast, how close you must be and where it drops,
-// watch it work in two small views, and put it in the world.
+// watch it work in a small view, and give it to a player.
 (() => {
   const PSE = globalThis.PSE, UI = PSE.ui, { h } = UI, S = UI.state, GN = PSE.generators, LIM = GN.LIMITS;
-  const DIMS = [{ id: 0, name: 'Overworld' }, { id: -1, name: 'Nether' }, { id: 1, name: 'The End' }];
   const { edit, label, playerFiles } = UI.kit2, P = PSE.players;
-  const G = { s: GN.DEFAULTS(), at: null, dim: 0, session: null, who: '' };
-  const SPAWNER = 52;
+  const G = { s: GN.DEFAULTS(), session: null, who: '' };
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const pics = {};
@@ -24,33 +22,16 @@
     g.globalAlpha = alpha; g.drawImage(img, Math.round(x - size / 2), Math.round(y - size / 2), size, size); g.globalAlpha = 1;
   };
 
-  const topAt = (w, dim, x, z) => {
-    for (let y = 255; y >= 0; y--) if (w.get(dim, x, y, z).id) return y;
-    return null;
-  };
-  // Starts beside the world spawn, one block above the ground.
-  const start = w => {
-    const L = PSE.world.readLevel(S.session.archive.get('level.dat')), x = L.SpawnX + 3, z = L.SpawnZ, top = topAt(w, 0, x, z);
-    return [x, (top ?? L.SpawnY - 1) + 1, z];
-  };
-
   function page() {
-    const w = S.blocks?.world;
-    if (G.session !== S.session) { Object.assign(G, { s: GN.DEFAULTS(), at: null, dim: 0, session: S.session }); }
-    const dims = w ? DIMS.filter(d => w.count(d.id)) : [];
-    if (!dims.length) return h('div', {}, h('h1', {}, 'Generators'),
-      h('div', { className: 'note wm-need' }, h('p', {}, 'Your zip has no .1 files, so there is no world to put a generator in. Decrypt your .0 and .1 files together with the bot and open that zip.')));
-    if (!dims.some(d => d.id === G.dim)) G.dim = dims[0].id;
-    if (!G.at) G.at = start(w);
+    if (G.session !== S.session) Object.assign(G, { s: GN.DEFAULTS(), session: S.session });
+    const files = playerFiles();
+    if (!files.length) return h('div', {}, h('h1', {}, 'Generators'), h('div', { className: 'note' }, h('p', {}, 'There are no players in this save to give a generator to.')));
     const s = G.s;
-    const done = msg => { S.blocks.pictures = {}; UI.toast(msg, 'ok'); UI.render(); };
-    const read = list => (list.some(i => i.value === '') ? null : list.map(i => Math.round(+i.value)));
 
-    // ---- the two views
-    const SIZE = 460, REACH = LIM.side, CELLS = REACH * 2 + 1, CELL = 18;
+    // ---- the view
+    const SIZE = 460;
     const far = h('canvas', { width: SIZE, height: SIZE, role: 'img', 'aria-label': 'Top view: the circle is how close a player must be' });
-    const near = h('canvas', { width: CELLS * CELL, height: CELLS * CELL, role: 'img', 'aria-label': 'Top view: the green block is where the items drop' });
-    const fg = far.getContext('2d'), ng = near.getContext('2d');
+    const fg = far.getContext('2d');
     const T0 = performance.now();
     const rate = () => s.perSecond;
     // Each drop pops up from the drop block and fades. They are worked out from the clock, so a changed speed shows at once.
@@ -88,22 +69,7 @@
       fg.fillStyle = '#100010'; fg.fillRect(lx - 4, ly - 12, lw + 8, 24); fg.fillStyle = '#fff'; fg.fillText(label, lx, ly);
       if (t != null) for (const p of pops(t, .7)) popItems(fg, p, dx, dz, box);
     };
-    const drawNear = t => {
-      const mid = REACH * CELL + CELL / 2, at = (v) => mid + v * CELL;
-      grid(ng, CELL, 0, CELLS * CELL);
-      ng.fillStyle = '#2f2f2f'; ng.fillRect(mid - CELL / 2, mid - CELL / 2, CELL, CELL);
-      stamp(ng, pic('mob_spawner', 0, () => draw(performance.now())), mid, mid, CELL);
-      const dx = at(s.drop[0]), dz = at(s.drop[2]);
-      ng.strokeStyle = '#7CFC00'; ng.lineWidth = 3; ng.strokeRect(dx - CELL / 2 + 1, dz - CELL / 2 + 1, CELL - 2, CELL - 2);
-      for (const it of s.items) pic(it.id, it.damage, () => draw(performance.now()));
-      if (t != null) for (const p of pops(t, .7)) popItems(ng, p, dx, dz, CELL - 4);
-      // How high the drop is above the spawner, which a top view cannot show.
-      const up = s.drop[1], label = up > 0 ? `${up} up` : up < 0 ? `${-up} down` : 'level';
-      ng.font = '14px "Legacy Pixel", sans-serif'; ng.textBaseline = 'top';
-      const lw = ng.measureText(label).width;
-      ng.fillStyle = '#100010'; ng.fillRect(6, 6, lw + 10, 22); ng.fillStyle = '#fff'; ng.fillText(label, 11, 10);
-    };
-    function draw(now) { const t = (now - T0) / 1000; drawFar(still ? null : t); drawNear(still ? null : t); }
+    function draw(now) { const t = (now - T0) / 1000; drawFar(still ? null : t); }
     const loop = now => { if (!far.isConnected) return; draw(now); requestAnimationFrame(loop); };
     requestAnimationFrame(still ? now => draw(now) : loop);
     const redraw = () => { if (still) draw(performance.now()); };
@@ -139,7 +105,7 @@
     dropBar.oninput = () => apply({ drop: [s.drop[0], +dropBar.value, s.drop[2]] }, dropBar);
     for (const i of [speed, range, ...drop]) i.onchange = () => { i.value = i === speed ? secs(s.perSecond) : i === range ? s.range : s.drop[drop.indexOf(i)]; };
 
-    // Drag the player on the circle to change the distance. Click a block in the small view to move the drop.
+    // Drag the player on the circle to change the distance.
     const point = (el, e) => { const r = el.getBoundingClientRect(); return [(e.clientX - r.left) * el.width / r.width, (e.clientY - r.top) * el.height / r.height]; };
     let grab = false;
     far.onpointerdown = e => {
@@ -155,40 +121,7 @@
       apply({ range: Math.round(Math.hypot(x - SIZE / 2, y - SIZE / 2) / px) }, null);
     };
     far.onpointerup = far.onpointercancel = () => { grab = false; };
-    near.onpointerdown = e => {
-      const [x, y] = point(near, e);
-      apply({ drop: [Math.floor(x / CELL) - REACH, s.drop[1], Math.floor(y / CELL) - REACH] }, null);
-    };
-
-    // ---- the world
-    const [first, last] = PSE.world.span(PSE.world.readLevel(S.session.archive.get('level.dat')), G.dim);
-    const at = [0, 1, 2].map(k => { const i = h('input', { type: 'number', step: 1, min: k === 1 ? 0 : first, max: k === 1 ? 255 : last, value: G.at[k] ?? '' }); i.oninput = () => { G.at[k] = i.value === '' ? null : Math.round(+i.value); }; return i; });
-    const dim = UI.select(dims, G.dim);
-    dim.onchange = () => { G.dim = +dim.value; G.at = null; UI.render(); };
-    const placed = w.spawners(G.dim).map(p => ({ pos: p.pos, s: GN.read(p.tile, p.pos) })).filter(p => p.s);
-    const here = (() => { const p = read(at); return p && placed.some(g => g.pos.join() === p.join()); })();
-    const pick = UI.select([{ id: '', name: `Pick one (${placed.length})` }, ...placed.map((g, i) => ({ id: i, name: `${UI.short(g.s.items[0].id)}${g.s.items.length > 1 ? ` +${g.s.items.length - 1}` : ''} at ${g.pos.join(' ')}` }))], '');
-    pick.onchange = () => {
-      const g = placed[+pick.value];
-      if (!g) return;
-      G.s = g.s; G.at = [...g.pos]; UI.render();
-    };
-    const place = () => {
-      const p = read(at);
-      if (!p) return UI.toast('Type where the generator goes: X, Y and Z', 'bad');
-      const id = w.get(G.dim, ...p).id;
-      if (id && id !== SPAWNER) return UI.toast(`There is ${PSE.blockInfo.name(id).toLowerCase()} there already. Try one block higher.`, 'bad');
-      try { if (!w.spawner(G.dim, p, GN.fields(s, p))) return UI.toast('That spot is outside your saved world', 'bad'); } catch (e) { return UI.toast(e.message, 'bad'); }
-      done(here ? 'Generator updated' : 'Generator placed');
-    };
-    const remove = () => {
-      const p = read(at);
-      if (!p || w.get(G.dim, ...p).id !== SPAWNER) return UI.toast('There is no generator at those coordinates', 'bad');
-      try { w.fill(G.dim, p, p, 0, 0); } catch (e) { return UI.toast(e.message, 'bad'); }
-      done('Generator removed');
-    };
     // ---- give it to a player as a spawner item
-    const files = playerFiles();
     if (!files.includes(G.who) && G.who !== '*') G.who = files[0] || '';
     const who = UI.select([...files.map(f => ({ id: f, name: label(f) })), ...(files.length > 1 ? [{ id: '*', name: `All ${files.length} players` }] : [])], G.who);
     who.onchange = () => { G.who = who.value; };
@@ -217,18 +150,9 @@
           h('h2', {}, 'Seconds per drop'), h('div', { className: 'slide' }, speedBar, speed),
           h('h2', {}, 'Works within (blocks)'), h('div', { className: 'slide' }, rangeBar, range),
           h('h2', {}, 'Drops at'), h('div', { className: 'wm-xyz' }, UI.field('X', drop[0]), UI.field('Y', drop[1]), UI.field('Z', drop[2])), h('div', { className: 'slide' }, dropBar),
-          h('h2', {}, 'Place at'),
-          dims.length > 1 ? h('div', { className: 'row' }, UI.field('World', dim)) : null,
-          h('div', { className: 'wm-xyz' }, UI.field('X', at[0]), UI.field('Y', at[1]), UI.field('Z', at[2])),
-          h('div', { className: 'row pair' },
-            h('button', { type: 'button', className: 'primary', onclick: place }, here ? 'Update generator' : 'Place generator'),
-            h('button', { type: 'button', className: 'danger', onclick: remove }, 'Remove generator'),
-            h('button', { type: 'button', disabled: !w.edits(), onclick: () => { w.undo(); done('Undid the last change'); } }, 'Undo')),
-          placed.length ? h('div', { className: 'row' }, UI.field('Placed generators', pick)) : null,
-          files.length ? [h('h2', {}, 'Give to a player'), h('div', { className: 'row' }, UI.field('Player', who), h('button', { type: 'button', onclick: give }, 'Give generator'))] : null),
+          h('h2', {}, 'Give to a player'), h('div', { className: 'row' }, UI.field('Player', who), h('button', { type: 'button', className: 'primary', onclick: give }, 'Give generator'))),
         h('div', { className: 'gn-views' },
-          h('div', { className: 'card' }, far),
-          h('div', { className: 'card' }, near))));
+          h('div', { className: 'card' }, far))));
   }
   const { players, map, ...rest } = UI.pages;
   UI.pages = { players, map, generators: ['Generators', page], ...rest };
