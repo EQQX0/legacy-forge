@@ -22,7 +22,7 @@
         const tracked = { ...archive,
           remove(n) { const e = before.get(n) === null ? null : archive.entry(n); before.set(n, e); archive.remove(n); },
           set(n, b) { if (!before.has(n)) before.set(n, archive.get(n)); archive.set(n, b); },
-          add(n, b, like) { if (archive.has(n)) throw new Error('The save already has ' + n); archive.add(n, b, like); before.set(n, null); },
+          add(n, b, like) { if (archive.has(n)) throw new Error('The save already has ' + n); archive.add(n, b, like); if (!before.has(n)) before.set(n, null); },
         };
         try { fn(tracked); } catch (e) {
           revert(before);

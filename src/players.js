@@ -163,6 +163,32 @@
       const mine = f => f.replace(/^[PN]_[0-9a-f]+_\d+_/, '').replace(/\.dat$/, '') === host;
       return [...files.filter(mine).sort((a, b) => time(b) - time(a)), ...files.filter(f => !mine(f))];
     },
+    // Makes `to` the host in place of `from`: they get the host's file, and the old host joins as new. Returns the new file's name.
+    // The game gives a new host the P_ file it finds, whoever's it is. Left with the old host's name in it, the old host is matched
+    // to the same file on joining, and two players with one name freeze the game.
+    giveHost(a, from, to) {
+      to = String(to).trim();
+      if (!/^[a-z][\w-]{2,15}$/i.test(to)) throw new Error('That is not a PSN name. It has 3 to 16 letters, numbers, - or _, and starts with a letter.');
+      if (to.toLowerCase() === from.toLowerCase()) throw new Error(`${from} is already the host`);
+      const parts = f => /^[PN]_([0-9a-f]+_\d+)_(.*)\.dat$/.exec(f) || [], who = f => parts(f)[2];
+      const all = a.names().filter(f => who(f)), newest = list => list.sort((x, y) => a.time(y) - a.time(x))[0];
+      const mine = all.filter(f => who(f) === from), theirs = all.filter(f => who(f).toLowerCase() === to.toLowerCase());
+      if (!mine.length) throw new Error(`${from} is not in this save`);
+      const known = newest(theirs), bytes = patch(a.get(newest(mine)), v => { v.UUID = N.Str(known ? who(known) : to); });
+      // Made-up console and user numbers for someone new to the map: the old host's own could match them to the file again.
+      const [r, q, u] = crypto.getRandomValues(new Uint32Array(3));
+      const ids = known ? parts(known)[1] : `${(r.toString(16) + q.toString(16).padStart(8, '0')).padStart(12, '0').slice(-12)}_${1e8 + u % 9e8}`;
+      const made = `P_${ids}_${known ? who(known) : to}.dat`;
+      for (const f of [...mine, ...theirs]) a.remove(f);
+      // Only the host has a P_ file. The others keep theirs under the name of someone who joins.
+      for (const f of all.filter(f => f[0] === 'P' && a.has(f))) {
+        const as = f.replace('P', 'N'), taken = a.has(as);
+        if (!taken || a.time(f) > a.time(as)) { if (taken) a.remove(as); a.add(as, a.get(f), f); }
+        a.remove(f);
+      }
+      a.add(made, bytes, 'level.dat');
+      return made;
+    },
     read(bytes) {
       const v = N.read(bytes).tag.v;
       return {

@@ -115,6 +115,13 @@
       if (!await UI.confirm('Clear all players?', `This removes all ${last.size} players from the save, you included. Each joins as a new player: empty inventory and ender chest, at spawn. You can undo it.`, 'Clear everyone')) return;
       edit(`Cleared all ${last.size} players`, a => files.forEach(f => a.remove(f)));
     };
+    const giveHost = () => UI.ask('Give host to a friend', `They get everything ${name} has. ${name} joins as a new player.`, 'PSN name of your friend', 'Give host', to => {
+      let made;
+      S.session.edit(`Host given from ${name} to ${to}`, a => { made = P.giveHost(a, name, to); });
+      S.file = made;
+      UI.toast(`${who(made)} is now the host`);
+      UI.render();
+    });
     return h('div', {},
       h('h1', {}, 'Players'),
       h('div', { className: 'split' },
@@ -123,7 +130,7 @@
           h('p', {}), h('button', { type: 'button', className: 'danger', onclick: clearAll }, `Clear all ${last.size} players`)),
         h('div', { className: 'card' },
           h('div', { className: 'row p-head' }, h('h1', {}, S.showOld ? label(n) : name), name === host
-            ? h('button', { type: 'button', onclick: () => setHost(null) }, 'This is not me')
+            ? h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', onclick: giveHost }, 'Give host to a friend'), h('button', { type: 'button', onclick: () => setHost(null) }, 'This is not me'))
             : h('button', { type: 'button', className: 'primary', onclick: () => setHost(name) }, 'This is me (host)')),
           // What they carry on the left, everything about them on the right; one column when narrow.
           h('div', { className: 'p-cols' }, h('div', {},
