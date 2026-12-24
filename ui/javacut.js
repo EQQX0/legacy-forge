@@ -76,18 +76,18 @@
     const made = await during('Exporting the building', 'The building could not be exported', async run => { const c = await cutting(run); return { c, bytes: c.count ? await PSE.schematic.write(c) : null }; });
     if (!made) return;
     const { c, bytes } = made, name = fileName() + '.schematic';
-    if (!c.count) return UI.toast('There are no blocks in that box.');
+    if (!c.count) return UI.toast('There are no blocks in that box.', 'bad');
     UI.download(bytes, name);
     UI.screen('success', 'Building exported', { actions: [['OK']], text: `${name}. ${num(c.count)} block${c.count === 1 ? '' : 's'}.${c.unknown.length ? ` These blocks are not on the PS4, so they became stone: ${list(c.unknown)}.` : ''}` });
   }
   async function bring() {
     const size = P.box[1].map((n, i) => n - P.box[0][i] + 1), all = size[0] * size[1] * size[2];
-    if (all > PSE.schematic.MAX) return UI.toast(`That box is ${num(all)} blocks. The most for a PS4 world is ${num(PSE.schematic.MAX)}.`);
-    if (size[1] > 256) return UI.toast(`That box is ${size[1]} high. The most for a PS4 world is 256.`);
+    if (all > PSE.schematic.MAX) return UI.toast(`That box is ${num(all)} blocks. The most for a PS4 world is ${num(PSE.schematic.MAX)}.`, 'bad');
+    if (size[1] > 256) return UI.toast(`That box is ${size[1]} high. The most for a PS4 world is 256.`, 'bad');
     const c = await during('Adding the building', 'The building could not be added', cutting);
     if (!c) return;
     const { count, unknown, ...s } = c;
-    if (!count) return UI.toast('There are no blocks in that box.');
+    if (!count) return UI.toast('There are no blocks in that box.', 'bad');
     if (!UI.addBuild({ ...s, converted: { from: null, unknown } }, fileName())) return;
     UI.mapTool('import'); location.hash = '#map';
   }
@@ -143,7 +143,7 @@
         const t = pic.top(x, z);
         if (t >= 0) { lo = Math.min(lo, t); hi = Math.max(hi, t); }
       }
-      if (hi < 0) return UI.toast('There is no land there.');
+      if (hi < 0) return UI.toast('There is no land there.', 'bad');
       P.box = [real([x0, H.start(world, dim, [x0, z0, x1, z1], lo, hi), z0]), real([x1, hi, z1])]; P.ends = null;
     };
     const aimed = e => {
@@ -282,7 +282,7 @@
         // Both have to be read before the first await: the browser empties the drop after that.
         const { files, items } = e.dataTransfer, f = files[0], entry = items[0]?.webkitGetAsEntry?.();
         if (!f || busy || document.querySelector('dialog[open]')) return;
-        if (files.length > 1) return UI.toast('Drop one world at a time.');
+        if (files.length > 1) return UI.toast('Drop one world at a time.', 'bad');
         open(async () => (entry?.isDirectory ? PSE.javaworld.fromFiles(await UI.filesIn(entry)) : PSE.javaworld.fromZip(f)));
       },
     };

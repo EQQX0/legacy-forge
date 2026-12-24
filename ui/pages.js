@@ -16,12 +16,12 @@
   const setHost = name => {
     picked = name; denied = name ? null : S.session;
     try { if (name) localStorage.setItem('legacy-forge-host', name); else localStorage.removeItem('legacy-forge-host'); } catch {}
-    UI.toast(name ? `${name} is now at the top` : 'Host cleared');
+    UI.toast(name ? `${name} is now at the top` : 'Host cleared', 'ok');
     UI.render();
   };
   const playerFiles = () => (host = findHost(), P.hostFirst(A().names().filter(isPlayer).sort((a, b) => (b[0] === 'P') - (a[0] === 'P') || who(a).localeCompare(who(b))), host, f => A().time(f)));
   const edit = (label, fn, key, same) => {
-    try { S.session.edit(label, fn, key, same); UI.toast(label); } catch (e) { UI.toast('That did not work: ' + e.message); }
+    try { S.session.edit(label, fn, key, same); UI.toast(label, 'ok'); } catch (e) { UI.toast('That did not work: ' + e.message, 'bad'); }
     UI.render();
   };
   // The loot in the grid belongs to the open save.
@@ -123,7 +123,7 @@
       let made;
       S.session.edit(`Host given from ${name} to ${to}`, a => { made = P.giveHost(a, name, to); });
       S.file = made;
-      UI.toast(`${who(made)} is now the host`);
+      UI.toast(`${who(made)} is now the host`, 'ok');
       UI.render();
     });
     return h('div', {},
@@ -164,14 +164,14 @@
     // The loot is what new players start with: the game's rules file follows it. A world with rules of its own is left alone.
     const syncNew = list => {
       const has = A().has(R.FILE), mine = has && R.ours(A().get(R.FILE));
-      if (has && !mine) return list.length ? UI.toast('This world has its own game rules, so new players get nothing extra') : null;
+      if (has && !mine) return list.length ? UI.toast('This world has its own game rules, so new players get nothing extra', 'bad') : null;
       const L = PSE.world.readLevel(A().get('level.dat')), { bytes, skipped, plain } = R.write(list, [L.SpawnX, L.SpawnY, L.SpawnZ]);
       if (skipped.length === list.length) { if (mine) edit('New players start with nothing again', a => a.remove(R.FILE)); }
       else edit('New players start with the loot', a => mine ? a.set(R.FILE, bytes) : a.add(R.FILE, bytes, 'level.dat'));
       // Last, because an edit shows a message of its own.
       const say = ids => [...new Set(ids.map(UI.short))].join(', ');
       const lost = [skipped.length && `New players cannot get: ${say(skipped)}`, plain.length && `Without name or powers for new players: ${say(plain)}`].filter(Boolean);
-      if (lost.length) UI.toast(lost.join('. '));
+      if (lost.length) UI.toast(lost.join('. '), 'bad');
     };
     const loot = UI.loot().get();
     const grid = UI.inventory(loot, list => { syncNew(list); UI.loot().put(list); UI.render(); });
@@ -180,7 +180,7 @@
     const giveAll = async () => {
       // With no loot, emptying is the whole job.
       const bare = !loot.length;
-      if (mode.value === 'add' && bare) return UI.toast('Put at least one item in the loot first');
+      if (mode.value === 'add' && bare) return UI.toast('Put at least one item in the loot first', 'bad');
       if (mode.value === 'replace' && !await UI.confirm('Empty everyone\'s inventory?', `All ${people} players will have ${bare ? 'nothing' : 'only this loot'}. You can undo it.`, bare ? 'Empty them' : 'Give to everyone')) return;
       edit(bare ? `Emptied the inventory of ${people} players` : `Items given to ${people} players`, a => files.forEach(f => {
         const b = a.get(f), mine = new Set(loot.map(i => i.slot));
@@ -267,7 +267,7 @@
         }
         if (!room) full.push(r.name);
       }));
-      if (full.length) UI.toast(`No free slot: ${full.slice(0, 5).join(', ')}${full.length > 5 ? ` and ${full.length - 5} more` : ''}`);
+      if (full.length) UI.toast(`No free slot: ${full.slice(0, 5).join(', ')}${full.length > 5 ? ` and ${full.length - 5} more` : ''}`, 'bad');
     };
     const search = h('input', { type: 'search', placeholder: 'Player name', 'aria-label': 'Search players by name' });
     search.oninput = () => { const q = search.value.trim().toLowerCase(); rows.forEach(r => { r.el.hidden = !!q && !r.name.toLowerCase().includes(q); }); };
@@ -287,12 +287,12 @@
 
   function newMap() {
     let id;
-    try { edit('New map', a => { id = W.newMap(a); }); } catch (e) { return UI.toast(e.message); }
+    try { edit('New map', a => { id = W.newMap(a); }); } catch (e) { return UI.toast(e.message, 'bad'); }
     if (id === undefined) return;
     const card = document.querySelector(`.maps .card[data-map="${id}"]`);
     card?.scrollIntoView({ block: 'center' });
     card?.querySelector('.put').focus({ preventScroll: true });
-    UI.toast(`Map ${id} is ready. Put a picture on it, then give it to players.`);
+    UI.toast(`Map ${id} is ready. Put a picture on it, then give it to players.`, 'ok');
   }
 
   function maps() {
@@ -304,7 +304,7 @@
       input.onchange = async () => {
         const f = input.files[0]; if (!f) return;
         let bmp;
-        try { bmp = await createImageBitmap(f); } catch { return UI.toast('That file is not a picture I can read. Try a PNG or JPG.'); }
+        try { bmp = await createImageBitmap(f); } catch { return UI.toast('That file is not a picture I can read. Try a PNG or JPG.', 'bad'); }
         pictureEditor(input.closest('.card'), n, bmp);
       };
       const locked = W.mapLocked(A().get(n)), title = n.slice(5, -4).replace('_', ' ');
@@ -382,7 +382,7 @@
         UI.screen('loading', 'Saving world');
         await UI.screen.painted();
         const files = await collect();
-        if (!files.length) { UI.screen.close(); UI.toast('There is nothing to download yet'); }
+        if (!files.length) { UI.screen.close(); UI.toast('There is nothing to download yet', 'bad'); }
         else if (await goOn(files)) {
           download(PSE.zip.make(files), 'My-edited-save.zip');
           UI.screen('success', 'Your save is ready', { text: 'My-edited-save.zip', actions: [['Back to editing'], ['HTOS Discord', () => open('https://discord.com/invite/htos', '_blank', 'noopener,noreferrer')]] });
@@ -400,7 +400,7 @@
         UI.screen('loading', 'Saving world');
         await UI.screen.painted();
         const files = await collect();
-        if (!files.length) { UI.screen.close(); return UI.toast('There is nothing to upload yet'); }
+        if (!files.length) { UI.screen.close(); return UI.toast('There is nothing to upload yet', 'bad'); }
         if (!await goOn(files)) return;
         const groups = [0, 1].map(slot => ({ name: `Legacy Forge .${slot} files`, files: files.filter(f => f.name.startsWith(`send with your .${slot} files/`)).map(f => ({ name: f.name.split('/')[1], bytes: f.bytes })) })).filter(g => g.files.length);
         const say = (n, total) => UI.screen('loading', 'Uploading to Google Drive', { text: `${n} / ${total}` });
@@ -408,22 +408,23 @@
         drive.links = await PSE.drive.send(token, groups, say);
         UI.screen.close();
         UI.render();
+        UI.toast('Uploaded to Google Drive', 'ok');
       } catch (e) { UI.screen('error', 'The upload did not work', { text: e.message, actions: [['OK']] }); }
       lock(false);
     } }, 'Upload to Google Drive');
     buttons.push(go, up);
     const links = drive.links && h('div', { className: 'drive' }, drive.links.map(l => h('div', { className: 'row' },
       UI.field(`${l.name} (${l.count})`, h('input', { readOnly: true, value: l.link, onfocus: e => e.target.select() })),
-      h('button', { type: 'button', onclick: () => navigator.clipboard.writeText(l.link).then(() => UI.toast('Link copied'), () => UI.toast('Copy it by hand')) }, 'Copy'))));
+      h('button', { type: 'button', onclick: () => navigator.clipboard.writeText(l.link).then(() => UI.toast('Link copied', 'ok'), () => UI.toast('Copy it by hand', 'bad')) }, 'Copy'))));
     let rename = null;
     if (was != null) {
       const box = h('input', { value: S.worldName ?? was, maxLength: 100 });
       const set = () => {
         const to = box.value.trim();
-        if (!to) return UI.toast('Type a name first');
-        try { sfo.forEach(f => PSE.sfo.rename(f.bytes, to)); } catch (e) { return UI.toast(e.message); }
+        if (!to) return UI.toast('Type a name first', 'bad');
+        try { sfo.forEach(f => PSE.sfo.rename(f.bytes, to)); } catch (e) { return UI.toast(e.message, 'bad'); }
         S.worldName = to === was ? null : to;
-        UI.toast(S.worldName == null ? `The name stays "${was}"` : `It will be called "${to}" after you export`);
+        UI.toast(S.worldName == null ? `The name stays "${was}"` : `It will be called "${to}" after you export`, 'ok');
         UI.render();
       };
       box.onkeydown = e => { if (e.key === 'Enter') set(); };

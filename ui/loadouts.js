@@ -7,7 +7,7 @@
   function page() {
     const kits = K.list(), kit = kits.find(k => k.id === open) || kits[0];
     const keep = (changes, label) => {
-      UI.toast(K.save(kit.id, { ...kit, ...changes }) ? label : 'Your browser would not save it');
+      if (K.save(kit.id, { ...kit, ...changes })) UI.toast(label, 'ok'); else UI.toast('Your browser would not save it', 'bad');
       UI.render();
     };
 
@@ -15,19 +15,20 @@
       h('span', { className: 'who' }, k.name), UI.icon(k.icon.id, k.icon.damage))));
     const add = () => {
       const id = K.add('New kit');
-      if (!id) return UI.toast('Your browser would not save it');
+      if (!id) return UI.toast('Your browser would not save it', 'bad');
       open = id;
       UI.render();
       const name = document.querySelector('.lo-name');
       name?.focus(); name?.select();
+      UI.toast('Kit added', 'ok');
     };
     const name = h('input', { value: kit.name, maxLength: 40, className: 'lo-name' });
     name.onchange = () => setTimeout(() => keep({ name: name.value.trim() || kit.name }, 'Name saved'));
     const drop = async () => {
       const [title, text, yes] = kit.ready ? [`Put back ${kit.id}?`, 'Your changes to this kit are lost.', 'Put it back'] : [`Delete ${kit.name}?`, 'This cannot be undone. Chests and trades already in the save stay.', 'Delete kit'];
       if (!await UI.confirm(title, text, yes)) return;
-      if (!K.remove(kit.id)) return UI.toast('Your browser would not save it');
-      UI.toast(kit.ready ? `${kit.id} is back` : `Deleted ${kit.name}`);
+      if (!K.remove(kit.id)) return UI.toast('Your browser would not save it', 'bad');
+      UI.toast(kit.ready ? `${kit.id} is back` : `Deleted ${kit.name}`, 'ok');
       UI.render();
     };
 

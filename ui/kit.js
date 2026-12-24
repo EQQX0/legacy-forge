@@ -13,13 +13,33 @@
   UI.h = h;
   UI.plain = s => String(s).replace(/§./g, '');
   UI.short = id => String(id).replace('minecraft:', '').replace(/_/g, ' ');
-  let timer, note = null;
-  UI.toast = msg => {
-    const t = (note ||= document.getElementById('toast')), home = document.fullscreenElement || document.body;
-    // In full screen only what is inside that part of the page can be seen.
-    if (t.parentNode !== home) home.append(t);
-    t.textContent = msg; t.classList.add('on');
-    clearTimeout(timer); timer = setTimeout(() => t.classList.remove('on'), 2600);
+  // Short messages at the bottom of the page. kind is ok, bad or info: what worked, what did not, and anything else worth knowing.
+  const SHOWN = { ok: ['emerald', 3500], bad: ['tnt', 8000], info: ['paper', 5000] };
+  let notes = null;
+  // Only what is inside an open window or the full screen part can be seen and is read out, so that is where they go.
+  const settle = () => {
+    const home = [...document.querySelectorAll('dialog[open]')].pop() || document.fullscreenElement || document.body;
+    if (notes.parentNode !== home) {
+      home.append(notes);
+      // A window that closes leaves the messages to the page.
+      if (home.localName === 'dialog') home.addEventListener('close', () => { if (notes.parentNode === home || !notes.isConnected) settle(); }, { once: true });
+    }
+    // On top of everything, windows included.
+    if (!notes.showPopover) return;
+    if (notes.matches(':popover-open')) notes.hidePopover();
+    if (notes.childElementCount) notes.showPopover();
+  };
+  UI.toast = (msg, kind = 'info') => {
+    const [icon, time] = SHOWN[kind];
+    notes ||= document.getElementById('toast');
+    // The same message again takes the place of the first, and there are never more than three.
+    for (const t of [...notes.children]) if (t.dataset.msg === String(msg)) t.remove();
+    while (notes.childElementCount > 2) notes.firstElementChild.remove();
+    const el = h('div', { className: 'toast ' + kind, 'data-msg': msg }, UI.icon(icon), h('span', {}, msg));
+    const gone = () => { el.remove(); if (!notes.childElementCount) settle(); };
+    if (kind === 'bad') el.append(h('button', { type: 'button', 'aria-label': 'Close message', onclick: gone }, '\u00d7'));
+    settle(); notes.append(el); settle();
+    setTimeout(gone, time);
   };
   const T = PSE.textures;
   // Items that only differ by their damage number are often missing from the catalog, so the search would not find them.
@@ -154,7 +174,7 @@
     if (safe === v) return;
     i.value = safe;
     i.dispatchEvent(new Event('input', { bubbles: true }));
-    UI.toast(`Changed to ${safe}. That's the ${safe < v ? 'highest' : 'lowest'} safe number here.`);
+    UI.toast(`Changed to ${safe}. That's the ${safe < v ? 'highest' : 'lowest'} safe number here.`, 'info');
   }, true);
   UI.field = (label, input) => h('label', { className: 'f' }, label, input);
   // A slider tied to a number box: drag for the usual range, type for anything up to the box's max.

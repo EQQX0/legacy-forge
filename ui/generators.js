@@ -43,7 +43,7 @@
     if (!dims.some(d => d.id === G.dim)) G.dim = dims[0].id;
     if (!G.at) G.at = start(w);
     const s = G.s;
-    const done = msg => { S.blocks.pictures = {}; UI.toast(msg); UI.render(); };
+    const done = msg => { S.blocks.pictures = {}; UI.toast(msg, 'ok'); UI.render(); };
     const read = list => (list.some(i => i.value === '') ? null : list.map(i => Math.round(+i.value)));
 
     // ---- the two views
@@ -175,16 +175,16 @@
     };
     const place = () => {
       const p = read(at);
-      if (!p) return UI.toast('Type where the generator goes: X, Y and Z');
+      if (!p) return UI.toast('Type where the generator goes: X, Y and Z', 'bad');
       const id = w.get(G.dim, ...p).id;
-      if (id && id !== SPAWNER) return UI.toast(`There is ${PSE.blockInfo.name(id).toLowerCase()} there already. Try one block higher.`);
-      try { if (!w.spawner(G.dim, p, GN.fields(s, p))) return UI.toast('That spot is outside your saved world'); } catch (e) { return UI.toast(e.message); }
+      if (id && id !== SPAWNER) return UI.toast(`There is ${PSE.blockInfo.name(id).toLowerCase()} there already. Try one block higher.`, 'bad');
+      try { if (!w.spawner(G.dim, p, GN.fields(s, p))) return UI.toast('That spot is outside your saved world', 'bad'); } catch (e) { return UI.toast(e.message, 'bad'); }
       done(here ? 'Generator updated' : 'Generator placed');
     };
     const remove = () => {
       const p = read(at);
-      if (!p || w.get(G.dim, ...p).id !== SPAWNER) return UI.toast('There is no generator at those coordinates');
-      try { w.fill(G.dim, p, p, 0, 0); } catch (e) { return UI.toast(e.message); }
+      if (!p || w.get(G.dim, ...p).id !== SPAWNER) return UI.toast('There is no generator at those coordinates', 'bad');
+      try { w.fill(G.dim, p, p, 0, 0); } catch (e) { return UI.toast(e.message, 'bad'); }
       done('Generator removed');
     };
     // ---- give it to a player as a spawner item
@@ -199,12 +199,12 @@
         if (slot == null) full.push(f); else at[f] = slot;
       }
       const ok = targets.filter(f => f in at);
-      if (!ok.length) return UI.toast(targets.length > 1 ? 'Everyone\'s inventory is full' : `${label(targets[0])}'s inventory is full`);
+      if (!ok.length) return UI.toast(targets.length > 1 ? 'Everyone\'s inventory is full' : `${label(targets[0])}'s inventory is full`, 'bad');
       edit(ok.length > 1 ? `Generator given to ${ok.length} players` : `Generator given to ${label(ok[0])}`, a => ok.forEach(f => {
         const b = a.get(f), tag = GN.held(s, at[f]), it = { ...P.itemFromTag(structuredClone(tag)), raw: structuredClone(tag) };
         a.set(f, P.setItems(b, 'Inventory', [...P.read(b).items, it]));
       }));
-      if (full.length) UI.toast(`${full.map(label).join(', ')}: inventory full, so no generator`);
+      if (full.length) UI.toast(`${full.map(label).join(', ')}: inventory full, so no generator`, 'bad');
     };
     sum(); redraw();
     const item = UI.inventory(s.items, list => { G.s = GN.clean({ ...s, items: list }); UI.render(); }, { slots: GN.LIMITS.kinds });

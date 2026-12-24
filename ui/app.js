@@ -46,7 +46,7 @@
       owner = { session: S.session, id: UI.keep.id() };
       if (backupOnOpen) UI.download(zip, files[0].name);
       UI.screen.close('loading');
-      UI.toast((world ? 'Save opened with your real map.' : 'Save opened. No map: that zip has no .1 files.') + (backupOnOpen ? ' A backup of your zip was downloaded.' : ''));
+      UI.toast((world ? 'Save opened with your real map.' : 'Save opened. No map: that zip has no .1 files.') + (backupOnOpen ? ' A backup of your zip was downloaded.' : ''), 'ok');
     } catch (e) { failed(e.message); }
   }
   // The name the world has on the PS4, when the save says it.
@@ -55,7 +55,7 @@
   // The number the open session is kept under. While one world makes way for another the two do not belong together, and nothing is written.
   let owner = null;
   function noKeep() {
-    if (!lost) UI.toast('Your browser will not keep your work after a refresh. Export before you leave.');
+    if (!lost) UI.toast('Your browser will not keep your work after a refresh. Export before you leave.', 'bad');
     lost = true;
   }
   // Tells one state of the work from another.
@@ -114,7 +114,7 @@
       UI.screen.close('loading');
     } catch { UI.screen.close('loading'); return failed(async () => found); }
     if (left) UI.screen('error', zip ? 'Your world is back without your changes' : 'Some changes are gone', { text: 'An older version of this site did not keep them right.', actions: [['OK']] });
-    else UI.toast('Your world is back where you left it.');
+    else UI.toast('Your world is back where you left it.', 'ok');
   }
   // The other worlds this browser still has, on the Start page.
   function keptWorlds() {
@@ -129,11 +129,11 @@
           h('button', { type: 'button', 'aria-label': `Open ${name}, ${when}`, onclick: async () => {
             await keepNow();
             if (S.session && lost && !await leave()) return;
-            back = bring(async () => { const w = await UI.keep.take(id); if (!w) { UI.toast('That world is open in another tab.'); fill(); } return w; });
+            back = bring(async () => { const w = await UI.keep.take(id); if (!w) { UI.toast('That world is open in another tab.', 'bad'); fill(); } return w; });
           } }, 'Open'),
           h('button', { type: 'button', className: 'danger', 'aria-label': `Delete ${name}, ${when}`, onclick: async () => {
             if (!await UI.confirm(`Delete ${name}?`, 'Its changes are deleted from this browser.', 'Delete')) return;
-            if (!await UI.keep.remove(id).catch(() => false)) UI.toast('That world is open in another tab.');
+            if (await UI.keep.remove(id).catch(() => false)) UI.toast(`Deleted ${name}`, 'ok'); else UI.toast('That world is open in another tab.', 'bad');
             fill();
           } }, 'Delete'));
       })));
@@ -341,14 +341,14 @@
     e.preventDefault();
     const files = e.dataTransfer.files;
     // On the converter a world is not a save to open: it belongs on the converter itself.
-    if (!S.session && location.hash === '#convert') return UI.toast('Drop the world on the converter box.');
-    if (location.hash === '#java') return UI.toast('Drop the world on the Export from Java box.');
+    if (!S.session && location.hash === '#convert') return UI.toast('Drop the world on the converter box.', 'bad');
+    if (location.hash === '#java') return UI.toast('Drop the world on the Export from Java box.', 'bad');
     if (!S.session) return load(files);
     if (document.querySelector('dialog[open]') || !files.length) return;
-    if (files.length > 1) return UI.toast('Drop one file at a time.');
+    if (files.length > 1) return UI.toast('Drop one file at a time.', 'bad');
     const f = files[0], ok = [...view.querySelectorAll('input[type=file]')].filter(i => PSE.drop.fits(i.accept, f.name, f.type));
     const card = e.target.closest?.('.card'), input = ok.find(i => card?.contains(i)) || (ok.length === 1 ? ok[0] : null);
-    if (!input) return UI.toast(ok.length ? 'Drop the picture right on the map you want it on.' : 'This page does not take that file. Pictures go on Map pictures, or on World map > Image converter. Buildings go on World map > Add a building.');
+    if (!input) return UI.toast(ok.length ? 'Drop the picture right on the map you want it on.' : 'This page does not take that file. Pictures go on Map pictures, or on World map > Image converter. Buildings go on World map > Add a building.', 'bad');
     const box = new DataTransfer();
     box.items.add(f);
     input.files = box.files;
@@ -357,15 +357,15 @@
   undo.onclick = () => {
     const w = S.blocks?.world;
     // Whichever was changed last, the blocks or the rest of the save.
-    if (w?.lastEdit() && w.lastEdit() >= S.session.lastEdit()) { w.undo(); S.blocks.pictures = {}; UI.toast('Undid the last block change'); }
-    else { const l = S.session.undo(); UI.showBlocks(PSE.layers.undone(S.blocks, l)); if (l) UI.toast('Undid: ' + l); }
+    if (w?.lastEdit() && w.lastEdit() >= S.session.lastEdit()) { w.undo(); S.blocks.pictures = {}; UI.toast('Undid the last block change', 'ok'); }
+    else { const l = S.session.undo(); UI.showBlocks(PSE.layers.undone(S.blocks, l)); if (l) UI.toast('Undid: ' + l, 'ok'); }
     UI.render();
   };
   redo.onclick = () => {
     const w = S.blocks?.world;
     // Whichever was undone last comes back first.
-    if (w?.redos() && w.lastUndo() >= S.session.lastUndo()) { w.redo(); S.blocks.pictures = {}; UI.toast('Redid the last block change'); }
-    else { const l = S.session.redo(); UI.showBlocks(PSE.layers.redone(S.blocks, l)); if (l) UI.toast('Redid: ' + l); }
+    if (w?.redos() && w.lastUndo() >= S.session.lastUndo()) { w.redo(); S.blocks.pictures = {}; UI.toast('Redid the last block change', 'ok'); }
+    else { const l = S.session.redo(); UI.showBlocks(PSE.layers.redone(S.blocks, l)); if (l) UI.toast('Redid: ' + l, 'ok'); }
     UI.render();
   };
   addEventListener('hashchange', () => { UI.render(); window.scrollTo(0, 0); });

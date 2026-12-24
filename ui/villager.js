@@ -16,7 +16,7 @@
       const r = await UI.itemDialog(it, 0);
       if (!r) return;
       if (!r.remove) return change(r);
-      if (optional) change(null); else UI.toast('A trade needs this item. Remove the whole trade instead.');
+      if (optional) change(null); else UI.toast('A trade needs this item. Remove the whole trade instead.', 'bad');
     };
     const slot = h('button', { type: 'button', className: 'slot' + (it?.ench?.length ? ' ench' : ''), 'aria-label': `${text}: ${it ? nameOf(it) : 'nothing'}`, onclick: open },
       it ? UI.icon(it.id, it.damage, it) : h('span', { className: 'vt-plus', 'aria-hidden': 'true' }, '+'));
@@ -80,16 +80,16 @@
     const dropShop = async () => {
       const n = pick.value;
       if (!await UI.confirm(`Delete ${n}?`, 'This cannot be undone. Villagers that already have these trades keep them.', 'Delete shop')) return;
-      if (!T.drop(n)) return UI.toast('Your browser would not save it');
-      UI.toast(`Deleted ${n}`); UI.render();
+      if (!T.drop(n)) return UI.toast('Your browser would not save it', 'bad');
+      UI.toast(`Deleted ${n}`, 'ok'); UI.render();
     };
     const name = h('input', { placeholder: 'My shop', maxLength: 40 });
     const keep = async () => {
       const n = name.value.trim();
-      if (!n) return UI.toast('Give the shop a name first');
+      if (!n) return UI.toast('Give the shop a name first', 'bad');
       if (n in shops && !await UI.confirm(`Replace ${n}?`, 'A shop with this name is already saved.', 'Replace it')) return;
-      if (!T.keep(n, list)) return UI.toast('Your browser would not save it');
-      UI.toast(`Saved ${n}`); UI.render();
+      if (!T.keep(n, list)) return UI.toast('Your browser would not save it', 'bad');
+      UI.toast(`Saved ${n}`, 'ok'); UI.render();
     };
 
     box.append(

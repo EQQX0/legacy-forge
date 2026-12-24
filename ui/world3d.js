@@ -179,9 +179,9 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     const full = () => document.fullscreenElement === stage;
     const fullBtn = h('button', { type: 'button', onclick: () => {
       // Some browsers have no full screen for a part of a page.
-      if (!stage.requestFullscreen) return UI.toast('Your browser would not open full screen');
+      if (!stage.requestFullscreen) return UI.toast('Your browser would not open full screen', 'bad');
       // The mouse is taken before going full screen: a browser gives it only right after a click, and opening full screen uses that click up.
-      const open = () => stage.requestFullscreen().catch(() => { if (locked()) document.exitPointerLock(); UI.toast('Your browser would not open full screen'); });
+      const open = () => stage.requestFullscreen().catch(() => { if (locked()) document.exitPointerLock(); UI.toast('Your browser would not open full screen', 'bad'); });
       const taken = cv.requestPointerLock?.();
       if (taken?.then) taken.then(open, open); else open();
     } }, 'Full screen');

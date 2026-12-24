@@ -32,7 +32,7 @@
       picked.from = src.kind;
       picked.unknown = null;
       picked.note = `${src.name || 'Unnamed world'}: ${src.kind === 'java' && src.version ? 'Java ' + src.version : A.NAMES[src.kind]}`;
-    } catch (e) { if (!part && !picked.src) picked.note = ''; UI.toast(e.message || 'That could not be read.'); }
+    } catch (e) { if (!part && !picked.src) picked.note = ''; UI.toast(e.message || 'That could not be read.', 'bad'); }
     UI.render();
   }
   // Every file under a dropped folder, each with its path, as the folder picker would have listed them.
@@ -58,7 +58,7 @@
     // Both have to be read before the first await: the browser empties the drop after that.
     const file = data.files[0], entry = data.items[0]?.webkitGetAsEntry?.();
     if (busy || document.querySelector('dialog[open]') || !file) return;
-    if (data.files.length > 1) return UI.toast('Drop one world at a time.');
+    if (data.files.length > 1) return UI.toast('Drop one world at a time.', 'bad');
     return entry?.isDirectory ? read(async () => A.openFiles(PSE.javaworld.fromFiles(await filesIn(entry)))) : read(() => A.open(file));
   }
   const mine = () => {

@@ -99,7 +99,7 @@
   // Every building that was brought in stays at hand, and one of them is the one being placed. from: it is moved, not copied.
   const SLOTS = 18;
   const useBuild = i => { const b = M.builds[i] || {}; Object.assign(M, { build: i, s: b.s || null, file: b.file || '', from: b.from || null }); if (!b.s) M.at = null; };
-  const addBuild = (s, file, from = null) => { if (M.builds.length >= SLOTS) { UI.toast(`There is room for ${SLOTS} buildings. Delete one first.`); return false; } M.builds.push({ s, file, from }); M.at = null; M.fresh = true; useBuild(M.builds.length - 1); return true; };
+  const addBuild = (s, file, from = null) => { if (M.builds.length >= SLOTS) { UI.toast(`There is room for ${SLOTS} buildings. Delete one first.`, 'bad'); return false; } M.builds.push({ s, file, from }); M.at = null; M.fresh = true; useBuild(M.builds.length - 1); return true; };
   UI.addBuild = addBuild;
   const dropBuild = () => { M.builds.splice(M.build, 1); useBuild(Math.max(0, Math.min(M.build, M.builds.length - 1))); };
   const turnBuild = n => { while (n--) M.s = F.rotate(M.s); M.builds[M.build].s = M.s; };
@@ -110,7 +110,7 @@
     input.onchange = async () => {
       const f = input.files[0];
       if (!f) return;
-      try { art.bmp = await createImageBitmap(f); } catch { return UI.toast('That file is not a picture I can read. Try a PNG or JPG.'); }
+      try { art.bmp = await createImageBitmap(f); } catch { return UI.toast('That file is not a picture I can read. Try a PNG or JPG.', 'bad'); }
       art.name = f.name; UI.render();
     };
     const out = [h('h2', {}, 'Image converter'),
@@ -294,7 +294,7 @@
     };
     const putAt = (x, z) => {
       const t = topAt(x, z);
-      if (t < 0) return UI.toast('That spot is outside your saved world');
+      if (t < 0) return UI.toast('That spot is outside your saved world', 'bad');
       M.at = middle([x, t + 1, z]); refresh();
     };
     // Whether the pointer is on the building being placed.
@@ -351,7 +351,7 @@
       return UI.field(t, i);
     });
     const after = msg => {
-      S.blocks.pictures = {}; if (msg) UI.toast(msg);
+      S.blocks.pictures = {}; if (msg) UI.toast(msg, 'ok');
       // In full screen only this tool has to follow, and the page waits until it is left.
       if (editing && UI.full3d()) { UI.late = true; refresh(); } else UI.render();
     };
@@ -368,7 +368,7 @@
           if (s.blocks.length > MAX) throw new Error(`That build is ${num(s.blocks.length)} blocks. The most this page takes is ${num(MAX)}.`);
           if (!addBuild(s, f.name)) break;
           got++;
-        } catch (e) { UI.toast(e.message); }
+        } catch (e) { UI.toast(e.message, 'bad'); }
         if (got) UI.render();
       };
       const out = [h('h2', {}, 'Import a building'),
@@ -405,11 +405,11 @@
           h('button', { type: 'button', className: 'primary b-go', disabled: !!p.outside, onclick: () => {
             const from = M.from;
             // The building held here was copied from the world, so it is only good while that stays as it was.
-            if (from && from.stamp !== world.stamp()) { dropBuild(); M.at = null; refresh(); return UI.toast('The world has changed. Pick the building again.'); }
+            if (from && from.stamp !== world.stamp()) { dropBuild(); M.at = null; refresh(); return UI.toast('The world has changed. Pick the building again.', 'bad'); }
             try {
               const options = { air: M.air, reach: UI.reach() };
-              if (from ? !world.move(from.dim, from.a, from.b, M.dim, M.at, M.s, options) : !world.paste(M.dim, M.at, M.s, options)) return UI.toast('Nothing to place there');
-            } catch (e) { return UI.toast(e.message); }
+              if (from ? !world.move(from.dim, from.a, from.b, M.dim, M.at, M.s, options) : !world.paste(M.dim, M.at, M.s, options)) return UI.toast('Nothing to place there', 'bad');
+            } catch (e) { return UI.toast(e.message, 'bad'); }
             if (from) { M.at = null; dropBuild(); return after(`Building moved: ${num(p.placed)} blocks`); }
             built();
             after(`Building placed: ${num(p.placed)} blocks`);
@@ -441,18 +441,20 @@
       name.oninput = () => { M.name = name.value; };
       out.push(UI.field('File name', name),
         h('button', { type: 'button', className: 'primary b-go', disabled: !total, onclick: async () => {
-          UI.download(await F.write(cut), (M.name.trim().replace(/[\\/:*?"<>|]+/g, '-') || 'building') + '.schematic');
-          UI.toast('Building downloaded');
+          let file;
+          try { file = await F.write(cut); } catch (e) { return UI.toast(e.message, 'bad'); }
+          UI.download(file, (M.name.trim().replace(/[\\/:*?"<>|]+/g, '-') || 'building') + '.schematic');
+          UI.toast('Building downloaded', 'ok');
         } }, 'Export building'));
       // Move takes it out when it is put down. Cut takes it out now and holds on to it.
       const hold = (file, from) => { if (addBuild(cut, file, from)) UI.mapTool('import'); };
       out.push(h('div', { className: 'row' },
         h('button', { type: 'button', disabled: !total, onclick: () => hold('Building to move', { dim: T.dim, a, b, stamp: world.stamp() }) }, 'Move'),
         h('button', { type: 'button', className: 'danger', disabled: !total, onclick: () => {
-          if (M.builds.length >= SLOTS) return UI.toast(`There is room for ${SLOTS} buildings. Delete one first.`);
-          try { world.fill(T.dim, a, b, 0, 0); } catch (e) { return UI.toast(e.message); }
+          if (M.builds.length >= SLOTS) return UI.toast(`There is room for ${SLOTS} buildings. Delete one first.`, 'bad');
+          try { world.fill(T.dim, a, b, 0, 0); } catch (e) { return UI.toast(e.message, 'bad'); }
           S.blocks.pictures = {};
-          UI.toast(`Cut ${num(total)} blocks`);
+          UI.toast(`Cut ${num(total)} blocks`, 'ok');
           hold('Cut building', null);
         } }, 'Cut')));
       return out;
@@ -549,12 +551,12 @@
       search.oninput = () => { const q = search.value.trim().toLowerCase(); for (const t of ticks) t.row.hidden = !t.name.toLowerCase().includes(q); };
       const kinds = () => chosen.size ? [...chosen].map(k => { const [id, data] = k.split(':').map(Number); return { id, data: k.includes(':') ? data : null, mask: B.mask(id) }; }) : { id: null };
       const run = (verb, id, only) => {
-        if (id == null && !solids().length) return UI.toast('These are placed one at a time, with a right click in full screen');
+        if (id == null && !solids().length) return UI.toast('These are placed one at a time, with a right click in full screen', 'bad');
         const m = shaped([a, b]);
         let n;
         // A chunk has only so much room, and a fill that would not fit changes nothing.
-        try { n = world.fill(T.dim, a, b, id, 0, only, m.s); } catch (e) { return UI.toast(e.message); }
-        if (!n) return UI.toast('Nothing to change there');
+        try { n = world.fill(T.dim, a, b, id, 0, only, m.s); } catch (e) { return UI.toast(e.message, 'bad'); }
+        if (!n) return UI.toast('Nothing to change there', 'bad');
         built();
         after(`${verb} ${num(n)} blocks`);
       };
@@ -600,7 +602,7 @@
     // In 3D a click picks the same thing as on the flat map: the corners of a box, or where a building goes.
     const pick3 = (hit, button) => {
       if (!importing) return choose(hit.at, button);
-      if (!M.s) return UI.toast('Choose a building file first');
+      if (!M.s) return UI.toast('Choose a building file first', 'bad');
       M.at = middle(hit.at.map((n, i) => n + hit.face[i])); reveal(); UI.render();
     };
     // The 3D view turns to a building too big to be in the picture from where the camera is. In full screen you fly there yourself.
@@ -713,7 +715,7 @@
     };
     // Changes the block at p by hand.
     const byHand = (p, change) => {
-      try { if (!change()) { UI.toast('That spot is outside your saved world'); return false; } } catch (e) { UI.toast(e.message); return false; }
+      try { if (!change()) { UI.toast('That spot is outside your saved world', 'bad'); return false; } } catch (e) { UI.toast(e.message, 'bad'); return false; }
       return true;
     };
     // Puts the comment above the teleport block that was just changed. Empty takes it away.
@@ -729,14 +731,21 @@
     // A window at the side with the settings of one block. title and fields are asked again when "again" is called; save says whether it may close.
     const settings = (title, fields, save, back) => {
       const d = h('dialog', { className: 'b-gen' });
+      let said = '';
+      // Enter saves, as the button does. Leaving the box first keeps its number inside the world.
+      d.onkeydown = e => {
+        if (e.key !== 'Enter' || e.isComposing || e.target.localName !== 'input') return;
+        e.preventDefault(); e.target.blur(); d.querySelector('.primary').click();
+        if (d.open && !d.contains(document.activeElement)) e.target.focus();
+      };
       const again = () => {
         d.setAttribute('aria-label', title());
         d.replaceChildren(h('h2', {}, title()), ...fields(again).filter(Boolean),
           h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', onclick: () => {
-            if ([...d.querySelectorAll('input')].every(i => i.reportValidity()) && save()) d.close();
+            if ([...d.querySelectorAll('input')].every(i => i.reportValidity()) && save()) { said = title() + ' saved'; d.close(); }
           } }, 'Save'), h('button', { type: 'button', onclick: () => d.close() }, 'Cancel')));
       };
-      d.onclose = () => { tuning = null; d.remove(); after(); back(); };
+      d.onclose = () => { tuning = null; d.remove(); after(said); back(); };
       again(); document.body.append(d); d.showModal(); show3();
       return d;
     };
@@ -767,7 +776,7 @@
       }, () => {
         const text = gate.note.trim(), { saved } = gate, was = gate.fresh ? 1 : saved.tall, up = [gate.pos[0], gate.pos[1] + 1, gate.pos[2]];
         if (!gate.fresh && gate.tall === was && text === saved.note && gate.to.every((n, i) => n === saved.to[i])) return true;
-        if (gate.tall > was && (up[1] > 255 || blockThere(...up).id)) { UI.toast('There is no room above it for a second block'); return false; }
+        if (gate.tall > was && (up[1] > 255 || blockThere(...up).id)) { UI.toast('There is no room above it for a second block', 'bad'); return false; }
         if (!byHand(gate.pos, () => world.teleport(T.dim, gate.pos, gate.to, gate.tall))) return false;
         comment(gate.pos, gate.tall, text, was);
         M.tall = gate.tall;
@@ -776,7 +785,7 @@
     };
     // Holograms: was is the one there now, or null for a new one at pos.
     const setHologram = (was, now) => {
-      try { UI.holograms.set(T.dim, was, now); } catch (e) { UI.toast(e.message); return false; }
+      try { UI.holograms.set(T.dim, was, now); } catch (e) { UI.toast(e.message, 'bad'); return false; }
       pairs.push([null, S.session.lastEdit()]);
       return true;
     };
@@ -808,7 +817,7 @@
     const onName = (x, button, back) => {
       if (picking) return null;
       if (button === 2) { openHologram(x, null, back); return true; }
-      if (setHologram(x, null)) after();
+      if (setHologram(x, null)) after('Hologram removed');
       return false;
     };
     // Right click on a generator or a teleport block opens its settings, as a chest opens in the game. The marks follow them until they are saved.
@@ -821,7 +830,7 @@
       if (gen) { openGenerator(at, gen, back); return true; }
       if (id === 209) { const gate = gateAt(at); openTeleport({ ...gate, note: UI.gateTag.text(T.dim, gate.pos, gate.tall) }, back); return true; }
       if (M.mix[M.slot]?.holo) {
-        if (!UI.holograms.can(T.dim)) { UI.toast('Your save has no file for holograms in this world'); return false; }
+        if (!UI.holograms.can(T.dim)) { UI.toast('Your save has no file for holograms in this world', 'bad'); return false; }
         openHologram(null, [beside[0] + .5, beside[1], beside[2] + .5], back);
         return true;
       }
@@ -833,9 +842,9 @@
     const hit = (at, button) => {
       const place = button === 2, held = M.mix[M.slot], p = place ? at.at.map((n, i) => n + at.face[i]) : at.at;
       if (place && (!held?.id || held.holo)) return;
-      if (p[1] < 0 || p[1] > 255) return UI.toast('That is outside the world');
+      if (p[1] < 0 || p[1] > 255) return UI.toast('That is outside the world', 'bad');
       const two = place && PSE.placing.halves(held.id, held.data ?? 0, p, at.look, blockThere, id => PSE.mesh.opaque[id] === 1, at.spot);
-      if (two && (two[1].at[1] > 255 || blockThere(...two[1].at).id)) return UI.toast('There is no room for the other half');
+      if (two && (two[1].at[1] > 255 || blockThere(...two[1].at).id)) return UI.toast('There is no room for the other half', 'bad');
       // A teleport block goes as a whole, with its comment.
       const gate = !place && blockThere(...p).id === 209 && gateAt(p);
       if (!byHand(p, () => gate ? world.fill(T.dim, gate.pos, [p[0], gate.pos[1] + gate.tall - 1, p[2]], 0, 0) : place && held.gen ? world.spawner(T.dim, p, GN.fields(held.gen, p)) : two ? both(held.id, two, held.kind) : place && held.kind != null ? withKind(held, p, at) : world.fill(T.dim, p, place ? p : PSE.placing.other(p, blockThere) || p, place ? PSE.placing.hung(held.id, at.face) : 0, place ? PSE.placing.data(PSE.placing.hung(held.id, at.face), held.data ?? 0, at.face, at.look, at.high) : 0))) return;

@@ -51,5 +51,5 @@
   addEventListener('unhandledrejection', broke);
   // Editing happens on this computer, so losing the internet stops nothing.
   addEventListener('offline', () => { if (kind !== 'loading') show('offline', 'Connection lost', { actions: [['Keep editing']] }); });
-  addEventListener('online', () => { if (kind === 'offline') { close(); UI.toast('Back online'); } });
+  addEventListener('online', () => { if (kind === 'offline') { close(); UI.toast('Back online', 'ok'); } });
 })();

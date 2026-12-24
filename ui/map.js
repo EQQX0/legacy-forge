@@ -390,7 +390,7 @@
     kind.onchange = () => { L3.mode = kind.value; };
     const [lx, lz] = ['x', 'z'].map(k => h('input', { type: 'number', step: 1, value: L3[k], oninput: e => { L3[k] = e.target.value; } }));
     const locate = () => {
-      if (lx.value === '' || lz.value === '') return UI.toast('Type X and Z first');
+      if (lx.value === '' || lz.value === '') return UI.toast('Type X and Z first', 'bad');
       const size = kind.value === 'chunk' ? 16 : 1, [x, z] = [lx, lz].map(i => Math.round(+i.value) * size);
       M.found = { dim: d.id, x, z, size };
       Object.assign(v, { x: x + size / 2, z: z + size / 2, s: Math.max(v.s, size > 1 ? 6 : 14) });
@@ -488,7 +488,7 @@
         const height = num(spot[2] ?? (ground ? ground.y + 1 : L.SpawnY), 'Height');
         const addTag = () => {
           const text = words.value.trim();
-          if (!text) return UI.toast('Type the text for the hologram first');
+          if (!text) return UI.toast('Type the text for the hologram first', 'bad');
           const pos = [mid[0], +height.value, mid[1]];
           edit(`Added hologram "${text}" at ${pos.join(' ')}`, a => {
             const c = E.read(a.get(d.file));
