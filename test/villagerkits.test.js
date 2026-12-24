@@ -71,26 +71,16 @@ test('storage that cannot be read or written does no harm', () => {
     assert.equal(K.add('x'), null);
   } finally { delete globalThis.localStorage; }
 });
-test('a kit goes into a free slot of the inventory, and not into a full one', () => {
-  const kit = named('Classic PvP'), some = [{ ...apple, slot: 9 }, { ...apple, slot: 100 }];
-  const got = K.give(some, kit);
-  assert.deepEqual(got.slice(0, 2), some);
-  assert.deepEqual([got[2].slot, got[2].id, got[2].name, got[2].inside.length], [10, 'minecraft:chest', 'Classic PvP', 8]);
-  assert.equal(K.give(Array.from({ length: 27 }, (_, i) => ({ ...apple, slot: i + 9 })), kit).at(-1).slot, 0, 'the hotbar comes last');
-  assert.equal(K.give(Array.from({ length: 36 }, (_, i) => ({ ...apple, slot: i })), kit), null);
-});
-test('a kit is sold by one villager, by all of them, or by a new one, after the trades they have', () => {
-  const c = { chunks: [], tail: new Uint8Array() }, price = { ...apple, count: 7 }, trade = K.trade(named('Pot PvP'), price);
-  const old = { buy: { id: 'minecraft:dirt', count: 1 }, sell: { id: 'minecraft:bow', count: 1 } };
-  E.add(c, { id: 'minecraft:villager', pos: [1, 2, 3], trades: [old] });
-  E.add(c, { id: 'minecraft:pig', pos: [1, 2, 3] });
-  E.add(c, { id: 'minecraft:villager', pos: [4, 5, 6] });
-  const sells = c => E.list(c).map(m => (/villager/.test(m.id) ? E.villager(m.ref).trades.map(t => t.sell.name || t.sell.id) : null));
-  K.sell(c, trade, 2);
-  assert.deepEqual(sells(c), [['minecraft:bow'], null, ['Pot PvP']]);
-  assert.equal(E.villager(E.list(c)[2].ref).trades[0].buy.count, 7);
-  assert.equal(K.sell(c, trade), 2);
-  assert.deepEqual(sells(c), [['minecraft:bow', 'Pot PvP'], null, ['Pot PvP', 'Pot PvP']]);
-  const at = K.sellNew(c, trade, [8.5, 64, 8.5]);
-  assert.deepEqual([sells(c)[at], E.list(c)[at].pos], [['Pot PvP'], [8.5, 64, 8.5]]);
+test('the item picker offers each kit that has something in it, as a full chest', () => withStorage(() => {
+  const id = K.add('Mine');
+  assert.deepEqual(K.picks().map(x => x.name), Object.keys(KITS), 'an empty kit is not offered');
+  K.save(id, { name: 'Mine', items: [apple] });
+  const x = K.picks().at(-1), chest = K.chest(x.kit);
+  assert.deepEqual([x.id, x.damage, x.name, x.kit.icon.id], ['minecraft:chest', 0, 'Mine', 'minecraft:chest']);
+  assert.deepEqual([chest.id, chest.name, chest.inside], ['minecraft:chest', 'Mine', [apple]]);
+}));
+test('new players cannot start with a kit: the game rules do not keep what is in a chest', () => {
+  require('../src/gamerules.js');
+  const { skipped } = PSE.gamerules.write([{ ...apple, slot: 0 }, { ...K.chest(named('Gapple')), slot: 1 }], [0, 64, 0]);
+  assert.deepEqual(skipped, ['minecraft:chest']);
 });

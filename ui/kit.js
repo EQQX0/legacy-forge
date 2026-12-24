@@ -255,7 +255,7 @@
     const pot = h('div', { className: 'lines' });
     const what = h('button', { type: 'button', className: 'b-pick', 'aria-haspopup': 'dialog', onclick: async () => {
       const { picked } = await UI.chooseItem('Item', { ...it, id: id.value, damage: +damage.value });
-      if (picked && (picked.id !== 'minecraft:' + key() || !PSE.variants.of(picked.id)?.max && !/filled_map$/.test(picked.id))) { id.value = picked.id; changed(); damage.value = picked.damage; it.brew = picked.brew || ''; it.mob = picked.mob || ''; it.spawns = picked.spawns || ''; showWhat(); }
+      if (picked && (picked.id !== 'minecraft:' + key() || !PSE.variants.of(picked.id)?.max && !/filled_map$/.test(picked.id))) { id.value = picked.id; changed(); damage.value = picked.damage; it.brew = picked.brew || ''; it.mob = picked.mob || ''; it.spawns = picked.spawns || ''; if (picked.kit) { it.inside = UI.plainItem(picked).inside; name.value = picked.name; syncInside(); } showWhat(); }
       what.focus();
     } });
     // The item with the effects as they are typed in now, and the color those give it.

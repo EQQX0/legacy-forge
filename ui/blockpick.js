@@ -217,21 +217,22 @@
   };
 
   // --- Items ---
-  const L = PSE.itemList, V = PSE.variants, itemKey = x => x.id + ':' + x.damage + ':' + (x.brew || x.mob || x.spawns || ''), small = id => String(id).replace('minecraft:', '');
+  const L = PSE.itemList, V = PSE.variants, K = PSE.villagerkits, itemKey = x => x.id + ':' + x.damage + ':' + (x.brew || x.mob || x.spawns || x.kit?.id || ''), small = id => String(id).replace('minecraft:', '');
   let itemTab = 0;
   // The tabs of the game's menu, for blocks and for items.
   const groups = () => L.TABS.map(([text, id]) => ({ text, icon: () => UI.icon(id, 0, { brew: 'water' }) }));
-  const itemIcon = x => UI.icon(x.id, x.damage, x);
+  const itemIcon = x => (x.kit ? UI.icon(x.kit.icon.id, x.kit.icon.damage) : UI.icon(x.id, x.damage, x));
   UI.itemName = (id, damage = 0, of = null) => L.find(id, V.of(id)?.max ? 0 : damage, of)?.name || UI.short(id);
   // Resolves to { picked, amount }: picked is one { id, damage, name }, a list of them with many, or null.
   UI.chooseItem = (label, now, { many = null, amount = null, tab = null } = {}) => {
-    const all = L.all(), current = now?.id ? L.find(now.id, V.of(now.id)?.max ? 0 : now.damage, now) : null;
+    // Head, chest, legs and feet open on a tab of their own, and have no use for a chest with a kit.
+    const kits = tab == null ? K.picks().map(x => ({ ...x, tab: L.OTHER })) : [], all = [...kits, ...L.all()], current = now?.id ? L.find(now.id, V.of(now.id)?.max ? 0 : now.damage, now) : null;
     for (const x of all) x.say ||= small(x.id).replace(/_/g, ' ');
-    return UI.slotWindow({ label, tabs: groups(), icon: itemIcon, tip: (el, x) => UI.itemTip(el, () => UI.plainItem(x)), tabOf: x => x.tab, all, current,
+    return UI.slotWindow({ label, tabs: groups(), icon: itemIcon, tip: (el, x) => UI.itemTip(el, () => UI.plainItem(x)), tabOf: x => x.tab, all, current, parts: t => (t === L.OTHER && kits.length ? [['Loadouts', x => x.kit], ['Other', x => !x.kit]] : null),
       at: current?.tab ?? tab ?? itemTab, key: itemKey, opened: t => { if (tab == null) itemTab = t; } }, many, amount);
   };
   // An item with nothing special about it. Tools and armor come one to a slot.
-  UI.plainItem = (x, count = 1) => ({ id: x.id, damage: x.damage, count: V.of(x.id)?.max ? 1 : count, name: '', lore: [], ench: [], unbreakable: false, potion: [], attrs: [], inside: [], ...(x.brew && { brew: x.brew }), ...(x.mob && { mob: x.mob }), ...(x.spawns && { spawns: x.spawns }) });
+  UI.plainItem = (x, count = 1) => (x.kit ? { ...K.chest(x.kit), count } : { id: x.id, damage: x.damage, count: V.of(x.id)?.max ? 1 : count, name: '', lore: [], ench: [], unbreakable: false, potion: [], attrs: [], inside: [], ...(x.brew && { brew: x.brew }), ...(x.mob && { mob: x.mob }), ...(x.spawns && { spawns: x.spawns }) });
   // These mean little until more is said about them, so their own window opens next.
   UI.needsMore = x => /^(minecraft:)?(filled_map|enchanted_book)$/.test(x.id) || (V.isPotion(x.id) && !x.brew);
 })();

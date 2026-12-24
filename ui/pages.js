@@ -493,5 +493,5 @@
 
   UI.pages = { players: ['Players', players], loot: ['Spawn loot', loot], maps: ['Map pictures', maps], world: ['World', world], export: [null, exportPage] };
   UI.download = download;
-  UI.kit2 = { edit, label, playerFiles, who };
+  UI.kit2 = { edit, label, playerFiles };
 })();

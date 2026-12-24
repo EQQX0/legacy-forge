@@ -90,7 +90,8 @@
     const skipped = [], give = [];
     for (const it of items) {
       const short = String(it.id).replace('minecraft:', ''), id = /^\d+$/.test(short) ? +short : ids.get(short);
-      if (id == null) { skipped.push(it.id); continue; }
+      // The rules have no place for what is inside a chest, so it would arrive empty.
+      if (id == null || it.inside?.length) { skipped.push(it.id); continue; }
       const params = { itemId: id, quantity: it.count || 1, auxValue: it.damage || 0, dataTag: 0, ...(it.slot >= 0 && it.slot < 36 ? { slot: it.slot } : {}) };
       give.push(rule('AddItem', params, (it.ench || []).map(e => rule('AddEnchantment', { enchantmentId: e.id, enchantmentLevel: e.lvl }))));
     }
