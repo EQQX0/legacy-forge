@@ -31,7 +31,7 @@
       const zip = new Uint8Array(await files[0].arrayBuffer());
       const world = await openZip(zip);
       kept = null; lost = false;
-      UI.keep.clear().then(() => UI.keep.set('zip', zip)).catch(noKeep);
+      UI.keep.open(zip).catch(noKeep);
       if (backupOnOpen) UI.download(zip, files[0].name);
       UI.screen.close('loading');
       UI.toast((world ? 'Save opened with your real map.' : 'Save opened. No map: that zip has no .1 files.') + (backupOnOpen ? ' A backup of your zip was downloaded.' : ''));
@@ -50,25 +50,28 @@
     if (now === kept) return;
     keeping = true;
     try {
-      await UI.keep.set('work', { session: await S.session.dump(), blocks: S.blocks?.world.dump(), worldName: S.worldName, loot: UI.loot().get() });
+      // All of it is taken at once: another world may be opened while the save is being packed.
+      const id = UI.keep.id(), rest = { blocks: S.blocks?.world.dump(), worldName: S.worldName, loot: UI.loot().get() };
+      await UI.keep.work(id, { session: await S.session.dump(), ...rest });
       kept = now;
     } catch { noKeep(); }
     keeping = false;
   }
   setInterval(keepWork, 700);
   async function resume() {
-    let zip, saved;
-    try { [zip, saved] = [await UI.keep.get('zip'), await UI.keep.get('work')]; } catch { return; }
+    let zip, saved, old;
+    try { ({ zip, work: saved, old } = await UI.keep.start() || {}); } catch { return; }
     if (!zip || S.session) return;
     try {
       UI.screen('loading', 'Loading world');
       await UI.screen.painted();
+      if (old && saved && !await PSE.save.belongs((await PSE.zip.openSave(zip)).main.bytes, saved.session)) saved = undefined;
       await openZip(zip, saved);
       UI.screen.close('loading');
       UI.toast('Your world is back where you left it.');
     } catch {
       UI.screen.close('loading');
-      UI.keep.clear().catch(() => {});
+      UI.keep.close().catch(() => {});
     }
   }
   document.getElementById('close').onclick = async () => {
@@ -77,7 +80,7 @@
     lost = true;
     UI.drop3d();
     S.session = null; S.blocks = null; S.sfo = []; S.thumb = null; S.worldName = null; kept = null;
-    await UI.keep.clear().catch(() => {});
+    await UI.keep.close().catch(() => {});
     lost = false;
     history.replaceState(null, '', location.pathname);
     UI.render();

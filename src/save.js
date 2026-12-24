@@ -66,5 +66,10 @@
       dump: async () => ({ now: await archive.pack(), history }),
     };
   }
-  PSE.save = { open, resume: open };
+  // Whether kept work was made on this save: a world keeps its seed.
+  async function belongs(bytes, saved) {
+    const seed = async b => PSE.world.readLevel((await PSE.archive.open(b)).get('level.dat')).RandomSeed;
+    return await seed(bytes) === await seed(saved.now);
+  }
+  PSE.save = { open, resume: open, belongs };
 })();
