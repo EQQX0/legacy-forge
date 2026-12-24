@@ -2,7 +2,8 @@
 (() => {
   const PSE = (globalThis.PSE ||= {});
   // Each file starts with its unpacked size. A zero byte is a run of zeros: the next byte is the length, or 0 and then a 16-bit length minus 256.
-  function unpack(s) {
+  // lax: a file that ends too soon is taken as far as it goes, for a world that was opened before that was refused.
+  function unpack(s, lax) {
     const size = s.length < 4 ? 0 : new DataView(s.buffer, s.byteOffset, 4).getUint32(0, true);
     // Far more than any real one unpacks to.
     if (size > 1 << 28) throw new Error('A block file in that save is damaged.');
@@ -16,7 +17,7 @@
       p += n;
     }
     // It ends before it is full: part of the file is missing.
-    if (p < size) throw new Error('A block file in that save is damaged.');
+    if (p < size && !lax) throw new Error('A block file in that save is damaged.');
     return o;
   }
   function pack(b) {
@@ -496,7 +497,7 @@
     for (const f of files) {
       const dim = dimOf(f.name);
       if (dim === undefined) continue;
-      const bytes = unpack(f.bytes), d = new DataView(bytes.buffer), region = { name: f.name, size: f.bytes.length, from: f.bytes, bytes, chunks: [] };
+      const bytes = unpack(f.bytes, opts.trusted), d = new DataView(bytes.buffer), region = { name: f.name, size: f.bytes.length, from: f.bytes, bytes, chunks: [] };
       regions.push(region);
       const jobs = [];
       for (let e = 0; e < 1024 && e * 4 + 4 <= bytes.length; e++) {
@@ -1018,7 +1019,7 @@
           ['x', 'y', 'z'].forEach((n, i) => { c.v[n] = PSE.nbt.I(p[i]); });
           // Files from before this went along have the old place in them. A generator then drops on top of itself.
           const from = c.v.SpawnData?.v?.Pos?.v;
-          if (from?.every((n, i) => Math.abs(n.v - [t.v.x.v, t.v.y.v, t.v.z.v][i]) <= 24)) PSE.nbt.spotMoved(c.v, origin);
+          if (from?.every((n, i) => { const d = n.v - [t.v.x.v, t.v.y.v, t.v.z.v][i]; return i === 1 ? d >= -9 && d <= 17 : Math.abs(d) <= 9; })) PSE.nbt.spotMoved(c.v, origin);
           else if (from && c.v.SpawnData.v.NoAI?.v) delete c.v.SpawnData.v.Pos;
           if (!incoming.has(k)) incoming.set(k, []);
           incoming.get(k).push(c);

@@ -265,6 +265,7 @@ PSE.lang.put('de_de', {
   'buildings.builds_added.other': '%s Bauwerke hinzugefügt',
   'buildings.move_canceled': 'Verschieben abgebrochen',
   'buildings.build_deleted': 'Bauwerk gelöscht',
+  'buildings.changing_the_blocks': 'Blöcke werden geändert',
 
   'color.black': 'Schwarz',
   'color.dark_blue': 'Dunkelblau',
@@ -353,6 +354,8 @@ PSE.lang.put('de_de', {
   'convert.ps4_game': 'PS4-Spiel',
   'convert.choose_or_drop_ps4_save': 'PS4-Spielstand wählen oder hierher ziehen',
   'convert.ps4_save': 'PS4-Spielstand: %s (%s)',
+  'convert.sum_bare.one': 'Die Truhen und Schilder von %s Chunk konnten nicht gelesen werden.',
+  'convert.sum_bare.other': 'Die Truhen und Schilder von %s Chunks konnten nicht gelesen werden.',
 
   'generate.which_chunks_the_world_has_seen': 'Welche Chunks die Welt hat, von oben gesehen',
   'generate.existing': 'Vorhanden',
@@ -852,6 +855,7 @@ PSE.lang.put('de_de', {
   'pages.send_more_files': 'Führe /encrypt mit beiden Optionen auf False aus und schick ihm den Spielstand, den du gerade bekommen hast. Wenn er nach Ersatzdateien fragt, leg alles aus dem Ordner „new .1 save/%s“ in einen Google-Drive-Ordner und schick ihm den Link des Ordners. Benutze den Spielstand, den er zurückgibt.',
   'pages.there_are_no_players_in_this_2': 'In diesem Spielstand gibt es keine Spieler',
   'pages.inventory': 'Inventar',
+  'pages.host_right_name': 'Der Host hat jetzt den richtigen Namen',
 
   'said.that_save_has_no_world_in_it': 'In diesem Spielstand ist keine Welt.',
   'said.that_is_only_half_of_a_ps4': 'Das ist nur die Hälfte eines PS4-Spielstands. Nimm die ganze Decrypted-Saves-Zip.',
@@ -1050,6 +1054,10 @@ PSE.lang.put('de_de', {
   'tour.click_full_screen': 'Klick auf „Vollbild“.',
   'tour.place_a_hologram': 'Hologramm platzieren',
   'tour.press_esc_to_leave_full_screen': 'Drücke Esc, um das Vollbild zu verlassen.',
+  'tour.wheel_for_teleport': 'Dreh das Mausrad bis dorthin und dann Rechtsklick auf den Boden. Gib ein, wohin er Spieler schickt, und speichere.',
+  'tour.wheel_for_hologram': 'Dreh das Mausrad bis dorthin und dann Rechtsklick auf eine andere Stelle. Gib einen Text ein und speichere.',
+  'tour.choose_teleport': 'Klick auf den Block. Wähle im letzten Tab „Teleportblock“, dann „Fertig“.',
+  'tour.choose_hologram': 'Klick auf den Block. Wähle im letzten Tab „Hologramm“, dann „Fertig“.',
 
   'villager.nothing': 'nichts',
   'villager.amount_of': '%s: Anzahl',

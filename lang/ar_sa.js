@@ -345,6 +345,7 @@ PSE.lang.put('ar_sa', {
   'buildings.builds_added.other': 'تمت إضافة %s مبنى',
   'buildings.move_canceled': 'تم إلغاء النقل',
   'buildings.build_deleted': 'تم حذف المبنى',
+  'buildings.changing_the_blocks': 'جارِ تغيير الكتل',
 
   'color.black': 'أسود',
   'color.dark_blue': 'أزرق داكن',
@@ -465,6 +466,12 @@ PSE.lang.put('ar_sa', {
   'convert.ps4_game': 'لعبة PS4',
   'convert.choose_or_drop_ps4_save': 'اختر ملف حفظ PS4 أو أفلته',
   'convert.ps4_save': 'ملف حفظ PS4: %s (%s)',
+  'convert.sum_bare.one': 'تعذّرت قراءة صناديق ولافتات قطعة واحدة.',
+  'convert.sum_bare.zero': 'تعذّرت قراءة صناديق ولافتات %s قطعة.',
+  'convert.sum_bare.two': 'تعذّرت قراءة صناديق ولافتات قطعتين.',
+  'convert.sum_bare.few': 'تعذّرت قراءة صناديق ولافتات %s قطع.',
+  'convert.sum_bare.many': 'تعذّرت قراءة صناديق ولافتات %s قطعة.',
+  'convert.sum_bare.other': 'تعذّرت قراءة صناديق ولافتات %s قطعة.',
 
   'generate.which_chunks_the_world_has_seen': 'القطع الموجودة في العالم، من الأعلى',
   'generate.existing': 'موجودة',
@@ -1076,6 +1083,7 @@ PSE.lang.put('ar_sa', {
   'pages.send_more_files': 'شغّل /encrypt مع ضبط الخيارين على False وأرسل إليه ملف الحفظ الذي حصلت عليه للتو. عندما يطلب ملفات الاستبدال، ضع كل ما في المجلد «new .1 save/%s» في مجلد على Google Drive وأرسل إليه رابط المجلد. استخدم ملف الحفظ الذي يعيده إليك.',
   'pages.there_are_no_players_in_this_2': 'لا يوجد لاعبون في ملف الحفظ هذا',
   'pages.inventory': 'الحقيبة',
+  'pages.host_right_name': 'أصبح للمضيف الاسم الصحيح الآن',
 
   'said.that_save_has_no_world_in_it': 'لا يوجد عالم في ملف الحفظ هذا.',
   'said.that_is_only_half_of_a_ps4': 'هذا نصف ملف حفظ PS4 فقط. استخدم ملف Decrypted-Saves كاملًا.',
@@ -1274,6 +1282,10 @@ PSE.lang.put('ar_sa', {
   'tour.click_full_screen': 'انقر على «ملء الشاشة».',
   'tour.place_a_hologram': 'ضع هولوغرامًا',
   'tour.press_esc_to_leave_full_screen': 'اضغط Esc لمغادرة ملء الشاشة.',
+  'tour.wheel_for_teleport': 'أدر عجلة الفأرة حتى تصل إليها، ثم انقر بالزر الأيمن على الأرض. اكتب المكان الذي تنقل اللاعبين إليه واحفظ.',
+  'tour.wheel_for_hologram': 'أدر عجلة الفأرة حتى تصل إليه، ثم انقر بالزر الأيمن على مكان آخر. اكتب نصًا واحفظ.',
+  'tour.choose_teleport': 'انقر على الكتلة. في آخر علامة تبويب اختر «كتلة انتقال»، ثم «تم».',
+  'tour.choose_hologram': 'انقر على الكتلة. في آخر علامة تبويب اختر «هولوغرام»، ثم «تم».',
 
   'villager.nothing': 'لا شيء',
   'villager.amount_of': '%s: الكمية',

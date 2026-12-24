@@ -21,7 +21,7 @@
     if (!say || !t?.v) return;
     const lines = ['Text1', 'Text2', 'Text3', 'Text4'].filter(k => t.v[k]?.t === 8), plain = x => N.Str(x === 'null' ? '' : say(x));
     // All of them are code there, also the empty ones, so words that only look like it stay.
-    if (lines.length && lines.every(k => code(t.v[k].v))) for (const k of lines) t.v[k] = N.Str(plain(t.v[k].v).v.slice(0, 15));
+    if (lines.length && lines.every(k => code(t.v[k].v))) for (const k of lines) t.v[k] = N.Str(PSE.javachunk.cutOff(plain(t.v[k].v).v, 15));
     for (const i of t.v.Items?.v || []) {
       const tag = i.v?.tag?.v, pages = tag?.pages?.v;
       if (tag?.title && pages?.length && pages.every(p => p.t === 8 && code(p.v))) tag.pages.v = pages.map(p => plain(p.v));
@@ -39,7 +39,7 @@
     // A chest or sign that does not say where it is cannot be put anywhere.
     const tiles = (tag.TileEntities?.v || []).filter(t => ['x', 'y', 'z'].every(k => Number.isInteger(t.v?.[k]?.v)));
     for (const t of tiles) if (OLD[t.v.id?.v]) t.v.id = N.Str('minecraft:' + OLD[t.v.id.v]);
-    for (const t of tiles) worded(t);
+    if (!tag[OWN]) for (const t of tiles) worded(t);
     const bits = tag[WET]?.v;
     if (!bits || bits.length !== Math.ceil(n / 8)) return { w, h, l, blocks, data, tiles };
     const wet = new Uint8Array(n);
@@ -48,10 +48,12 @@
   }
   // The blocks that stand in water, a bit each. The format has no place for it, so it goes under a name other programs pass over.
   const WET = 'LegacyForgeWater';
+  // Marks a file made here: its texts are words already.
+  const OWN = 'LegacyForge';
   function write(s) {
     const v = { Width: N.S(s.w), Height: N.S(s.h), Length: N.S(s.l), Materials: N.Str('Alpha'),
       Blocks: { t: 7, v: new Uint8Array(s.blocks) }, Data: { t: 7, v: s.data },
-      Entities: N.List(10, []), TileEntities: N.List(10, s.tiles) };
+      Entities: N.List(10, []), TileEntities: N.List(10, s.tiles), [OWN]: N.B(1) };
     if (s.blocks.some(b => b > 255)) {
       const add = new Uint8Array(Math.ceil(s.blocks.length / 2));
       s.blocks.forEach((b, i) => { add[i >> 1] |= (b >> 8) << (i & 1 ? 0 : 4); });

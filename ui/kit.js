@@ -542,7 +542,7 @@
     const cell = (slot, hint) => {
       const it = items.find(i => i.slot === slot);
       const wear = it && PSE.variants.wear(it);
-      const label = it ? (UI.plain(it.name) || UI.itemName(it.id, it.damage, it)) + (it.count > 1 ? ', ' + it.count : '') + (wear ? UI.t('gui.comma') + UI.t('kit.uses_left', wear.left, wear.max) : '') : hint ? UI.t('kit.empty_place', hint) : UI.t('kit.empty_slot', slot + 1);
+      const label = it ? (PSE.lang.own(UI.plain(it.name) || '') || UI.itemName(it.id, it.damage, it)) + (it.count > 1 ? ', ' + it.count : '') + (wear ? UI.t('gui.comma') + UI.t('kit.uses_left', wear.left, wear.max) : '') : hint ? UI.t('kit.empty_place', hint) : UI.t('kit.empty_slot', slot + 1);
       const b = h('button', { type: 'button', className: 'slot' + (it?.ench?.length ? ' ench' : ''), title: it ? '' : label, 'aria-label': label, ...(!it && !hint && { 'data-empty': '' }),
         onclick: async () => {
           hideTip();

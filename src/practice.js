@@ -44,7 +44,7 @@
   function player() {
     const N = PSE.nbt, floats = (t, l) => N.List(t, l.map(t === 6 ? N.D : N.F));
     const bare = N.write('', N.C({
-      UUID: N.Str(NAME), Pos: floats(6, [SPAWN[0] + .5, SPAWN[1], SPAWN[2] + .5]), Motion: floats(6, [0, 0, 0]), Rotation: floats(5, [180, 0]), Dimension: N.I(0),
+      UUID: N.Str(called()), Pos: floats(6, [SPAWN[0] + .5, SPAWN[1], SPAWN[2] + .5]), Motion: floats(6, [0, 0, 0]), Rotation: floats(5, [180, 0]), Dimension: N.I(0),
       Health: N.F(20), foodLevel: N.I(20), foodSaturationLevel: N.F(5), XpLevel: N.I(0), XpP: N.F(0), XpTotal: N.I(0), DataVersion: N.I(1024), GamePrivileges: N.I(0),
       Inventory: N.List(10, []), EnderItems: N.List(10, []),
     }));
@@ -56,12 +56,14 @@
     return N.write('', N.C({ data: N.C({ unlimitedTracking: N.B(0), scale: N.B(3), dimension: N.B(0), xCenter: N.I(0), zCenter: N.I(0), trackingPosition: N.B(1), width: N.S(128), colors, height: N.S(128), locked: N.B(0), lockIndex: N.S(0) }) }));
   }
   // The world as the zip the bot would send: a GAMEDATA and its block files.
+  // The player's name, in the language of the page.
+  const called = () => PSE.lang?.name(NAME) ?? NAME;
   async function zip() {
     const J = PSE.javaconvert, stored = [], W = PSE.world;
     for (const c of chunks()) stored.push({ x: c.x, z: c.z, time: 0, bytes: await J.stored(c.raw) });
     const files = new Map([
       ['level.dat', PSE.anyworld.level({ name: 'Practice world', spawn: SPAWN, play: { mode: 1, day: 6000 } })],
-      ['P_0_0_' + NAME + '.dat', player()], ['data/map_0.dat', map()], [W.MAP_TABLE, W.mapTable([0])],
+      ['P_0_0_' + called() + '.dat', player()], ['data/map_0.dat', map()], [W.MAP_TABLE, W.mapTable([0])],
       ...Object.values(PSE.wallmaps.ENTITIES).map(n => [n, new Uint8Array(4)]),
     ]);
     const main = await PSE.consolewrite.wrapped(PSE.consolewrite.table([...files], false, 11), false);

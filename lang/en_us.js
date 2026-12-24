@@ -265,6 +265,7 @@ PSE.lang.put('en_us', {
   'buildings.builds_added.other': 'Added %s builds',
   'buildings.move_canceled': 'Move canceled',
   'buildings.build_deleted': 'Build deleted',
+  'buildings.changing_the_blocks': 'Changing the blocks',
 
   'color.black': 'Black',
   'color.dark_blue': 'Dark blue',
@@ -353,6 +354,8 @@ PSE.lang.put('en_us', {
   'convert.ps4_game': 'PS4 game',
   'convert.choose_or_drop_ps4_save': 'Choose or drop PS4 save',
   'convert.ps4_save': 'PS4 save: %s (%s)',
+  'convert.sum_bare.one': 'The chests and signs of %s chunk could not be read.',
+  'convert.sum_bare.other': 'The chests and signs of %s chunks could not be read.',
 
   'generate.which_chunks_the_world_has_seen': 'Which chunks the world has, seen from above',
   'generate.existing': 'Existing',
@@ -852,6 +855,7 @@ PSE.lang.put('en_us', {
   'pages.send_more_files': 'Run /encrypt with both options False and send it the save you just got. When it asks for replacement files, put everything from the folder "new .1 save/%s" in a Google Drive folder and send it the folder\'s link. Use the save it gives back.',
   'pages.there_are_no_players_in_this_2': 'There are no players in this save',
   'pages.inventory': 'Inventory',
+  'pages.host_right_name': 'The host has the right name now',
 
   'said.that_save_has_no_world_in_it': 'That save has no world in it.',
   'said.that_is_only_half_of_a_ps4': 'That is only half of a PS4 save. Use the whole Decrypted-Saves zip.',
@@ -1050,6 +1054,10 @@ PSE.lang.put('en_us', {
   'tour.click_full_screen': 'Click Full screen.',
   'tour.place_a_hologram': 'Place a hologram',
   'tour.press_esc_to_leave_full_screen': 'Press Esc to leave full screen.',
+  'tour.wheel_for_teleport': 'Turn the mouse wheel to it, then right click the ground. Type where it sends players and save.',
+  'tour.wheel_for_hologram': 'Turn the mouse wheel to it, then right click another spot. Type a text and save.',
+  'tour.choose_teleport': 'Click the block. In the last tab choose Teleport block, then Done.',
+  'tour.choose_hologram': 'Click the block. In the last tab choose Hologram, then Done.',
 
   'villager.nothing': 'nothing',
   'villager.amount_of': '%s: amount',

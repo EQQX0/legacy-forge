@@ -344,7 +344,7 @@
     const bigger = files => {
       if (!tooBig(1, w.size(files))) return null;
       const one = sfo.find(f => f.slot === '1')?.bytes, name = S.worldName ?? was ?? W.readLevel(s.archive.get('level.dat')).LevelName;
-      return PSE.ps4save.bigger(S.half, one && renamed ? PSE.sfo.rename(one, S.worldName) : one, w.files(files), name);
+      return PSE.ps4save.bigger(S.half, one && renamed ? PSE.sfo.rename(one, S.worldName) : one, [...w.files(files), ...S.half?.odd || []], name);
     };
     const ways = h('ol', { className: 'steps' });
     let grown = null;
@@ -446,7 +446,7 @@
     };
     const fill = () => {
       const steps = [];
-      if (zero || !one) part(steps, 0, [ch.length || !zero ? 'GAMEDATA' : null, picture ? 'THUMB' : null, renamed ? 'param.sfo' : null].filter(Boolean));
+      if (zero || !one) part(steps, 0, [half || !zero ? 'GAMEDATA' : null, picture ? 'THUMB' : null, renamed ? 'param.sfo' : null].filter(Boolean));
       if (one) part(steps, 1, [blocks ? UI.t('pages.the_gamedata_files') : null, renamed ? 'param.sfo' : null].filter(Boolean));
       ways.replaceChildren(h('li', {}, UI.t('pages.unzip_my_edited_save_zip_on')), ...steps,
         h('li', {}, zero && one ? UI.t('pages.put_both_new_saves_the_bot') : UI.t('pages.put_the_new_save_the_bot')),
@@ -456,9 +456,9 @@
     const placed = S.blocks?.world.edits() || 0, all = ch.length + placed;
     return h('div', {},
       h('h1', {}, UI.t('gui.export')),
-      h('h2', {}, all ? UI.t('pages.your_changes', all) : blocks || renamed ? UI.t('pages.no_player_or_map_changes') : UI.t('pages.no_changes_yet')),
+      h('h2', {}, all ? UI.t('pages.your_changes', all) : s.repairs().length ? UI.t('pages.host_right_name') : blocks || renamed ? UI.t('pages.no_player_or_map_changes') : UI.t('pages.no_changes_yet')),
       placed ? h('p', {}, UI.t('pages.block_changes', placed)) : '',
-      ch.length ? changeList(ch) : placed ? '' : h('p', { className: 'dim' }, blocks ? UI.t('pages.you_changed_blocks_they_are_in') : renamed ? UI.t('pages.you_renamed_your_world_that_is') : UI.t('pages.edit_something_and_it_shows_up')),
+      ch.length ? changeList(ch) : placed || s.repairs().length ? '' : h('p', { className: 'dim' }, blocks ? UI.t('pages.you_changed_blocks_they_are_in') : renamed ? UI.t('pages.you_renamed_your_world_that_is') : UI.t('pages.edit_something_and_it_shows_up')),
       rename,
       h('p', {}),
       heavy,

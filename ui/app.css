@@ -594,6 +594,7 @@ body.alone .brand span{display:inline}
 .tour-ring{position:fixed;z-index:7;pointer-events:none;outline:4px solid #ffe14d;box-shadow:0 0 0 200vmax #0007;transition:left .15s,top .15s,width .15s,height .15s}
 .tour{position:fixed;z-index:8;width:min(340px,calc(100vw - 28px));box-sizing:border-box;padding:12px 16px 16px;background:#212121;color:#fff;border:2px solid #000;box-shadow:inset 0 0 0 2px #555}
 .tour.full{left:14px;top:14px}
+.w3-stage:not(.aiming) .tour.full{left:320px}
 .tour.done{box-shadow:inset 0 0 0 2px var(--green-hi)}
 .tour h2{margin:0 0 4px;font-size:20px;color:#ffe14d}
 .tour.done h2{color:#8fe07a}

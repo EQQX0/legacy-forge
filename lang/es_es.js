@@ -265,6 +265,7 @@ PSE.lang.put('es_es', {
   'buildings.builds_added.other': '%s construcciones añadidas',
   'buildings.move_canceled': 'Movimiento cancelado',
   'buildings.build_deleted': 'Construcción eliminada',
+  'buildings.changing_the_blocks': 'Cambiando los bloques',
 
   'color.black': 'Negro',
   'color.dark_blue': 'Azul oscuro',
@@ -353,6 +354,8 @@ PSE.lang.put('es_es', {
   'convert.ps4_game': 'Juego de PS4',
   'convert.choose_or_drop_ps4_save': 'Elegir o soltar partida de PS4',
   'convert.ps4_save': 'Partida de PS4: %s (%s)',
+  'convert.sum_bare.one': 'No se han podido leer los cofres y carteles de %s chunk.',
+  'convert.sum_bare.other': 'No se han podido leer los cofres y carteles de %s chunks.',
 
   'generate.which_chunks_the_world_has_seen': 'Qué chunks tiene el mundo, vistos desde arriba',
   'generate.existing': 'Existentes',
@@ -852,6 +855,7 @@ PSE.lang.put('es_es', {
   'pages.send_more_files': 'Ejecuta /encrypt con las dos opciones en False y envíale la partida que acabas de recibir. Cuando pida los archivos de reemplazo, pon todo lo que hay en la carpeta «new .1 save/%s» en una carpeta de Google Drive y envíale el enlace de la carpeta. Usa la partida que te devuelve.',
   'pages.there_are_no_players_in_this_2': 'No hay jugadores en esta partida',
   'pages.inventory': 'Inventario',
+  'pages.host_right_name': 'El anfitrión ya tiene el nombre correcto',
 
   'said.that_save_has_no_world_in_it': 'Esa partida no contiene ningún mundo.',
   'said.that_is_only_half_of_a_ps4': 'Eso es solo la mitad de una partida de PS4. Usa el zip Decrypted-Saves entero.',
@@ -1050,6 +1054,10 @@ PSE.lang.put('es_es', {
   'tour.click_full_screen': 'Haz clic en Pantalla completa.',
   'tour.place_a_hologram': 'Coloca un holograma',
   'tour.press_esc_to_leave_full_screen': 'Pulsa Esc para salir de la pantalla completa.',
+  'tour.wheel_for_teleport': 'Gira la rueda del ratón hasta él y luego haz clic derecho en el suelo. Escribe adónde envía a los jugadores y guarda.',
+  'tour.wheel_for_hologram': 'Gira la rueda del ratón hasta él y luego haz clic derecho en otro lugar. Escribe un texto y guarda.',
+  'tour.choose_teleport': 'Haz clic en el bloque. En la última pestaña elige Bloque de teletransporte y luego Hecho.',
+  'tour.choose_hologram': 'Haz clic en el bloque. En la última pestaña elige Holograma y luego Hecho.',
 
   'villager.nothing': 'nada',
   'villager.amount_of': '%s: cantidad',

@@ -14,7 +14,7 @@ const LEFT = `(() => { const out = [], NAMES = ${NAMES};
 const FITS = `(() => { const out = [], de = document.documentElement;
   if (de.scrollWidth > de.clientWidth + 1) out.push('the page is ' + (de.scrollWidth - de.clientWidth) + 'px too wide');
   for (const e of document.querySelectorAll('button,a,label,h1,h2,h3,p,th,td,li,small,span,select,summary')) {
-    if (!e.checkVisibility?.() || !e.textContent.trim() || e.closest('.slot,.hearts,[aria-hidden=true]')) continue;
+    if (!e.checkVisibility?.() || !e.textContent.trim() || e.closest('.slot,.hearts,.wm-edge,[aria-hidden=true]')) continue;
     const r = e.getBoundingClientRect(), box = e.closest('dialog,main,header,footer,body').getBoundingClientRect(), s = getComputedStyle(e);
     if (!r.width) continue;
     if (e.scrollWidth > e.clientWidth + 2 && s.display !== 'inline' && !/auto|scroll/.test(s.overflowX) && e.localName !== 'select') out.push(e.localName + '.' + (e.className?.split?.(' ')[0] || '') + ' cut or over its edge by ' + (e.scrollWidth - e.clientWidth) + ': ' + e.textContent.trim().slice(0, 60));

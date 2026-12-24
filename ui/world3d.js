@@ -1041,7 +1041,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       if (cam.fly && tools && (e.code === 'KeyR' || e.code === 'KeyF') && !e.metaKey && !e.altKey) { e.preventDefault(); const at = !e.repeat && locked() && aim(null); if (at) { settle(); act(() => live.edit.pick(at, e.code === 'KeyR' ? 0 : 2)); } return; }
       if (cam.fly && tools && /^Digit[1-9]$/.test(e.code) && !e.metaKey && !e.altKey) { e.preventDefault(); live.edit.hold?.(e.code[5] - 1); return bar(); }
       if (cam.fly && !tools && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); faster(e.key === 'ArrowUp' ? 1 : -1); return; }
-      if (e.key === 'Escape' && full()) { leave(); return; }
+      if (e.key === 'Escape' && full()) { if (live.edit?.escape?.(regrab)) { e.preventDefault(); resume = true; document.exitPointerLock(); return; } leave(); return; }
       if (cam.fly && tools && /^Control/.test(e.code)) { ctrl = true; return; }
       if (cam.fly && FLY_KEYS.includes(e.code) && (tools || !e.ctrlKey) && !e.metaKey) {
         e.preventDefault(); keys.add(e.code);

@@ -265,6 +265,7 @@ PSE.lang.put('fr_fr', {
   'buildings.builds_added.other': '%s constructions ajoutées',
   'buildings.move_canceled': 'Déplacement annulé',
   'buildings.build_deleted': 'Construction supprimée',
+  'buildings.changing_the_blocks': 'Modification des blocs',
 
   'color.black': 'Noir',
   'color.dark_blue': 'Bleu foncé',
@@ -353,6 +354,8 @@ PSE.lang.put('fr_fr', {
   'convert.ps4_game': 'Jeu PS4',
   'convert.choose_or_drop_ps4_save': 'Choisir ou déposer une sauvegarde PS4',
   'convert.ps4_save': 'Sauvegarde PS4 : %s (%s)',
+  'convert.sum_bare.one': 'Les coffres et panneaux de %s chunk n\'ont pas pu être lus.',
+  'convert.sum_bare.other': 'Les coffres et panneaux de %s chunks n\'ont pas pu être lus.',
 
   'generate.which_chunks_the_world_has_seen': 'Les chunks que le monde contient, vus du dessus',
   'generate.existing': 'Existants',
@@ -852,6 +855,7 @@ PSE.lang.put('fr_fr', {
   'pages.send_more_files': 'Lancez /encrypt avec les deux options sur False et envoyez-lui la sauvegarde que vous venez de recevoir. Quand il demande les fichiers de remplacement, mettez tout ce que contient le dossier « new .1 save/%s » dans un dossier Google Drive et envoyez-lui le lien du dossier. Utilisez la sauvegarde qu\'il renvoie.',
   'pages.there_are_no_players_in_this_2': 'Il n\'y a aucun joueur dans cette sauvegarde',
   'pages.inventory': 'Inventaire',
+  'pages.host_right_name': 'L\'hôte a maintenant le bon nom',
 
   'said.that_save_has_no_world_in_it': 'Cette sauvegarde ne contient aucun monde.',
   'said.that_is_only_half_of_a_ps4': 'Ce n\'est que la moitié d\'une sauvegarde PS4. Utilisez le zip Decrypted-Saves entier.',
@@ -1050,6 +1054,10 @@ PSE.lang.put('fr_fr', {
   'tour.click_full_screen': 'Cliquez sur Plein écran.',
   'tour.place_a_hologram': 'Placez un hologramme',
   'tour.press_esc_to_leave_full_screen': 'Appuyez sur Échap pour quitter le plein écran.',
+  'tour.wheel_for_teleport': 'Tournez la molette jusqu\'à lui, puis clic droit sur le sol. Tapez où il envoie les joueurs et enregistrez.',
+  'tour.wheel_for_hologram': 'Tournez la molette jusqu\'à lui, puis clic droit à un autre endroit. Tapez un texte et enregistrez.',
+  'tour.choose_teleport': 'Cliquez sur le bloc. Dans le dernier onglet, choisissez Bloc de téléportation, puis Terminé.',
+  'tour.choose_hologram': 'Cliquez sur le bloc. Dans le dernier onglet, choisissez Hologramme, puis Terminé.',
 
   'villager.nothing': 'rien',
   'villager.amount_of': '%s : quantité',

@@ -275,15 +275,15 @@
       }
       return out;
     },
-    // Takes these away, or puts them above teleport blocks: [{ pos, tall, name }].
-    clear(dim, list) { const { file } = DIMS.find(d => d.id === dim); S.session.edit(UI.t('map.teleport_comments_removed'), a => E.comments(a, file, list.map(g => g.at))); },
-    add(dim, list) { const { file } = DIMS.find(d => d.id === dim); S.session.edit(UI.t('map.teleport_comments_placed'), a => E.comments(a, file, [], list.map(g => ({ pos: tagSpot(g.pos, g.tall), name: g.name })))); },
+    // Takes the first away, [{ at }], and puts the others above teleport blocks, [{ pos, tall, name }]. One step.
+    swap(dim, gone, more) { const { file } = DIMS.find(d => d.id === dim); S.session.edit(more.length ? UI.t('map.teleport_comments_placed') : UI.t('map.teleport_comments_removed'), a => E.comments(a, file, gone.map(g => g.at), more.map(g => ({ pos: tagSpot(g.pos, g.tall), name: g.name })))); },
     // The comments above these teleport blocks go along to where the blocks went. gates: [[{ pos, tall }, its new place], ...].
-    carry(from, to, gates) {
+    // gone and more, as swap has them, are what else the move did where the blocks went.
+    carry(from, to, gates, gone = [], more = []) {
       const file = dim => DIMS.find(d => d.id === dim).file, list = A().has(file(from)) ? E.holograms(E.read(A().get(file(from)))).map(e => ({ ...e, id: 'minecraft:area_effect_cloud' })) : [];
       const spots = gates.map(([g, pos]) => [tagAt(list, g.pos, g.tall)?.pos, tagSpot(pos, g.tall)]).filter(([at]) => at);
-      if (!spots.length) return false;
-      S.session.edit(UI.t('map.teleport_comments_moved'), a => { E.moveHolograms(a, file(from), file(to), spots); });
+      if (!spots.length && !gone.length) return false;
+      S.session.edit(UI.t('map.teleport_comments_moved'), a => { if (gone.length) E.comments(a, file(to), gone.map(g => g.at), more.map(g => ({ pos: tagSpot(g.pos, g.tall), name: g.name }))); if (spots.length) E.moveHolograms(a, file(from), file(to), spots); });
       return true;
     },
   };
