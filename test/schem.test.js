@@ -73,15 +73,15 @@ test('plants do not grow into whole blocks when a build is scaled down', async (
   const s = await F.read(file(2, 512, 2, ['minecraft:air', 'minecraft:poppy'], () => 1));
   assert.ok(s.converted.from && s.blocks.every(b => !b));
 });
-test('a map of almost a hundred million blocks comes in at its own size, and one over that is made smaller', async () => {
+test('a map of almost 105 million blocks comes in at its own size, and one over that is made smaller', async () => {
   // One layer of stone with air above it, made in one go: file() is too slow for this many.
   const flat = (w, h, l) => {
     const v = new Uint8Array(w * h * l).fill(1, 0, w * l), Palette = N.C({ 'minecraft:air': N.I(0), 'minecraft:stone': N.I(1) });
     return N.write('Schematic', N.C({ Version: N.I(2), Width: N.S(w), Height: N.S(h), Length: N.S(l), Palette, BlockData: { t: 7, v } }));
   };
-  const s = await F.read(flat(640, 240, 640));
-  assert.deepEqual([s.w, s.h, s.l, s.converted.from], [640, 240, 640, null]);
-  assert.deepEqual([s.blocks[0], s.blocks[640 * 640 - 1], s.blocks[640 * 640]], [1, 1, 0]);
-  const t = await F.read(flat(660, 240, 660));
-  assert.ok(t.converted.from && t.w * t.h * t.l <= F.MAX && t.w > 640);
+  const s = await F.read(flat(660, 240, 660));
+  assert.deepEqual([s.w, s.h, s.l, s.converted.from], [660, 240, 660, null]);
+  assert.deepEqual([s.blocks[0], s.blocks[660 * 660 - 1], s.blocks[660 * 660]], [1, 1, 0]);
+  const t = await F.read(flat(680, 240, 680));
+  assert.ok(t.converted.from && t.w * t.h * t.l <= F.MAX && t.w > 660);
 });
