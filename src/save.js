@@ -6,12 +6,33 @@
     let edits = 0;
     // A file that did not exist before the edit is remembered as null, and a removed one as its whole entry.
     const revert = before => {
-      for (const [n, b] of before) {
-        if (!b) archive.remove(n);
+      // The last one first, so that each removed file finds its old place again.
+      for (const [n, b] of [...before].reverse()) {
+        if (!b) { if (archive.has(n)) archive.remove(n); }
         else if (b.body) { if (archive.has(n)) archive.remove(n); archive.restore(b); }
         else archive.set(n, b);
       }
     };
+    // Looks at every NBT file that was changed once more, as the game will read it, before it leaves the site.
+    async function check() {
+      const { nbt: N, entities: E } = PSE, names = new Set(history.flatMap(h => [...h.before.keys()]));
+      const rest = (n, b) => (/entities\.dat$/.test(n) ? E.read(b).tail : b[0] === 10 ? b.subarray(N.read(b).end) : b.subarray(b.length));
+      let known = null;
+      for (const n of names) {
+        if (!archive.has(n)) continue;
+        let good;
+        try {
+          // The game leaves old bytes after the end of many files, and an edit keeps them. Any that did not come with the save are a mistake of ours.
+          const left = rest(n, archive.get(n));
+          if (left.length && !known) {
+            const first = await PSE.archive.open(bytes);
+            known = first.names().map(m => { try { return rest(m, first.get(m)); } catch { return left.subarray(0, 0); } });
+          }
+          good = !left.length || known.some(x => equal(x, left));
+        } catch { good = false; }
+        if (!good) throw new Error(`${n} did not come out right, so nothing was exported. Undo your last change to it.`);
+      }
+    }
     return {
       archive,
       original: bytes.slice(),
@@ -20,7 +41,13 @@
       edit(label, fn, key, same = equal) {
         const before = new Map();
         const tracked = { ...archive,
-          remove(n) { const e = before.get(n) === null ? null : archive.entry(n); before.set(n, e); archive.remove(n); },
+          remove(n) {
+            const was = before.get(n), e = archive.entry(n);
+            archive.remove(n);
+            // Made by this very edit: as if it never was. One that was only changed keeps what it held before.
+            if (was === null) before.delete(n);
+            else if (!was?.body) { before.delete(n); before.set(n, was ? { ...e, body: was } : e); }
+          },
           set(n, b) { if (!before.has(n)) before.set(n, archive.get(n)); archive.set(n, b); },
           add(n, b, like) { if (archive.has(n)) throw new Error('The save already has ' + n); archive.add(n, b, like); if (!before.has(n)) before.set(n, null); },
         };
@@ -32,7 +59,13 @@
         let i = key ? history.findLastIndex(h => h.key === key) : -1;
         if (i >= 0 && history.slice(i + 1).some(h => [...before.keys()].some(n => h.before.has(n)))) i = -1;
         const entry = i >= 0 ? history.splice(i, 1)[0] : { key, before: new Map() };
-        for (const [n, b] of before) if (!entry.before.has(n)) entry.before.set(n, b);
+        for (const [n, b] of before) {
+          const first = entry.before.get(n);
+          if (first === undefined) entry.before.set(n, b);
+          // An earlier part of this change made or changed the file, and now it is gone.
+          else if (first === null && !archive.has(n)) entry.before.delete(n);
+          else if (first && !first.body && b?.body) { entry.before.delete(n); entry.before.set(n, { ...b, body: first }); }
+        }
         entry.label = label;
         entry.at = Date.now();
         if ([...entry.before].every(([n, b]) => b && !b.body && archive.has(n) && same(b, archive.get(n)))) revert(entry.before);
@@ -61,7 +94,7 @@
       edits: () => edits,
       lastEdit: () => (history.length ? history.at(-1).at || 1 : 0),
       changes: () => history.map(h => ({ label: h.label, files: [...h.before.keys()] })),
-      export: () => archive.pack(),
+      export: async () => { await check(); return archive.pack(); },
       // Everything needed to carry on after a refresh.
       dump: async () => ({ now: await archive.pack(), history }),
     };
