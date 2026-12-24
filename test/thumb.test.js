@@ -24,3 +24,11 @@ test('a picture without the settings is left alone', () => {
   assert.equal(T.read(plain), null);
   assert.equal(T.write(plain, { Difficulty: 1 }), null);
 });
+test('the picture only goes along with an export when its settings change', () => {
+  require('../src/save.js');
+  const { picture } = globalThis.PSE.save, thumb = png('bf95c6ac');
+  assert.deepEqual(picture(thumb, { LFDifficulty: 3, LFGameType: 1 }), png('bf95c69f'));
+  assert.equal(picture(thumb, { LFDifficulty: 0, LFGameType: 2 }), null, 'it has them already');
+  assert.equal(picture(thumb, { Difficulty: 3 }), null, 'nothing was changed here');
+  assert.equal(picture(null, { LFDifficulty: 3 }), null);
+});

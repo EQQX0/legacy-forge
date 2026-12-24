@@ -347,14 +347,12 @@
     let was = null;
     try { was = main && PSE.sfo.name(main.bytes); } catch { /* an unreadable name file just hides the box */ }
     const renamed = was != null && S.worldName != null, blocks = !!w?.edits();
-    const zero = !!ch.length || renamed, one = blocks || (renamed && sfo.some(f => f.slot === '1'));
+    const picture = ch.length || blocks || renamed ? PSE.save.picture(S.thumb, W.readLevel(s.archive.get('level.dat'))) : null;
+    const zero = !!ch.length || renamed || !!picture, one = blocks || (renamed && sfo.some(f => f.slot === '1'));
     // Every file the bot needs, named as the folder for its half of the save wants it.
     const collect = async () => {
       const files = [], add = (slot, name, bytes) => files.push({ name: `send with your .${slot} files/${name}`, bytes });
       if (ch.length) add(0, 'GAMEDATA', await s.export());
-      const L = W.readLevel(s.archive.get('level.dat'));
-      const menu = Object.fromEntries(['Difficulty', 'GameType', 'WorldSize'].filter(k => L['LF' + k] != null).map(k => [k, L['LF' + k]]));
-      const picture = S.thumb && Object.keys(menu).length ? PSE.thumb.write(S.thumb, menu) : null;
       if (picture) add(0, 'THUMB', picture);
       if (blocks) for (const f of await w.export()) add(1, f.name, f.bytes);
       if (renamed) for (const f of sfo) if (f.slot === '0' || f.slot === '1') add(f.slot, 'param.sfo', PSE.sfo.rename(f.bytes, S.worldName));
@@ -423,7 +421,7 @@
       if (slot === 1 && w?.addsFiles()) steps.push(h('li', {}, `When it asks for replacement files, put everything from the folder "send with your .1 files" in a Google Drive folder and send it the folder's link. Attaching them in Discord will not work. Use Upload to Google Drive above, or make the folder yourself.`));
       else steps.push(h('li', {}, `When it asks for replacement files, send everything from the folder "send with your .${slot} files" (${what}). Keep the names as they are.`));
     };
-    if (zero || !one) part(0, [ch.length || !renamed ? 'GAMEDATA' : null, renamed ? 'param.sfo' : null].filter(Boolean).join(' and '));
+    if (zero || !one) part(0, [ch.length || !zero ? 'GAMEDATA' : null, picture ? 'THUMB' : null, renamed ? 'param.sfo' : null].filter(Boolean).join(' and '));
     if (one) part(1, [blocks ? 'the GAMEDATA_ files' : null, renamed ? 'param.sfo' : null].filter(Boolean).join(' and '));
     return h('div', {},
       h('h1', {}, 'Export'),
