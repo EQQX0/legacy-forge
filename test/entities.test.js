@@ -221,7 +221,7 @@ for (const id of ['minecraft:pig', 'minecraft:zombie', 'minecraft:villager', 'mi
 }
 test('every checkbox the entity code knows has a box on the map page', () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'ui', 'map.js'), 'utf8');
-  for (const k of ['Invulnerable', 'NoAI', 'Silent', 'NoGravity', 'CustomNameVisible', 'Invisible', 'Small', 'baby']) assert.ok(src.includes(`['${k}', '`), k);
+  for (const k of ['Invulnerable', 'NoAI', 'Silent', 'NoGravity', 'CustomNameVisible', 'Invisible', 'Small', 'baby']) assert.ok(src.includes(`['${k}', UI.t(`), k);
 });
 test('a hologram is added, changed and taken away, and nothing else in the save moves', async () => {
   const c = await load(), E = PSE.entities, all = () => E.list(c).length, n = all(), had = E.holograms(c).length;

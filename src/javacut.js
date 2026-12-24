@@ -107,7 +107,7 @@
         let c;
         try { c = C.decode(lift(tag, base), { dim }); } catch { continue; }
         if (!c || !c.any) continue;
-        for (const t of c.tiles) { t.v.x = N.I(t.v.x.v - offset[0]); t.v.z = N.I(t.v.z.v - offset[2]); }
+        for (const t of c.tiles) { t.v.x = N.I(t.v.x.v - offset[0]); t.v.z = N.I(t.v.z.v - offset[2]); N.spotMoved(t.v, [-offset[0], 0, -offset[2]]); }
         const lit = L.light(c.blocks, c.liquid);
         const raw = L.encode({ x: cx - ox, z: cz - oz, blocks: c.blocks, liquid: c.liquid, sky: lit.sky, light: lit.light, heights: L.heights(c.blocks), biomes: c.biomes, tiles: c.tiles, time: 0n });
         out.push({ x: cx - ox, z: cz - oz, time: 0, bytes: await R.stored(raw) });

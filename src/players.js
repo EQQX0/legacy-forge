@@ -169,15 +169,18 @@
     },
     // Hosts who got the file of another host, as happens when a save goes to another account: [[file, the name it should hold], ...].
     // The game knows someone by console and user number, so with the same numbers it is one player who changed their name.
-    handed(a) {
+    // gone: files that were in the save before it was edited here.
+    handed(a, gone = []) {
       const parts = f => /^[PN]_([0-9a-f]+_\d+)_(.*)\.dat$/.exec(f), files = a.names().filter(parts);
       if (!a.has('level.dat')) return [];
+      const holds = f => { try { return N.read(a.get(f)).tag.v.UUID?.v; } catch { return null; } }, all = [...files, ...gone.filter(f => parts(f) && !a.has(f))];
       const world = a.time('level.dat'), out = [];
       for (const f of files) {
         const [, ids, name] = parts(f);
         if (f[0] !== 'P' || !name || Math.abs(a.time(f) - world) >= 60000) continue;
-        let held; try { held = N.read(a.get(f)).tag.v.UUID?.v; } catch { continue; }
-        if (held && held !== name && files.some(o => parts(o)[2] === held && parts(o)[1] !== ids)) out.push([f, name]);
+        const held = holds(f);
+        if (!held || held === name || all.some(o => parts(o)[2] === held && parts(o)[1] === ids)) continue;
+        if (all.some(o => parts(o)[1] !== ids && (parts(o)[2] === held || (a.has(o) && a.time(o) < a.time(f) && holds(o) === held)))) out.push([f, name]);
       }
       return out;
     },

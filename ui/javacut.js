@@ -62,6 +62,7 @@
     if (!got) return;
     P.name = got.world.name || 'my-building'; P.in3d = false;
     put(got.world, got.dim, 0, got.a, true);
+    UI.toast(UI.t('gui.world_opened'), 'ok');
   }
   async function go({ dim = P.dim, spots = [P.at], base = P.base, look = true }) {
     const a = await during(UI.t('javacut.loading_the_land'), UI.t('javacut.that_could_not_be_shown'), run => around(P.world, dim, spots, base, run));

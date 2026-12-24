@@ -72,7 +72,16 @@
     if (p) t.Potion = typeof p === 'string' ? p : p.potion;
     const book = get('written_book_content') || get('writable_book_content');
     if (book) Object.assign(t, { pages: (book.pages || []).map(x => x?.raw ?? x), ...(book.title ? { title: book.title.raw ?? book.title, author: book.author || '' } : {}) });
+    if (p?.custom_effects?.length) t.custom_potion_effects = p.custom_effects;
+    if (p?.custom_color !== undefined) t.CustomPotionColor = p.custom_color;
+    const attrs = get('attribute_modifiers'), SHAPES = ['small_ball', 'large_ball', 'star', 'creeper', 'burst'], rocket = get('fireworks'), star = get('firework_explosion');
+    if (attrs) t.AttributeModifiers = attrs.modifiers || attrs;
+    const burst = e => ({ Type: Math.max(0, SHAPES.indexOf(e.shape)), Trail: e.has_trail ? 1 : 0, Flicker: e.has_twinkle ? 1 : 0, Colors: e.colors, FadeColors: e.fade_colors });
+    if (rocket) t.Fireworks = { Flight: rocket.flight_duration, Explosions: (rocket.explosions || []).map(burst) };
+    if (star) t.Explosion = burst(star);
     if (get('container')) t.BlockEntityTag = { Items: get('container').map(e => ({ ...e.item, Slot: e.slot })) };
+    const be = { ...get('block_entity_data'), ...(get('banner_patterns') && { patterns: get('banner_patterns') }), ...(get('base_color') && { base_color: get('base_color') }) };
+    if (Object.keys(be).length) t.BlockEntityTag = { ...be, ...t.BlockEntityTag };
     return t;
   }
   // What this edition has no item for is counted while a world is read: name -> how many.
@@ -112,8 +121,8 @@
         try { if (blockIsItem(name) && !(flat && I.numberOf(name) > 255)) b = PSE.javablocks.lookup(name, {}); } catch { /* not a block */ }
         // Numbers past 255 are other items, so a newer block goes by its name or not at all.
         if (b?.[0] && b[0] < 256 && !b[3] && !/_(sword|pickaxe|axe|shovel|hoe|helmet|chestplate|leggings|boots|bucket|boat|spawn_egg|dye|banner_pattern)$/.test(name)) block(b);
-        else if (/_spawn_egg$/.test(name)) { tag.EntityTag ||= { id: 'minecraft:' + name.replace(/_spawn_egg$/, '') }; name = 'spawn_egg'; out = Nn.Str('minecraft:spawn_egg'); }
-        else if (I.known(name)) out = Nn.Str('minecraft:' + name);
+        else if (/_spawn_egg$/.test(name) && (!PSE.mobs || PSE.mobs.named(name.replace(/_spawn_egg$/, '')))) { tag.EntityTag ||= { id: 'minecraft:' + name.replace(/_spawn_egg$/, '') }; name = 'spawn_egg'; out = Nn.Str('minecraft:spawn_egg'); }
+        else if (I.known(name) && !/_spawn_egg$/.test(name)) out = Nn.Str('minecraft:' + name);
         else return null;
       }
     }
@@ -131,17 +140,46 @@
     if (Object.keys(disp).length) t.display = Nn.C(disp);
     if (tag.Potion) t.Potion = Nn.Str(tag.Potion);
     if (tag.CustomPotionEffects?.length) t.CustomPotionEffects = Nn.List(10, tag.CustomPotionEffects.filter(e => e.Id !== undefined).map(e => Nn.C({ Id: Nn.B(e.Id), Amplifier: Nn.B(e.Amplifier || 0), Duration: Nn.I(e.Duration || 0), Ambient: Nn.B(e.Ambient || 0), ShowParticles: Nn.B(e.ShowParticles ?? 1) })));
+    const brew = (tag.custom_potion_effects || []).map(e => ({ ...e, number: EFFECTS.indexOf(String(e.id).replace(/^minecraft:/, '')) + 1 })).filter(e => e.number);
+    if (brew.length) t.CustomPotionEffects = Nn.List(10, brew.map(e => Nn.C({ Id: Nn.B(e.number), Amplifier: Nn.B(num(e.amplifier)), Duration: Nn.I(num(e.duration)), Ambient: Nn.B(e.ambient ? 1 : 0), ShowParticles: Nn.B(e.show_particles ?? 1 ? 1 : 0) })));
+    if (tag.CustomPotionColor !== undefined) t.CustomPotionColor = Nn.I(num(tag.CustomPotionColor));
+    const attrs = (tag.AttributeModifiers || []).map(attribute).filter(Boolean);
+    if (attrs.length) t.AttributeModifiers = Nn.List(10, attrs);
     if (num(tag.Unbreakable)) t.Unbreakable = Nn.B(1);
     if (num(tag.RepairCost)) t.RepairCost = Nn.I(num(tag.RepairCost));
     if (tag.pages?.length) t.pages = Nn.List(8, tag.pages.map(x => Nn.Str(plainText(x))));
     for (const k of ['title', 'author']) if (tag[k]) t[k] = Nn.Str(tag[k]);
     if (tag.EntityTag?.id) t.EntityTag = Nn.C({ id: Nn.Str(tag.EntityTag.id) });
-    if (tag.Fireworks) t.Fireworks = Nn.C({ Flight: Nn.B(tag.Fireworks.Flight || 1), Explosions: Nn.List(10, (tag.Fireworks.Explosions || []).map(e => Nn.C({ Type: Nn.B(e.Type || 0), Trail: Nn.B(e.Trail || 0), Flicker: Nn.B(e.Flicker || 0), Colors: { t: 11, v: [...(e.Colors || [])] }, FadeColors: { t: 11, v: [...(e.FadeColors || [])] } }))) });
-    const inner = tag.BlockEntityTag?.Items;
-    if (inner) { const list = inner.map(i => item(i)).filter(Boolean); if (list.length) t.BlockEntityTag = Nn.C({ Items: Nn.List(10, list) }); }
+    if (tag.Fireworks) t.Fireworks = Nn.C({ Flight: Nn.B(tag.Fireworks.Flight || 1), Explosions: Nn.List(10, (tag.Fireworks.Explosions || []).map(explosion)) });
+    if (tag.Explosion) t.Explosion = explosion(tag.Explosion);
+    const box = tag.BlockEntityTag, be = {};
+    if (box?.Items) { const list = box.Items.map(i => item(i)).filter(Boolean); if (list.length) be.Items = Nn.List(10, list); }
+    if (box?.CustomName) be.CustomName = Nn.Str(plainText(box.CustomName));
+    if (box && /^(banner|shield)$/.test(name)) {
+      const drawn = patterns(box, flat);
+      if (drawn.v.length) be.Patterns = drawn;
+      if (box.base_color) be.Base = Nn.I(15 - COLORS.indexOf(box.base_color)); else if (box.Base !== undefined) be.Base = Nn.I(flat ? 15 - num(box.Base) : num(box.Base));
+    }
+    // A spawner to put down, with its mob or as a generator.
+    if (name === 'mob_spawner' && box?.SpawnData) { const { id: own, ...rest } = spawner(box, {}).v; Object.assign(be, rest); }
+    if (Object.keys(be).length) t.BlockEntityTag = Nn.C(be);
     const c = { Slot: Nn.B(j.Slot ?? 0), id: out, Damage: Nn.S(damage), Count: Nn.B(Math.max(1, Math.min(127, num(count)))) };
     if (Object.keys(t).length) c.tag = Nn.C(t);
     return Nn.C(c);
+  }
+  const explosion = e => { const Nn = N(), list = v => ({ t: 11, v: Int32Array.from(v || []) }); return Nn.C({ Type: Nn.B(num(e.Type)), Trail: Nn.B(num(e.Trail)), Flicker: Nn.B(num(e.Flicker)), Colors: list(e.Colors), FadeColors: list(e.FadeColors) }); };
+  // The effects by their numbers, from 1.
+  const EFFECTS = 'speed slowness haste mining_fatigue strength instant_health instant_damage jump_boost nausea regeneration resistance fire_resistance water_breathing invisibility blindness night_vision hunger weakness poison wither health_boost absorption saturation glowing levitation luck unluck slow_falling conduit_power dolphins_grace'.split(' ');
+  const ATTR = { max_health: 0, knockback_resistance: 2, movement_speed: 3, attack_damage: 4, attack_speed: 7, armor: 8, armor_toughness: 9, luck: 10 }, WAYS = ['add_value', 'add_multiplied_base', 'add_multiplied_total'];
+  // What an item adds to whoever holds it. The PS4 numbers these and Java names them, in three ways over the years.
+  function attribute(a, i) {
+    const Nn = N(), name = String(a.AttributeName ?? a.type ?? '').replace(/^minecraft:/, '').replace(/^generic\./, '').replace(/[A-Z]/g, c => '_' + c.toLowerCase()), amount = Number(a.Amount ?? a.amount ?? 0);
+    if (!Object.hasOwn(ATTR, name) || !Number.isFinite(amount)) return null;
+    const op = a.operation !== undefined ? WAYS.indexOf(a.operation) : num(a.Operation), slot = String(a.Slot ?? a.slot ?? '').replace(/^hand$/, 'mainhand');
+    // Two of the same number count once, so each keeps the one it had.
+    const least = typeof a.UUIDLeast === 'bigint' ? a.UUIDLeast : BigInt(Math.trunc(num(a.UUIDLeast))), own = num(a.UUIDMost) === 1 && least > 0n ? Number(BigInt.asIntN(32, (least - 1n - BigInt(i)) / 16n))
+      : a.UUIDLeast !== undefined ? Number(BigInt.asUintN(31, least)) : a.UUID?.length === 4 ? a.UUID[3] & 0x7fffffff : [...`${a.id ?? ''}:${name}:${slot}:${i}`].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) & 0x7fffffff, 17);
+    return Nn.C({ ID: Nn.I(ATTR[name]), Amount: Nn.D(amount), Operation: Nn.I(Math.max(0, Math.min(2, op))), UUID: Nn.I(own), ...(slot && !/^(any|armor|body)$/.test(slot) ? { Slot: Nn.Str(slot) } : {}) });
   }
   // Names that are blocks and also what the block is as an item.
   const blockIsItem = name => !/^(water|lava|fire|soul_fire|air|cave_air|void_air|nether_portal|end_portal|end_gateway|moving_piston|piston_head|bubble_column|tripwire|redstone_wire|frosted_ice|farmland|dirt_path|grass_path|.*_wall_(sign|banner|torch|head|skull)|.*_stem|attached_.*|kelp_plant|tall_seagrass|.*_cauldron|potted_.*|lava_cauldron)$/.test(name);
@@ -162,8 +200,24 @@
     const near = LOOT.has(name) ? name : name === 'village_blacksmith' ? 'village/village_weaponsmith' : /dispenser/.test(name) ? 'jungle_temple_dispenser' : /bastion|ruined_portal|nether/.test(name) ? 'nether_bridge' : /ice_box/.test(name) ? 'igloo_chest' : /ancient_city/.test(name) ? 'stronghold_library' : 'simple_dungeon';
     return 'minecraft:chests/' + near;
   }
+  // An item generator made on this site is a spawner with a villager that holds what it drops. It comes back whole.
+  function generator(t, data, base) {
+    const G = PSE.generators, at = base.x && [base.x.v, base.y.v, base.z.v], wear = data.equipment || {}, sure = data.drop_chances || {}, KEYS = ['mainhand', 'offhand', 'feet', 'legs', 'chest', 'head'];
+    if (!G || !num(data.NoAI) || !/^(minecraft:)?(villager|chicken)$/.test(data.id)) return null;
+    const hands = [data.HandItems, data.HandDropChances], worn = [data.ArmorItems, data.ArmorDropChances];
+    const items = KEYS.map((k, i) => {
+      const [list, chance] = i < 2 ? hands : worn, n = i < 2 ? i : i - 2, j = wear[k] || list?.[n];
+      const got = j?.id && num(sure[k] ?? chance?.[n]) > 1 && item(j);
+      return got ? { ...PSE.players.itemFromTag(got), slot: i } : null;
+    }).filter(Boolean);
+    if (!items.length) return null;
+    const p = at && data.Pos?.length === 3 ? [...data.Pos].map((n, i) => (i === 1 ? Math.round(n) : Math.floor(n)) - num([t.x, t.y, t.z][i] ?? at[i])) : [0, 0, 0];
+    return G.fields({ items, perSecond: 20 / (num(t.MinSpawnDelay) || 20), range: t.RequiredPlayerRange === undefined ? undefined : num(t.RequiredPlayerRange), drop: p }, at || null);
+  }
   function spawner(t, base) {
-    const Nn = N(), data = t.SpawnData?.entity || t.SpawnData || {}, given = data.id || t.EntityId, id = given && (PSE.mobs ? PSE.mobs.named(given) : String(given).replace(/^minecraft:/, ''));
+    const Nn = N(), data = t.SpawnData?.entity || t.SpawnData || {}, given = data.id || t.EntityId, id = given && (/^(minecraft:)?(ender_dragon|EnderDragon)$/.test(given) ? 'ender_dragon' : PSE.mobs ? PSE.mobs.named(given) : String(given).replace(/^minecraft:/, ''));
+    const made = generator(t, data, base);
+    if (made) return Nn.C({ id: Nn.Str('minecraft:mob_spawner'), ...base, ...made });
     if (given && !id && gone) { const n = String(given).replace(/^minecraft:/, '') + ' spawner'; gone.set(n, (gone.get(n) || 0) + 1); }
     const s = (k, usual) => Nn.S(Math.max(0, Math.min(32767, num(t[k] ?? usual)))), mob = Nn.Str('minecraft:' + (id || 'pig'));
     // Without a mob the game would make pigs, so one that has none is never near enough to anyone.

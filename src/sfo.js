@@ -53,14 +53,15 @@
     max: (b, key) => find(b, key).max,
     // How big the save is, in blocks of 32 KB.
     blocks(b, n) { const f = find(b, 'SAVEDATA_BLOCKS'), out = b.slice(); new DataView(out.buffer).setBigUint64(f.at, BigInt(n), true); return out; },
-    // One sentence when the files of a half take more than the save was made for, or null. b: its param.sfo, if there is one.
+    // One sentence when the files of a half take more than the save has room for, or null. b: its param.sfo, if there is one.
     over(slot, used, b) {
       let made = 0;
       try { const f = find(b, 'SAVEDATA_BLOCKS'); made = Number(new DataView(b.buffer, b.byteOffset, b.byteLength).getBigUint64(f.at, true)) * 32768; } catch { /* no size in it */ }
       const mb = n => (Math.ceil(n / 104857.6) / 10).toLocaleString('en');
-      // Without a size in the save: 32 MB of blocks opened on a real PS4.
-      const most = made || (+slot ? 32 : 16) * 1048576;
-      return used > most ? `Your .${slot} files are ${mb(used)} MB, but ${made ? 'your save was' : 'saves are'} made for ${mb(most)} MB.` : null;
+      // The game makes saves of 16 MB. In one of those the PS4 needs 24 of the 512 blocks for its lists of files, and a few more for big files.
+      // When it is full the bot stops with "Copy failed".
+      const most = (made || 16 * 1048576) - 1048576;
+      return used > most ? `Your .${slot} files are ${mb(used)} MB, but ${made ? 'your save has' : 'saves have'} room for ${mb(most)} MB.` : null;
     },
     rename: (b, to) => set(b, 'SUBTITLE', to + (/ - World Data \d+$/.exec(name(b))?.[0] || '')),
   };

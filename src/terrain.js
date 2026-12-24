@@ -15,6 +15,8 @@
       if (!n) { n = ((s[i] << 8) | s[i + 1]) + 256; i += 2; }
       p += n;
     }
+    // It ends before it is full: part of the file is missing.
+    if (p < size) throw new Error('A block file in that save is damaged.');
     return o;
   }
   function pack(b) {
@@ -257,17 +259,23 @@
     out.set(heights, at);
     return out;
   }
-  // The most chunks that are lit anew at once: 320 by 320 blocks.
-  const LIT = 400;
+  // How many chunks are lit anew at once, and the size of the squares a bigger area is lit in, in chunks.
+  const LIT = 400, PART = 16;
   const BESIDE = [[-1, 0], [1, 0], [0, -1], [0, 1]];
   // next: [[chunk, its new bytes], ...], by x and then z. chunkAt gives a chunk by its place. Gives the same list with the light worked out again, and with
   // the chunks beside them whose light this changes. Outside the overworld the game keeps no sky light of its own, so there it stays as it is.
-  function relit(next, chunkAt) {
+  // all: the new bytes of every chunk of the job, when next is one part of it.
+  function relit(next, chunkAt, all = null) {
     const L = PSE.legacychunk;
     if (!L) return next;
-    // Light takes long over a big area, and there it stays as it is stored.
-    if (next.length > LIT) return next.map(([k, raw]) => { try { return [k, withHeights(raw, L.heights(shapeOf(raw).blocks))]; } catch { return [k, raw]; } });
-    const fresh = new Map(next), alone = new Map(), same = new Set();
+    // A big area goes in parts, each lit with what is around it, so that the light of only one part is held at a time.
+    if (!all && next.length > LIT) {
+      const parts = new Map(), out = new Map(next), whole = new Map(next);
+      for (const e of next) { const key = e[0].dim + ',' + (e[0].x >> 4) + ',' + (e[0].z >> 4); if (!parts.has(key)) parts.set(key, []); parts.get(key).push(e); }
+      for (const part of parts.values()) for (const [k, raw] of relit(part, chunkAt, whole)) out.set(k, raw);
+      return [...out];
+    }
+    const fresh = all || new Map(next), alone = new Map(), same = new Set();
     // A chunk lit by itself. top: from there up it is open sky, with only the light of what is right below it.
     const self = raw => {
       let v = alone.get(raw);
@@ -305,7 +313,7 @@
     const now = lighting(k => fresh.get(k) || k.raw), before = lighting(k => k.raw), lights = now(next.map(([k]) => k));
     const out = next.map(([k, raw]) => {
       // Stone that became wood changes nothing for the light, and then the game's own stays. In a big job that is not looked for: it takes time.
-      if (next.length <= 64) {
+      if (!all && next.length <= 64) {
         const a = self(k.raw)?.shape, b = self(raw)?.shape;
         if (a && b && a.every((v, i) => v === b[i])) { same.add(k); return [k, raw]; }
       }
@@ -476,29 +484,31 @@
       return v === 0xffff ? { id: 0, data: 0 } : { id: (v >> 4) & 0x7ff, data: v & 15 };
     };
     // Each step knows when it was made, so one Undo can cover these and the edits to players and settings in the order they happened.
-    const record = step => { step.at = Date.now(); history.push(step); undone.length = 0; };
+    let fresh = () => {};
+    const record = step => { step.at = Date.now(); history.push(step); undone.length = 0; fresh(); };
     // The last two steps as one, when there are two since depth. What the first had of a chunk is the oldest.
     const asOne = depth => {
       if (history.length - depth !== 2) return;
       const [first, second] = history.splice(-2), had = new Set(first.map(([k]) => k));
       record([...first, ...second.filter(([k]) => !had.has(k))]);
     };
-    let undos = 0, runs = 0, flat, turn = performance.now();
+    let unread = 0, undos = 0, runs = 0, flat, turn = performance.now();
     for (const f of files) {
       const dim = dimOf(f.name);
       if (dim === undefined) continue;
-      const bytes = unpack(f.bytes), d = new DataView(bytes.buffer), region = { name: f.name, size: f.bytes.length, bytes, chunks: [] };
+      const bytes = unpack(f.bytes), d = new DataView(bytes.buffer), region = { name: f.name, size: f.bytes.length, from: f.bytes, bytes, chunks: [] };
       regions.push(region);
       const jobs = [];
       for (let e = 0; e < 1024 && e * 4 + 4 <= bytes.length; e++) {
         const entry = d.getUint32(e * 4, true), p = (entry >>> 8) * 4096;
+        if (p && p + 8 > bytes.length) unread++;
         if (!p || p + 8 > bytes.length) continue;
         const head = d.getUint32(p, true), stored = bytes.subarray(p, Math.min(bytes.length, p + (entry & 255) * 4096));
         const k = { e, stored, raw: null, original: null, region };
         region.chunks.push(k);
         const packed = bytes.subarray(p + 8, p + 8 + (head & 0xffffff)), size = d.getUint32(p + 4, true);
         const place = raw => {
-          if (raw.length < HEAD || raw[1] < 12) return;
+          if (raw.length < HEAD || raw[1] < 12) { unread++; return; }
           const v = new DataView(raw.buffer, raw.byteOffset);
           k.raw = k.original = raw; k.x = v.getInt32(4); k.z = v.getInt32(8); k.dim = dim;
           chunks.set(`${dim}:${k.x}:${k.z}`, k);
@@ -506,7 +516,7 @@
         // Unpacked here and now. What that does not take is left for the browser to judge.
         const raw = size && size < 1 << 22 ? PSE.inflate?.(packed, size) : null;
         if (raw) place(raw);
-        else jobs.push(pipe(packed, new DecompressionStream('deflate')).then(place, () => { /* an unreadable chunk is kept untouched and left off the map */ }));
+        else jobs.push(pipe(packed, new DecompressionStream('deflate')).then(place, () => { unread++; /* an unreadable chunk is kept untouched and left off the map */ }));
         // The page gets a turn now and then.
         if (performance.now() - turn > 40) { await new Promise(go => setTimeout(go, 0)); turn = performance.now(); }
       }
@@ -815,6 +825,7 @@
             if (!p.every((v, i) => v >= lo[i] && v <= hi[i])) continue;
             const copied = structuredClone(t);
             ['x', 'y', 'z'].forEach((n, i) => { copied.v[n] = PSE.nbt.I(p[i] - lo[i]); });
+            PSE.nbt.spotMoved(copied.v, lo.map(n => -n));
             tiles.push(copied);
           }
         }
@@ -1005,6 +1016,10 @@
           if (!written(...p)) continue;
           const c = structuredClone(t), k = at(dim, p[0], p[2]);
           ['x', 'y', 'z'].forEach((n, i) => { c.v[n] = PSE.nbt.I(p[i]); });
+          // Files from before this went along have the old place in them. A generator then drops on top of itself.
+          const from = c.v.SpawnData?.v?.Pos?.v;
+          if (from?.every((n, i) => Math.abs(n.v - [t.v.x.v, t.v.y.v, t.v.z.v][i]) <= 24)) PSE.nbt.spotMoved(c.v, origin);
+          else if (from && c.v.SpawnData.v.NoAI?.v) delete c.v.SpawnData.v.Pos;
           if (!incoming.has(k)) incoming.set(k, []);
           incoming.get(k).push(c);
         }
@@ -1202,10 +1217,15 @@
         return true;
       },
       redos: () => undone.length,
+      // fn is called at every new edit. A new edit of the one half leaves nothing to redo in the other.
+      onEdit(fn) { fresh = fn; },
+      noRedo() { undone.length = 0; },
       lastUndo: () => undone.at(-1)?.at || 0,
       edits: () => history.length + (opts.replace ? 1 : 0),
       lastEdit: () => (history.length ? history.at(-1).at || 1 : 0),
       names: () => regions.map(r => r.name),
+      // How many chunks could not be read.
+      unread: () => unread,
       // Every chunk as the PS4 keeps it, for writing the world out in another form.
       rawChunks: () => [...chunks.values()].filter(k => k.raw).map(k => ({ dim: k.dim, x: k.x, z: k.z, raw: placed(k.raw, k.x, k.z), time: k.time || 0 })),
       // The changed chunks and the undo steps, to carry on after a refresh. A chunk as it was opened is stored as null.
@@ -1259,7 +1279,8 @@
           for (const k of r.chunks) {
             let stored = k.stored;
             // The file is written anyway, so an emoji the old way on a sign or in a chest is put right too.
-            const raw = mended(k.raw);
+            // One that could not be read has nothing to look at and goes out as it came.
+            const raw = k.raw && mended(k.raw);
             // A generated chunk that has not been edited since was compressed when it was made.
             if (raw !== k.raw || (k.raw !== k.original && !(k.stored && k.raw === k.base))) stored = await sectorsFor(placed(raw, k.x, k.z));
             if (k.base) d.setUint32(4096 + k.e * 4, k.time, true);
@@ -1276,6 +1297,12 @@
         return out;
       },
       // How big the block files of the whole save are with these exported ones in it, the way a save counts: in blocks of 32 KB.
+      // Every file of the half as it will be: the changed ones, and the others exactly as they came.
+      files(exported) {
+        const all = new Map(regions.filter(r => r.from).map(r => [r.name, r.from]));
+        for (const f of exported) all.set(f.name, f.bytes);
+        return [...all].map(([name, bytes]) => ({ name, bytes }));
+      },
       size(exported) {
         const all = new Map(regions.filter(r => r.size).map(r => [r.name, r.size]));
         for (const f of exported) all.set(f.name, f.bytes.length);
@@ -1283,5 +1310,5 @@
       },
     };
   }
-  PSE.terrain = { open, dimOf, pack, unpack };
+  PSE.terrain = { open, relit, dimOf, pack, unpack };
 })();

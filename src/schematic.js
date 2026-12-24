@@ -15,6 +15,19 @@
     // A part that is missing or of the wrong kind trips up the reading below in ways that mean nothing to anyone.
     try { return fromTag(tag); } catch (e) { if (e instanceof TypeError || e instanceof RangeError) throw new Error('That file is damaged and cannot be read'); throw e; }
   }
+  // Java writes the lines of a sign and the pages of a book as code. A PS4 has the bare words.
+  function worded(t) {
+    const say = PSE.javachunk?.plainText, code = x => { try { const v = JSON.parse(x); return v === null || typeof v === 'string' || typeof v === 'object'; } catch { return false; } };
+    if (!say || !t?.v) return;
+    const lines = ['Text1', 'Text2', 'Text3', 'Text4'].filter(k => t.v[k]?.t === 8), plain = x => N.Str(x === 'null' ? '' : say(x));
+    // All of them are code there, also the empty ones, so words that only look like it stay.
+    if (lines.length && lines.every(k => code(t.v[k].v))) for (const k of lines) t.v[k] = N.Str(plain(t.v[k].v).v.slice(0, 15));
+    for (const i of t.v.Items?.v || []) {
+      const tag = i.v?.tag?.v, pages = tag?.pages?.v;
+      if (tag?.title && pages?.length && pages.every(p => p.t === 8 && code(p.v))) tag.pages.v = pages.map(p => plain(p.v));
+      if (tag?.BlockEntityTag) worded(tag.BlockEntityTag);
+    }
+  }
   function fromTag(tag) {
     if (PSE.schem?.is(tag)) return PSE.schem.convert(tag);
     if (!tag.Width || !tag.Blocks) throw new Error('That is not a .schematic, .schem or .litematic file');
@@ -26,6 +39,7 @@
     // A chest or sign that does not say where it is cannot be put anywhere.
     const tiles = (tag.TileEntities?.v || []).filter(t => ['x', 'y', 'z'].every(k => Number.isInteger(t.v?.[k]?.v)));
     for (const t of tiles) if (OLD[t.v.id?.v]) t.v.id = N.Str('minecraft:' + OLD[t.v.id.v]);
+    for (const t of tiles) worded(t);
     const bits = tag[WET]?.v;
     if (!bits || bits.length !== Math.ceil(n / 8)) return { w, h, l, blocks, data, tiles };
     const wet = new Uint8Array(n);
@@ -87,6 +101,8 @@
     const tiles = s.tiles.map(t => {
       const c = structuredClone(t), x = t.v.x.v, z = t.v.z.v;
       c.v.x = N.I(s.l - 1 - z); c.v.z = N.I(x);
+      const p = c.v.SpawnData?.v?.Pos?.v;
+      if (p?.length === 3) c.v.SpawnData.v.Pos.v = [N.D(s.l - p[2].v), p[1], N.D(p[0].v)];
       // A head on the ground keeps the way it looks beside it, in sixteenths.
       if (c.v.SkullType && c.v.Rot) c.v.Rot = N.B((c.v.Rot.v + 4) & 15);
       return c;

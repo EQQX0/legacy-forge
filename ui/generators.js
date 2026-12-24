@@ -140,7 +140,10 @@
       if (full.length) UI.toast(UI.t('generators.inventory_full', UI.list(full.map(label))), 'bad');
     };
     sum(); redraw();
-    const item = UI.inventory(s.items, list => { G.s = GN.clean({ ...s, items: list }); UI.render(); }, { slots: GN.LIMITS.kinds });
+    const item = UI.inventory(s.items, (list, label) => {
+      if (!list.length) { UI.render(); return UI.toast(UI.t('generators.a_generator_needs_at_least_one'), 'bad'); }
+      G.s = GN.clean({ ...s, items: list }); UI.render(); UI.toast(label, 'ok');
+    }, { slots: GN.LIMITS.kinds });
     return h('div', {},
       h('h1', {}, UI.t('nav.generators')),
       h('datalist', { id: 'items' }, PSE.catalog.items.map(v => h('option', { value: v }))),

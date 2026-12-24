@@ -262,6 +262,22 @@
     can: dim => A().has(DIMS.find(d => d.id === dim).file),
     text: (dim, p, tall) => gateTagText(DIMS.find(d => d.id === dim), p, tall),
     set: (dim, p, tall, text, was) => gateTag(DIMS.find(d => d.id === dim), p, tall, text, was),
+    // Of the teleport blocks in a box: [{ pos, tall, name, at }], those with a comment, which floats at "at".
+    inside(dim, lo, hi) {
+      const { file } = DIMS.find(d => d.id === dim), w = S.blocks.world, seen = new Set(), out = [];
+      if (!A().has(file)) return out;
+      const list = E.holograms(E.read(A().get(file))).map(e => ({ ...e, id: 'minecraft:area_effect_cloud' }));
+      if (list.length) for (const { pos } of w.gateways(dim)) {
+        if (!pos.every((v, i) => v >= lo[i] && v <= hi[i])) continue;
+        const g = w.gate(dim, ...pos), key = g?.pos.join(), e = g && !seen.has(key) && tagAt(list, g.pos, g.tall);
+        seen.add(key);
+        if (e) out.push({ pos: g.pos, tall: g.tall, name: e.name, at: e.pos });
+      }
+      return out;
+    },
+    // Takes these away, or puts them above teleport blocks: [{ pos, tall, name }].
+    clear(dim, list) { const { file } = DIMS.find(d => d.id === dim); S.session.edit(UI.t('map.teleport_comments_removed'), a => E.comments(a, file, list.map(g => g.at))); },
+    add(dim, list) { const { file } = DIMS.find(d => d.id === dim); S.session.edit(UI.t('map.teleport_comments_placed'), a => E.comments(a, file, [], list.map(g => ({ pos: tagSpot(g.pos, g.tall), name: g.name })))); },
     // The comments above these teleport blocks go along to where the blocks went. gates: [[{ pos, tall }, its new place], ...].
     carry(from, to, gates) {
       const file = dim => DIMS.find(d => d.id === dim).file, list = A().has(file(from)) ? E.holograms(E.read(A().get(file(from)))).map(e => ({ ...e, id: 'minecraft:area_effect_cloud' })) : [];
@@ -414,6 +430,7 @@
     const locate = () => {
       if (lx.value === '' || lz.value === '') return UI.toast(UI.t('map.type_x_and_z_first'), 'bad');
       const size = kind.value === 'chunk' ? 16 : 1, [x, z] = [lx, lz].map(i => Math.round(+i.value) * size);
+      if (hasBlocks && ![...S.blocks.world.places(d.id)].some(c => c[0] === x >> 4 && c[1] === z >> 4)) return UI.toast(UI.t('map.there_are_no_blocks_there'), 'bad');
       M.found = { dim: d.id, x, z, size };
       Object.assign(v, { x: x + size / 2, z: z + size / 2, s: Math.max(v.s, size > 1 ? 6 : 14) });
       draw();
@@ -627,19 +644,19 @@
       solid = h('div', {}, UI.view3(d.id, edit));
     }
     return h('div', {},
-      h('h1', {}, UI.t('gui.map')),
+      h('h1', {}, UI.t('nav.map')),
       h('datalist', { id: 'items' }, PSE.catalog.items.map(v => h('option', { value: v }))),
       h('div', { className: 'row' }, UI.field(UI.t('nav.world'), worlds(dims)), hasBlocks ? UI.lidField(d.id) : null, finding()),
       filters(), tools,
       in3d ? [h('div', { className: 'wm' }, solid, panel), below] : [
       h('div', { className: 'wm' },
         h('div', {},
+          stage,
           h('div', { className: 'row wm-zoom' },
             h('button', { type: 'button', 'aria-label': UI.t('gui.zoom_in'), onclick: () => zoom(1.5) }, '+'),
             h('button', { type: 'button', 'aria-label': UI.t('gui.zoom_out'), onclick: () => zoom(1 / 1.5) }, '−'),
             h('button', { type: 'button', onclick: () => { Object.assign(v, fit(stage.clientWidth, stage.clientHeight)); draw(); } }, UI.t('map.show_everything')),
             hasBlocks ? h('button', { type: 'button', onclick: () => { const top = topAt(Math.floor(v.x), Math.floor(v.z)); UI.solidMap([v.x, top ? top.y + 1 : 64, v.z, 60]); } }, UI.t('gui.3d_view')) : null),
-          stage,
           finder, where,
           pic?.made ? h('ul', { className: 'gen-key' }, h('li', {}, h('i', { style: 'background:#22C55E' }), UI.t('map.generated_by_legacy_forge'))) : null),
         panel), below]);

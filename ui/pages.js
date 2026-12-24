@@ -99,7 +99,7 @@
     const saveFx = () => edit(UI.t('pages.effects_changed', name), a => a.set(n, P.setEffects(a.get(n), [...fx.children].map(r => ({ id: +r.children[0].value, amp: r.children[1].value - 1, ticks: r.children[2].value ? Math.min(2147483646, r.children[2].value * 20) : 2147483647 })))), 'fx:' + n);
     auto(saveFx, fx);
     auto(() => edit(UI.t('pages.moved_to', name, `${+x.value} ${+y.value} ${+z.value}`), a => a.set(n, P.setPos(a.get(n), [+x.value, +y.value, +z.value])), 'pos:' + n), x, y, z);
-    auto(() => edit(UI.t('pages.hearts_level', name, +hp.value, +xp.value), a => a.set(n, P.setStats(a.get(n), { health: hp.value * 2, maxHealth: hp.value * 2, xp: +xp.value })), 'stats:' + n), hp, xp);
+    auto(() => edit(UI.tn('pages.hearts_level', +hp.value, name, xp.value = Math.round(+xp.value)), a => a.set(n, P.setStats(a.get(n), { health: hp.value * 2, maxHealth: hp.value * 2, xp: +xp.value })), 'stats:' + n), hp, xp);
     const items = key => next => edit(`${name}: ${next.label}`, a => a.set(n, P.setItems(a.get(n), key, next.items)));
     const inv = UI.inventory(p.items, (list, label) => items('Inventory')({ items: list, label }));
     const end = UI.inventory(p.ender, (list, label) => items('EnderItems')({ items: list, label }), { ender: true });
@@ -159,6 +159,7 @@
     const giveAll = async () => {
       // With no loot, emptying is the whole job.
       const bare = !loot.length;
+      if (!people) return UI.toast(UI.t('pages.there_are_no_players_in_this_2'), 'bad');
       if (mode.value === 'add' && bare) return UI.toast(UI.t('pages.put_at_least_one_item_in'), 'bad');
       if (mode.value === 'replace' && !await UI.confirm(UI.t('pages.empty_everyones_inventory'), UI.tn(bare ? 'pages.all_have_nothing' : 'pages.all_have_loot', people), bare ? UI.t('pages.empty_them') : UI.t('pages.give_to_everyone'))) return;
       edit(UI.tn(bare ? 'pages.emptied_inventories' : 'pages.items_given', people), a => files.forEach(f => {
@@ -329,29 +330,43 @@
     return packed.files;
   }
   function exportPage() {
-    const s = S.session, ch = s.changes(), w = S.blocks?.world;
+    const s = S.session, ch = s.changes(), w = S.blocks?.world, half = !!ch.length || !!s.repairs().length;
     const sfo = S.sfo || [], main = sfo.find(f => f.slot === '0');
     let was = null;
     try { was = main && PSE.sfo.name(main.bytes); } catch { /* an unreadable name file just hides the box */ }
-    const renamed = was != null && S.worldName != null, blocks = !!w?.edits();
-    const picture = ch.length || blocks || renamed ? PSE.save.picture(S.thumb, W.readLevel(s.archive.get('level.dat'))) : null;
-    const zero = !!ch.length || renamed || !!picture, one = blocks || (renamed && sfo.some(f => f.slot === '1'));
+    let renamed = was != null && S.worldName != null;
+    const blocks = !!w?.edits();
+    const picture = half || blocks || renamed ? PSE.save.picture(S.thumb, W.readLevel(s.archive.get('level.dat'))) : null;
+    let zero = half || renamed || !!picture, one = blocks || (renamed && sfo.some(f => f.slot === '1'));
     const tooBig = (slot, used) => PSE.sfo.over(slot, used, sfo.find(f => f.slot === String(slot))?.bytes);
     const heavy = h('p', { className: 'note', role: 'status', hidden: true });
-    if (blocks) blockFiles(w).then(files => { heavy.textContent = UI.said(tooBig(1, w.size(files)) || ''); heavy.hidden = !heavy.textContent; }, () => {}); // a download says what is wrong
+    // The whole .1 half as a new save, when its files no longer fit in the one from the game.
+    const bigger = files => {
+      if (!tooBig(1, w.size(files))) return null;
+      const one = sfo.find(f => f.slot === '1')?.bytes, name = S.worldName ?? was ?? W.readLevel(s.archive.get('level.dat')).LevelName;
+      return PSE.ps4save.bigger(S.half, one && renamed ? PSE.sfo.rename(one, S.worldName) : one, w.files(files), name);
+    };
+    const ways = h('ol', { className: 'steps' });
+    let grown = null;
+    if (blocks) blockFiles(w).then(files => {
+      grown = bigger(files);
+      heavy.textContent = grown ? UI.t('pages.new_bigger_save', grown.mb) : UI.said(tooBig(1, w.size(files)) || '');
+      heavy.hidden = !heavy.textContent; fill();
+    }, () => {}); // a download says what is wrong
     // Says it once more when the files are too big, and gives whether to go on.
     const goOn = async files => {
       const zero = files.filter(f => /\/(GAMEDATA|THUMB)$/.test(f.name)).reduce((n, f) => n + Math.ceil(f.bytes.length / 32768) * 32768, 0);
-      const text = [tooBig(0, zero), blocks && tooBig(1, w.size(await blockFiles(w)))].filter(Boolean).map(UI.said).join(' ');
+      const text = [tooBig(0, zero), blocks && !files.some(f => f.name.startsWith('new .1 save/')) && tooBig(1, w.size(await blockFiles(w)))].filter(Boolean).map(UI.said).join(' ');
       return !text || new Promise(done => UI.screen('error', UI.t('pages.this_may_not_fit_in_your'), { text, actions: [[UI.t('pages.go_on'), () => done(true)], [UI.t('pages.back_to_editing'), () => done(false)]] }));
     };
     // Every file the bot needs, named as the folder for its half of the save wants it.
     const collect = async () => {
       const files = [], add = (slot, name, bytes) => files.push({ name: `send with your .${slot} files/${name}`, bytes });
-      if (ch.length) add(0, 'GAMEDATA', await s.export());
+      if (half) add(0, 'GAMEDATA', await s.export());
       if (picture) add(0, 'THUMB', picture);
-      if (blocks) for (const f of await blockFiles(w)) add(1, f.name, f.bytes);
-      if (renamed) for (const f of sfo) if (f.slot === '0' || f.slot === '1') add(f.slot, 'param.sfo', PSE.sfo.rename(f.bytes, S.worldName));
+      const changed = blocks ? await blockFiles(w) : [], big = blocks && bigger(changed);
+      if (big) files.push(...big.files); else for (const f of changed) add(1, f.name, f.bytes);
+      if (renamed) for (const f of sfo) if (f.slot === '0' || (f.slot === '1' && !big)) add(f.slot, 'param.sfo', PSE.sfo.rename(f.bytes, S.worldName));
       return files;
     };
     const buttons = [];
@@ -382,7 +397,8 @@
         const files = await collect();
         if (!files.length) { UI.screen.close(); return UI.toast(UI.t('pages.there_is_nothing_to_upload_yet'), 'bad'); }
         if (!await goOn(files)) return;
-        const groups = [0, 1].map(slot => ({ name: `Legacy Forge .${slot} files`, files: files.filter(f => f.name.startsWith(`send with your .${slot} files/`)).map(f => ({ name: f.name.split('/')[1], bytes: f.bytes })) })).filter(g => g.files.length);
+        const folder = f => f.name.slice(0, f.name.lastIndexOf('/')), titles = { 'send with your .0 files': 'Legacy Forge .0 files', 'send with your .1 files': 'Legacy Forge .1 files' };
+        const groups = [...new Set(files.map(folder))].map(d => ({ name: titles[d] || 'Legacy Forge ' + d.replace('/', ' '), files: files.filter(f => folder(f) === d).map(f => ({ name: f.name.split('/').pop(), bytes: f.bytes })) }));
         const say = (n, total) => UI.screen('loading', UI.t('pages.uploading_to_google_drive'), { text: `${n} / ${total}` });
         say(0, files.length);
         drive.links = await PSE.drive.send(token, groups, say);
@@ -405,22 +421,38 @@
         try { sfo.forEach(f => PSE.sfo.rename(f.bytes, to)); } catch (e) { return UI.toast(UI.said(e.message), 'bad'); }
         S.worldName = to === was ? null : to;
         UI.toast(S.worldName == null ? UI.t('pages.the_name_stays', was) : UI.t('pages.it_will_be_called_after_you', to), 'ok');
-        UI.render();
+        renamed = S.worldName != null; zero = half || renamed || !!picture; one = blocks || (renamed && sfo.some(f => f.slot === '1')); lock(false);
+        // A click on Download comes right after this: the page is made again once the mouse is up, so that the click still counts.
+        const later = () => (document.querySelector('button:active') ? setTimeout(later, 50) : box.isConnected && UI.render());
+        setTimeout(later);
       };
-      box.onkeydown = e => { if (e.key === 'Enter') set(); };
+      box.onchange = set;
       rename = [h('h2', {}, UI.t('pages.world_name')),
         h('div', { className: 'row' }, UI.field(UI.t('pages.name_shown_on_your_ps4'), box), 
-          renamed ? h('button', { type: 'button', onclick: () => { S.worldName = null; UI.render(); } }, UI.t('pages.keep', was)) : null)];
+          renamed ? h('button', { type: 'button', onclick: () => { S.worldName = null; UI.toast(UI.t('pages.the_name_stays', was), 'ok'); UI.render(); } }, UI.t('pages.keep', was)) : null)];
     }
-    const steps = [];
-    const part = (slot, ...what) => {
+    const part = (steps, slot, what) => {
+      if (slot === 1 && grown) {
+        const [first, ...more] = grown.folders;
+        steps.push(h('li', {}, UI.parts('pages.run_createsave', h('code', {}, grown.name), h('code', {}, String(grown.mb)))),
+          h('li', {}, UI.t('pages.send_sce_sys')), h('li', {}, UI.t('pages.send_new_files', first)),
+          ...more.map(d => h('li', {}, UI.t('pages.send_more_files', d))));
+        return;
+      }
       steps.push(h('li', {}, UI.t('pages.in_your_bot_thread_run_encrypt', slot, slot)));
       // The bot turns away files the save did not have when they are attached in Discord, but not from a Drive link.
       if (slot === 1 && w?.addsFiles()) steps.push(h('li', {}, UI.t('pages.when_it_asks_for_replacement_files')));
       else steps.push(h('li', {}, UI.t('pages.send_replacement_files', slot, UI.t(what.length > 2 ? 'pages.three_things' : what.length > 1 ? 'pages.two_things' : 'pages.one_thing', ...what))));
     };
-    if (zero || !one) part(0, ...[ch.length || !zero ? 'GAMEDATA' : null, picture ? 'THUMB' : null, renamed ? 'param.sfo' : null].filter(Boolean));
-    if (one) part(1, ...[blocks ? UI.t('pages.the_gamedata_files') : null, renamed ? 'param.sfo' : null].filter(Boolean));
+    const fill = () => {
+      const steps = [];
+      if (zero || !one) part(steps, 0, [ch.length || !zero ? 'GAMEDATA' : null, picture ? 'THUMB' : null, renamed ? 'param.sfo' : null].filter(Boolean));
+      if (one) part(steps, 1, [blocks ? UI.t('pages.the_gamedata_files') : null, renamed ? 'param.sfo' : null].filter(Boolean));
+      ways.replaceChildren(h('li', {}, UI.t('pages.unzip_my_edited_save_zip_on')), ...steps,
+        h('li', {}, zero && one ? UI.t('pages.put_both_new_saves_the_bot') : UI.t('pages.put_the_new_save_the_bot')),
+        h('li', {}, UI.t('pages.on_the_ps4_settings_application_saved')));
+    };
+    fill();
     const placed = S.blocks?.world.edits() || 0, all = ch.length + placed;
     return h('div', {},
       h('h1', {}, UI.t('gui.export')),
@@ -434,11 +466,7 @@
       h('p', { className: 'dim' }, UI.t('pages.anyone_with_the_google_drive_link')),
       links,
       h('h2', { id: 'toPS4' }, UI.t('pages.then_put_it_on_your_ps4')),
-      h('ol', { className: 'steps' },
-        h('li', {}, UI.t('pages.unzip_my_edited_save_zip_on')),
-        steps,
-        h('li', {}, zero && one ? UI.t('pages.put_both_new_saves_the_bot') : UI.t('pages.put_the_new_save_the_bot')),
-        h('li', {}, UI.t('pages.on_the_ps4_settings_application_saved'))));
+      ways);
   }
 
   function world() {

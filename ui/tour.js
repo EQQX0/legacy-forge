@@ -5,12 +5,17 @@
   const field = text => [...document.querySelectorAll('#view label.f')].find(l => l.firstChild?.textContent.trim() === text);
   const stage = () => $('#view .w3-stage');
   const edits = () => S.session.edits() + (S.blocks?.world.stamp() ?? '') + JSON.stringify(UI.loot().get(), (k, v) => (typeof v === 'bigint' ? String(v) : v));
-  // page: where it happens. at: what to use there. now: something that is another value once it is done. Without it there is only something to see.
+  const held = x => UI.hotbar().findIndex(b => (x === 'holo' ? b.holo : b.id === x)), key = x => { const n = held(x) + 1; return n ? UI.t(x === 'holo' ? 'tour.press_for_hologram' : 'tour.press_for_teleport', n) : UI.t('tour.press_esc_and_choose'); };
+  const wide = () => [...document.querySelectorAll('#view .w3-stage button')].find(b => (b.textContent.trim() || b.getAttribute('aria-label') || '').startsWith(UI.t('world3d.full_screen')));
+  // page: where it happens. full: goes on in full screen. at: what to use there. now: something that is another value once it is done. Without it there is only something to see.
   const STEPS = () => [
     { page: 'players', name: UI.t('nav.players'), title: UI.t('tour.give_yourself_an_item'), text: UI.t('tour.click_an_empty_slot_and_choose'), at: () => $('#view .slot[data-empty]'), now: edits },
     { page: 'map', name: UI.t('nav.map'), title: UI.t('tour.build_and_change_blocks'), text: UI.t('tour.click_edit_blocks'), at: () => button(UI.t('gui.edit_blocks')), now: () => S.map.tool === 'edit', done: () => S.map.tool === 'edit' },
     { page: 'map', name: UI.t('nav.map'), title: UI.t('tour.see_it_in_3d'), text: UI.t('tour.click_3d_view'), at: () => button(UI.t('gui.3d_view')) || stage(), now: () => !!stage(), done: () => !!stage() },
     { page: 'map', name: UI.t('nav.map'), title: UI.t('tour.look_around'), text: UI.t('tour.hold_the_mouse_on_the_world'), at: () => stage() || button(UI.t('gui.3d_view')), now: () => dragged },
+    { page: 'map', name: UI.t('nav.map'), title: UI.t('tour.teleports_and_holograms'), text: UI.t('tour.click_the_block_in_the_last'), at: () => $('#view .b-pick') || button(UI.t('gui.edit_blocks')), now: () => held(209) >= 0 && held('holo') >= 0, done: () => held(209) >= 0 && held('holo') >= 0 },
+    { page: 'map', name: UI.t('nav.map'), full: true, title: UI.t('tour.place_a_teleport_block'), text: () => (document.fullscreenElement ? key(209) : UI.t('tour.click_full_screen')), at: () => wide() || button(UI.t('gui.3d_view')), now: () => S.blocks.world.gateways(0).length },
+    { page: 'map', name: UI.t('nav.map'), full: true, title: UI.t('tour.place_a_hologram'), text: () => (document.fullscreenElement ? key('holo') : UI.t('tour.click_full_screen')), at: () => wide() || button(UI.t('gui.3d_view')), now: () => UI.holograms.list(0).length },
     { page: 'generators', name: UI.t('nav.generators'), title: UI.t('tour.endless_diamonds'), text: UI.t('tour.give_yourself_a_generator_it_drops'), at: () => button(UI.t('gui.give_generator')), now: edits },
     { page: 'loot', name: UI.t('nav.loot'), title: UI.t('tour.a_gift_for_new_players'), text: UI.t('tour.put_an_item_in_everyone_who'), at: () => $('#view .slot[data-empty]'), now: edits },
     { page: 'loadouts', name: UI.t('nav.loadouts'), title: UI.t('tour.ready_made_kits'), text: UI.t('tour.click_a_kit_to_see_what'), at: () => $('#view .list'), now: () => kits },
@@ -66,25 +71,31 @@
     if (!S.practice) return stop();
     timer = setTimeout(follow, 120);
     // A window that is open, or the full screen, has the floor.
-    const busy = !!$('dialog[open]') || !!document.fullscreenElement;
+    const s = STEPS()[i], on = s && there(s), screen = document.fullscreenElement, busy = !!$('dialog[open]');
+    // Only what is inside the full screen shows there.
+    const home = screen || document.body;
+    if (card.parentNode !== home) home.append(card);
+    card.classList.toggle('full', !!screen);
     card.hidden = busy; if (busy) { ring.hidden = true; return; }
-    const s = STEPS()[i], on = s && there(s), key = i + (on ? 'on' : 'off');
+    const say = !s ? UI.t('tour.now_open_your_own_world') : screen && !s.full ? UI.t('tour.press_esc_to_leave_full_screen') : on ? typeof s.text === 'function' ? s.text() : s.text : link(s) ? UI.t('tour.click', s.name) : UI.t('tour.press_next_to_go_there');
+    const key = i + (on ? 'on' : 'off') + say;
     const el = !s ? null : on ? s.at() : link(s);
     if (key !== shown) {
       shown = key; card.classList.remove('done');
       count.textContent = s ? `${i + 1} / ${STEPS().length}` : '';
       title.textContent = !s ? UI.t('tour.you_have_seen_it_all') : on ? s.title : s.name;
-      text.textContent = !s ? UI.t('tour.now_open_your_own_world') : on ? s.text : link(s) ? UI.t('tour.click', s.name) : UI.t('tour.press_next_to_go_there');
+      text.textContent = say;
       back.hidden = !i; next.textContent = !s ? UI.t('tour.finish') : on && s.now && !s.done?.() ? UI.t('tour.skip') : UI.t('tour.next'); // done already, from trying things out or going back
-      if (on) start = s.now?.();
-      if (el) { const r = el.getBoundingClientRect(); if (r.top < 90 || r.bottom > innerHeight - 40) { el.scrollIntoView({ block: r.height > innerHeight * .6 ? 'start' : 'center' }); const top = el.getBoundingClientRect().top; if (top < 130) scrollBy(0, top - 130); } }
+      if (on && (start === null || !s.full)) start = s.now?.();
+      if (el && !screen) { const r = el.getBoundingClientRect(); if (r.top < 90 || r.bottom > innerHeight - 40) { el.scrollIntoView({ block: r.height > innerHeight * .6 ? 'start' : 'center' }); const top = el.getBoundingClientRect().top; if (top < 130) scrollBy(0, top - 130); } }
     }
-    if (on && s.now && !leaving && s.now() !== start) {
+    if (on && s.now && !leaving && start !== null && s.now() !== start) {
       card.classList.add('done'); title.textContent = UI.t('tour.done'); next.textContent = UI.t('tour.next');
       leaving = setTimeout(() => go(i + 1), 1400);
     }
-    place(el);
+    if (screen) { ring.hidden = true; Object.assign(card.style, { left: '', top: '' }); } else place(el);
   }
-  function stop() { i = -1; clearTimeout(timer); clearTimeout(leaving); leaving = null; card.hidden = ring.hidden = true; }
-  UI.tour = { start: () => { dragged = 0; S.map.tool = undefined; S.map.see3d = false; go(0); next.focus({ preventScroll: true }); }, stop, get steps() { return STEPS(); } };
+  let own = null;
+  function stop() { if (own) { UI.hotbar(own); own = null; } document.body.append(card); i = -1; clearTimeout(timer); clearTimeout(leaving); leaving = null; card.hidden = ring.hidden = true; }
+  UI.tour = { start: () => { dragged = 0; own ||= UI.hotbar(); UI.hotbar([{ id: 1, data: 0, pct: 100 }]); S.map.tool = undefined; S.map.see3d = false; go(0); next.focus({ preventScroll: true }); }, stop, get steps() { return STEPS(); } };
 })();

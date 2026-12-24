@@ -26,7 +26,7 @@
   // Something a converter had no match for, from its id: the game's name for it when there is one.
   UI.thing = id => { const words = UI.short(id), known = UI.nm(words.charAt(0).toUpperCase() + words.slice(1)); return known.toLowerCase() === words ? words : known; };
   UI.num = v => v.toLocaleString(PSE.lang.locale);
-  UI.plain = s => String(s).replace(/§./g, '');
+  UI.plain = s => String(s ?? '').replace(/§./g, '');
   UI.short = id => String(id).replace('minecraft:', '').replace(/_/g, ' ');
   // Short messages at the bottom of the page. kind is ok, bad or info: what worked, what did not, and anything else worth knowing.
   const SHOWN = { ok: ['emerald', 3500], bad: ['tnt', 8000], info: ['paper', 5000] };

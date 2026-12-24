@@ -524,14 +524,15 @@ test('making a teleport block short undoes in one step, with the light it change
   w.undo();
   assert.ok(bytes() === was);
 });
-test('a very big fill keeps the light that is stored, so it stays quick, and still sets the heights', async () => {
+test('a very big fill is lit in parts, as a small one is, and sets the heights', async () => {
   require('../src/legacychunk.js');
   const L = PSE.legacychunk, w = await T.open(files()), places = [...w.places(0)], xs = places.map(p => p[0]), zs = places.map(p => p[1]);
   const lights = () => new Map([...w.rawChunks()].filter(c => c.dim === 0).map(c => { const d = L.decode(c.raw); return [c.x + ',' + c.z, d]; })), was = lights();
   assert.ok(places.length > 400);
   w.fill(0, [Math.min(...xs) * 16, 230, Math.min(...zs) * 16], [Math.max(...xs) * 16 + 15, 230, Math.max(...zs) * 16 + 15], 1, 0);
-  const now = lights(), key = [...now.keys()][0];
-  assert.deepEqual(now.get(key).sky, was.get(key).sky);
+  const now = lights(), key = [...now.keys()].find(k => { const [x, z] = k.split(',').map(Number); return [-1, 0, 1].every(i => [-1, 0, 1].every(j => now.has(x + i + ',' + (z + j)))); });
+  // In a chunk with others around it, it is dark right under a roof of stone at 230, and the open sky above it.
+  assert.equal(now.get(key).sky[231 * 256 + 120], 15); assert.ok(now.get(key).sky[229 * 256 + 120] < was.get(key).sky[229 * 256 + 120]);
   assert.deepEqual([...now.get(key).heights], [...L.heights(now.get(key).blocks)]);
 });
 test('a region file that claims an impossible size is refused, and an empty one has no chunks', async () => {

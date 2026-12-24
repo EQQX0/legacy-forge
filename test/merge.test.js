@@ -4,7 +4,7 @@ globalThis.window = globalThis;
 const files = new Map();
 globalThis.PSE ||= {};
 PSE.archive = { open: async () => ({
-  get: n => files.get(n), set: (n, b) => { files.set(n, b); }, has: n => files.has(n), remove: n => { files.delete(n); },
+  get: n => files.get(n), set: (n, b) => { files.set(n, b); }, has: n => files.has(n), names: () => [...files.keys()], order: () => {}, remove: n => { files.delete(n); },
 }) };
 require('../src/save.js');
 const open = () => { files.clear(); files.set('map', 'start'); files.set('me', 'start'); return PSE.save.open(new Uint8Array()); };

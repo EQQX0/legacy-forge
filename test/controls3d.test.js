@@ -1,7 +1,7 @@
 // Moving around the 3D view: fingers, wheel, keys and full screen, on a page made of stand-ins. Nothing is drawn.
 const test = require('node:test'), assert = require('node:assert');
 for (const f of ['nbt', 'zip', 'terrain', 'mesh', 'lod', 'caves', 'pace', 'stream', 'handles']) require(`../src/${f}.js`);
-require('../data/blocktex.js'); require('../data/tileavg.js'); require('../ui/blocks.js'); require('../src/meshjobs.js');
+require('../src/lang.js'); require('../lang/en_us.js'); require('../data/blocktex.js'); require('../data/tileavg.js'); require('../ui/blocks.js'); require('../src/meshjobs.js');
 const gen = require('../bench/gen');
 
 // A graphics context that answers every call and does nothing.
@@ -28,7 +28,7 @@ globalThis.Image = class {};
 globalThis.ResizeObserver = class { observe() {} };
 globalThis.requestAnimationFrame = () => 1;
 const toasts = [];
-PSE.ui = { h: el, toast: m => toasts.push(m), select: (_, value) => el('select', { value }), field: (_, box) => box };
+PSE.ui = { t: PSE.t, tn: PSE.tn, parts: PSE.lang.parts, said: PSE.lang.said, h: el, toast: m => toasts.push(m), select: (_, value) => el('select', { value }), field: (_, box) => box };
 require('../ui/world3d.js');
 
 let files;

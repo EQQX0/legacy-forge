@@ -45,6 +45,10 @@
       }
     }
   }
+  // Whether everything decode() needs is there, without reading it all.
+  function whole(c) {
+    try { for (let k = 0, p = HEAD + (((c[0x1c] << 8) | c[0x1d]) << 8); k < 4; k++) p = store(c, p).end; return true; } catch { return false; }
+  }
   function decode(c) {
     const v = new DataView(c.buffer, c.byteOffset, c.byteLength);
     const blocks = new Uint16Array(65536), liquid = new Uint16Array(65536), tmpB = new Uint16Array(64), tmpL = new Uint16Array(64);
@@ -247,5 +251,5 @@
     return out;
   }
 
-  PSE.legacychunk = { encode, decode, light, heights, section, planes, opacity, glow, grid, cell };
+  PSE.legacychunk = { encode, decode, whole, light, heights, section, planes, opacity, glow, grid, cell };
 })();

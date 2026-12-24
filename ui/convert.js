@@ -35,6 +35,7 @@
       turn();
       picked.unknown = null;
       picked.note = src;
+      UI.toast(UI.t('gui.world_opened'), 'ok');
     } catch (e) { if (!part && !picked.src) picked.note = ''; UI.toast(UI.said(e.message) || UI.t('convert.that_could_not_be_read'), 'bad'); }
     UI.render();
   }
@@ -77,8 +78,9 @@
     const names = m => UI.list([...m.keys()].map(UI.thing), 8);
     const count = (key, n) => n && UI.tn('convert.' + key, n);
     const outside = o => (o?.below || o?.above) && UI.t(o.below && o.above ? 'convert.land_below_above' : o.below ? 'convert.land_below' : 'convert.land_above') + (o.boxes ? ' ' + UI.tn('convert.land_chests', o.boxes) : '');
+    let src = null;
     // One sentence for each thing there is to say.
-    const summary = r => [count('sum_chunks', r.chunks) || UI.tn('convert.sum_chunks', 0), from !== 'save' && count('sum_damaged', picked.src?.world?.damaged?.size), count('sum_maps', r.maps), count('sum_mobs', r.mobs), count('sum_frames', r.crowded),
+    const summary = r => [count('sum_chunks', r.chunks) || UI.tn('convert.sum_chunks', 0), count('sum_damaged', src?.world?.damaged?.size || src?.damaged), count('sum_maps', r.maps), count('sum_mobs', r.mobs), count('sum_frames', r.crowded),
       r.left && UI.t('convert.land_too_far'), outside(r.outside), count('sum_unknown', r.unknown.size), r.lost?.size && UI.t('convert.items_left', names(r.lost)), r.strays?.size && UI.t('convert.mobs_left', names(r.strays)),
       r.carried && carriedText(r.carried, r.carried.chests ? 'in_chests' : 'came_along'), count('sum_others', r.others)].filter(Boolean).join(' ');
     busy = true;
@@ -86,7 +88,7 @@
       show(UI.t('convert.reading_the_world'));
       await UI.screen.painted();
       if (from === 'save' && !S.blocks) throw new Error('This save has no map to convert.');
-      const src = from === 'save' ? mine() : picked.src;
+      src = from === 'save' ? mine() : picked.src;
       let r;
       if (to === 'save') {
         const L = W.readLevel(arch.get('level.dat'));

@@ -3,7 +3,7 @@
   const equal = (a, b) => (typeof a === 'string' ? a === b : a.length === b.length && a.every((x, i) => x === b[i]));
   async function open(bytes, saved) {
     const archive = await PSE.archive.open(saved ? saved.now : bytes), history = saved ? saved.history : [], undone = [];
-    let edits = 0;
+    let edits = 0, fresh = () => {};
     // A file that did not exist before the edit is remembered as null, and a removed one as its whole entry.
     const revert = before => {
       // The last one first, so that each removed file finds its old place again.
@@ -33,8 +33,10 @@
         if (!good) throw new Error(`${n} did not come out right, so nothing was exported. Undo your last change to it.`);
       }
     }
+    // What an export puts right by itself: hosts who still have the name of the host before them.
+    const repairs = () => PSE.players?.handed?.(archive, history.flatMap(h => [...h.before].filter(([, b]) => b).map(([n]) => n))) || [];
     return {
-      archive,
+      archive, repairs,
       original: bytes.slice(),
       // Edits with the same key are one change, as long as nothing in between touched the same files.
       // A change that leaves every file the way it was (by `same`) is not a change at all.
@@ -70,14 +72,14 @@
         entry.at = Date.now();
         if ([...entry.before].every(([n, b]) => b && !b.body && archive.has(n) && same(b, archive.get(n)))) revert(entry.before);
         else history.push(entry);
-        edits++; undone.length = 0;
+        edits++; undone.length = 0; fresh();
       },
       undo() {
         const h = history.pop();
         if (!h) return;
         // How the files are now, in the same form, for redo.
         const now = new Map([...h.before].map(([n, b]) => [n, !archive.has(n) ? null : b && !b.body ? archive.get(n) : archive.entry(n)]));
-        undone.push({ h, now, at: performance.now() });
+        undone.push({ h, now, order: archive.names(), at: performance.now() });
         revert(h.before); edits++;
         return h.label;
       },
@@ -85,10 +87,13 @@
       redo() {
         const last = undone.pop();
         if (!last) return;
-        revert(last.now); last.h.at = Date.now(); history.push(last.h); edits++;
+        revert(last.now); archive.order(last.order); last.h.at = Date.now(); history.push(last.h); edits++;
         return last.h.label;
       },
       redos: () => undone.length,
+      // As in terrain.js.
+      onEdit(fn) { fresh = fn; },
+      noRedo() { undone.length = 0; },
       lastUndo: () => undone.at(-1)?.at || 0,
       // Goes up on every edit and undo, for anything that needs to notice.
       edits: () => edits,
@@ -96,7 +101,7 @@
       changes: () => history.map(h => ({ label: h.label, files: [...h.before.keys()] })),
       export: async () => {
         await check();
-        const { nbt: N, entities: E, players: P } = PSE, named = new Map(P?.handed?.(archive));
+        const { nbt: N, entities: E, players: P } = PSE, named = new Map(repairs());
         const own = (n, b) => (named.has(n) ? P.patch(b, v => { v.UUID = N.Str(named.get(n)); }) : b);
         return archive.pack((n, b) => own(n, /entities\.dat$/.test(n) ? E?.mend(b) ?? b : N.four(b, 0, b.length) < 0 ? b : N.mend(b)));
       },

@@ -1,8 +1,9 @@
 const { test } = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path');
 // Just the part of the page's kit that watches number boxes, with a page that only hands on events.
 const kit = fs.readFileSync(path.join(__dirname, '..', 'ui', 'kit.js'), 'utf8'), part = kit.slice(kit.indexOf('  const typed = new WeakMap'), kit.indexOf('  UI.field = '));
+require('../src/lang.js'); require('../lang/en_us.js');
 const on = {}, toasts = [];
-new Function('document', 'UI', part)({ addEventListener: (type, fn) => { on[type] = fn; } }, { toast: t => toasts.push(t) });
+new Function('document', 'UI', part)({ addEventListener: (type, fn) => { on[type] = fn; } }, { t: PSE.t, toast: t => toasts.push(t) });
 const box = (value, more = {}) => ({ type: 'number', value, min: '', max: '', placeholder: '', dispatchEvent() {}, ...more });
 // Types into a box and leaves it. True when the page goes on to save it.
 const type = (i, value) => { let saved = true; on.focusin({ target: i }); i.value = value; on.change({ target: i, stopImmediatePropagation: () => { saved = false; } }); return saved; };

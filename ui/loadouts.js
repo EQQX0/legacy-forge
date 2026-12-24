@@ -23,7 +23,7 @@
       UI.toast(UI.t('loadouts.kit_added'), 'ok');
     };
     const name = h('input', { value: kit.name, maxLength: 40, className: 'lo-name' });
-    name.onchange = () => setTimeout(() => keep({ name: name.value.trim() || kit.name }, UI.t('loadouts.name_saved')));
+    name.onchange = () => setTimeout(() => { if (name.value.trim()) return keep({ name: name.value.trim() }, UI.t('loadouts.name_saved')); name.value = kit.name; UI.toast(UI.t('pages.type_a_name_first'), 'bad'); });
     const drop = async () => {
       const [title, text, yes] = kit.ready ? [UI.t('loadouts.put_back_question', UI.nm(kit.id)), UI.t('loadouts.your_changes_to_this_kit_are'), UI.t('loadouts.put_it_back')] : [UI.t('gui.delete_question', UI.kitName(kit)), UI.t('loadouts.this_cannot_be_undone_chests_and'), UI.t('loadouts.delete_kit')];
       if (!await UI.confirm(title, text, yes)) return;

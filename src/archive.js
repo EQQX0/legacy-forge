@@ -61,6 +61,8 @@
       // The whole file with its name and date, so that a removed one can be put back as it was.
       // at: its place among the others, where it goes back to.
       entry: n => { const e = find(n); return { ...structuredClone(e), at: entries.indexOf(e) }; },
+      // Puts the files in the order of these names.
+      order: names => { const at = new Map(names.map((n, i) => [n, i])); entries.sort((a, b) => at.get(a.name) - at.get(b.name)); },
       restore: ({ at = Infinity, ...e }) => { entries.splice(at, 0, structuredClone(e)); },
       inflated: () => inflated(),
       async pack(fix) {
