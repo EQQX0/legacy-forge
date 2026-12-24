@@ -99,10 +99,17 @@
       dump: async () => ({ now: await archive.pack(), history }),
     };
   }
-  // Whether kept work was made on this save: a world keeps its seed.
+  // Whether kept work was made on this save: a world keeps its seed. A conversion brings the seed of the other world, so the oldest settings count.
   async function belongs(bytes, saved) {
-    const seed = async b => PSE.world.readLevel((await PSE.archive.open(b)).get('level.dat')).RandomSeed;
-    return await seed(bytes) === await seed(saved.now);
+    const level = async b => (await PSE.archive.open(b)).get('level.dat'), seed = b => PSE.world.readLevel(b).RandomSeed;
+    const first = saved.history.map(h => h.before.get('level.dat')).find(Boolean);
+    return seed(await level(bytes)) === seed(first ? first.body || first : await level(saved.now));
   }
-  PSE.save = { open, resume: open, belongs };
+  // The picture of the load menu with the settings that were changed here (the LF tags), or null when it has them already.
+  function picture(thumb, L) {
+    const menu = Object.fromEntries(['Difficulty', 'GameType', 'WorldSize'].filter(k => L['LF' + k] != null).map(k => [k, L['LF' + k]]));
+    const out = thumb && Object.keys(menu).length ? PSE.thumb.write(thumb, menu) : null;
+    return out && !equal(out, thumb) ? out : null;
+  }
+  PSE.save = { open, resume: open, belongs, picture };
 })();
