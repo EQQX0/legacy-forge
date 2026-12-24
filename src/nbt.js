@@ -1,13 +1,39 @@
 (() => {
   const PSE = (globalThis.PSE ||= {});
-  const dec = new TextDecoder(), enc = new TextEncoder();
+  const dec = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }), enc = new TextEncoder();
+  // Text as Java writes it, and the game with it: UTF-8, but a character past U+FFFF, such as an emoji, is two halves of three bytes
+  // each, and a zero is two bytes. Plain UTF-8 is read too, as this site used to write it.
+  function text(b) {
+    try { return dec.decode(b); } catch { /* halves, a long zero, or damage */ }
+    let s = '';
+    for (let i = 0; i < b.length;) {
+      const c = b[i], n = c < 0x80 ? 1 : c >> 5 === 6 ? 2 : c >> 4 === 14 ? 3 : c >> 3 === 30 ? 4 : 0;
+      let v = n === 1 ? c : c & (0x7f >> n), k = 1;
+      while (k < n && (b[i + k] & 0xc0) === 0x80) v = v << 6 | b[i + k++] & 63;
+      const good = n && k === n && v <= 0x10ffff;
+      s += good ? String.fromCodePoint(v) : '\ufffd';
+      i += good ? n : 1;
+    }
+    return s;
+  }
+  function bytesOf(s) {
+    if (!/[\0\ud800-\udfff]/.test(s)) return enc.encode(s);
+    const out = [];
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      if (c && c < 0x80) out.push(c);
+      else if (c < 0x800) out.push(0xc0 | c >> 6, 0x80 | c & 63);
+      else out.push(0xe0 | c >> 12, 0x80 | c >> 6 & 63, 0x80 | c & 63);
+    }
+    return Uint8Array.from(out);
+  }
   function read(b) {
     const d = new DataView(b.buffer, b.byteOffset, b.byteLength);
     let p = 0;
     const need = n => { if (n < 0 || p + n > b.length) throw new Error('NBT data is cut short'); };
     const u8 = () => { need(1); return b[p++]; };
     const num = (get, n) => { need(n); const v = d[get](p); p += n; return v; };
-    const str = () => { const n = num('getUint16', 2); need(n); const s = dec.decode(b.subarray(p, p + n)); p += n; return s; };
+    const str = () => { const n = num('getUint16', 2); need(n); const s = text(b.subarray(p, p + n)); p += n; return s; };
     function val(t) {
       switch (t) {
         case 1: return { t, v: num('getInt8', 1) };
@@ -36,7 +62,12 @@
     };
     const num = (set, n, v) => { room(n); d[set](p, v); p += n; };
     const raw = x => { room(x.length); buf.set(x, p); p += x.length; };
-    const str = s => { const x = enc.encode(s); num('setUint16', 2, x.length); raw(x); };
+    const str = s => {
+      const x = bytesOf(s);
+      // The length has two bytes. A longer text would put everything after it in the wrong place.
+      if (x.length > 65535) throw new Error('A text is too long.');
+      num('setUint16', 2, x.length); raw(x);
+    };
     function val(g) {
       const v = g.v;
       switch (g.t) {
@@ -60,7 +91,7 @@
   const clamp = (lo, hi) => x => Math.min(hi, Math.max(lo, Math.round(Number(x) || 0)));
   const cb = clamp(-128, 127), cs = clamp(-32768, 32767), ci = clamp(-2147483648, 2147483647);
   PSE.nbt = {
-    read, write,
+    read, write, text,
     B: x => ({ t: 1, v: cb(x) }), S: x => ({ t: 2, v: cs(x) }), I: x => ({ t: 3, v: ci(x) }),
     L: x => ({ t: 4, v: BigInt(x) }), F: x => ({ t: 5, v: +x }), D: x => ({ t: 6, v: +x }),
     Str: x => ({ t: 8, v: String(x) }), C: v => ({ t: 10, v }),

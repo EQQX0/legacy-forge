@@ -213,7 +213,7 @@
   }
   const heartsOf = o => (o.health ?? o.maxHealth) != null ? UI.hearts(o.health ?? o.maxHealth, o.maxHealth) : '';
   function entityOptions(d, t) {
-    const o = t.opts, name = h('input', { value: o.name, placeholder: 'No name' }), half = o.health == null ? '' : String(Math.round(o.health * 50) / 100), hp = h('input', { type: 'number', min: .5, max: 512, step: 'any', value: half, placeholder: 'Normal' });
+    const o = t.opts, name = h('input', { value: o.name, maxLength: 100, placeholder: 'No name' }), half = o.health == null ? '' : String(Math.round(o.health * 50) / 100), hp = h('input', { type: 'number', min: .5, max: 512, step: 'any', value: half, placeholder: 'Normal' });
     const boxes = {};
     const flags = [['Invulnerable', 'Cannot be hurt'], ['NoAI', 'Frozen (no AI)'], ['Silent', 'Silent'], ['NoGravity', 'No gravity'], ['CustomNameVisible', 'Always show name'], ['Invisible', 'Invisible'], ['Small', 'Small'], ['baby', 'Baby']].filter(([k]) => (k !== 'baby' || E.canBaby(t.id)) && (k !== 'Small' || t.id === 'minecraft:armor_stand'))
       .map(([k, text]) => h('label', { className: 'check' }, boxes[k] = h('input', { type: 'checkbox', role: 'switch', checked: o[k] }), text));
@@ -467,7 +467,7 @@
         marks.set(pin, [mid[0], 0, mid[1]]);
         const type = UI.select(PSE.catalog.mobs.map(m => ({ id: m, name: UI.short(m) })), 'minecraft:villager');
         type.setAttribute('aria-label', 'Mob');
-        const x = num(spot[0], 'X'), y = num(spot[2] ?? L.SpawnY, 'Y'), z = num(spot[1], 'Z'), name = h('input', { placeholder: 'Optional' });
+        const x = num(spot[0], 'X'), y = num(spot[2] ?? L.SpawnY, 'Y'), z = num(spot[1], 'Z'), name = h('input', { maxLength: 100, placeholder: 'Optional' });
         const more = mobExtras();
         const baby = h('input', { type: 'checkbox', role: 'switch' }), babyField = h('label', { className: 'check' }, baby, 'Baby');
         type.onchange = () => {

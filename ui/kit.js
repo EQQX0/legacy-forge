@@ -263,10 +263,10 @@
       inside.replaceChildren(...(n ? [h('h2', {}, 'What is inside'), h('p', { className: 'dim' }, 'Tap a slot to add or change an item.'),
         UI.inventory(it.inside, list => { it.inside = list; syncInside(); }, { slots: n })] : []));
     };
-    const id = h('input', { value: it.id || '', placeholder: 'minecraft:diamond_sword' });
+    const id = h('input', { value: it.id || '', maxLength: 100, placeholder: 'minecraft:diamond_sword' });
     const count = h('input', { type: 'number', value: it.count, min: 1, max: 127 });
     const damage = h('input', { type: 'number', value: it.damage, min: 0, max: 32767 });
-    const name = h('input', { value: it.name, placeholder: 'Leave empty for the normal name' });
+    const name = h('input', { value: it.name, maxLength: 100, placeholder: 'Leave empty for the normal name' });
     const unb = h('input', { type: 'checkbox', role: 'switch', checked: it.unbreakable });
     const unbRow = h('label', { className: 'check' }, unb, 'Unbreakable');
     const pot = h('div', { className: 'lines' });

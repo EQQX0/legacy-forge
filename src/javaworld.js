@@ -9,7 +9,7 @@
   function nbt(b) {
     const d = new DataView(b.buffer, b.byteOffset, b.byteLength);
     let p = 0;
-    const str = () => { const n = d.getUint16(p); p += 2; const s = dec.decode(b.subarray(p, p + n)); p += n; return s; };
+    const str = () => { const n = d.getUint16(p); p += 2; const s = PSE.nbt.text(b.subarray(p, p + n)); p += n; return s; };
     function val(t) {
       switch (t) {
         case 1: return d.getInt8(p++);
