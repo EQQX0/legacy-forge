@@ -71,11 +71,13 @@
   const called = p => (p.name === 'Player' ? 'The player’s' : label(p) + '’s');
   async function run() {
     const { from, to } = picked, arch = S.session?.archive;
-    if (to === 'save' && !await UI.confirm('Replace this world?', 'Every block in this save is replaced. Players and settings stay, and items brought along go in chests at the spawn. Keep a copy of your save first.', 'Convert')) return;
+    if (to === 'save' && !await UI.confirm('Replace this world?', 'Every block, mob and item frame in this save is replaced. Players keep their items and move to the new spawn, where items brought along wait in chests. Keep a copy of your save first.', 'Convert')) return;
     let stop = false;
     const show = text => UI.screen('loading', 'Converting', { text, actions: [['Cancel', () => { stop = true; }]] });
     const opts = { cancelled: () => stop, onProgress: (n, total, t) => show(`${n} / ${total} files${t ? ', ' + t : ''}`), onWrite: (n, total) => show(`Writing ${n} / ${total}`) };
-    const summary = r => `${r.chunks} chunk${r.chunks === 1 ? '' : 's'}.${r.maps ? ` ${r.maps} map picture${r.maps === 1 ? '' : 's'}.` : ''}${r.mobs ? ` ${r.mobs} mob${r.mobs === 1 ? '' : 's'}.` : ''}${r.crowded ? ` ${r.crowded} item frame${r.crowded === 1 ? '' : 's'} had no room.` : ''}${r.left ? ' Land too far from the spawn was left out.' : ''}${r.unknown.size ? ` ${r.unknown.size} kinds of block have no match and became stone.` : ''}${r.lost?.size ? ` Items this version does not have were left out: ${[...r.lost.keys()].map(n => n.replace(/_/g, ' ')).join(', ')}.` : ''}${r.strays?.size ? ` Mobs this version does not have were left out: ${[...r.strays.keys()].map(n => n.replace(/_/g, ' ')).join(', ')}.` : ''}`;
+    const names = m => { const l = [...m.keys()].map(n => n.replace(/_/g, ' ')); return l.slice(0, 8).join(', ') + (l.length > 8 ? ` and ${l.length - 8} more` : ''); };
+    const outside = o => (o?.below || o?.above ? ` Land ${[o.below && 'under Y 0', o.above && 'over Y 255'].filter(Boolean).join(' and ')} was left out${o.boxes ? `, with ${o.boxes} chest${o.boxes === 1 ? ' or barrel' : 's or barrels'} in it` : ''}.` : '');
+    const summary = r => `${r.chunks} chunk${r.chunks === 1 ? '' : 's'}.${r.maps ? ` ${r.maps} map picture${r.maps === 1 ? '' : 's'}.` : ''}${r.mobs ? ` ${r.mobs} mob${r.mobs === 1 ? '' : 's'}.` : ''}${r.crowded ? ` ${r.crowded} item frame${r.crowded === 1 ? '' : 's'} had no room.` : ''}${r.left ? ' Land too far from the spawn was left out.' : ''}${outside(r.outside)}${r.unknown.size ? ` ${r.unknown.size} kind${r.unknown.size === 1 ? '' : 's'} of block had no match and became stone or nothing.` : ''}${r.lost?.size ? ` Items left out: ${names(r.lost)}.` : ''}${r.strays?.size ? ` Mobs left out: ${names(r.strays)}.` : ''}`;
     const carried = r => `${r.carried ? r.carried.chests ? ` ${called(r.carried)} items are in chests at the spawn.` : ` ${called(r.carried)} items came along.` : ''}${r.others ? ` ${r.others} other player${r.others === 1 ? '’s' : 's’'} items were left out.` : ''}`;
     busy = true;
     try {
@@ -86,12 +88,14 @@
       let r;
       if (to === 'save') {
         const L = W.readLevel(arch.get('level.dat'));
-        r = await A.into(src, { size: L.XZSize || 54, hell: L.HellScale || 3 }, opts);
+        r = await A.into(src, { size: L.XZSize || 54, hell: L.HellScale || 3 }, { ...opts, archive: arch });
         show('Building the map');
         await UI.screen.painted();
         const top = await PSE.layers.over(S.blocks, r.files);
         // Always a step of its own, also when the settings come out the same: undoing it brings the old blocks back.
-        S.session.edit(PSE.layers.LABEL, a => a.set('level.dat', A.settle(a.get('level.dat'), r)), null, () => false);
+        const loot = UI.loot().get();
+        S.session.edit(PSE.layers.LABEL, a => A.arrive(a, r), null, () => false);
+        UI.loot().put(loot);
         UI.showBlocks(top);
         UI.screen('success', 'World converted', { text: summary(r) + carried(r), actions: [['OK']] });
       } else {
@@ -101,7 +105,7 @@
           ? { text: `${r.name}. ${summary(r)}${carried(r)} ${r.saves ? 'Steps.txt in the zip says what to send the HTOS bot. The .1 files are too many for Discord, so send those as a Google Drive link.' : 'Encrypt it over one of your PS4 saves with the HTOS bot.'}`, actions: [['OK'], ['HTOS Discord', () => open('https://discord.com/invite/htos', '_blank', 'noopener,noreferrer')]] }
           : { text: `${r.name}. ${summary(r)}${carried(r)}`, actions: [['OK']] });
       }
-      picked.unknown = [...r.unknown].sort((a, b) => b[1] - a[1]);
+      picked.unknown = [...r.unknown].sort((a, b) => b[1] - a[1]); picked.lost = [...r.lost].sort((a, b) => b[1] - a[1]);
     } catch (e) {
       if (e.cancelled) UI.screen.close(); else UI.screen('error', 'The conversion did not work', { text: e.message, actions: [['OK']] });
     }
@@ -158,8 +162,8 @@
     const fresh = picked.to === 'ps4' && !own && picked.from !== 'ps4';
     const game = fresh && UI.select(GAMES, picked.game), other = fresh && picked.game === 'other';
     if (game) game.onchange = () => { picked.game = game.value; UI.render(); };
-    const odd = picked.unknown?.length && h('details', {}, h('summary', {}, `Blocks with no match (${picked.unknown.length})`),
-      h('ul', {}, picked.unknown.slice(0, 60).map(([n, c]) => h('li', {}, `${n} (${c})`))));
+    const listed = (title, list) => (list?.length ? h('details', {}, h('summary', {}, `${title} (${list.length})`), h('ul', {}, list.slice(0, 60).map(([n, c]) => h('li', {}, `${n.replace(/_/g, ' ')}: ${c.toLocaleString('en')}`)))) : '');
+    const odd = picked.unknown && [listed('Blocks with no match', picked.unknown), listed('Items left out', picked.lost)];
     const hasFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
     const drop = {
       ondragover: e => { if (hasFiles(e)) { e.preventDefault(); e.currentTarget.classList.add('over'); } },

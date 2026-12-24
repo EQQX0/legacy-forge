@@ -1,5 +1,5 @@
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs');
-for (const f of ['nbt', 'archive', 'players', 'world', 'terrain', 'schem', 'javablocks', 'gamerules', 'items', 'legacychunk', 'flatworld', 'javaworld', 'javachunk', 'javaconvert', 'consolesave', 'consolewrite', 'javawrite', 'bedrockwrite', 'leveldb', 'bedrockworld', 'zip', 'entities', 'wallmaps', 'mobs', 'carry', 'sfo', 'thumb', 'ps4save', 'anyworld']) require(`../src/${f}.js`);
+for (const f of ['nbt', 'archive', 'players', 'world', 'terrain', 'schem', 'javablocks', 'gamerules', 'items', 'legacychunk', 'flatworld', 'javaworld', 'javachunk', 'javaconvert', 'consolesave', 'consolewrite', 'javawrite', 'bedrockwrite', 'leveldb', 'bedrockworld', 'zip', 'entities', 'wallmaps', 'mobs', 'carry', 'sfo', 'thumb', 'ps4save', 'save', 'layers', 'anyworld']) require(`../src/${f}.js`);
 require('../data/bedrockblocks.js');
 const A = PSE.anyworld, dir = 'test/fixtures/regions/';
 const TARGETS = ['ps4', 'ps3', 'wiiu', 'switch', 'bedrock', 'java', 'java8', 'java7'];
@@ -78,4 +78,51 @@ test('a bigger world put into the open save is cut to its size', async () => {
   const r = await A.into(src, { size: 4, hell: 3 });
   assert.ok(r.chunks < 10 && r.left > 0);
   assert.ok(r.files.every(f => /^GAMEDATA_/.test(f.name)));
+});
+// The save on the site, and a Java world with maps, frames, mobs and items to put into it.
+const saveOf = () => PSE.save.open(new Uint8Array(fs.readFileSync('test/fixtures/GAMEDATA')));
+const tagsIn = b => { const out = [], walk = t => { if (t?.t === 9) t.v.forEach(walk); if (t?.t === 10) { out.push(t.v); Object.values(t.v).forEach(walk); } }; walk(b); return out; };
+const mapsIn = tag => tagsIn(tag).filter(v => v.id?.v === 'minecraft:filled_map').map(v => v.Damage.v);
+test('a world put into the open save brings its mobs, frames and maps, and the players keep what they have and start at its spawn', async () => {
+  const N = PSE.nbt, s = await saveOf(), a = s.archive, before = new Map(a.names().map(n => [n, a.get(n)])), players = [...before.keys()].filter(n => /^[PN]_|^players\//.test(n));
+  const old = [...before.keys()].filter(n => /^data\/map_/.test(n)), id = +old[0].match(/\d+/)[0];
+  let free = 0; while (PSE.wallmaps.numbers(a).used.has(free)) free++;
+  assert.ok(old.length && players.length);
+  // Someone in the save slept in a bed, and stood in the Nether.
+  a.set(players[0], PSE.players.patch(a.get(players[0]), v => { v.SpawnX = v.SpawnY = v.SpawnZ = N.I(9); v.SpawnForced = N.B(1); v.Dimension = N.I(-1);
+    // A map in their hands whose picture is gone, with the first number that looks free.
+    v.Inventory.it = 10; v.Inventory.v.push(N.C({ Slot: N.B(35), id: N.Str('minecraft:filled_map'), Count: N.B(1), Damage: N.S(free) })); }));
+  const had = PSE.nbt.read(a.get(players[0])).tag.v;
+  const src = await A.open(await zipOf()), c0 = (await src.raws()).find(c => c.dim === 0 && !c.x && !c.z), held = n => N.C({ id: N.Str('minecraft:filled_map'), Count: N.B(1), Damage: N.S(n) });
+  // The world that comes has a picture under a number the save uses too, in a frame, in a chest and in the hand of a zombie, and one map without a picture.
+  const world = { chunks: { 0: [{ x: 0, z: 0, raw: c0.raw }] }, spawn: [3, 200, 3], version: '1.12', maps: [{ id, scale: 1, dim: 0, x: 0, z: 0, locked: false, colors: new Uint8Array(16384).fill(34) }],
+    frames: { 0: [{ x: 3, y: 70, z: 3, face: 0, turn: 0, item: held(id) }], '-1': [], 1: [] },
+    mobs: { 0: PSE.mobs.fromJava([{ id: 'minecraft:zombie', Pos: [4, 70, 4], HandItems: [{ id: 'minecraft:filled_map', Count: 1, Damage: id }, {}] }], 1343, new Map()), '-1': [], 1: [] },
+    player: PSE.carry.toJava({ name: 'Player', items: [N.C({ Slot: N.B(0), id: N.Str('minecraft:filled_map'), Count: N.B(1), Damage: N.S(id) }), N.C({ Slot: N.B(1), id: N.Str('minecraft:filled_map'), Count: N.B(1), Damage: N.S(3000) })], ender: [], pos: null, rot: [0, 0], dim: 0, xp: 0, xpPart: 0, health: 20, food: 20 }, '1.12', [3, 200, 3], new Map()) };
+  const r = await A.into(await A.open(new Blob([PSE.zip.make(await PSE.javawrite.build(world))])), { size: 54, hell: 3 }, { archive: a });
+  assert.deepEqual([r.maps, r.mobs, r.carried.chests], [1, 1, 2]);
+  s.edit(PSE.layers.LABEL, x => A.arrive(x, r), null, () => false);
+  // The pictures the save had are as they were, and the new one has a number of its own.
+  for (const n of old) assert.deepEqual(a.get(n), before.get(n), n);
+  const added = a.names().filter(n => /^data\/map_/.test(n) && !before.has(n)), now = +added[0].match(/\d+/)[0];
+  assert.equal(added.length, 1); assert.notEqual(now, free); assert.equal(PSE.world.mapColors(a.get(added[0]))[5], 34);
+  const list = PSE.wallmaps.numbers(a); assert.ok(list && list.used.has(now), 'the list of numbers has the new one, and is still one the site knows');
+  const e = PSE.entities.read(a.get('entities.dat')), there = e.chunks.flatMap(k => k.tag.v.Entities.v.map(t => t.v.id.v)).sort();
+  assert.deepEqual(there, ['minecraft:item_frame', 'minecraft:zombie']);
+  assert.deepEqual(e.chunks.flatMap(k => mapsIn(k.tag)), [now, now]);
+  const chests = (await PSE.terrain.open(r.files)).rawChunks().flatMap(c => PSE.items.tiles(PSE.legacychunk.decode(c.raw))).flatMap(mapsIn).sort((x, y) => x - y);
+  assert.equal(chests.length, 2); assert.ok(chests.includes(now)); assert.ok(chests.every(n => !old.includes(`data/map_${n}.dat`)), 'the map without a picture does not show one of the save');
+  // Everyone stands at the spawn, on the ground, with what they had.
+  for (const n of players) {
+    const v = N.read(a.get(n)).tag.v, was = N.read(before.get(n)).tag.v;
+    assert.deepEqual([v.Pos.v.map(x => x.v), v.Dimension.v, v.SpawnX, v.SpawnForced], [[r.spawn[0] + .5, r.feet, r.spawn[2] + .5], 0, undefined, undefined], n);
+    for (const k of ['Inventory', 'EnderItems', 'Attributes', 'Health', 'GamePrivileges', 'XpLevel', 'abilities']) assert.deepEqual(v[k], n === players[0] ? had[k] : was[k], n + k);
+  }
+  const t = await PSE.terrain.open(r.files), at = y => t.get(0, r.spawn[0], y, r.spawn[2])?.id || 0;
+  assert.ok(r.feet < 200 && at(r.feet - 1) && !at(r.feet) && !at(r.feet + 1));
+  // One undo brings all of it back.
+  assert.equal(s.changes().length, 1); s.undo();
+  assert.deepEqual(a.names().sort(), [...before.keys()].sort());
+  for (const [n, b] of before) if (n !== players[0]) assert.deepEqual(a.get(n), b, n);
+  assert.deepEqual(N.read(a.get(players[0])).tag.v, had);
 });

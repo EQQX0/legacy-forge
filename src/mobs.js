@@ -26,6 +26,9 @@
   // What passes by unsaid: things that last a moment, and the dragon, which the End makes itself.
   const PASSING = /^(item|xp_orb|experience_orb|arrow|spectral_arrow|falling_block|tnt|snowball|egg|ender_pearl|fireball|small_fireball|dragon_fireball|wither_skull|potion|splash_potion|lingering_potion|xp_bottle|experience_bottle|eye_of_ender(_signal)?|fireworks?_rocket|firework_rocket|fishing_(bobber|hook)|lightning_bolt|llama_spit|shulker_bullet|evo(ker|cation)_fangs?|trident|thrown_trident|leash_knot|ender_dragon|area_effect_cloud|(glow_)?item_frame|player|marker|interaction|.*_display|.*wind_charge.*|spawner_minecart|command_block_minecart|commandblock_minecart|elder_guardian_ghost|agent)$/;
 
+  // The name a mob of any Java version has here, or null when there is no such mob.
+  const named = name => { const n = FROM_OLD[name] || bare(name), id = RENAMED[n] || (n === 'cat' ? 'ocelot' : n === 'trader_llama' ? 'llama' : n); return id !== 'illusion_illager' && (JAVA.has(id) || SEA.includes(id) || LATE.includes(id)) ? id : null; };
+
   // ---- What is kept ----
   // Plain values that every Java-like version keeps under one name, and the kind of number each is.
   const KEEP = Object.fromEntries(Object.entries({
@@ -94,6 +97,8 @@
     m.gear = [0, 1, 2, 3].map(i => one(q ? q[i + 1] : v.ArmorItems?.[i] ?? wear[['feet', 'legs', 'chest', 'head'][i]]));
     m.hands = [one(q ? q[0] : v.HandItems?.[0] ?? wear.mainhand), one(q ? null : v.HandItems?.[1] ?? wear.offhand)];
     m.items = (v.Items || []).map((j, i) => [num(PSE.mobs.slotOf(j)) ?? i, one(j)]).filter(x => x[1]);
+    // A chest in a minecart nobody has opened yet.
+    if (/^(chest|hopper)_minecart$/.test(id) && !m.items.length) { const list = PSE.javachunk.loot(typeof v.LootTable === 'object' ? v.LootTable?.v : v.LootTable); if (list) m.loot = list; }
     m.saddle = one(v.SaddleItem ?? wear.saddle);
     const body = one(v.ArmorItem ?? v.DecorItem ?? v.body_armor_item ?? wear.body);
     if (body) m[id === 'llama' ? 'decor' : 'barding'] = body;
@@ -268,7 +273,7 @@
     for (const k in KEEP) if (kept[k] !== undefined) t[k] = Nn[KEEP[k]](kept[k]);
     if (m.name) { t.CustomName = Nn.Str(m.name); t.CustomNameVisible ||= Nn.B(0); }
     if (m.id === 'boat') { if (!v || v >= 9) t.Type = Nn.Str(WOODS[m.wood]); return Nn.C(t); }
-    if (/minecart$/.test(m.id)) { if (/^(chest|hopper)_/.test(m.id)) t.Items = filled(m.items, give); return Nn.C(t); }
+    if (/minecart$/.test(m.id)) { if (/^(chest|hopper)_/.test(m.id)) t.Items = filled(m.items, give); if (m.loot && (!v || v >= 9)) { delete t.Items; t.LootTable = Nn.Str(m.loot); } return Nn.C(t); }
     if (m.id === 'ender_crystal') return Nn.C(t);
     if (m.id === 'area_effect_cloud') return Nn.C({ ...t, Particle: Nn.Str(''), Age: Nn.I(0), Duration: Nn.I(d.Duration || 2000000000) });
     const top = life(m), hp = m.hp ?? top;
@@ -386,5 +391,5 @@
     return Nn.C(t);
   }
   const isMob = m => !THINGS.has(m.id) && !/ /.test(m.id);
-  PSE.mobs = { fromJava, fromConsole, fromBedrock, toJava, toConsoleTag, toBedrock, byChunk, shifted, isMob, slotOf, middle, hung, ART, ROCK, JOBS };
+  PSE.mobs = { fromJava, fromConsole, fromBedrock, toJava, toConsoleTag, toBedrock, byChunk, shifted, isMob, named, slotOf, middle, hung, ART, ROCK, JOBS };
 })();

@@ -11,7 +11,12 @@
 
   // ---- Reading: { name, main, items, ender, pos, dim, rot, xp, health, food }, the items as the PS4 keeps them ----
   // values: a player's tag as plain values. turn: makes a PS4 item of one of theirs.
+  // lost: Map of what this edition has no item for.
   function plain(v, name, turn) {
+    const lost = new Map();
+    return { ...PSE.javachunk.losing(lost, () => held(v, name, turn)), lost };
+  }
+  function held(v, name, turn) {
     const make = l => (l || []).map(turn).filter(Boolean), items = make(v.Inventory);
     // Since 1.21.5 what is worn is kept apart.
     for (const [k, slot] of [['feet', 100], ['legs', 101], ['chest', 102], ['head', 103], ['offhand', -106]]) if (v.equipment?.[k]?.id) items.push(...make([{ ...v.equipment[k], Slot: slot }]));
@@ -23,7 +28,8 @@
     return { name, items: list('Inventory'), ender: list('EnderItems'), pos: v.Pos?.v.length === 3 ? v.Pos.v.map(x => x.v) : null, rot: v.Rotation?.v.length === 2 ? v.Rotation.v.map(x => x.v) : [0, 0], dim: n('Dimension') || 0, xp: n('XpLevel') || 0, xpPart: n('XpP') || 0, health: n('Health') ?? 20, food: n('foodLevel') ?? 20 };
   }
   const fromJava = (tag, name = 'Player') => plain(tag, name, PSE.javachunk.item);
-  function fromBedrock(v) {
+  const fromBedrock = v => { const lost = new Map(); return PSE.javachunk.losing(lost, () => { const p = rock(v); return { ...p, lost }; }); };
+  function rock(v) {
     const I = PSE.items, turn = (j, slot) => { const i = j?.Name && j.Count ? I.fromBedrock({ ...j, Slot: slot }) : null; return i && PSE.javachunk.item(i); };
     const each = (l, at) => (l || []).map((j, i) => turn(j, at(j.Slot ?? i, i))).filter(Boolean);
     // What is worn is listed from the head down, and what stands in for an empty place has no name.

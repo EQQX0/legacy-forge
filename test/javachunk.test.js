@@ -1,5 +1,6 @@
 const test = require('node:test'), assert = require('node:assert'), zlib = require('zlib');
 for (const f of ['nbt', 'schem', 'javablocks', 'gamerules', 'items', 'legacychunk', 'javaworld', 'javachunk']) require(`../src/${f}.js`);
+require('../data/catalog.js');
 const N = PSE.nbt, W = PSE.javaworld, C = PSE.javachunk, L = PSE.legacychunk;
 const at = (b, x, y, z) => b[y * 256 + z * 16 + x];
 const word = (id, data = 0) => (id << 4) | data;
@@ -75,4 +76,67 @@ test('a block this edition has no match for becomes stone, and is reported', () 
   const c = C.decode(roundtrip('', { Level: N.C({ xPos: N.I(0), zPos: N.I(0), Sections: N.List(10, [section(0, list, [[1, 1, 1, 1], [2, 2, 2, 2]], false)]) }) }));
   assert.equal(at(c.blocks, 1, 1, 1), word(1)); assert.equal(at(c.blocks, 2, 2, 2), 0);
   assert.ok(c.unknown.has('sculk_vein'));
+});
+// A section with one block of each entry after the air, at x = its place in the list.
+const row = (Y, ...list) => section(Y, [['air'], ...list], list.map((_, i) => [i + 1, 0, 0, i + 1]), false);
+const chunkOf = (sections, more = {}) => roundtrip('', { Level: N.C({ xPos: N.I(0), zPos: N.I(0), Sections: N.List(10, sections), ...more }) });
+test('what became stone or went away is counted in blocks, whether its name was known or not', () => {
+  const c = C.decode(chunkOf([section(0, [['air'], ['sculk_vein'], ['frobnicated_stone'], ['hanging_roots'], ['cave_air']], [[1, 1, 1, 1], [2, 1, 1, 1], [3, 1, 1, 1], [1, 2, 1, 2], [1, 3, 1, 3], [2, 3, 1, 3], [1, 4, 1, 4]], false), row(-1, ['sculk_vein'])]));
+  assert.deepEqual([...c.unknown], [['sculk_vein', 3], ['frobnicated_stone', 1], ['hanging_roots', 2]]);
+});
+test('copper chests are chests, and other copper keeps its shape', () => {
+  const B = PSE.javablocks.lookup;
+  assert.deepEqual(B('minecraft:waxed_oxidized_copper_chest', { facing: 'west' }).slice(0, 2), [54, 4]);
+  assert.deepEqual(B('minecraft:copper_torch', {}).slice(0, 2), [50, 5]); assert.deepEqual(B('minecraft:exposed_copper_bulb', { lit: 'true' }).slice(0, 2), [124, 0]);
+  assert.deepEqual(B('minecraft:cut_copper', {}).slice(0, 2), [159, 1]); assert.deepEqual(B('minecraft:infested_deepslate', {}).slice(0, 2), [97, 0]);
+});
+test('only blocks stand in water: where nothing is left there is plain water', () => {
+  const c = C.decode(chunkOf([row(0, ['glow_lichen', { waterlogged: 'true' }], ['bubble_column'], ['oak_slab', { type: 'bottom', waterlogged: 'true' }])]));
+  assert.deepEqual([1, 2, 3].map(x => [at(c.blocks, x, 0, 0), c.liquid[x]]), [[word(9), 0], [word(9), 0], [word(126 | 0x800), 128]]);
+});
+test('a Nether chunk without a biome is Nether, and one of the End is End', () => {
+  const none = { Biomes: { t: 7, v: new Uint8Array(256).fill(255) } };
+  for (const [dim, want] of [[-1, 8], [1, 9], [0, 1]]) assert.equal(C.decode(chunkOf([row(0, ['stone'])], none), { dim }).biomes[0], want);
+});
+test('chunks 1.13 had not finished are left out too', () => {
+  for (const [s, left] of [['base', true], ['carved', true], ['liquid_carved', true], ['postprocessed', false]]) assert.equal(!C.decode(chunkOf([row(0, ['stone'])], { Status: N.Str(s) })), left, s);
+});
+test('land out of the height is told, with the chests in it', () => {
+  const box = (id, y) => N.C({ id: N.Str('minecraft:' + id), x: N.I(1), y: N.I(y), z: N.I(1) });
+  const c = C.decode(chunkOf([row(0, ['stone']), row(-3, ['stone']), row(17, ['stone'])], { TileEntities: N.List(10, [box('chest', -40), box('barrel', 280), box('sign', -41), box('chest', 5)]) }));
+  assert.deepEqual([c.below, c.above, c.boxes, c.tiles.length], [true, true, 2, 1]);
+  const d = C.decode(chunkOf([row(0, ['stone']), row(-3, ['cave_air'])]));
+  assert.deepEqual([d.below, d.above, d.boxes], [false, false, 0]);
+});
+test('items without a match are told by name, with what is in them, and never become a block', () => {
+  const lost = new Map(), it = (id, count = 1, components) => ({ id: 'minecraft:' + id, count, ...(components ? { components } : {}) });
+  const made = j => { const i = C.losing(lost, () => C.item(j)); return i && [i.v.id.v.slice(10), i.v.Damage.v]; };
+  for (const n of ['copper_ingot', 'raw_copper', 'copper_nugget', 'copper_horse_armor', 'copper_spear', 'spyglass', 'resin_brick', 'netherite_ingot']) assert.equal(made(it(n)), null, n);
+  assert.deepEqual([...lost.keys()], ['copper_ingot', 'raw_copper', 'copper_nugget', 'copper_horse_armor', 'copper_spear', 'spyglass', 'resin_brick', 'netherite_ingot']);
+  lost.clear();
+  assert.equal(made(it('bundle', 1, { 'minecraft:bundle_contents': [it('diamond', 8)] })), null);
+  assert.deepEqual(made(it('white_shulker_box', 1, { 'minecraft:container': [{ slot: 0, item: it('goat_horn') }, { slot: 1, item: it('apple', 2) }] })), ['white_shulker_box', 0]);
+  assert.equal(made(it('air')), null);
+  assert.deepEqual([...lost], [['bundle', 1], ['diamond', 8], ['goat_horn', 1]]);
+  assert.deepEqual(['copper_chest', 'cut_copper', 'lectern', 'blast_furnace', 'scaffolding', 'spruce_trapdoor', 'horn_coral_fan', 'polished_andesite_stairs'].map(n => made(it(n))),
+    [['chest', 0], ['stained_hardened_clay', 1], ['lectern', 0], ['blastfurnace', 0], ['scaffolding', 0], ['spruce_trapdoor', 0], ['coral_fan', 4], ['smooth_andesite_stairs', 0]]);
+  // Blocks that hold something the PS4 has nothing like.
+  lost.clear();
+  C.losing(lost, () => { for (const t of [{ id: 'minecraft:shelf', Items: [it('diamond', 3)] }, { id: 'minecraft:lectern', Book: it('written_book') }, { id: 'minecraft:decorated_pot', item: it('emerald', 9) }]) assert.equal(C.tile(t, [0, 0, 0]), null); });
+  assert.deepEqual([...lost], [['diamond', 3], ['written_book', 1], ['emerald', 9]]);
+});
+test('unopened chests keep their loot, and spawners their mob', () => {
+  const t = (id, more) => C.tile({ id: 'minecraft:' + id, ...more }, [1, 2, 3]).v, table = (id, LootTable) => t(id, { LootTable: 'minecraft:' + LootTable, LootTableSeed: 5n });
+  const c = table('chest', 'chests/village/village_plains_house');
+  assert.deepEqual(Object.keys(c), ['id', 'x', 'y', 'z', 'LootTable']); assert.equal(c.LootTable.v, 'minecraft:chests/village/village_plains_house');
+  for (const [id, from, to] of [['chest', 'chests/ruined_portal', 'nether_bridge'], ['barrel', 'chests/trial_chambers/corridor', 'simple_dungeon'], ['dispenser', 'dispensers/trial_chambers/chamber', 'jungle_temple_dispenser'], ['chest', 'chests/ancient_city_ice_box', 'igloo_chest']]) assert.equal(table(id, from).LootTable.v, 'minecraft:chests/' + to);
+  assert.ok(!t('chest', { Items: [] }).LootTable);
+  const s = t('mob_spawner', { SpawnData: { entity: { id: 'minecraft:skeleton' } }, Delay: 5, MinSpawnDelay: 100 });
+  assert.deepEqual([s.id.v, s.SpawnData.v.id.v, s.EntityId.v, s.Delay.v, s.MinSpawnDelay.v, s.MaxSpawnDelay.v, s.RequiredPlayerRange.v], ['minecraft:mob_spawner', 'minecraft:skeleton', 'minecraft:skeleton', 5, 100, 800, 16]);
+  for (const id of ['mob_spawner', 'trial_spawner']) assert.equal(t(id, { SpawnData: {} }).RequiredPlayerRange.v, 0);
+  assert.equal(t('blast_furnace', {}).id.v, 'minecraft:blastfurnace');
+  assert.deepEqual(Object.values(t('end_gateway', { Age: 9n, exit_portal: [7, 8, 9], ExactTeleport: 1 }).ExitPortal.v).map(n => n.v), [7, 8, 9]);
+  // And back to Java, with what is in it.
+  const f = C.tile({ id: 'minecraft:blast_furnace', Items: [{ Slot: 0, id: 'minecraft:coal', Count: 3 }] }, [1, 2, 3]);
+  assert.deepEqual([PSE.items.javaTile(f, '1.12', new Uint16Array(65536)).v.id.v, PSE.items.javaTile(f, '1.12', new Uint16Array(65536)).v.Items.v.length], ['minecraft:furnace', 1]);
 });

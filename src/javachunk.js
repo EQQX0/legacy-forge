@@ -18,8 +18,9 @@
     soul_sand_valley: 8, crimson_forest: 8, warped_forest: 8, basalt_deltas: 8, mangrove_swamp: 6, meadow: 1, grove: 30, snowy_slopes: 13, frozen_peaks: 13, jagged_peaks: 13, stony_peaks: 3,
     cherry_grove: 1, lush_caves: 1, dripstone_caves: 1, deep_dark: 1, pale_garden: 29,
   };
-  const biomeNamed = n => BIOME[String(n).replace(/^minecraft:/, '')] ?? 1;
-  const biomeNumber = n => (n === 255 || n < 0 ? 1 : n >= 170 && n <= 173 ? 8 : n >= 40 && n <= 43 ? 9 : n >= 174 ? 1 : n);
+  // usual: what a biome that says nothing is, which depends on the dimension.
+  const biomeNamed = (n, usual = 1) => BIOME[String(n).replace(/^minecraft:/, '')] ?? usual;
+  const biomeNumber = (n, usual = 1) => (n < 0 ? usual : n >= 170 && n <= 173 ? 8 : n >= 40 && n <= 43 ? 9 : n >= 174 ? usual : n);
 
   // ---- Palettes packed into long arrays ----
   // The old packing lets a value run across two longs; from 1.16 on a long holds whole values only. The length tells which.
@@ -74,8 +75,20 @@
     if (get('container')) t.BlockEntityTag = { Items: get('container').map(e => ({ ...e.item, Slot: e.slot })) };
     return t;
   }
+  // What this edition has no item for is counted while a world is read: name -> how many.
+  let gone = null;
+  const losing = (map, read) => { const was = gone; gone = map; try { return read(); } finally { gone = was; } };
+  // An item that stays behind, along with everything in it.
+  function lose(j) {
+    if (!gone || j?.id === undefined) return null;
+    const name = typeof j.id === 'number' ? 'item ' + j.id : j.id.replace(/^minecraft:/, ''), n = num(j.Count ?? j.count ?? 1), c = j.components || {}, tag = j.tag || {};
+    if (!/^(air|item 0)$/.test(name) && n > 0) gone.set(name, (gone.get(name) || 0) + n);
+    for (const i of [...(tag.BlockEntityTag?.Items || []), ...(tag.Items || []), ...(c['minecraft:container'] || []).map(e => e.item), ...(c['minecraft:bundle_contents'] || [])]) lose(i);
+    return null;
+  }
   // A Java item as the PS4 writes it, or null when this edition has no such item.
-  function item(j) {
+  const item = j => made(j) || lose(j);
+  function made(j) {
     const Nn = N(), I = PSE.items;
     let id = j?.id;
     if (id === undefined) return null;
@@ -84,7 +97,8 @@
     const flat = j.Damage === undefined;
     let damage = num(j.Damage ?? tag.Damage), out, name = '';
     if (typeof id === 'number') { if (id <= 0) return null; name = I.nameOf(id) || ''; if (!name) return null; out = Nn.Str('minecraft:' + name); } else {
-      name = id.replace(/^minecraft:/, '');
+      name = id.replace(/^minecraft:/, '').replace(COPPER_CHEST, 'chest');
+      if (name === 'air') return null;
       // Java before 1.13 has another name for these two slabs.
       if (!flat) name = { stone_slab2: 'stone_slab_3', purpur_slab: 'stone_slab_4' }[name] || name;
       // The PS4 names its block items as Java did before 1.13. It does not number them.
@@ -97,7 +111,7 @@
         let b = null;
         try { if (blockIsItem(name) && !(flat && I.numberOf(name) > 255)) b = PSE.javablocks.lookup(name, {}); } catch { /* not a block */ }
         // Numbers past 255 are other items, so a newer block goes by its name or not at all.
-        if (b?.[0] && b[0] < 256 && !/_(sword|pickaxe|axe|shovel|hoe|helmet|chestplate|leggings|boots|bucket|boat|spawn_egg|dye|banner_pattern)$/.test(name)) block(b);
+        if (b?.[0] && b[0] < 256 && !b[3] && !/_(sword|pickaxe|axe|shovel|hoe|helmet|chestplate|leggings|boots|bucket|boat|spawn_egg|dye|banner_pattern)$/.test(name)) block(b);
         else if (/_spawn_egg$/.test(name)) { tag.EntityTag ||= { id: 'minecraft:' + name.replace(/_spawn_egg$/, '') }; name = 'spawn_egg'; out = Nn.Str('minecraft:spawn_egg'); }
         else if (I.known(name)) out = Nn.Str('minecraft:' + name);
         else return null;
@@ -124,24 +138,57 @@
     if (tag.EntityTag?.id) t.EntityTag = Nn.C({ id: Nn.Str(tag.EntityTag.id) });
     if (tag.Fireworks) t.Fireworks = Nn.C({ Flight: Nn.B(tag.Fireworks.Flight || 1), Explosions: Nn.List(10, (tag.Fireworks.Explosions || []).map(e => Nn.C({ Type: Nn.B(e.Type || 0), Trail: Nn.B(e.Trail || 0), Flicker: Nn.B(e.Flicker || 0), Colors: { t: 11, v: [...(e.Colors || [])] }, FadeColors: { t: 11, v: [...(e.FadeColors || [])] } }))) });
     const inner = tag.BlockEntityTag?.Items;
-    if (inner) { const list = inner.map(item).filter(Boolean); if (list.length) t.BlockEntityTag = Nn.C({ Items: Nn.List(10, list) }); }
+    if (inner) { const list = inner.map(i => item(i)).filter(Boolean); if (list.length) t.BlockEntityTag = Nn.C({ Items: Nn.List(10, list) }); }
     const c = { Slot: Nn.B(j.Slot ?? 0), id: out, Damage: Nn.S(damage), Count: Nn.B(Math.max(1, Math.min(127, num(count)))) };
     if (Object.keys(t).length) c.tag = Nn.C(t);
     return Nn.C(c);
   }
   // Names that are blocks and also what the block is as an item.
   const blockIsItem = name => !/^(water|lava|fire|soul_fire|air|cave_air|void_air|nether_portal|end_portal|end_gateway|moving_piston|piston_head|bubble_column|tripwire|redstone_wire|frosted_ice|farmland|dirt_path|grass_path|.*_wall_(sign|banner|torch|head|skull)|.*_stem|attached_.*|kelp_plant|tall_seagrass|.*_cauldron|potted_.*|lava_cauldron)$/.test(name);
-  const ITEMS = /^(chest|trapped_chest|barrel|furnace|blast_furnace|smoker|dispenser|dropper|hopper|brewing_stand|.*shulker_box)$/;
+  const COPPER_CHEST = /^(waxed_)?((exposed|weathered|oxidized)_)?copper_chest$/;
+  const ITEMS = /^(chest|trapped_chest|barrel|furnace|blast_furnace|smoker|dispenser|dropper|crafter|hopper|brewing_stand|.*copper_chest|.*shulker_box)$/;
+  // The PS4's name for a block entity where it is not Java's, as real saves have it, or the block it becomes here.
+  const PS4_TILE = { trapped_chest: 'chest', blast_furnace: 'blastfurnace', smoker: 'furnace', crafter: 'dropper' };
+
+  // ---- Chests nobody has opened yet, and spawners ----
+  // The loot lists the PS4 has: those of Java 1.14, whose village chests real saves name.
+  const LOOT = new Set(`abandoned_mineshaft buried_treasure desert_pyramid end_city_treasure igloo_chest jungle_temple jungle_temple_dispenser nether_bridge pillager_outpost shipwreck_map shipwreck_supply shipwreck_treasure simple_dungeon spawn_bonus_chest
+    stronghold_corridor stronghold_crossing stronghold_library underwater_ruin_big underwater_ruin_small woodland_mansion ${'armorer butcher cartographer desert_house fisher fletcher mason plains_house savanna_house shepherd snowy_house taiga_house tannery temple toolsmith weaponsmith'.split(' ').map(n => 'village/village_' + n).join(' ')}`.split(/\s+/));
+  // A newer list as the nearest of those, or null for none.
+  function loot(table) {
+    const n = String(table || '').replace(/^minecraft:/, '');
+    if (!n || n === 'empty') return null;
+    const name = n.replace(/^chests\//, '');
+    const near = LOOT.has(name) ? name : name === 'village_blacksmith' ? 'village/village_weaponsmith' : /dispenser/.test(name) ? 'jungle_temple_dispenser' : /bastion|ruined_portal|nether/.test(name) ? 'nether_bridge' : /ice_box/.test(name) ? 'igloo_chest' : /ancient_city/.test(name) ? 'stronghold_library' : 'simple_dungeon';
+    return 'minecraft:chests/' + near;
+  }
+  function spawner(t, base) {
+    const Nn = N(), data = t.SpawnData?.entity || t.SpawnData || {}, given = data.id || t.EntityId, id = given && (PSE.mobs ? PSE.mobs.named(given) : String(given).replace(/^minecraft:/, ''));
+    if (given && !id && gone) { const n = String(given).replace(/^minecraft:/, '') + ' spawner'; gone.set(n, (gone.get(n) || 0) + 1); }
+    const s = (k, usual) => Nn.S(Math.max(0, Math.min(32767, num(t[k] ?? usual)))), mob = Nn.Str('minecraft:' + (id || 'pig'));
+    // Without a mob the game would make pigs, so one that has none is never near enough to anyone.
+    return Nn.C({ id: Nn.Str('minecraft:mob_spawner'), ...base, EntityId: mob, SpawnData: Nn.C({ id: mob }), Delay: s('Delay', 20), MinSpawnDelay: s('MinSpawnDelay', 200), MaxSpawnDelay: s('MaxSpawnDelay', 800), SpawnCount: s('SpawnCount', 4),
+      MaxNearbyEntities: s('MaxNearbyEntities', 6), RequiredPlayerRange: id ? s('RequiredPlayerRange', 16) : Nn.S(0), SpawnRange: s('SpawnRange', 4) });
+  }
   // Block entity names before 1.11.
-  const OLD_TILE = { Chest: 'chest', EnderChest: 'ender_chest', Furnace: 'furnace', Trap: 'dispenser', Dropper: 'dropper', Hopper: 'hopper', Cauldron: 'brewing_stand', Sign: 'sign', Skull: 'skull', Banner: 'banner', Beacon: 'beacon', Music: 'noteblock', DLDetector: 'daylight_detector', Airportal: 'end_portal', FlowerPot: 'flower_pot', RecordPlayer: 'jukebox' };
+  const OLD_TILE = { Chest: 'chest', EnderChest: 'ender_chest', Furnace: 'furnace', Trap: 'dispenser', Dropper: 'dropper', Hopper: 'hopper', Cauldron: 'brewing_stand', Sign: 'sign', Skull: 'skull', Banner: 'banner', Beacon: 'beacon', Music: 'noteblock', DLDetector: 'daylight_detector', Airportal: 'end_portal', FlowerPot: 'flower_pot', RecordPlayer: 'jukebox', MobSpawner: 'mob_spawner', EndGateway: 'end_gateway' };
   // A Java block entity as the PS4 keeps it, or null.
   function tile(t, at) {
     const Nn = N(), given = String(t.id || '').replace(/^minecraft:/, ''), id = OLD_TILE[given] || given, base = { x: Nn.I(at[0]), y: Nn.I(at[1]), z: Nn.I(at[2]) };
     const named = n => Nn.Str('minecraft:' + n);
     if (ITEMS.test(id) || (t.Items && /chest|barrel|box|hopper|furnace|dispenser|dropper/i.test(id))) {
-      const name = /shulker_box$/.test(id) ? 'shulker_box' : id === 'barrel' ? 'barrel' : id === 'trapped_chest' ? 'chest' : id === 'blast_furnace' || id === 'smoker' ? 'furnace' : id;
-      const items = (t.Items || []).map(item).filter(Boolean);
+      const name = /shulker_box$/.test(id) ? 'shulker_box' : COPPER_CHEST.test(id) ? 'chest' : PS4_TILE[id] || id;
+      const items = (t.Items || []).map(i => item(i)).filter(Boolean), table = loot(t.LootTable);
+      // One nobody has opened says which list its loot comes from, and nothing else.
+      if (table && !items.length) return Nn.C({ id: named(name), ...base, LootTable: Nn.Str(table), ...(t.CustomName ? { CustomName: Nn.Str(plainText(t.CustomName)) } : {}) });
       return Nn.C({ id: named(name), ...base, Lock: Nn.Str(''), Items: Nn.List(items.length ? 10 : 0, items), ...(t.CustomName ? { CustomName: Nn.Str(plainText(t.CustomName)) } : {}) });
+    }
+    if (id === 'mob_spawner') return spawner(t, base);
+    // It stands here as a plain spawner, which would make pigs when it says nothing.
+    if (id === 'trial_spawner') return spawner({ SpawnData: t.spawn_data }, base);
+    if (id === 'end_gateway') {
+      const e = t.exit_portal || t.ExitPortal, to = e && (e.X !== undefined ? [e.X, e.Y, e.Z] : [...e]).map(num);
+      return Nn.C({ id: named('end_gateway'), ...base, Age: Nn.L(BigInt(t.Age || 0)), ...(to ? { ExactTeleport: Nn.B(num(t.ExactTeleport) ? 1 : 0), ExitPortal: Nn.C({ X: Nn.I(to[0]), Y: Nn.I(to[1]), Z: Nn.I(to[2]) }) } : {}) });
     }
     if (id === 'sign' || id === 'hanging_sign') {
       const lines = t.front_text?.messages || [t.Text1, t.Text2, t.Text3, t.Text4];
@@ -160,6 +207,8 @@
     if (id === 'beacon') return Nn.C({ id: named('beacon'), ...base, Levels: Nn.I(t.Levels ?? 0), Primary: Nn.I(t.Primary ?? -1), Secondary: Nn.I(t.Secondary ?? -1) });
     if (id === 'noteblock' || id === 'note_block') return Nn.C({ id: named('noteblock'), ...base, note: Nn.B(t.note ?? 0), powered: Nn.B(0) });
     if (id === 'daylight_detector' || id === 'end_portal' || id === 'ender_chest') return Nn.C({ id: Nn.Str('minecraft:' + (id === 'ender_chest' ? 'ender_Chest' : id)), ...base });
+    // What was in a block the PS4 has nothing like, such as a shelf, a pot or a lectern with a book.
+    for (const i of [...(t.Items || []), t.Book, t.item]) if (i) lose(i);
     return null;
   }
   // The patterns on a banner: a short code and a dye number each.
@@ -185,26 +234,31 @@
 
   // ---- A chunk ----
   // Whether the game had not finished making this one. It makes such a chunk anew, so what is in it is not part of the world yet.
-  const unfinished = tag => /^(minecraft:)?(empty|structure_starts|structure_references|noise_biomes|biomes|noise|surface|carvers|liquid_carvers|terrain)$/.test((tag.Level || tag).Status || (tag.Level || tag).status || '');
-  // tag: the chunk's NBT as javaworld.nbt reads it. Returns { x, z, blocks, liquid, biomes, tiles, unknown, any: whether it has blocks, below: whether some are under 0 } or null for one that is not finished.
+  const unfinished = tag => /^(minecraft:)?(empty|structure_starts|structure_references|noise_biomes|biomes|noise|surface|carvers|liquid_carvers|terrain|base|carved|liquid_carved)$/.test((tag.Level || tag).Status || (tag.Level || tag).status || '');
+  // Blocks that nobody would miss.
+  const NOTHING = /^((cave_|void_)?air|light|moving_piston)$/;
+  // tag: the chunk's NBT as javaworld.nbt reads it. Returns { x, z, blocks, liquid, biomes, tiles, unknown: Map name -> blocks that became stone or nothing, any: whether it has blocks,
+  // below, above: whether some are under 0 or over 255, boxes: chests and the like among those } or null for one that is not finished.
   function decode(tag, { dim = 0, minY = null } = {}) {
     const B = PSE.javablocks, level = tag.Level || tag;
     if (unfinished(tag)) return null;
-    const blocks = new Uint16Array(65536), liquid = new Uint16Array(65536), biomes = new Uint8Array(256).fill(dim === -1 ? 8 : dim === 1 ? 9 : 1);
-    const unknown = new Set(), tiles = [], extra = [];
-    let any = false, lowest = 0;
+    const blocks = new Uint16Array(65536), liquid = new Uint16Array(65536), usual = dim === -1 ? 8 : dim === 1 ? 9 : 1, biomes = new Uint8Array(256).fill(usual);
+    const unknown = new Map(), tiles = [], extra = [];
+    let any = false, lowest = 0, above = false, boxes = 0;
     const x = level.xPos ?? tag.xPos, z = level.zPos ?? tag.zPos;
     if (x === undefined || z === undefined) return null;
     const sections = tag.sections || level.Sections;
     const bioSections = new Map();
-    const blockWord = (name, props, pal) => {
-      const r = B.lookup(name, props);
-      if (!r) { unknown.add(name.replace(/^minecraft:/, '')); return [1 << 4, false]; }
-      return [((r[2] ? r[0] | 0x800 : r[0]) << 4) | (r[1] & 15), r[2]];
+    // Only a block can stand in water. Water itself, or nothing, is plain water there.
+    const inWater = (id, data, wet, name) => (wet && id && id !== 8 && id !== 9 ? [((id | 0x800) << 4) | (data & 15), true, name] : wet && !id ? [9 << 4, false, name] : [(id << 4) | (data & 15), false, name]);
+    const blockWord = (name, props) => {
+      const r = B.lookup(name, props), n = name.replace(/^minecraft:/, '');
+      if (!r) return [1 << 4, false, n];
+      return inWater(r[0], r[1], r[2], r[3] === true || (!r[0] && !NOTHING.test(n)) ? n : undefined);
     };
     const place = (Y, fill, flags) => {
       const y0 = Y * 16;
-      if (y0 < 0 || y0 > 240) { if (y0 < lowest) lowest = y0; return; }
+      if (y0 < 0 || y0 > 240) { if (y0 < lowest) lowest = y0; if (y0 > 240) above = true; return; }
       const o = y0 * 256;
       for (let i = 0; i < 4096; i++) { const w = fill(i); if (w) { blocks[o + i] = w; any = true; } }
       if (flags) for (let i = 0; i < 4096; i++) if (flags(i)) liquid[o + i] = 8 << 4;
@@ -215,11 +269,13 @@
         // Since 26.1 a block is { id, properties }, or only its name.
         const pal = (s.block_states?.palette || s.Palette)?.map(e => (typeof e === 'string' ? { Name: e } : e.id !== undefined ? { Name: e.id, Properties: e.properties } : e));
         if (pal) {
-          const words = pal.map(e => (e.Legacy ? [((e.Wet ? e.Legacy[0] | 0x800 : e.Legacy[0]) << 4) | (e.Legacy[1] & 15), !!e.Wet] : blockWord(e.Name, e.Properties || {}, pal))), data = s.block_states ? s.block_states.data : s.BlockStates, indices = s.block_states?.indices;
+          const words = pal.map(e => (e.Legacy ? inWater(e.Legacy[0], e.Legacy[1], !!e.Wet) : blockWord(e.Name, e.Properties || {}))), data = s.block_states ? s.block_states.data : s.BlockStates, indices = s.block_states?.indices;
           const [first] = words[0] || [0];
-          if ((!data && !indices) || pal.length === 1) { if (first) place(Y, () => first, words[0][1] ? () => true : null); }
-          else {
+          const miss = (k, n) => { if (words[k][2] && Y >= 0 && Y < 16) unknown.set(words[k][2], (unknown.get(words[k][2]) || 0) + n); };
+          if ((!data && !indices) || pal.length === 1) { if (first) place(Y, () => first, words[0][1] ? () => true : null); if (words.length) miss(0, 4096); }
+          else if (words.some(w => w[0] || w[2])) {
             const get = indices ? i => indices[i] : reader(data, bitsFor(pal.length, 4), 4096);
+            if (words.some(w => w[2])) for (let i = 0; i < 4096; i++) miss(get(i), 1);
             place(Y, i => words[get(i)][0], words.some(w => w[1]) ? i => words[get(i)][1] : null);
           }
           if (s.biomes?.palette) bioSections.set(Y, s.biomes);
@@ -253,10 +309,10 @@
     if (any && (lowest < 0 || minY < 0)) for (let i = 0; i < 256; i++) if (!blocks[i]) blocks[i] = 7 << 4;
     // Biomes.
     const flat = level.Biomes;
-    if (flat && flat.length === 256) for (let i = 0; i < 256; i++) biomes[i] = biomeNumber(flat[i] & (flat instanceof Int32Array ? -1 : 255));
-    else if (flat && flat.length === 1024) for (let zz = 0; zz < 16; zz++) for (let xx = 0; xx < 16; xx++) biomes[zz * 16 + xx] = biomeNumber(flat[16 * 16 + (zz >> 2) * 4 + (xx >> 2)]);
+    if (flat && flat.length === 256) for (let i = 0; i < 256; i++) biomes[i] = biomeNumber(flat[i] & (flat instanceof Int32Array ? -1 : 255), usual);
+    else if (flat && flat.length === 1024) for (let zz = 0; zz < 16; zz++) for (let xx = 0; xx < 16; xx++) biomes[zz * 16 + xx] = biomeNumber(flat[16 * 16 + (zz >> 2) * 4 + (xx >> 2)], usual);
     else if (bioSections.size) {
-      const Y = bioSections.has(4) ? 4 : [...bioSections.keys()].sort((a, b) => Math.abs(a - 4) - Math.abs(b - 4))[0], b = bioSections.get(Y), names = b.palette.map(biomeNamed);
+      const Y = bioSections.has(4) ? 4 : [...bioSections.keys()].sort((a, b) => Math.abs(a - 4) - Math.abs(b - 4))[0], b = bioSections.get(Y), names = b.palette.map(n => biomeNamed(n, usual));
       const get = b.data && names.length > 1 ? reader(b.data, bitsFor(names.length, 1), 64) : () => 0;
       for (let zz = 0; zz < 16; zz++) for (let xx = 0; xx < 16; xx++) biomes[zz * 16 + xx] = names[get(((zz >> 2) * 4) + (xx >> 2))] ?? 1;
     }
@@ -264,7 +320,7 @@
     const given = new Set();
     for (const t of tag.block_entities || level.TileEntities || level.tile_entities || []) {
       const at = [t.x, t.y, t.z];
-      if (!(at[1] >= 0 && at[1] <= 255)) continue;
+      if (!(at[1] >= 0 && at[1] <= 255)) { if (ITEMS.test(String(t.id || '').replace(/^minecraft:/, ''))) boxes++; continue; }
       const c = tile(t, at);
       if (c) { tiles.push(c); given.add(at.join()); }
     }
@@ -273,7 +329,7 @@
       const c = tileFor(name, props, pos);
       if (c) tiles.push(c);
     }
-    return { x, z, blocks, liquid, biomes, tiles, unknown, any, below: lowest < 0 };
+    return { x, z, blocks, liquid, biomes, tiles, unknown, any, below: lowest < 0, above, boxes };
   }
-  PSE.javachunk = { decode, unfinished, item, tile, tileFor, plainText, biomeNamed, bitsFor, reader };
+  PSE.javachunk = { decode, unfinished, item, losing, loot, tile, tileFor, plainText, biomeNamed, bitsFor, reader };
 })();

@@ -55,19 +55,21 @@
 
   // world: from PSE.javaworld.open. opts: { size: chunks across the overworld, hellScale, onProgress(done, total, text), cancelled() }.
   // opts.stay keeps every block where it was and centres the limits on the spawn instead.
-  // Returns { files, chunks, unknown: Map name -> blocks, spawn, shift, lift: how far up the overworld went, left: overworld chunks outside the limits }.
+  // Returns { files, chunks, unknown: Map name -> blocks, spawn, shift, lift: how far up the overworld went, left: chunks outside the limits,
+  // lost: Map of items the PS4 does not have, outside: { below, above: whether there was land under Y 0 or over Y 255, boxes: chests and the like there } }.
   async function convert(world, opts = {}) {
     const { size = 54, hellScale = 3, onProgress = () => {}, cancelled = () => false, keepRaw = false, stay = false } = opts;
     const N = PSE.nbt, L = PSE.legacychunk, C = PSE.javachunk;
     // Move the world so its spawn chunk is the middle of this one.
     const at = [world.spawn[0] >> 4, world.spawn[2] >> 4], shift = stay ? [0, 0] : [-at[0], -at[1]];
-    const box = (n, scale, by) => ({ n, by, lo: at.map(c => (stay ? Math.trunc(c / scale) : 0) - Math.floor(n / 2)) });
+    // One block in the Nether is eight in the overworld in Java and Bedrock, whatever it is in the world this becomes.
+    const box = (n, mid) => ({ n, by: mid.map(c => (stay || !c ? 0 : -c)), lo: mid.map(c => (stay ? c : 0) - Math.floor(n / 2)) });
     const limits = {
-      0: box(size, 1, shift),
-      '-1': box(Math.floor(size / hellScale), hellScale, [Math.trunc(shift[0] / hellScale), Math.trunc(shift[1] / hellScale)]),
+      0: box(size, at),
+      '-1': box(Math.floor(size / hellScale), at.map(c => c >> 3)),
       1: { n: stay ? size : END_CHUNKS, by: [0, 0], lo: Array(2).fill(-(stay ? size : END_CHUNKS) / 2) },
     };
-    const jobs = [], unknown = new Map(), files = [], time = (Math.floor(Date.now() / 1000)) >>> 0;
+    const jobs = [], unknown = new Map(), lost = new Map(), outside = { below: false, above: false, boxes: 0 }, files = [], time = (Math.floor(Date.now() / 1000)) >>> 0;
     for (const dim of [0, -1, 1]) for (const e of world.list(dim)) jobs.push([dim, e]);
     const lift = await buried(world);
     let done = 0, total = 0;
@@ -80,13 +82,13 @@
     };
     const wanted = jobs.filter(near), frames = { 0: [], '-1': [], 1: [] }, mobs = { 0: [], '-1': [], 1: [] }, strays = new Map();
     // Frames and mobs move with the world, like everything else in it.
-    const hang = (dim, tag) => {
+    const hang = (dim, tag) => C.losing(lost, () => {
       const [bx, bz] = limits[dim].by, l = tag.Level || tag, by = dim === 0 ? lift : 0;
       for (const f of tag.frames || PSE.wallmaps.javaFrames(l.Entities || l.entities, tag.DataVersion ?? world.dataVersion)) frames[dim].push({ ...f, x: f.x + bx * 16, y: f.y + by, z: f.z + bz * 16 });
       if (PSE.mobs) for (const m of tag.mobs ? PSE.mobs.fromBedrock(tag.mobs, strays) : PSE.mobs.fromJava(l.Entities || l.entities, tag.DataVersion ?? world.dataVersion, strays)) mobs[dim].push(PSE.mobs.shifted(m, [bx * 16, by, bz * 16]));
-    };
+    });
     total = wanted.length;
-    let left = jobs.filter(([dim]) => dim === 0).length - wanted.filter(([dim]) => dim === 0).length;
+    let left = jobs.length - wanted.length;
     const out = { 0: [], '-1': [], 1: [] };
     let count = 0;
     for (const [dim, e] of wanted) {
@@ -97,12 +99,14 @@
       for (const { x, z, tag: own } of await world.chunks(e)) {
         const tag = lift && dim === 0 && !own.Level ? lifted(own, lift) : own;
         const cx = x + bx, cz = z + bz;
-        if (!inBox(dim, cx, cz)) { if (dim === 0) left++; continue; }
+        if (!inBox(dim, cx, cz)) { if (!C.unfinished(own)) left++; continue; }
         let c;
-        try { c = C.decode(tag, { dim, minY: tag.yPos !== undefined ? tag.yPos * 16 : (tag.Level?.Sections || tag.sections || []).reduce((m, s) => Math.min(m, s.Y * 16), 0) }); } catch { continue; }
+        try { c = C.losing(lost, () => C.decode(tag, { dim, minY: tag.yPos !== undefined ? tag.yPos * 16 : (tag.Level?.Sections || tag.sections || []).reduce((m, s) => Math.min(m, s.Y * 16), 0) })); } catch { continue; }
+        if (!c) continue;
+        outside.below ||= c.below; outside.above ||= c.above; outside.boxes += c.boxes;
         // A finished chunk of nothing but air is kept: where a chunk is missing, the game makes new land.
-        if (!c || (!c.any && c.below)) continue;
-        for (const n of c.unknown) unknown.set(n, (unknown.get(n) || 0) + 1);
+        if (!c.any && c.below) continue;
+        for (const [n, blocks] of c.unknown) unknown.set(n, (unknown.get(n) || 0) + blocks);
         const lit = L.light(c.blocks, c.liquid);
         // Block entities carry world positions; the world has moved.
         for (const t of c.tiles) { t.v.x = N.I(t.v.x.v + bx * 16); t.v.z = N.I(t.v.z.v + bz * 16); }
@@ -121,7 +125,7 @@
     for (const dim of [0, -1, 1]) files.push(...regionFiles(dim, out[dim]));
     onProgress(total, total, `${count} chunks`);
     const spawn = [world.spawn[0] + shift[0] * 16, Math.max(1, Math.min(255, world.spawn[1] + lift)), world.spawn[2] + shift[1] * 16];
-    return { files, chunks: count, unknown, spawn, shift, lift, left, frames, mobs, strays, moved: dim => limits[dim].by.map(n => n * 16), raws: keepRaw ? out : null };
+    return { files, chunks: count, unknown, spawn, shift, lift, left, lost, outside, frames, mobs, strays, moved: dim => limits[dim].by.map(n => n * 16), raws: keepRaw ? out : null };
   }
   PSE.javaconvert = { convert, regionFiles, stored };
 })();

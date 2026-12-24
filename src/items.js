@@ -17,7 +17,7 @@
     scute=turtle_shell_piece turtle_scute=turtle_shell_piece nautilus_shell=nautilus heart_of_the_sea=nautilus_core cod_bucket=fish_bucket pufferfish_bucket=puffer_bucket tropical_fish_bucket=tropical_bucket
     skeleton_skull=skull wither_skeleton_skull=skull:1 zombie_head=skull:2 player_head=skull:3 creeper_head=skull:4 dragon_head=skull:5 shulker_box=undyed_shulker_box
     melon=melon_block carved_pumpkin=pumpkin jack_o_lantern=lit_pumpkin spawner=mob_spawner cobweb=web bricks=brick_block note_block=noteblock powered_rail=golden_rail
-    chipped_anvil=anvil:1 damaged_anvil=anvil:2 barrel=chest`.split(/\s+/)) {
+    stonecutter=stonecutter2 blast_furnace=blastfurnace chipped_anvil=anvil:1 damaged_anvil=anvil:2 barrel=chest`.split(/\s+/)) {
     const [name, old] = pair.split('='), [n, d] = old.split(':');
     FLAT.set(name, [n, +(d || 0)]);
   }
@@ -31,6 +31,13 @@
     if (i) FLAT.set(w + '_pressure_plate', [w + '_pressure_plate', 0]);
   });
   for (const [n, old, d] of [['lantern', 'lantern'], ['bamboo', 'bamboo'], ['end_stone_brick_stairs', 'end_brick_stairs']]) FLAT.set(n, [old, d || 0]);
+  // Blocks numbered past 255 as the PS4's own creative menu names them (see itemlist.js), most of them as Java does.
+  for (const pair of `seagrass=sea_grass sea_pickle smooth_stone=smoothstone prismarine_stairs prismarine_brick_stairs=prismarine_bricks_stairs dark_prismarine_stairs turtle_egg blue_ice dried_kelp_block scaffolding mossy_cobblestone_stairs andesite_stairs
+    diorite_stairs granite_stairs polished_andesite_stairs=smooth_andesite_stairs polished_diorite_stairs=smooth_diorite_stairs polished_granite_stairs=smooth_granite_stairs smooth_quartz_stairs mossy_stone_brick_stairs smooth_sandstone_stairs
+    smooth_red_sandstone_stairs red_nether_brick_stairs conduit cartography_table loom lectern smoker campfire composter grindstone fletching_table smithing_table bell
+    ${['spruce', 'birch', 'jungle', 'acacia', 'dark_oak'].map(w => `${w}_trapdoor ${w}_button`).join(' ')}`.split(/\s+/)) { const [n, old] = pair.split('='); FLAT.set(n, [old || n, 0]); }
+  ['tube', 'brain', 'bubble', 'fire', 'horn'].forEach((k, i) => { for (const [n, old, d] of [['_coral_block', 'coral_block', i], ['_coral', 'coral', i], ['_coral_fan', 'coral_fan', i]]) FLAT.set(k + n, [old, d]); FLAT.set(`dead_${k}_coral_block`, ['coral_block', 8 + i]); FLAT.set(`dead_${k}_coral_fan`, ['coral_fan_dead', i]); });
+  ['creeper', 'skull', 'flower', 'mojang'].forEach((n, i) => FLAT.set(n + '_banner_pattern', ['banner_pattern', i]));
   // Slabs by family, in the order of their data values. Bedrock and older Java have a stone_slab of their own, so the plain stone one is left out here.
   for (const [old, kinds] of [['stone_slab_2', 'prismarine prismarine_brick dark_prismarine mossy_cobblestone smooth_sandstone red_nether_brick'], ['stone_slab_3', 'red_sandstone smooth_red_sandstone polished_andesite andesite diorite polished_diorite granite polished_granite'],
     ['stone_slab_4', 'purpur mossy_stone_brick smooth_quartz - cut_sandstone cut_red_sandstone end_stone_brick']]) kinds.split(' ').forEach((k, i) => { if (k !== '-') FLAT.set(k + '_slab', [old, i]); });
@@ -215,7 +222,7 @@
   const OLD = { chest: 'Chest', ender_chest: 'EnderChest', furnace: 'Furnace', dispenser: 'Trap', dropper: 'Dropper', hopper: 'Hopper', brewing_stand: 'Cauldron', sign: 'Sign', skull: 'Skull', banner: 'Banner', beacon: 'Beacon', noteblock: 'Music',
     daylight_detector: 'DLDetector', flower_pot: 'FlowerPot', jukebox: 'RecordPlayer', end_portal: 'Airportal', enchanting_table: 'EnchantTable', command_block: 'Control', comparator: 'Comparator', mob_spawner: 'MobSpawner', end_gateway: 'EndGateway', shulker_box: 'Chest', bed: '' };
   const SINCE = { banner: 8, end_gateway: 9, mob_spawner: 9, bed: 12 };
-  const TILE = { barrel: 'chest', trapped_chest: 'chest', ender_Chest: 'ender_chest', blast_furnace: 'furnace', smoker: 'furnace' };
+  const TILE = { barrel: 'chest', trapped_chest: 'chest', ender_Chest: 'ender_chest', blastfurnace: 'furnace', blast_furnace: 'furnace', smoker: 'furnace' };
   const tileName = t => { const n = bare(t.v.id?.v || ''); return TILE[n] || n; };
   const blockAt = (blocks, t) => blocks[t.v.y.v * 256 + (t.v.z.v & 15) * 16 + (t.v.x.v & 15)] >> 4;
   // The block entities of a decoded PS4 chunk.
@@ -237,7 +244,7 @@
     if (name === 'flower_pot' && v >= 8 && o.Item?.t === 3) o.Item = Nn.Str(o.Item.v ? 'minecraft:' + (nameOf(o.Item.v) || 'air') : '');
     return Nn.C(o);
   }
-  const BEDROCK_TILE = { chest: 'Chest', barrel: 'Barrel', trapped_chest: 'Chest', ender_Chest: 'EnderChest', ender_chest: 'EnderChest', furnace: 'Furnace', blast_furnace: 'BlastFurnace', smoker: 'Smoker', dispenser: 'Dispenser', dropper: 'Dropper', hopper: 'Hopper',
+  const BEDROCK_TILE = { chest: 'Chest', barrel: 'Barrel', trapped_chest: 'Chest', ender_Chest: 'EnderChest', ender_chest: 'EnderChest', furnace: 'Furnace', blastfurnace: 'BlastFurnace', blast_furnace: 'BlastFurnace', smoker: 'Smoker', dispenser: 'Dispenser', dropper: 'Dropper', hopper: 'Hopper',
     brewing_stand: 'BrewingStand', shulker_box: 'ShulkerBox', sign: 'Sign', skull: 'Skull', banner: 'Banner', beacon: 'Beacon', bed: 'Bed', noteblock: 'Music', daylight_detector: 'DaylightDetector', flower_pot: 'FlowerPot', jukebox: 'Jukebox', enchanting_table: 'EnchantTable', end_portal: 'EndPortal' };
   // A brewing stand counts its slots from the bottles in Java and from the ingredient in Bedrock.
   const BREW = [1, 2, 3, 0, 4], UNBREW = [3, 0, 1, 2, 4];

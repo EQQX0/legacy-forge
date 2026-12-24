@@ -71,8 +71,21 @@
   }
 
   // ---- Writing ----
+  // A grid of 16 kinds of block or fewer: the kinds, then one bit plane after another, first of the blocks and then of the liquid. Null when there are more.
+  function packed(blocks, liquid) {
+    const kinds = [...new Set(liquid ? [...blocks, ...liquid] : blocks)], bits = [1, 2, 3, 4].find(n => kinds.length <= 1 << n);
+    if (!bits) return null;
+    const list = 2 << bits, data = new Uint8Array(list + bits * (liquid ? 16 : 8)).fill(255, 0, list), of = new Map(kinds.map((w, k) => [w, k]));
+    kinds.forEach((w, k) => { data[k * 2] = w & 255; data[k * 2 + 1] = w >> 8; });
+    const plane = (from, at) => { for (let i = 0; i < 64; i++) { const k = of.get(from[i]); for (let n = 0; n < bits; n++) if ((k >> n) & 1) data[at + n * 8 + (i >> 3)] |= 128 >> (i & 7); } };
+    plane(blocks, list);
+    if (liquid) plane(liquid, list + bits * 8);
+    return { f: bits * 2 + (liquid ? 1 : 0), data };
+  }
   // Grids of 4 by 4 by 4. One that is a single plain block is stored as that number alone.
-  function section(blocks, liquid, s) {
+  // tight: grids with few kinds of block are stored as a list of the kinds and a short number for each block, for a chunk that would not fit otherwise.
+  // 1 leaves the ones with water in them plain, as nearly all in real saves are. 2 packs those too.
+  function section(blocks, liquid, s, tight = 0) {
     const grids = [];
     let any = false, size = 128;
     const b = new Uint16Array(64), l = new Uint16Array(64);
@@ -88,6 +101,8 @@
       for (let i = 1; i < 64 && one; i++) if (b[i] !== b[0]) one = false;
       if (!wet && one && b[0] < 0x1000) { grids.push({ f: 0, b0: b[0] & 255, b1: b[0] >> 8, data: null }); if (b[0]) any = true; continue; }
       any = true;
+      const small = tight > (wet ? 1 : 0) && packed(b, wet ? l : null);
+      if (small) { grids.push(small); size += small.data.length; continue; }
       const data = new Uint8Array(wet ? 256 : 128);
       for (let i = 0; i < 64; i++) {
         data[i * 2] = b[i] & 255; data[i * 2 + 1] = b[i] >> 8;
@@ -131,7 +146,7 @@
     return N.write('', N.C({ TileEntities: tiles.length ? N.List(10, tiles) : N.List(0, []), TileTicks: N.List(0, []), SpawnAreas: N.List(0, []) }));
   }
   // c: { x, z, blocks, liquid, sky, light, heights, biomes, tiles, head, time }
-  function encode(c) {
+  function encode(c, tight = 0) {
     const head = new Uint8Array(HEAD), dv = new DataView(head.buffer), parts = [];
     head.set(c.head || [0, 13, 4, 0]);
     dv.setInt32(4, c.x); dv.setInt32(8, c.z);
@@ -139,11 +154,12 @@
     let addr = 0;
     for (let s = 0; s < 16; s++) {
       head[0x1e + s * 2] = addr >> 8; head[0x1f + s * 2] = addr & 255;
-      const sec = section(c.blocks, c.liquid, s);
+      const sec = section(c.blocks, c.liquid, s, tight);
       if (!sec) { head[0x3e + s] = 0; continue; }
       head[0x3e + s] = sec.length >> 8;
       parts.push(sec); addr += sec.length;
     }
+    if (addr > 0xff00 && tight < 2) return encode(c, tight + 1);
     if (addr > 0xff00) throw new Error('A chunk got too big to save');
     head[0x1c] = 0; head[0x1d] = addr >> 8;
     const lists = [planes(c.sky, 0), planes(c.sky, 128 * 256), planes(c.light, 0), planes(c.light, 128 * 256)];

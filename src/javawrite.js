@@ -1,5 +1,5 @@
 // Writes a world as a Java Edition world (Anvil): level.dat and region/*.mca, ready to zip. Versions 1.12 (loads in newer ones too), 1.11, 1.10, 1.9, 1.8 and 1.7.
-// PS4 blocks newer than 1.12 become the nearest one it has. Any other block the chosen version lacks becomes stone, apart from ones that hold something.
+// Blocks the chosen version lacks become the nearest one it has. What is left becomes stone, and is told by name.
 (() => {
   const PSE = (globalThis.PSE ||= {});
   const squash = async (bytes, kind) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream(kind))).arrayBuffer());
@@ -22,20 +22,37 @@
     291: stairs(109), 292: stairs(109), 293: stairs(109), 295: log(17, 1), 296: log(17, 2), 297: log(17, 3), 298: log(162, 0), 299: log(162, 1), 300: log(17, 0),
     311: d => [43, SLABS[d & 7] ?? 0], 312: d => [44, (SLABS[d & 7] ?? 0) | (d & 8)], 313: d => ((d & 7) < 4 ? [17, 12 | (d & 7)] : [162, 12 | (d & 1)]),
     319: () => [190, 0], 320: () => [85, 0], 321: () => [6, 3], 323: stairs(109), 324: stairs(67), 325: stairs(67), 326: stairs(156), 327: stairs(108), 328: stairs(109), 329: stairs(156), 330: stairs(108), 331: stairs(156),
-    332: stairs(109), 333: stairs(128), 334: stairs(180), 335: stairs(114), 336: stairs(128), 348: () => [47, 0], 349: d => (d & 1 ? [89, 0] : [50, 5]), 350: () => [58, 0], 351: () => [118, 0], 354: () => [41, 0],
-    357: () => [58, 0], 358: () => [58, 0], 359: () => [1, 6], 360: () => [44, 0], 361: () => [213, 0], 363: () => [31, 2], 364: () => [58, 0],
+    332: stairs(109), 333: stairs(128), 334: stairs(180), 335: stairs(114), 336: stairs(128), 322: () => [43, 8], 348: () => [47, 0], 349: d => (d & 1 ? [89, 0] : [50, 5]), 350: () => [58, 0], 351: () => [118, 0], 354: () => [41, 0],
+    357: () => [58, 0], 358: () => [58, 0], 359: () => [1, 6], 360: () => [44, 0], 361: (d, has) => [has(213) ? 213 : 89, 0], 363: () => [31, 2], 364: () => [58, 0],
   };
   for (const id of [263, 264, 265, 266, 267, 268, 271]) NEAR[id] = () => [0, 0];
   for (const id of [274, 275, 276, 277, 278]) NEAR[id] = same(96);
   for (const id of [301, 302, 303, 304, 305]) NEAR[id] = same(72);
   for (const id of [306, 307, 308, 309, 310]) NEAR[id] = same(143);
-  // Where the nearest one is itself too new for the chosen version.
-  const OLDER = { 169: 89, 180: 128, 190: 85, 213: 89, 251: 35 };
-  function near(id, d, has) {
-    const n = NEAR[id]?.(d);
-    return n && !has(n[0]) && OLDER[n[0]] ? [OLDER[n[0]], n[1]] : n;
+  // Blocks up to 255 as the nearest one an older version has, the newest first: 1.12, 1.11, 1.10, 1.9 and 1.8.
+  const OLDER = {
+    251: d => [35, d], 252: d => [35, d], 218: () => [4, 0],
+    213: () => [87, 0], 214: () => [35, 14], 215: () => [112, 0], 216: d => [155, d & 8 ? 4 : d & 4 ? 3 : 2], 217: () => [0, 0],
+    198: d => [50, [5, 5, 4, 3, 2, 1][d & 7] ?? 5], 199: () => [35, 10], 200: () => [35, 2], 201: () => [35, 2], 202: () => [35, 2], 203: stairs(156), 204: () => [43, 7], 205: d => [44, 7 | (d & 8)],
+    206: () => [121, 0], 207: d => [141, Math.min(7, (d & 3) * 2 + 1)], 208: () => [3, 1], 209: () => [49, 0], 210: d => [137, d], 211: d => [137, d], 212: () => [79, 0],
+    165: () => [95, 5], 166: () => [20, 0], 167: same(96), 168: d => [35, d === 2 ? 13 : 9], 169: () => [89, 0], 178: d => [151, d], 179: () => [159, 1], 180: stairs(128), 181: () => [43, 1], 182: d => [44, 1 | (d & 8)],
+  };
+  for (let c = 0; c < 16; c++) OLDER[235 + c] = () => [159, c];
+  for (let i = 0; i < 5; i++) { OLDER[183 + i] = same(107); OLDER[188 + i] = () => [85, 0]; OLDER[193 + i] = same(64); }
+  // The kinds of slab Java gave these numbers only one of, as the nearest of the old stone slabs: the PS4 has 8 of red sandstone's number and 7 of purpur's.
+  const SLAB = { 182: [-1, -1, 0, 0, 7, 7, 4, 4], 205: [-1, 5, 7, 0, 1, 1, 1, 1] };
+  function slab(id, d) {
+    const double = id === 181 || id === 204, k = SLAB[double ? id + 1 : id]?.[d & 7];
+    return k === undefined ? null : k < 0 ? [id, d & 8] : [double ? 43 : 44, double ? k : k | (d & 8)];
   }
-  function chunkTag(raw, version = '1.12', lost = null, frames = []) {
+  // One step may lead to a block that is itself too new.
+  function near(id, d, has) {
+    let n = NEAR[id]?.(d, has) || OLDER[id]?.(d);
+    while (n && !has(n[0]) && OLDER[n[0]]) n = OLDER[n[0]](n[1]);
+    return n;
+  }
+  // gone: Map name -> blocks, for those that became stone, water or nothing.
+  function chunkTag(raw, version = '1.12', lost = null, frames = [], gone = null) {
     const has = HAS[version], variant = VARIANT[version];
     const N = PSE.nbt, c = PSE.legacychunk.decode(raw), sections = [];
     // Java before 1.13 has no blocks that hold water too, so the block stays, or the water when there is none.
@@ -46,13 +63,16 @@
       for (let i = 0; i < 4096; i++) {
         let w = dry[Y * 4096 + i], id = w >> 4;
         if (!id && !wet[Y * 4096 + i]) continue;
+        let s = slab(id, w & 15);
+        if (s) { id = s[0]; w = (id << 4) | s[1]; }
         if (!has(id)) {
           // The plain shulker box is Java's purple one.
-          const s = id === 260 && has(229) ? [229, w & 15] : PSE.items.standIn(id, w & 15, i & 15, Y * 16 + (i >> 8), (i >> 4) & 15) || near(id, w & 15, has);
+          s = id === 260 && has(229) ? [229, w & 15] : PSE.items.standIn(id, w & 15, i & 15, Y * 16 + (i >> 8), (i >> 4) & 15) || near(id, w & 15, has);
           if (s) { id = s[0]; w = (id << 4) | s[1]; }
         }
+        const first = dry[Y * 4096 + i] >> 4;
+        if (gone && (!has(id) || (id !== first && (!id || id === WATER)))) { const n = PSE.blockInfo?.name(first) || 'Block ' + first; gone.set(n, (gone.get(n) || 0) + 1); }
         if (!id) { if (!wet[Y * 4096 + i]) continue; id = WATER; w = WATER << 4; }
-        // Any other block this version of Java has no number for becomes stone.
         blocks[i] = has(id) ? id : 1; any = true;
         if (has(id)) data[i >> 1] |= (variant ? variant(id, w & 15) : w & 15) << (i & 1 ? 4 : 0);
       }
@@ -92,7 +112,7 @@
   const folderOf = name => [...name.replace(/§./g, '').replace(/[\u0000-\u001f<>:"/\\|?*]/g, '')].slice(0, 60).join('').replace(/^[ .]+|[ .]+$/g, '').replace(/^(con|prn|aux|nul|com\d|lpt\d)$/i, '$1 world') || 'World';
   // play: { mode, difficulty, time, day } to keep. flat: the layers new land around it is made of, or null for normal land.
   // chunks: { 0: [{ x, z, raw }], '-1': [...], 1: [...] }. Returns the zip's files: { name, bytes }.
-  async function build({ chunks, spawn = [0, 64, 0], name = 'World', seed = '0', version = '1.12', lost = null, player = null, others = [], maps = [], frames = {}, mobs = {}, onStray = () => {}, pets = false, play = {}, flat = null, onProgress = () => {} }) {
+  async function build({ chunks, spawn = [0, 64, 0], name = 'World', seed = '0', version = '1.12', lost = null, player = null, others = [], maps = [], frames = {}, mobs = {}, onStray = () => {}, pets = false, play = {}, flat = null, gone = null, onProgress = () => {} }) {
     const N = PSE.nbt, out = [], groups = new Map(), root = folderOf(name) + ' converted/';
     const { mode = 1, difficulty = 2, time = 0, day = 1000 } = play;
     for (const dim of [0, -1, 1]) for (const c of chunks[dim] || []) {
@@ -108,7 +128,7 @@
     for (const g of groups.values()) {
       onProgress(n++, groups.size);
       await new Promise(r => setTimeout(r));
-      out.push({ name: `${root}${folder(g.dim)}region/r.${g.rx}.${g.rz}.mca`, bytes: await region(g.list.map(c => chunkTag(c.raw, version, lost, [...framesIn(g.dim, c), ...mobsIn(g.dim, c)]))) });
+      out.push({ name: `${root}${folder(g.dim)}region/r.${g.rx}.${g.rz}.mca`, bytes: await region(g.list.map(c => chunkTag(c.raw, version, lost, [...framesIn(g.dim, c), ...mobsIn(g.dim, c)], gone))) });
     }
     const now = Date.now();
     // The one who plays is in the world's own mode.

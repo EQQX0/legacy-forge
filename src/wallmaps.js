@@ -161,5 +161,67 @@
       if (list.length) files.set(name, PSE.entities.write({ chunks: list, tail: new Uint8Array(0) }));
     }
   }
-  PSE.wallmaps = { consoleMaps, javaMaps, bedrockMaps, consoleFrames, javaFrames, bedrockFrame, byChunk, toJavaFrame, javaFiles, bedrockRecords, toBedrockFrame, toConsole, isMap, MAX_ID };
+  // ---- Into a save that has maps of its own ----
+  // The map numbers a save uses, or null when its list of them is not laid out as the ones seen in real saves. The list: how many players, then for each 28 bytes, a count and
+  // 16 bytes for each of their maps, and after all of them a bit for every number that is taken.
+  function numbers(archive) {
+    const files = archive.names().map(n => /^data\/map_(\d+)\.dat$/.exec(n)).filter(Boolean).map(m => +m[1]), used = new Set(files), name = PSE.world.MAP_TABLE;
+    // A map in someone's hands can have a number without a file. It must not turn into another picture.
+    for (const n of archive.names()) if (/^(players\/.+|[PN]_.+)\.dat$/.test(n) && mentions(archive.get(n))) {
+      try { renumber(N().read(archive.get(n)).tag, id => { used.add(id); return id; }); } catch { /* a damaged player file */ }
+    }
+    if (!archive.has(name)) return files.length ? null : { used, table: null, at: 0 };
+    const table = archive.get(name), d = new DataView(table.buffer, table.byteOffset, table.byteLength);
+    let at = 4;
+    for (let n = d.getUint32(0); n > 0 && at + 32 <= table.length; n--) at += 32 + 16 * d.getUint32(at + 28);
+    const taken = i => (table[at + (i >> 3)] >> (i & 7)) & 1, end = Math.min(MAX_ID + 1, (table.length - at) * 8);
+    if (at >= table.length || !files.every(i => i < end && taken(i))) return null;
+    for (let i = 0; i < end; i++) if (taken(i)) used.add(i);
+    return { used, table, at, end };
+  }
+  // Gives new numbers, one for each number asked for, that nobody in the save has. Null when there are none left.
+  function fresh(own) {
+    const given = new Map();
+    let next = 0;
+    const of = id => {
+      if (given.has(id)) return given.get(id);
+      while (own.used.has(next)) next++;
+      if (next >= (own.end ?? MAX_ID + 1)) return null;
+      own.used.add(next); given.set(id, next);
+      return next;
+    };
+    return { of, given };
+  }
+  // The save's list of numbers with these taken too.
+  function taking(own, ids) {
+    if (!own.table) return PSE.world.mapTable(ids);
+    const t = own.table.slice();
+    for (const i of ids) t[own.at + (i >> 3)] |= 1 << (i & 7);
+    return t;
+  }
+  // Changes the number of every drawn map in a tag, also in boxes, hands and trades. Returns whether there were any.
+  function renumber(tag, of) {
+    let any = false;
+    const walk = t => {
+      if (t?.t === 9) t.v.forEach(walk);
+      if (t?.t !== 10) return;
+      if (isMap(t)) { const n = of(t.v.Damage?.v || 0); t.v.Damage = N().S(n ?? MAX_ID); any = true; }
+      Object.values(t.v).forEach(walk);
+    };
+    walk(tag);
+    return any;
+  }
+  const KEY = [...'filled_map'].map(c => c.charCodeAt(0));
+  const mentions = bytes => { for (let i = bytes.indexOf(KEY[0]); i >= 0; i = bytes.indexOf(KEY[0], i + 1)) if (KEY.every((c, k) => bytes[i + k] === c)) return true; return false; };
+  // A PS4 chunk with its maps renumbered. Only what comes after the blocks is written anew.
+  function renumbered(raw, of) {
+    if (!mentions(raw)) return raw;
+    const { nbt } = PSE.legacychunk.decode(raw), r = N().read(nbt);
+    if (!renumber(r.tag, of)) return raw;
+    const made = N().write(r.name, r.tag), start = raw.length - nbt.length, out = new Uint8Array(start + made.length + nbt.length - r.end);
+    out.set(raw.subarray(0, start)); out.set(made, start); out.set(nbt.subarray(r.end), start + made.length);
+    return out;
+  }
+
+  PSE.wallmaps = { ENTITIES, numbers, fresh, taking, renumber, renumbered, consoleMaps, javaMaps, bedrockMaps, consoleFrames, javaFrames, bedrockFrame, byChunk, toJavaFrame, javaFiles, bedrockRecords, toBedrockFrame, toConsole, isMap, MAX_ID };
 })();
