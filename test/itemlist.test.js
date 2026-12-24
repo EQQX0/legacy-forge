@@ -67,8 +67,8 @@ test('every item that is a block can be placed, each as another block, and the r
   assert.deepEqual(lost.sort(), ['quartz_block:3', 'wheat:0']);
 });
 
-// Kinds that look the same in the game too: infested blocks, patterns that are one sheet of paper, the glint of an enchanted apple, and leaves, which are told apart by their tint.
-const SAME = /^(monster_egg|banner_pattern|golden_apple|leaves2?):/;
+// Kinds that look the same in the game too: infested blocks, patterns that are one sheet of paper and leaves, which are told apart by their tint.
+const SAME = /^(monster_egg|banner_pattern|leaves2?):/;
 test('no item borrows the picture of another kind', () => {
   const I = PSE.textures.icons, by = new Map();
   for (const x of all) {

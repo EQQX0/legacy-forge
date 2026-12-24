@@ -55,18 +55,6 @@
     });
     return c;
   };
-  // The game draws the enchanted golden apple as the normal one with a purple shine over it.
-  let shiny;
-  const shine = data => (shiny ||= loaded(data).then(i => {
-    const c = h('canvas', { width: i.width, height: i.height }), g = c.getContext('2d');
-    g.drawImage(i, 0, 0);
-    // Only over what is drawn, in bands from corner to corner.
-    g.globalCompositeOperation = 'source-atop';
-    const band = g.createLinearGradient(0, 0, c.width, c.height);
-    for (const [at, strength] of [[0, .3], [.3, .75], [.48, .3], [.68, .8], [.85, .35], [1, .6]]) band.addColorStop(at, `rgba(150,50,240,${strength})`);
-    g.fillStyle = band; g.fillRect(0, 0, c.width, c.height);
-    return c.toDataURL();
-  }));
   // of: the item itself, for the brew in a bottle and the mob in an egg.
   UI.icon = (id, damage = 0, of = null) => {
     const key = String(id).replace('minecraft:', ''), pic = PSE.itemList.picture(key, damage), data = T.icons[pic];
@@ -76,11 +64,6 @@
     const shades = data && of?.mob && key === 'spawn_egg' && PSE.eggs.colors(of.mob);
     if (shades) return egg(shades);
     if (!data) return h('span', { className: 'noicon', 'aria-hidden': 'true' }, UI.short(id));
-    if (key === 'golden_apple' && +damage === 1) {
-      const i = h('img', { alt: '', draggable: false });
-      shine(data).then(src => { i.src = src; });
-      return i;
-    }
     // Plants that take their green from the biome have grey pictures.
     return h('img', { src: 'data:image/png;base64,' + data, alt: '', draggable: false, className: /^(tall_grass|fern|double_grass|double_fern|vine|waterlily)$/.test(pic) ? 'leafy' : '' });
   };
