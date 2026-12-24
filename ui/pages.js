@@ -16,7 +16,7 @@
   const setHost = name => {
     picked = name; denied = name ? null : S.session;
     try { if (name) localStorage.setItem('legacy-forge-host', name); else localStorage.removeItem('legacy-forge-host'); } catch {}
-    UI.toast(name ? `${name} is now at the top` : 'Host cleared', 'ok');
+    UI.toast(name ? `You are ${name}` : 'Nobody is picked as you', 'ok');
     UI.render();
   };
   const playerFiles = () => (host = findHost(), P.hostFirst(A().names().filter(isPlayer).sort((a, b) => (b[0] === 'P') - (a[0] === 'P') || who(a).localeCompare(who(b))), host, f => A().time(f)));
@@ -135,7 +135,7 @@
         h('div', { className: 'card' },
           h('div', { className: 'row p-head' }, h('h1', {}, S.showOld ? label(n) : name), name === host
             ? h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', onclick: giveHost }, 'Give host to a friend'), h('button', { type: 'button', onclick: () => setHost(null) }, 'This is not me'))
-            : h('button', { type: 'button', className: 'primary', onclick: () => setHost(name) }, 'This is me (host)')),
+            : h('button', { type: 'button', onclick: () => setHost(name) }, 'This is me')),
           // What they carry on the left, everything about them on the right; one column when narrow.
           h('div', { className: 'p-cols' }, h('div', {},
           h('h2', {}, 'Inventory'), inv,
@@ -175,7 +175,7 @@
     };
     const loot = UI.loot().get();
     const grid = UI.inventory(loot, list => { syncNew(list); UI.loot().put(list); UI.render(); });
-    const mode = UI.select([{ id: 'replace', name: 'Empty their inventory' }, { id: 'add', name: 'Keep their items, replace these slots only' }], S.lootMode);
+    const mode = UI.select([{ id: 'add', name: 'Keep their items, replace these slots only' }, { id: 'replace', name: 'Empty their inventory' }], S.lootMode);
     mode.onchange = () => { S.lootMode = mode.value; };
     const giveAll = async () => {
       // With no loot, emptying is the whole job.
@@ -224,7 +224,7 @@
       const k = 128 / cv.getBoundingClientRect().width;
       o.dx = drag.dx + (e.clientX - drag.x) * k; o.dy = drag.dy + (e.clientY - drag.y) * k; paint();
     };
-    const fits = [['whole', 'Whole picture in 1x1'], ['fill', 'Fill the map']].map(([k, text]) =>
+    const fits = [['whole', 'Whole picture'], ['fill', 'Fill the map']].map(([k, text]) =>
       h('button', { type: 'button', className: o.fit === k ? 'primary' : '', 'aria-pressed': String(o.fit === k), onclick: () => {
         Object.assign(o, { fit: k, zoom: 1, dx: 0, dy: 0 }); zoom.value = 1;
         fits.forEach(b => { const on = b.textContent === text; b.className = on ? 'primary' : ''; b.setAttribute('aria-pressed', String(on)); });
@@ -287,7 +287,7 @@
 
   function newMap() {
     let id;
-    try { edit('New map', a => { id = W.newMap(a); }); } catch (e) { return UI.toast(e.message, 'bad'); }
+    try { S.session.edit('New map', a => { id = W.newMap(a); }); UI.render(); } catch (e) { return UI.toast(e.message, 'bad'); }
     if (id === undefined) return;
     const card = document.querySelector(`.maps .card[data-map="${id}"]`);
     card?.scrollIntoView({ block: 'center' });
@@ -385,7 +385,7 @@
         if (!files.length) { UI.screen.close(); UI.toast('There is nothing to download yet', 'bad'); }
         else if (await goOn(files)) {
           download(PSE.zip.make(files), 'My-edited-save.zip');
-          UI.screen('success', 'Your save is ready', { text: 'My-edited-save.zip', actions: [['Back to editing'], ['HTOS Discord', () => open('https://discord.com/invite/htos', '_blank', 'noopener,noreferrer')]] });
+          UI.screen('success', 'Your save is ready', { text: 'My-edited-save.zip', actions: [['Put it on my PS4', () => document.getElementById('toPS4')?.scrollIntoView({ block: 'center' })], ['Back to editing'], ['HTOS Discord', () => open('https://discord.com/invite/htos', '_blank', 'noopener,noreferrer')]] });
         }
       } catch (e) { UI.screen('error', 'The download could not be made', { text: e.message, actions: [['OK']] }); }
       lock(false);
@@ -441,17 +441,19 @@
     };
     if (zero || !one) part(0, [ch.length || !zero ? 'GAMEDATA' : null, picture ? 'THUMB' : null, renamed ? 'param.sfo' : null].filter(Boolean).join(' and '));
     if (one) part(1, [blocks ? 'the GAMEDATA_ files' : null, renamed ? 'param.sfo' : null].filter(Boolean).join(' and '));
+    const placed = S.blocks?.world.edits() || 0, all = ch.length + placed;
     return h('div', {},
       h('h1', {}, 'Export'),
-      h('h2', {}, ch.length ? `Your changes (${ch.length})` : blocks || renamed ? 'No player or map changes' : 'No changes yet'),
-      ch.length ? changeList(ch) : h('p', { className: 'dim' }, blocks ? 'You changed blocks. They are in the download below.' : renamed ? 'You renamed your world. That is in the download below.' : 'Edit something and it shows up here.'),
+      h('h2', {}, all ? `Your changes (${all})` : blocks || renamed ? 'No player or map changes' : 'No changes yet'),
+      placed ? h('p', {}, `Block changes: ${placed}`) : '',
+      ch.length ? changeList(ch) : placed ? '' : h('p', { className: 'dim' }, blocks ? 'You changed blocks. They are in the download below.' : renamed ? 'You renamed your world. That is in the download below.' : 'Edit something and it shows up here.'),
       rename,
       h('p', {}),
       heavy,
       h('div', { className: 'row pair' }, go, up),
       h('p', { className: 'dim' }, 'Anyone with the Google Drive link can open those files.'),
       links,
-      h('h2', {}, 'Then put it on your PS4'),
+      h('h2', { id: 'toPS4' }, 'Then put it on your PS4'),
       h('ol', { className: 'steps' },
         h('li', {}, 'Unzip My-edited-save.zip on your PC.'),
         steps,

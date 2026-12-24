@@ -592,3 +592,5 @@ body.alone .brand span{display:inline}
 .tour-count{font-size:14px;color:#cfcfcf}
 .tour-x{width:44px;height:44px;margin:-8px -12px 0 0;padding:0;background:none;border:0;box-shadow:none;font-size:22px;color:#fff}
 .w3-stage{scroll-margin-top:130px}
+/* What the block tools do stays in reach of the map. */
+.wm .b-actions.ready{position:sticky;bottom:0;z-index:2;padding-bottom:12px;background:var(--gui-in)}

@@ -13,7 +13,8 @@ function browser() {
     const mine = new Set();
     const hold = async id => { if (held.has(id)) return false; held.add(id); mine.add(id); return true; };
     const free = async id => !held.has(id);
-    const keep = PSE.ui.keeper({ db, hold, free, memory: { get: () => memory.id, set: v => { memory.id = v; } }, newId: () => 'w' + ++n, now: () => clock.now });
+    const letGo = async id => { held.delete(id); mine.delete(id); };
+    const keep = PSE.ui.keeper({ db, hold, free, letGo, memory: { get: () => memory.id, set: v => { memory.id = v; } }, newId: () => 'w' + ++n, now: () => clock.now });
     const close = () => mine.forEach(id => held.delete(id));
     return { keep, close, refresh: () => { close(); return tab(memory); }, copy: () => tab({ ...memory }) };
   }
@@ -194,4 +195,12 @@ test('a full disk does not stop a kept world from opening', async () => {
   b.data.delete('info:' + one.keep.id());
   b.db.set = async () => { throw new Error('full'); };
   assert.deepEqual(await back(one.refresh()), { zip: 'zip A', work: 'edits' });
+});
+test('a world that a tab switched away from can be opened in another tab', async () => {
+  const b = browser(), one = b.tab();
+  await one.keep.open('zip A', 'A'); await work(one, 'edits'); const a = one.keep.id();
+  await one.keep.open('zip B', 'B');
+  const two = b.tab();
+  assert.deepEqual((await two.keep.list()).map(w => w.id), [a]);
+  assert.equal((await two.keep.take(a)).work, 'edits');
 });

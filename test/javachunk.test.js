@@ -1,5 +1,5 @@
 const test = require('node:test'), assert = require('node:assert'), zlib = require('zlib');
-for (const f of ['nbt', 'schem', 'javablocks', 'gamerules', 'items', 'legacychunk', 'javaworld', 'javachunk']) require(`../src/${f}.js`);
+for (const f of ['nbt', 'schem', 'javablocks', 'gamerules', 'items', 'legacychunk', 'javaworld', 'javachunk', 'mobs']) require(`../src/${f}.js`);
 require('../data/catalog.js');
 const N = PSE.nbt, W = PSE.javaworld, C = PSE.javachunk, L = PSE.legacychunk;
 const at = (b, x, y, z) => b[y * 256 + z * 16 + x];
@@ -157,4 +157,18 @@ test('an ender chest keeps the way it faces, and names like constructor are no b
   const B = PSE.javablocks;
   assert.deepEqual(B.lookup('minecraft:ender_chest', { facing: 'east' }).slice(0, 2), [130, B.lookup('minecraft:chest', { facing: 'east' })[1]]);
   for (const n of ['constructor', 'toString', '__proto__']) assert.ok(!Array.isArray(B.lookup('minecraft:' + n, {})) && !B.lookup('minecraft:' + n, {}));
+});
+test('banners on a wall of a newer Java world keep their color', () => {
+  const C = PSE.javachunk, words = new Int32Array(512); words[0] = 0x21 << 4;
+  const pal = [{ Name: 'minecraft:air' }, { Name: 'minecraft:white_wall_banner', Properties: { facing: 'north' } }, { Name: 'minecraft:light_blue_wall_banner', Properties: { facing: 'north' } }];
+  const c = C.decode({ DataVersion: 3955, xPos: 0, zPos: 0, yPos: 0, Status: 'minecraft:full', sections: [{ Y: 4, block_states: { palette: pal, data: words } }], block_entities: [1, 2].map(x => ({ id: 'minecraft:banner', x, y: 64, z: 0, patterns: [] })) }, {});
+  assert.deepEqual([1, 2].map(x => c.tiles.find(t => t.v.x.v === x).v.Base.v), [15, 12]);
+});
+test('a spawner keeps its mob in every Java version that has the mob', () => {
+  const spawner = mob => N.C({ id: N.Str('minecraft:mob_spawner'), x: N.I(0), y: N.I(1), z: N.I(0), EntityId: N.Str('minecraft:' + mob), SpawnData: N.C({ id: N.Str('minecraft:' + mob) }), Delay: N.S(20) });
+  const java = (mob, v) => PSE.items.javaTile(spawner(mob), v, new Uint16Array(65536))?.v;
+  for (const v of ['1.7', '1.8']) { const t = java('zombie_pigman', v); assert.deepEqual([t.id.v, t.EntityId.v, t.Delay.v, t.SpawnData], ['MobSpawner', 'PigZombie', 20, undefined], v); }
+  for (const v of ['1.9', '1.10']) assert.equal(java('cave_spider', v).SpawnData.v.id.v, 'CaveSpider', v);
+  assert.equal(java('cave_spider', '1.12').SpawnData.v.id.v, 'minecraft:cave_spider');
+  assert.equal(java('shulker', '1.8'), undefined);
 });

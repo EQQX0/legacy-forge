@@ -221,7 +221,7 @@
   // The names before 1.11, and since which version each is there.
   const OLD = { chest: 'Chest', ender_chest: 'EnderChest', furnace: 'Furnace', dispenser: 'Trap', dropper: 'Dropper', hopper: 'Hopper', brewing_stand: 'Cauldron', sign: 'Sign', skull: 'Skull', banner: 'Banner', beacon: 'Beacon', noteblock: 'Music',
     daylight_detector: 'DLDetector', flower_pot: 'FlowerPot', jukebox: 'RecordPlayer', end_portal: 'Airportal', enchanting_table: 'EnchantTable', command_block: 'Control', comparator: 'Comparator', mob_spawner: 'MobSpawner', end_gateway: 'EndGateway', shulker_box: 'Chest', bed: '' };
-  const SINCE = { banner: 8, end_gateway: 9, mob_spawner: 9, bed: 12 };
+  const SINCE = { banner: 8, end_gateway: 9, bed: 12 };
   const TILE = { barrel: 'chest', trapped_chest: 'chest', ender_Chest: 'ender_chest', blastfurnace: 'furnace', blast_furnace: 'furnace', smoker: 'furnace' };
   const tileName = t => { const n = bare(t.v.id?.v || ''); return TILE[n] || n; };
   const blockAt = (blocks, t) => blocks[t.v.y.v * 256 + (t.v.z.v & 15) * 16 + (t.v.x.v & 15)] >> 4;
@@ -240,6 +240,13 @@
     o.id = Nn.Str(v >= 11 ? 'minecraft:' + (name === 'shulker_box' && !box ? 'chest' : name) : OLD[name]);
     if (o.Items) o.Items = list(o.Items.v.map(i => toJava(i, version, lost)));
     if (o.RecordItem) { const r = toJava(o.RecordItem, version, lost); if (r) o.RecordItem = r; else delete o.RecordItem; }
+    if (name === 'mob_spawner' && v < 11) {
+      const mob = PSE.mobs.oldName(t.v.SpawnData?.v.id?.v || t.v.EntityId?.v || '', v);
+      if (!mob) return null;
+      // Up to 1.8 the mob has a field of its own. After that it is said in what is spawned.
+      if (v < 9) { delete o.SpawnData; o.EntityId = Nn.Str(mob); } else { delete o.EntityId; o.SpawnData = Nn.C({ ...t.v.SpawnData?.v, id: Nn.Str(mob) }); }
+      delete o.SpawnPotentials;
+    }
     if (name === 'sign' && v >= 8) for (let i = 1; i <= 4; i++) o['Text' + i] = Nn.Str(jsonText(t.v['Text' + i]?.v || ''));
     if (name === 'flower_pot' && v >= 8 && o.Item?.t === 3) o.Item = Nn.Str(o.Item.v ? 'minecraft:' + (nameOf(o.Item.v) || 'air') : '');
     return Nn.C(o);

@@ -76,14 +76,16 @@
 
   // ---- Region files ----
   // [{ x, z, bytes(), read() }]: x, z are the chunk's place inside the region, 0 to 31. bytes gives its NBT as it is, read gives it as plain values.
-  function region(bytes) {
+  // bad(x, z) is told of each one that cannot be read.
+  function region(bytes, bad = () => {}) {
     const out = [], d = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     if (bytes.length < 8192) return out;
     for (let i = 0; i < 1024; i++) {
       const e = d.getUint32(i * 4), at = (e >>> 8) * 4096;
-      if (!e || at + 5 > bytes.length) continue;
+      if (!e) continue;
+      if (at + 5 > bytes.length) { bad(i & 31, i >> 5); continue; }
       const len = d.getUint32(at), type = bytes[at + 4];
-      if (len < 1 || type >= 128 || at + 4 + len > bytes.length) continue;
+      if (len < 1 || type >= 128 || at + 4 + len > bytes.length) { bad(i & 31, i >> 5); continue; }
       const raw = () => inflate(type, bytes.subarray(at + 5, at + 4 + len));
       out.push({ x: i & 31, z: i >> 5, time: d.getUint32(4096 + i * 4), bytes: raw, read: async () => nbt(await raw()) });
     }
@@ -140,6 +142,8 @@
     const clock = root.DayTime ?? (await side('world_clocks.dat'))?.['minecraft:overworld']?.total_ticks ?? 1000, hard = root.difficulty_settings;
     const play = { mode: root.GameType === 3 ? 1 : root.GameType | 0, difficulty: hard ? Math.max(0, ['peaceful', 'easy', 'normal', 'hard'].indexOf(hard.difficulty)) : root.Difficulty ?? 2, time: BigInt(root.Time ?? 0), day: BigInt(clock) };
     const world = {
+      // The chunks that could not be read and were left out.
+      damaged: new Set(),
       format, play, player: alone, people, maps,
       name: root.LevelName || '',
       dataVersion: root.DataVersion || 0,
@@ -157,15 +161,15 @@
       // want(x, z) says which chunks to read. The others are not unpacked.
       async chunks(entry, want = () => true) {
         if (entry.kind === 'alpha' && !want(entry.cx, entry.cz)) return [];
-        const bytes = await entry.file.read(), out = [];
+        const bytes = await entry.file.read(), out = [], broken = (x, z) => world.damaged.add(`${entry.file.path}:${x}:${z}`);
         if (entry.kind === 'alpha') {
-          try { const raw = await pipe(bytes, 'gzip'); out.push({ x: entry.cx, z: entry.cz, tag: nbt(raw), bytes: raw }); } catch { /* a damaged chunk is skipped */ }
+          try { const raw = await pipe(bytes, 'gzip'); out.push({ x: entry.cx, z: entry.cz, tag: nbt(raw), bytes: raw }); } catch { broken(entry.cx, entry.cz); }
           return out;
         }
-        for (const c of region(bytes)) {
+        for (const c of region(bytes, (x, z) => broken(entry.rx * 32 + x, entry.rz * 32 + z))) {
           const x = entry.rx * 32 + c.x, z = entry.rz * 32 + c.z;
           if (!want(x, z)) continue;
-          try { const raw = await c.bytes(); out.push({ x, z, tag: nbt(raw), bytes: raw }); } catch { /* a damaged chunk is skipped */ }
+          try { const raw = await c.bytes(); out.push({ x, z, tag: nbt(raw), bytes: raw }); } catch { broken(x, z); }
         }
         return out;
       },

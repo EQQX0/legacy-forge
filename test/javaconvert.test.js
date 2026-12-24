@@ -63,3 +63,11 @@ test('the Nether is centred on an eighth of the spawn, and Nether and End land o
   assert.equal((await go([[12, 12], [30, 12]], [[0, 0]])).left, 1);
   assert.equal((await go([[12, 12]], [[0, 0], [15, 0]])).left, 1);
 });
+test('damaged chunks are left out and counted once each', async () => {
+  const src = world([40, 70, 40], [[2, 2, 40], [3, 2, 50], [4, 2, 50]]), f = src.files[1], bytes = await f.read();
+  bytes.fill(0x55, 8192 + 5, 8192 + 60); // the first chunk's own bytes
+  new DataView(bytes.buffer, bytes.byteOffset).setUint32((3 + 2 * 32) * 4, 0xffff01); // the second is said to be past the end
+  const w = await PSE.javaworld.open(src), r = await PSE.javaconvert.convert(w, { size: 54 });
+  assert.equal(r.chunks, 1);
+  assert.equal(w.damaged.size, 2);
+});

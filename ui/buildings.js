@@ -558,17 +558,18 @@
         try { n = world.fill(T.dim, a, b, id, 0, only, m.s); } catch (e) { return UI.toast(e.message, 'bad'); }
         if (!n) return UI.toast('Nothing to change there', 'bad');
         built();
-        after(`${verb} ${num(n)} blocks`);
+        after(`${verb} ${num(n)} block${n === 1 ? '' : 's'}`);
       };
       // Alike things sit together, and every button is at the bottom.
       return [shape, blocks, making, pattern, edges,
         cut && group(h('h3', {}, 'Replace'), search, h('div', { className: 'b-ticks', role: 'group', 'aria-label': 'Replace' }, ticks.map(t => t.row))),
-        h('div', { className: 'b-actions' },
-          button('Fill', () => run('Filled', null), { className: 'primary b-go', disabled: !cut, title: 'Enter, in the 3D view' }),
+        h('div', { className: cut ? 'b-actions ready' : 'b-actions' },
+          M.mix.length && !solids().length ? button('Place it in 3D', () => { if (!in3d) UI.solidMap(spot3()); document.querySelector('.w3-full')?.click(); }, { className: 'primary b-go' })
+            : button('Fill', () => run('Filled', null), { className: 'primary b-go', disabled: !cut, title: 'Enter, in the 3D view' }),
           button('Replace', () => run('Replaced', null, kinds()), { disabled: !cut }),
           button('Undo', undoLast, { disabled: !world.edits() && !mine(), title: 'Ctrl+Z, in the 3D view' }),
           button('Redo', redoLast, { disabled: !world.redos() && !mineBack(), title: 'Ctrl+Y, in the 3D view' }),
-          button('Clear', () => run('Cleared', 0), { className: 'danger b-clear', disabled: !cut, title: 'Backspace, in the 3D view' }))];
+          button('Delete blocks', () => run('Deleted', 0), { className: 'danger b-clear', disabled: !cut, title: 'Backspace, in the 3D view' }))];
     }
     const in3d = !!shared.see3d, wm = h('div', { className: 'wm' });
     const corners = () => T.box && T.y && [[Math.min(T.box[0], T.box[2]), T.y[0], Math.min(T.box[1], T.box[3])], [Math.max(T.box[0], T.box[2]), T.y[1], Math.max(T.box[1], T.box[3])]];
@@ -742,8 +743,9 @@
         d.setAttribute('aria-label', title());
         d.replaceChildren(h('h2', {}, title()), ...fields(again).filter(Boolean),
           h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', onclick: () => {
-            if ([...d.querySelectorAll('input')].every(i => i.reportValidity()) && save()) { said = title() + ' saved'; d.close(); }
+            if ([...d.querySelectorAll('input')].every(i => i.reportValidity()) && save()) { said = title().replace(/^(New|Change) t/, 'T') + ' saved'; d.close(); }
           } }, 'Save'), h('button', { type: 'button', onclick: () => d.close() }, 'Cancel')));
+        if (d.open) UI.toast.stay();
       };
       d.onclose = () => { tuning = null; d.remove(); after(said); back(); };
       again(); document.body.append(d); d.showModal(); show3();
@@ -759,7 +761,7 @@
     // gate is { pos, tall, to, note, fresh }: its lowest block, how tall it is, where it sends, its comment, and whether it still has to be placed.
     const openTeleport = (gate, back) => {
       gate.saved ||= { to: [...gate.to], tall: gate.tall, note: gate.note }; tuning = { pos: gate.pos, gate };
-      const d = settings(() => 'Teleport block', again => {
+      const d = settings(() => gate.fresh ? 'New teleport block' : 'Change teleport block', again => {
         const xyz = ['X', 'Y', 'Z'].map((t, k) => {
           const i = h('input', { type: 'number', step: 1, required: true, min: limit(k)[0], max: limit(k)[1], value: gate.to[k] ?? '' });
           i.oninput = () => { gate.to[k] = i.value === '' ? null : Math.round(+i.value); show3(); };
@@ -913,11 +915,11 @@
     refresh();
     wm.append(
         h('div', {},
-          in3d ? holder : stage,
           in3d ? null : h('div', { className: 'row wm-zoom' },
             h('button', { type: 'button', 'aria-label': 'Zoom in', onclick: () => zoom(1.5) }, '+'),
               h('button', { type: 'button', 'aria-label': 'Zoom out', onclick: () => zoom(1 / 1.5) }, '−'),
-            h('button', { type: 'button', onclick: () => UI.solidMap(spot3()) }, '3D view'))),
+            h('button', { type: 'button', onclick: () => UI.solidMap(spot3()) }, '3D view')),
+          in3d ? holder : stage),
         panel);
     return h('div', {}, title,
       tabs(),

@@ -52,12 +52,12 @@
   }
   // The name the world has on the PS4, when the save says it.
   const title = () => { try { return S.worldName ?? PSE.sfo.name(S.sfo.find(f => f.slot === '0').bytes); } catch { return undefined; } };
-  let kept = null, lost = false, keeping = null, session = null, stamp = 0, back = null;
+  let kept = null, lost = false, keeping = null, session = null, stamp = 0, back = null, tried = 0;
   // The number the open session is kept under. While one world makes way for another the two do not belong together, and nothing is written.
   let owner = null;
   function noKeep() {
     if (!lost) UI.toast('Your browser will not keep your work after a refresh. Export before you leave.', 'bad');
-    lost = true;
+    lost = true; tried = performance.now();
   }
   // Tells one state of the work from another.
   function state() {
@@ -73,12 +73,15 @@
       // All of it is taken at once: another world may be opened while the save is being packed.
       const { id } = owner, bases = PSE.layers.bases(S.blocks), rest = { blocks: PSE.layers.dump(S.blocks), worldName: S.worldName, loot: UI.loot().get() };
       await UI.keep.work(id, { session: await S.session.dump(), ...rest }, bases, title());
-      if (id === owner?.id) kept = now;
+      if (id !== owner?.id) return;
+      kept = now;
+      if (lost) { lost = false; UI.toast('Your work is kept again', 'ok'); }
     } catch { noKeep(); }
   }
-  const keepWork = () => (!S.session || lost ? null : (keeping ||= write().finally(() => { keeping = null; })));
+  // After it went wrong it is tried again now and then: there may be room by then.
+  const keepWork = (now = false) => (!S.session || lost && now !== true && performance.now() - tried < 15000 ? null : (keeping ||= write().finally(() => { keeping = null; })));
   // Done once everything up to now is on disk. False when this browser will not keep it, which was said then.
-  async function keepNow() { await keeping; await keepWork(); return !lost; }
+  async function keepNow() { await keeping; await keepWork(true); return !lost; }
   UI.keepNow = keepNow;
   setInterval(keepWork, 700);
   // A tab of an older version clears all kept worlds when it opens a zip. This one is then written again.

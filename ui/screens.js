@@ -37,6 +37,7 @@
       actions.length ? h('div', { className: 'row' }, actions.map(([label, fn], i) =>
         h('button', { type: 'button', className: i ? '' : 'primary', onclick: () => { close(); fn?.(); } }, label))) : ''));
     if (!el.open) el.showModal();
+    UI.toast.stay();
     if (what !== 'loading' || onButton) el.querySelector('button')?.focus();
   }
   // Two frames, so the screen is painted before slow work takes over the page.

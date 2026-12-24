@@ -126,3 +126,12 @@ test('a world put into the open save brings its mobs, frames and maps, and the p
   for (const [n, b] of before) if (n !== players[0]) assert.deepEqual(a.get(n), b, n);
   assert.deepEqual(N.read(a.get(players[0])).tag.v, had);
 });
+test('a PS4 save put into another one can be exported', async () => {
+  const S = await PSE.save.open(require('./helpers.js').raw), a = S.archive, src = await A.open(await zipOf());
+  // The game leaves old bytes behind the mobs of many saves, and the other save's are not this one's.
+  const e = PSE.entities.read(src.files.get('entities.dat')); e.tail = new Uint8Array(500).fill(7); src.files.set('entities.dat', PSE.entities.write(e));
+  const r = await A.into(src, { size: 54, hell: 3 }, { archive: a });
+  S.edit(PSE.layers.LABEL, x => A.arrive(x, r), null, () => false);
+  assert.ok(PSE.entities.read(a.get('entities.dat')).chunks.length, 'its mobs came along');
+  await S.export();
+});

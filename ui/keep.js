@@ -21,9 +21,9 @@
   // under info. A tab remembers its number, so two tabs with different worlds never get each other's files. hold(id) claims a number for this tab,
   // and is false when another tab has it.
   const WEEK = 7 * 864e5;
-  UI.keeper = ({ db, hold, free, memory, newId, now }) => {
+  UI.keeper = ({ db, hold, free, letGo = async () => {}, memory, newId, now }) => {
     // A number this tab already has is not claimed twice: that would look like another tab.
-    const mine = new Set(), claim = async id => mine.has(id) || (await hold(id) ? !!mine.add(id) : false);
+    const mine = new Set(), leaveOthers = async id => { for (const m of [...mine]) if (m !== id) { mine.delete(m); await letGo(m); } }, claim = async id => mine.has(id) || (await hold(id) ? !!mine.add(id) : false);
     // Worlds that were closed for good here, so that a write still on its way does not bring one back.
     const gone = new Set();
     // The zip of the world in this tab, for when something else clears the storage.
@@ -57,6 +57,8 @@
     async function put(id, zip, work, bases = [], name) {
       memory.set(id);
       here = { id, zip, name };
+      // The world before this one is free for another tab.
+      await leaveOthers(id);
       await claim(id);
       await db.set('zip:' + id, wrap(zip));
       await putBases(id, bases);
@@ -72,6 +74,7 @@
     async function use({ id, zip }) {
       memory.set(id);
       here = { id, zip, name: (await db.get('info:' + id))?.name };
+      await leaveOthers(id);
       // A full disk is no reason not to open it.
       await note(id).catch(() => {});
     }
@@ -148,6 +151,7 @@
   // Without a page this is a test. A browser without the storage says so on the first use.
   if (!globalThis.document) return;
   const KEY = 'legacy-forge-world', lock = id => 'legacy-forge-world:' + id, locks = globalThis.navigator?.locks;
+  const letting = new Map();
   let here = null;
   UI.keep = UI.keeper({
     db: {
@@ -156,10 +160,11 @@
       remove: key => store('readwrite', s => s.delete(key)),
       keys: () => store('readonly', s => s.getAllKeys()),
     },
-    // Held until the tab is gone. A page that is being refreshed can take a moment to let go of it.
+    // Held until the tab is gone or lets go. A page that is being refreshed can take a moment to let go of it.
     hold: id => !locks ? Promise.resolve(true) : new Promise(done => {
-      locks.request(lock(id), { signal: AbortSignal.timeout(800) }, () => { done(true); return new Promise(() => {}); }).catch(() => done(false));
+      locks.request(lock(id), { signal: AbortSignal.timeout(800) }, () => { done(true); return new Promise(free => letting.set(id, free)); }).catch(() => done(false));
     }),
+    letGo: async id => { letting.get(id)?.(); letting.delete(id); },
     free: async id => !locks || !(await locks.query()).held.some(l => l.name === lock(id)),
     memory: {
       get: () => { try { return here ?? sessionStorage.getItem(KEY); } catch { return here; } },

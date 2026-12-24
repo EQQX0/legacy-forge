@@ -60,3 +60,8 @@ test('a damaged zip is refused by the converter too', async () => {
   const bad = zip.slice(); bad[200] ^= 1;
   await assert.rejects(read(bad), /damaged/);
 });
+test('a kept zip with the same file in it twice still opens, so work on it can go on', async () => {
+  const z = Z.make(pair({ name: 'b.1_C/GAMEDATA_00000000', bytes: new Uint8Array([4, 0, 0, 0, 7]) }));
+  await assert.rejects(Z.openSave(z), /twice/);
+  assert.equal((await Z.openSave(z, { trusted: true })).main.bytes.length, 6);
+});

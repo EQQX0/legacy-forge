@@ -19,17 +19,19 @@
     if (!src.shell) throw new Error('That save has no sce_sys files. Decrypt both parts again with include_sce_sys set to True.');
     picked.shell = src.shell; picked.game = 'other';
   }
+  // Between two PS4 saves there is nothing to convert.
+  const turn = () => { if (picked.from === 'ps4' && picked.to === 'ps4') Object.assign(picked, { to: 'java', auto: false }); };
   // part: it was picked as the PS4 save to build on.
   async function read(get, part = false) {
     try {
       const src = await get(), was = picked.src;
       if (!KINDS.some(k => k.id === src.kind)) throw new Error('Only PS4 and Java worlds work for now.');
-      // Between two PS4 saves there is nothing to convert, so a PS4 save beside another world is the one to build on.
-      if (src.kind === 'ps4' && picked.to === 'ps4' && (part || (was && was.kind !== 'ps4'))) { base(src); return UI.render(); }
+      if (part && src.kind === 'ps4') { base(src); return UI.render(); }
       if (part) throw new Error('That is not a decrypted PS4 save.');
       if (src.kind !== 'ps4' && was?.shell && picked.to === 'ps4') base(was);
       picked.src = src;
       picked.from = src.kind;
+      turn();
       picked.unknown = null;
       picked.note = `${src.name || 'Unnamed world'}: ${src.kind === 'java' && src.version ? 'Java ' + src.version : A.NAMES[src.kind]}`;
     } catch (e) { if (!part && !picked.src) picked.note = ''; UI.toast(e.message || 'That could not be read.', 'bad'); }
@@ -77,7 +79,8 @@
     const opts = { cancelled: () => stop, onProgress: (n, total, t) => show(`${n} / ${total} files${t ? ', ' + t : ''}`), onWrite: (n, total) => show(`Writing ${n} / ${total}`) };
     const names = m => { const l = [...m.keys()].map(n => n.replace(/_/g, ' ')); return l.slice(0, 8).join(', ') + (l.length > 8 ? ` and ${l.length - 8} more` : ''); };
     const outside = o => (o?.below || o?.above ? ` Land ${[o.below && 'under Y 0', o.above && 'over Y 255'].filter(Boolean).join(' and ')} was left out${o.boxes ? `, with ${o.boxes} chest${o.boxes === 1 ? ' or barrel' : 's or barrels'} in it` : ''}.` : '');
-    const summary = r => `${r.chunks} chunk${r.chunks === 1 ? '' : 's'}.${r.maps ? ` ${r.maps} map picture${r.maps === 1 ? '' : 's'}.` : ''}${r.mobs ? ` ${r.mobs} mob${r.mobs === 1 ? '' : 's'}.` : ''}${r.crowded ? ` ${r.crowded} item frame${r.crowded === 1 ? '' : 's'} had no room.` : ''}${r.left ? ' Land too far from the spawn was left out.' : ''}${outside(r.outside)}${r.unknown.size ? ` ${r.unknown.size} kind${r.unknown.size === 1 ? '' : 's'} of block had no match and became stone or nothing.` : ''}${r.lost?.size ? ` Items left out: ${names(r.lost)}.` : ''}${r.strays?.size ? ` Mobs left out: ${names(r.strays)}.` : ''}`;
+    const broken = () => { const n = picked.src?.world?.damaged?.size; return from !== 'save' && n ? ` ${n} damaged chunk${n === 1 ? ' was' : 's were'} left out.` : ''; };
+    const summary = r => `${r.chunks} chunk${r.chunks === 1 ? '' : 's'}.${broken()}${r.maps ? ` ${r.maps} map picture${r.maps === 1 ? '' : 's'}.` : ''}${r.mobs ? ` ${r.mobs} mob${r.mobs === 1 ? '' : 's'}.` : ''}${r.crowded ? ` ${r.crowded} item frame${r.crowded === 1 ? '' : 's'} had no room.` : ''}${r.left ? ' Land too far from the spawn was left out.' : ''}${outside(r.outside)}${r.unknown.size ? ` ${r.unknown.size} kind${r.unknown.size === 1 ? '' : 's'} of block had no match and became stone or nothing.` : ''}${r.lost?.size ? ` Items left out: ${names(r.lost)}.` : ''}${r.strays?.size ? ` Mobs left out: ${names(r.strays)}.` : ''}`;
     const carried = r => `${r.carried ? r.carried.chests ? ` ${called(r.carried)} items are in chests at the spawn.` : ` ${called(r.carried)} items came along.` : ''}${r.others ? ` ${r.others} other player${r.others === 1 ? '’s' : 's’'} items were left out.` : ''}`;
     busy = true;
     try {
@@ -156,7 +159,7 @@
     const java = !!A.JAVA[picked.to];
     const from = UI.select(kinds, picked.from), to = UI.select(kinds, java ? 'java' : picked.to);
     const version = java && UI.select(JAVA, picked.to);
-    from.onchange = () => { Object.assign(picked, { from: from.value, note: '', src: null, unknown: null }); UI.render(); };
+    from.onchange = () => { Object.assign(picked, { from: from.value, note: '', src: null, unknown: null }); turn(); UI.render(); };
     to.onchange = () => { picked.auto = false; picked.to = to.value; UI.render(); };
     if (version) version.onchange = () => { picked.to = version.value; UI.render(); };
     // Java to Java changes the version. Any other version to itself would change nothing.

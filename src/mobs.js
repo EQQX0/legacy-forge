@@ -391,5 +391,7 @@
     return Nn.C(t);
   }
   const isMob = m => !THINGS.has(m.id) && !/ /.test(m.id);
-  PSE.mobs = { fromJava, fromConsole, fromBedrock, toJava, toConsoleTag, toBedrock, byChunk, shifted, isMob, named, slotOf, middle, hung, ART, ROCK, JOBS };
+  // The name a mob has in a Java version, or null when that version does not have it.
+  const oldName = (name, v) => { const id = named(name); return !id || JAVA.get(id) > v ? null : v < 11 ? OLD[id] || null : 'minecraft:' + id; };
+  PSE.mobs = { oldName, fromJava, fromConsole, fromBedrock, toJava, toConsoleTag, toBedrock, byChunk, shifted, isMob, named, slotOf, middle, hung, ART, ROCK, JOBS };
 })();

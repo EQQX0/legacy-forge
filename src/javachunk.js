@@ -232,7 +232,7 @@
     const Nn = N(), colors = 'white orange magenta light_blue yellow lime pink gray light_gray cyan purple blue brown green red black'.split(' '), base = { x: Nn.I(at[0]), y: Nn.I(at[1]), z: Nn.I(at[2]) };
     let m;
     if ((m = /^(.+)_bed$/.exec(name)) && colors.includes(m[1])) return Nn.C({ id: Nn.Str('minecraft:bed'), color: Nn.I(colors.indexOf(m[1])), ...base });
-    if ((m = /^(.+)_(wall_)?banner$/.exec(name)) && colors.includes(m[1])) return Nn.C({ id: Nn.Str('minecraft:banner'), Base: Nn.I(15 - colors.indexOf(m[1])), Type: Nn.I(0), Patterns: Nn.List(0, []), ...base });
+    if ((m = /^(.+?)_(wall_)?banner$/.exec(name)) && colors.includes(m[1])) return Nn.C({ id: Nn.Str('minecraft:banner'), Base: Nn.I(15 - colors.indexOf(m[1])), Type: Nn.I(0), Patterns: Nn.List(0, []), ...base });
     if ((m = /^(.+?)_(wall_)?(skull|head)$/.exec(name)) && SKULL[m[1]] !== undefined) return Nn.C({ id: Nn.Str('minecraft:skull'), SkullType: Nn.B(SKULL[m[1]]), Rot: Nn.B(+p?.rotation || 0), ExtraType: Nn.Str(''), ...base });
     if ((m = /^potted_(.+)$/.exec(name))) {
       const b = PSE.javablocks.lookup(m[1].replace(/^(oak|spruce|birch|jungle|acacia|dark_oak)_sapling$/, '$1_sapling'), {});

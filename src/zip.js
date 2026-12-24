@@ -30,7 +30,7 @@
       const nameLen = d.getUint16(p + 28, true), path = new TextDecoder().decode(b.subarray(p + 46, p + 46 + nameLen));
       const name = path.split(/[/\\]/).pop();
       const entry = { name, method: d.getUint16(p + 10, true), crc: d.getUint32(p + 16, true), size: d.getUint32(p + 20, true), full: d.getUint32(p + 24, true), at: d.getUint32(p + 42, true), locked: d.getUint16(p + 8, true) & 1 };
-      if ((total += entry.full) > MOST) throw new Error('That zip is too big to be a PS4 save.');
+      if ((total += entry.full) > MOST && !trusted) throw new Error('That zip is too big to be a PS4 save.');
       const slot = /\.(\d+)_[^/\\]*[/\\]sce_sys[/\\]param\.sfo$/i.exec(path)?.[1];
       if (/\.0_[^/\\]*[/\\]THUMB$/i.test(path)) thumbs.push(entry);
       else if (slot) sfos.push({ ...entry, slot });
@@ -42,7 +42,7 @@
     if (!mains.length) throw new Error('There is no GAMEDATA in that zip. Decrypt your .0 file with the bot and pick that zip.');
     if (mains.length > 1) throw new Error('That zip has more than one world in it. Decrypt one world at a time.');
     const names = new Set();
-    for (const f of found) {
+    for (const f of trusted ? [] : found) {
       if (names.has(f.name.toUpperCase())) throw new Error(`That zip has ${f.name} in it twice. Decrypt one world at a time.`);
       names.add(f.name.toUpperCase());
     }

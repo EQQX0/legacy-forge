@@ -184,7 +184,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       const open = () => stage.requestFullscreen().catch(() => { if (locked()) document.exitPointerLock(); UI.toast('Your browser would not open full screen', 'bad'); });
       const taken = cv.requestPointerLock?.();
       if (taken?.then) taken.then(open, open); else open();
-    } }, 'Full screen');
+    }, className: 'w3-full' }, 'Full screen');
     const distanceBox = UI.select(DISTANCES.map(([id, name]) => ({ id, name })), distance);
     distanceBox.onchange = () => { distance = distanceBox.value; save('view3d-distance', distance); retune(); };
     const el = h('div', { className: 'w3' }, stage,

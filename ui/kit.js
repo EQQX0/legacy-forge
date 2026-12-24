@@ -18,6 +18,7 @@
   let notes = null;
   // Only what is inside an open window or the full screen part can be seen and is read out, so that is where they go.
   const settle = () => {
+    if (!notes) return;
     const home = [...document.querySelectorAll('dialog[open]')].pop() || document.fullscreenElement || document.body;
     if (notes.parentNode !== home) {
       home.append(notes);
@@ -36,11 +37,18 @@
     for (const t of [...notes.children]) if (t.dataset.msg === String(msg)) t.remove();
     while (notes.childElementCount > 2) notes.firstElementChild.remove();
     const el = h('div', { className: 'toast ' + kind, 'data-msg': msg }, UI.icon(icon), h('span', {}, msg));
-    const gone = () => { el.remove(); if (!notes.childElementCount) settle(); };
+    const gone = () => {
+      const home = notes.parentNode, had = el.contains(document.activeElement);
+      el.remove(); if (!notes.childElementCount) settle();
+      // Closed with the keyboard: the focus goes back to the window it was in.
+      if (had && home?.localName === 'dialog') home.querySelector('.primary, button')?.focus();
+    };
     if (kind === 'bad') el.append(h('button', { type: 'button', 'aria-label': 'Close message', onclick: gone }, '\u00d7'));
     settle(); notes.append(el); settle();
     setTimeout(gone, time);
   };
+  // For a window that draws itself again and so loses the messages in it.
+  UI.toast.stay = settle;
   const T = PSE.textures;
   // Items that only differ by their damage number are often missing from the catalog, so the search would not find them.
   for (const k of PSE.variants.ids) if (!PSE.catalog.items.includes('minecraft:' + k)) PSE.catalog.items.push('minecraft:' + k);
@@ -293,7 +301,7 @@
     const syncInside = () => {
       const n = room(id.value);
       inside.hidden = !n;
-      inside.replaceChildren(...(n ? [h('h2', {}, 'What is inside'), h('p', { className: 'dim' }, 'Tap a slot to add or change an item.'),
+      inside.replaceChildren(...(n ? [h('h2', {}, 'What is inside'),
         UI.inventory(it.inside, list => { it.inside = list; syncInside(); }, { slots: n })] : []));
     };
     const id = h('input', { value: it.id || '', maxLength: 100, placeholder: 'minecraft:diamond_sword' });
@@ -417,10 +425,10 @@
       h('h2', {}, fresh ? 'Add item' : 'Edit item'),
       h('div', { className: 'f' }, 'Item', what), mapPick, kind, inside,
       h('div', { className: 'f' }, 'Amount', UI.slide(count, 127, 'Amount')),
-      h('details', { className: 'advanced' }, h('summary', {}, 'Advanced'), UI.field('Item id', id), UI.field('Damage number', damage)),
       UI.field('Name', name),
       h('div', {}, h('h2', {}, 'Enchantments'), ench,
         h('button', { type: 'button', onclick: () => addEnch({ id: 16, lvl: 5 }) }, 'Add enchantment')),
+      h('details', { className: 'advanced' }, h('summary', {}, 'Advanced'), UI.field('Item id', id), UI.field('Damage number', damage)),
       h('div', {}, h('h2', {}, 'Attributes'),
         attrs,
         h('button', { type: 'button', onclick: () => {
