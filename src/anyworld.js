@@ -223,7 +223,7 @@
       // Player files pass from console to console with the rest of the save.
       if (!src.world) gone.others = 0;
     }
-    if (JAVA[to]) return done(`My-java-${JAVA[to]}-world.zip`, PSE.zip.make(await PSE.javawrite.build({ ...world, version: JAVA[to], lost })), 'Java');
+    if (JAVA[to]) return done(`My-java-${JAVA[to]}-world.zip`, PSE.zip.make(await PSE.javawrite.build({ ...world, version: JAVA[to], lost, gone: r.unknown })), 'Java');
     if (to === 'bedrock') return done('My-bedrock-world.mcworld', PSE.zip.make(await PSE.bedrockwrite.build(world)), 'Bedrock');
     const files = rest(src, r, to);
     // From one console to another the maps, frames and mobs pass with the rest of the save.
