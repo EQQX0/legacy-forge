@@ -3,7 +3,7 @@
   const PSE = globalThis.PSE, UI = PSE.ui, { h } = UI, S = UI.state, B = PSE.blockInfo, F = PSE.schematic;
   const DIMS = [{ id: 0, name: 'Overworld' }, { id: -1, name: 'Nether' }, { id: 1, name: 'The End' }];
   const M = { mode: 'import', builds: [], build: 0, dim: 0, s: null, from: null, file: '', at: null, air: false, box: null, y: null, name: 'my-building',
-    slot: 0, shape: 'box', hollow: false, thick: 1, dir: 'y', empty: false, clear: true, mix: [{ id: 1, data: 0, pct: 100 }], pattern: 'streaks', length: 5, along: 'x', rise: 'y', seed: 1, edge: null, edged: false };
+    slot: 0, shape: 'box', hollow: false, thick: 1, dir: 'y', empty: false, clear: true, mix: [{ id: 1, data: 0, pct: 100 }], tall: 1, pattern: 'streaks', length: 5, along: 'x', rise: 'y', seed: 1, edge: null, edged: false };
   const SHAPES = [['box', 'Box'], ['sphere', 'Sphere'], ['dome', 'Dome'], ['cylinder', 'Cylinder'], ['cone', 'Cone'], ['pyramid', 'Pyramid']];
   const WAYS = [['y', 'Up'], ['x', 'East-west'], ['z', 'North-south']];
   // Filled or hollow. set gets true for hollow.
@@ -716,9 +716,9 @@
       return true;
     };
     // Puts the comment above the teleport block that was just changed. Empty takes it away.
-    const comment = (p, text) => {
-      if (!UI.gateTag.can(T.dim) || UI.gateTag.text(T.dim, p) === text) return;
-      UI.gateTag.set(T.dim, p, text);
+    const comment = (p, tall, text, was = tall) => {
+      if (!UI.gateTag.can(T.dim) || (UI.gateTag.text(T.dim, p, was) === text && (was === tall || !text))) return;
+      UI.gateTag.set(T.dim, p, tall, text, was);
       pairs.push([world.lastEdit(), S.session.lastEdit()]);
     };
     // The block whose settings are open, and the teleport block waiting for a click on where it sends.
@@ -742,11 +742,12 @@
       settings(() => UI.namedBlock({ id: 52, data: 0, gen: tuning.gen }).name, again => generatorFields(() => tuning.gen, (s, late) => { tuning.gen = s; if (!late) again(); show3(); }),
         () => JSON.stringify(tuning.gen) === JSON.stringify(was) || byHand(at, () => world.spawner(T.dim, at, GN.fields(tuning.gen, at))), back);
     };
-    // gate is { pos, to, note, fresh }: where the teleport block is, where it sends, its comment, and whether it still has to be placed.
+    // The whole teleport block at a spot. One the game made may not say where it sends.
+    const gateAt = at => world.gate(T.dim, ...at) || { pos: at, tall: 1, to: [null, null, null] };
+    // gate is { pos, tall, to, note, fresh }: its lowest block, how tall it is, where it sends, its comment, and whether it still has to be placed.
     const openTeleport = (gate, back) => {
-      const was = JSON.stringify([gate.saved || gate.to, UI.gateTag.text(T.dim, gate.pos)]);
-      gate.saved ||= [...gate.to]; tuning = { pos: gate.pos, gate };
-      const d = settings(() => 'Teleport block', () => {
+      gate.saved ||= { to: [...gate.to], tall: gate.tall, note: gate.note }; tuning = { pos: gate.pos, gate };
+      const d = settings(() => 'Teleport block', again => {
         const xyz = ['X', 'Y', 'Z'].map((t, k) => {
           const i = h('input', { type: 'number', step: 1, required: true, min: k === 1 ? 0 : -2560, max: k === 1 ? 255 : 2560, value: gate.to[k] ?? '' });
           i.oninput = () => { gate.to[k] = i.value === '' ? null : Math.round(+i.value); show3(); };
@@ -754,14 +755,19 @@
         });
         const note = h('input', { placeholder: 'Shown above the block', maxLength: 60, value: gate.note });
         note.oninput = () => { gate.note = note.value; };
-        return [h('h3', {}, 'Sends players to'), h('div', { className: 'wm-xyz' }, xyz),
-          h('button', { type: 'button', onclick: () => { picking = gate; d.close(); } }, 'Pick in the world'),
-          UI.gateTag.can(T.dim) && UI.field('Comment (optional)', note)];
+        const height = h('div', { className: 'b-switch', role: 'group', 'aria-label': 'Height' }, [[1, '1 block'], [2, '2 blocks']].map(([n, text]) =>
+          h('button', { type: 'button', 'aria-pressed': String(gate.tall === n), onclick: () => { gate.tall = n; again(); d.querySelector('.b-switch [aria-pressed=true]').focus(); show3(); } }, text)));
+        return [h('h3', {}, 'Height'), height,
+          UI.gateTag.can(T.dim) && UI.field('Comment (optional)', note),
+          h('h3', {}, 'Sends players to'), h('div', { className: 'wm-xyz' }, xyz),
+          h('button', { type: 'button', onclick: () => { picking = gate; d.close(); } }, 'Pick in the world')];
       }, () => {
-        const text = gate.note.trim();
-        if (!gate.fresh && JSON.stringify([gate.to, text]) === was) return true;
-        if (!byHand(gate.pos, () => world.teleport(T.dim, gate.pos, gate.to))) return false;
-        comment(gate.pos, text);
+        const text = gate.note.trim(), { saved } = gate, was = gate.fresh ? 1 : saved.tall, up = [gate.pos[0], gate.pos[1] + 1, gate.pos[2]];
+        if (!gate.fresh && gate.tall === was && text === saved.note && gate.to.every((n, i) => n === saved.to[i])) return true;
+        if (gate.tall > was && (up[1] > 255 || blockThere(...up).id)) { UI.toast('There is no room above it for a second block'); return false; }
+        if (!byHand(gate.pos, () => world.teleport(T.dim, gate.pos, gate.to, gate.tall))) return false;
+        comment(gate.pos, gate.tall, text, was);
+        M.tall = gate.tall;
         return true;
       }, back);
     };
@@ -810,14 +816,14 @@
       if (button !== 2) return false;
       const { id } = blockThere(...at), tile = id === 52 && world.spawnerAt(T.dim, ...at), gen = tile && GN.read(tile, at);
       if (gen) { openGenerator(at, gen, back); return true; }
-      if (id === 209) { openTeleport({ pos: at, to: world.destination(T.dim, ...at) || [null, null, null], note: UI.gateTag.text(T.dim, at) }, back); return true; }
+      if (id === 209) { const gate = gateAt(at); openTeleport({ ...gate, note: UI.gateTag.text(T.dim, gate.pos, gate.tall) }, back); return true; }
       if (M.mix[M.slot]?.holo) {
         if (!UI.holograms.can(T.dim)) { UI.toast('Your save has no file for holograms in this world'); return false; }
         openHologram(null, [beside[0] + .5, beside[1], beside[2] + .5], back);
         return true;
       }
       if (M.mix[M.slot]?.id !== 209 || beside[1] < 0 || beside[1] > 255) return false;
-      openTeleport({ pos: beside, to: [null, null, null], note: '', fresh: true }, back);
+      openTeleport({ pos: beside, tall: M.tall, to: [null, null, null], note: '', fresh: true }, back);
       return true;
     };
     // One block at a time, as in the game: left breaks the block pointed at, right puts the one in hand against it.
@@ -827,9 +833,10 @@
       if (p[1] < 0 || p[1] > 255) return UI.toast('That is outside the world');
       const two = place && PSE.placing.halves(held.id, held.data ?? 0, p, at.look, blockThere, id => PSE.mesh.opaque[id] === 1, at.spot);
       if (two && (two[1].at[1] > 255 || blockThere(...two[1].at).id)) return UI.toast('There is no room for the other half');
-      const gate = !place && blockThere(...p).id === 209;
-      if (!byHand(p, () => place && held.gen ? world.spawner(T.dim, p, GN.fields(held.gen, p)) : two ? both(held.id, two, held.kind) : place && held.kind != null ? withKind(held, p, at) : world.fill(T.dim, p, place ? p : PSE.placing.other(p, blockThere) || p, place ? PSE.placing.hung(held.id, at.face) : 0, place ? PSE.placing.data(PSE.placing.hung(held.id, at.face), held.data ?? 0, at.face, at.look, at.high) : 0))) return;
-      if (gate) comment(p, '');
+      // A teleport block goes as a whole, with its comment.
+      const gate = !place && blockThere(...p).id === 209 && gateAt(p);
+      if (!byHand(p, () => gate ? world.fill(T.dim, gate.pos, [p[0], gate.pos[1] + gate.tall - 1, p[2]], 0, 0) : place && held.gen ? world.spawner(T.dim, p, GN.fields(held.gen, p)) : two ? both(held.id, two, held.kind) : place && held.kind != null ? withKind(held, p, at) : world.fill(T.dim, p, place ? p : PSE.placing.other(p, blockThere) || p, place ? PSE.placing.hung(held.id, at.face) : 0, place ? PSE.placing.data(PSE.placing.hung(held.id, at.face), held.data ?? 0, at.face, at.look, at.high) : 0))) return;
+      if (gate) comment(gate.pos, gate.tall, '');
       after();
     };
     // A quarter turn: of the building, of a shape that can lie down, or else of the box around its middle.
