@@ -203,7 +203,7 @@ div.wm-lid{flex:1 1 260px;max-width:420px}
 .vt-plus{font-size:22px;color:#3f3f3f}
 .vt-what{display:grid;gap:4px;min-width:0}
 .vt-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.vt-set{display:flex;gap:4px}.vt-set input{width:68px;flex:none;min-height:36px;padding:4px 8px}.vt-set button,.vt-acts button{min-height:36px;padding:4px 10px}
+.vt-set{display:flex;gap:4px}.vt-set input{width:68px;flex:none;min-height:36px;padding:4px 8px}.vt-set button,.vt-acts button,.vt-price>button{min-height:36px;padding:4px 10px}
 .vt-arrow{font-size:24px;text-align:center}
 .vt-acts{display:flex;gap:4px;justify-content:flex-end}
 .vt-shop+.vt-shop{margin-top:12px}

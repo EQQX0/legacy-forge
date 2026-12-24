@@ -110,7 +110,7 @@
         list.length ? h('button', { type: 'button', onclick: all }, 'Give these trades to all villagers') : null,
         list.length ? h('button', { type: 'button', className: 'danger', onclick: () => set([], 'Removed every trade') }, 'Remove all') : null),
       h('h2', {}, 'Price for new trades'),
-      h('div', { className: 'row' }, part(price, 'Price', PAY, it => { price = it; UI.render(); }),
+      h('div', { className: 'row vt-price' }, part(price, 'Price', PAY, it => { price = it; UI.render(); }),
         list.length ? h('button', { type: 'button', onclick: () => set(T.price(list, price), 'Set one price for every trade') }, 'Use for all trades') : null),
       names.length || list.length ? h('h2', {}, 'Saved shops') : '',
       names.length ? h('div', { className: 'row vt-shop' }, UI.field('Shop', pick), h('button', { type: 'button', onclick: addShop }, 'Add its trades'), h('button', { type: 'button', className: 'danger', onclick: dropShop }, 'Delete shop')) : '',
