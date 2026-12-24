@@ -8,20 +8,20 @@
   // page: where it happens. at: what to use there. now: something that is another value once it is done. Without it there is only something to see.
   const STEPS = [
     { page: 'players', name: 'Players', title: 'Give yourself an item', text: 'Click an empty slot and choose something.', at: () => $('#view .slot[aria-label^="Empty slot"]'), now: edits },
-    { page: 'map', name: 'World map', title: 'Build and change blocks', text: 'Click Edit blocks.', at: () => button('Edit blocks'), now: () => S.map.tool === 'edit' },
-    { page: 'map', name: 'World map', title: 'See it in 3D', text: 'Click 3D view.', at: () => button('3D view') || stage(), now: () => !!stage() },
+    { page: 'map', name: 'World map', title: 'Build and change blocks', text: 'Click Edit blocks.', at: () => button('Edit blocks'), now: () => S.map.tool === 'edit', done: () => S.map.tool === 'edit' },
+    { page: 'map', name: 'World map', title: 'See it in 3D', text: 'Click 3D view.', at: () => button('3D view') || stage(), now: () => !!stage(), done: () => !!stage() },
     { page: 'map', name: 'World map', title: 'Look around', text: 'Hold the mouse on the world and drag.', at: () => stage() || button('3D view'), now: () => dragged },
     { page: 'generators', name: 'Generators', title: 'Endless diamonds', text: 'Place a generator. It drops items all the time.', at: () => button('Place generator'), now: edits },
     { page: 'loot', name: 'Spawn loot', title: 'A gift for new players', text: 'Put an item in. Everyone who joins starts with it.', at: () => $('#view .slot[aria-label^="Empty slot"]'), now: edits },
-    { page: 'loadouts', name: 'Loadouts', title: 'Ready-made kits', text: 'Click a kit to see what is in it.', at: () => $('#view .list'), now: () => $('#view .list [aria-current]')?.textContent },
+    { page: 'loadouts', name: 'Loadouts', title: 'Ready-made kits', text: 'Click a kit to see what is in it.', at: () => $('#view .list'), now: () => kits },
     { page: 'maps', name: 'Map pictures', title: 'Your picture on a map', text: 'Make a new map. Then any picture can go on it.', at: () => button('New map'), now: edits },
     { page: 'world', name: 'World', title: 'Make it night', text: 'Choose another time of day.', at: () => field('Time'), now: edits },
-    { page: 'world', name: 'World', title: 'Changed your mind?', text: 'Undo takes back every change, one by one.', at: () => $('#undo'), now: () => S.session.redos() + (S.blocks?.world.redos() || 0) },
+    { page: 'world', name: 'World', title: 'Changed your mind?', text: 'Undo takes back every change, one by one.', at: () => $('#undo'), now: () => S.session.redos() + (S.blocks?.world.redos() || 0), done: () => $('#undo').disabled },
     { page: 'convert', name: 'Convert a world', title: 'PS4 and Java', text: 'Turns a PS4 world into a Java one, and back.', at: () => $('#view select') },
     { page: 'java', name: 'Export from Java', title: 'Buildings from Java', text: 'Cuts a building out of a Java world for your PS4 world.', at: () => button('Choose or drop world') },
     { page: 'export', name: 'Export', title: 'Back to your PS4', text: 'Downloads your edited world and shows how to put it on your PS4.', at: () => $('#view .primary') },
   ];
-  let i = -1, start = null, dragged = 0, shown = '', timer = null, leaving = null;
+  let i = -1, start = null, dragged = 0, kits = 0, shown = '', timer = null, leaving = null;
   const ring = h('div', { className: 'tour-ring', hidden: true, 'aria-hidden': 'true' });
   const count = h('span', { className: 'tour-count' }), title = h('h2', {}), text = h('p', {});
   const back = h('button', { type: 'button', onclick: () => go(i - 1) }, 'Back'), next = h('button', { type: 'button', className: 'primary', onclick: () => forward() }, 'Next');
@@ -44,6 +44,7 @@
     if (!there(s)) { location.hash = '#' + s.page; return; }
     go(i + 1);
   }
+  addEventListener('click', e => { if (here() === 'loadouts' && e.target.closest?.('#view .list button')) kits++; }, true);
   addEventListener('pointerup', e => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 20) dragged++; down = null; }, true);
   let down = null;
   addEventListener('pointerdown', e => { down = e.target.closest?.('.w3-stage') ? [e.clientX, e.clientY] : null; }, true);
@@ -68,16 +69,15 @@
     const busy = !!$('dialog[open]') || !!document.fullscreenElement;
     card.hidden = busy; if (busy) { ring.hidden = true; return; }
     const s = STEPS[i], on = s && there(s), key = i + (on ? 'on' : 'off');
-    // A step that is done already, from trying things out or going back, only asks to go on.
     const el = !s ? null : on ? s.at() : link(s);
     if (key !== shown) {
       shown = key; card.classList.remove('done');
       count.textContent = s ? `${i + 1} / ${STEPS.length}` : '';
       title.textContent = !s ? 'You have seen it all' : on ? s.title : s.name;
       text.textContent = !s ? 'Now open your own world.' : on ? s.text : link(s) ? `Click ${s.name}.` : 'Press Next to go there.';
-      back.hidden = !i; next.textContent = !s ? 'Finish' : on && s.now ? 'Skip' : 'Next';
+      back.hidden = !i; next.textContent = !s ? 'Finish' : on && s.now && !s.done?.() ? 'Skip' : 'Next'; // done already, from trying things out or going back
       if (on) start = s.now?.();
-      if (el) { const r = el.getBoundingClientRect(); if (r.top < 90 || r.bottom > innerHeight - 40) el.scrollIntoView({ block: r.height > innerHeight * .6 ? 'start' : 'center' }); }
+      if (el) { const r = el.getBoundingClientRect(); if (r.top < 90 || r.bottom > innerHeight - 40) { el.scrollIntoView({ block: r.height > innerHeight * .6 ? 'start' : 'center' }); const top = el.getBoundingClientRect().top; if (top < 130) scrollBy(0, top - 130); } }
     }
     if (on && s.now && !leaving && s.now() !== start) {
       card.classList.add('done'); title.textContent = 'Done!'; next.textContent = 'Next';

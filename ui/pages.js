@@ -8,14 +8,18 @@
   // Who "me" is: the name picked with the button (remembered in this browser), or else whoever the save says was hosting.
   let host = null, picked = null, denied = null;
   try { picked = localStorage.getItem('legacy-forge-host'); } catch {}
+  let touring = false;
   const findHost = () => {
+    // Who was picked in the tour is nobody in a real world.
+    if (S.practice) touring = true;
+    else if (touring) { touring = false; try { picked = localStorage.getItem('legacy-forge-host'); } catch { picked = null; } }
     const files = A().names().filter(isPlayer);
     if (files.some(f => who(f) === picked)) return picked;
     return denied === S.session ? null : P.guessHost(A().names().map(n => [n, A().time(n)]));
   };
   const setHost = name => {
     picked = name; denied = name ? null : S.session;
-    try { if (name) localStorage.setItem('legacy-forge-host', name); else localStorage.removeItem('legacy-forge-host'); } catch {}
+    if (!S.practice) try { if (name) localStorage.setItem('legacy-forge-host', name); else localStorage.removeItem('legacy-forge-host'); } catch {}
     UI.toast(name ? `You are ${name}` : 'Nobody is picked as you', 'ok');
     UI.render();
   };

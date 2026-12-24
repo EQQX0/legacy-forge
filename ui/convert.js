@@ -26,7 +26,8 @@
     try {
       const src = await get(), was = picked.src;
       if (!KINDS.some(k => k.id === src.kind)) throw new Error('Only PS4 and Java worlds work for now.');
-      if (part && src.kind === 'ps4') { base(src); return UI.render(); }
+      // Beside a Java world, with the choice of a save to build on in view, a PS4 save is that one, also when it was dropped.
+      if (src.kind === 'ps4' && (part || (was && was.kind !== 'ps4' && picked.to === 'ps4' && picked.game === 'other'))) { base(src); return UI.render(); }
       if (part) throw new Error('That is not a decrypted PS4 save.');
       if (src.kind !== 'ps4' && was?.shell && picked.to === 'ps4') base(was);
       picked.src = src;
@@ -79,7 +80,7 @@
     const opts = { cancelled: () => stop, onProgress: (n, total, t) => show(`${n} / ${total} files${t ? ', ' + t : ''}`), onWrite: (n, total) => show(`Writing ${n} / ${total}`) };
     const names = m => { const l = [...m.keys()].map(n => n.replace(/_/g, ' ')); return l.slice(0, 8).join(', ') + (l.length > 8 ? ` and ${l.length - 8} more` : ''); };
     const outside = o => (o?.below || o?.above ? ` Land ${[o.below && 'under Y 0', o.above && 'over Y 255'].filter(Boolean).join(' and ')} was left out${o.boxes ? `, with ${o.boxes} chest${o.boxes === 1 ? ' or barrel' : 's or barrels'} in it` : ''}.` : '');
-    const broken = () => { const n = picked.src?.world?.damaged?.size; return from !== 'save' && n ? ` ${n} damaged chunk${n === 1 ? ' was' : 's were'} left out.` : ''; };
+    const broken = () => { const n = picked.src?.world?.damaged?.size; return from !== 'save' && n ? ` ${n} chunk${n === 1 ? '' : 's'} could not be read and ${n === 1 ? 'was' : 'were'} left out.` : ''; };
     const summary = r => `${r.chunks} chunk${r.chunks === 1 ? '' : 's'}.${broken()}${r.maps ? ` ${r.maps} map picture${r.maps === 1 ? '' : 's'}.` : ''}${r.mobs ? ` ${r.mobs} mob${r.mobs === 1 ? '' : 's'}.` : ''}${r.crowded ? ` ${r.crowded} item frame${r.crowded === 1 ? '' : 's'} had no room.` : ''}${r.left ? ' Land too far from the spawn was left out.' : ''}${outside(r.outside)}${r.unknown.size ? ` ${r.unknown.size} kind${r.unknown.size === 1 ? '' : 's'} of block had no match and became stone or nothing.` : ''}${r.lost?.size ? ` Items left out: ${names(r.lost)}.` : ''}${r.strays?.size ? ` Mobs left out: ${names(r.strays)}.` : ''}`;
     const carried = r => `${r.carried ? r.carried.chests ? ` ${called(r.carried)} items are in chests at the spawn.` : ` ${called(r.carried)} items came along.` : ''}${r.others ? ` ${r.others} other player${r.others === 1 ? '’s' : 's’'} items were left out.` : ''}`;
     busy = true;
@@ -151,7 +152,8 @@
   function page() {
     const file = h('input', { type: 'file', hidden: true, onchange: () => { if (file.files[0]) read(() => A.open(file.files[0])); } });
     const part = h('input', { type: 'file', hidden: true, onchange: () => { if (part.files[0]) read(() => A.open(part.files[0]), true); } });
-    const alone = !S.session, kinds = alone ? KINDS : [THIS, ...KINDS];
+    // The world of the tour is thrown away afterwards, so nothing is put into it.
+    const alone = !S.session || S.practice, kinds = alone ? KINDS : [THIS, ...KINDS];
     if (alone && picked.from === 'save') picked.from = 'java';
     if (alone && picked.to === 'save') picked.to = null;
     // Until something else is chosen it follows whether a save is open, which after a refresh comes a moment later.

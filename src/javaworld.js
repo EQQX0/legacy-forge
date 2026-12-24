@@ -108,7 +108,7 @@
         format ||= m[4] === 'mca' ? 'anvil' : 'mcregion';
         // Since 1.17 entities have region files of their own.
       } else if ((m = /^(?:(DIM-1|DIM1|dimensions\/minecraft\/(?:overworld|the_nether|the_end))\/)?entities\/r\.(-?\d+)\.(-?\d+)\.mca$/.exec(rel))) {
-        add(dimNamed(m[1]), f, { kind: 'region', rx: +m[2], rz: +m[3] }, apart);
+        add(dimNamed(m[1]), f, { kind: 'region', rx: +m[2], rz: +m[3], mobs: true }, apart);
       } else if ((m = /^(?:(DIM-1|DIM1)\/)?[0-9a-z]+\/[0-9a-z]+\/c\.(-?[0-9a-z]+)\.(-?[0-9a-z]+)\.dat$/.exec(rel))) {
         add(m[1] === 'DIM-1' ? -1 : m[1] === 'DIM1' ? 1 : 0, f, { kind: 'alpha', cx: base36(m[2]), cz: base36(m[3]) });
         format ||= 'alpha';
@@ -161,7 +161,7 @@
       // want(x, z) says which chunks to read. The others are not unpacked.
       async chunks(entry, want = () => true) {
         if (entry.kind === 'alpha' && !want(entry.cx, entry.cz)) return [];
-        const bytes = await entry.file.read(), out = [], broken = (x, z) => world.damaged.add(`${entry.file.path}:${x}:${z}`);
+        const bytes = await entry.file.read(), out = [], broken = (x, z) => { if (!entry.mobs) world.damaged.add(`${entry.file.path}:${x}:${z}`); };
         if (entry.kind === 'alpha') {
           try { const raw = await pipe(bytes, 'gzip'); out.push({ x: entry.cx, z: entry.cz, tag: nbt(raw), bytes: raw }); } catch { broken(entry.cx, entry.cz); }
           return out;

@@ -259,9 +259,7 @@
   function feet(spawn, chunks) {
     const [x, y, z] = spawn, c = chunks[0].find(c => c.x === x >> 4 && c.z === z >> 4);
     if (!c) return y;
-    const { blocks } = PSE.legacychunk.decode(c.raw), idAt = h => (h < 256 ? (blocks[h * 256 + (z & 15) * 16 + (x & 15)] >> 4) & 0x7ff : 0);
-    // Lava and fire count as solid, so nobody is put in them.
-    const solid = h => { const id = idAt(h); return !!id && ![6, 31, 32, 37, 38, 39, 40, 50, 78, 106, 171, 175].includes(id); };
+    const { blocks } = PSE.legacychunk.decode(c.raw), solid = h => { const id = (blocks[h * 256 + (z & 15) * 16 + (x & 15)] >> 4) & 0x7ff; return h < 256 && !!id && ![6, 31, 32, 37, 38, 39, 40, 50, 78, 106, 171, 175].includes(id); };
     let at = Math.max(1, Math.min(255, y));
     if (solid(at) || solid(at + 1)) { while (at < 256 && (solid(at) || solid(at + 1))) at++; return at; }
     while (at > 0 && !solid(at - 1)) at--;

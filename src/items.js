@@ -241,10 +241,10 @@
     if (o.Items) o.Items = list(o.Items.v.map(i => toJava(i, version, lost)));
     if (o.RecordItem) { const r = toJava(o.RecordItem, version, lost); if (r) o.RecordItem = r; else delete o.RecordItem; }
     if (name === 'mob_spawner' && v < 11) {
-      const mob = PSE.mobs.oldName(t.v.SpawnData?.v.id?.v || t.v.EntityId?.v || '', v);
+      const name = t.v.SpawnData?.v.id?.v || t.v.EntityId?.v || '', mob = PSE.mobs.oldName(name, v), kind = PSE.mobs.oldKind(name, v);
       if (!mob) return null;
       // Up to 1.8 the mob has a field of its own. After that it is said in what is spawned.
-      if (v < 9) { delete o.SpawnData; o.EntityId = Nn.Str(mob); } else { delete o.EntityId; o.SpawnData = Nn.C({ ...t.v.SpawnData?.v, id: Nn.Str(mob) }); }
+      if (v < 9) { delete o.SpawnData; if (kind) o.SpawnData = Nn.C(kind); o.EntityId = Nn.Str(mob); } else { delete o.EntityId; o.SpawnData = Nn.C({ ...t.v.SpawnData?.v, ...kind, id: Nn.Str(mob) }); }
       delete o.SpawnPotentials;
     }
     if (name === 'sign' && v >= 8) for (let i = 1; i <= 4; i++) o['Text' + i] = Nn.Str(jsonText(t.v['Text' + i]?.v || ''));

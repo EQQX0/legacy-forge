@@ -19,6 +19,7 @@
     const session = saved ? await PSE.save.resume(found.main.bytes, saved.session) : await PSE.save.open(found.main.bytes);
     const top = await PSE.layers.open(found.blocks, saved?.blocks, bases);
     UI.drop3d();
+    if (S.practice) fresh();
     S.practice = false;
     S.session = session; S.blocks = top;
     S.sfo = found.sfo; S.thumb = found.thumb; S.worldName = saved?.worldName ?? null;
@@ -146,6 +147,8 @@
     return box;
   }
   // The tour has a world of its own. It is never kept, and nothing in it is worth a question.
+  // What the tour left open on the map is not how a real world starts.
+  function fresh() { Object.assign(S.map, { tool: undefined, see3d: false, look3: null }); }
   UI.practice = {
     async open() {
       await back;
@@ -165,6 +168,7 @@
       S.practice = false;
       UI.drop3d();
       S.session = null; S.blocks = null; S.sfo = []; S.thumb = null; S.worldName = null; kept = owner = null;
+      fresh();
       history.replaceState(null, '', location.pathname);
       UI.render(); window.scrollTo(0, 0);
       if (done) view.querySelector('.go .primary')?.focus();
@@ -372,9 +376,9 @@
     e.preventDefault();
     const files = e.dataTransfer.files;
     // On the converter a world is not a save to open: it belongs on the converter itself.
-    if (!S.session && location.hash === '#convert') return UI.toast('Drop the world on the converter box.', 'bad');
+    if ((!S.session || S.practice) && location.hash === '#convert') return UI.toast('Drop the world on the converter box.', 'bad');
     if (location.hash === '#java') return UI.toast('Drop the world on the Export from Java box.', 'bad');
-    if (!S.session) return load(files);
+    if (!S.session || S.practice && /\.zip$/i.test(files[0]?.name || '') && !document.querySelector('dialog[open]')) return load(files);
     if (document.querySelector('dialog[open]') || !files.length) return;
     if (files.length > 1) return UI.toast('Drop one file at a time.', 'bad');
     const f = files[0], ok = [...view.querySelectorAll('input[type=file]')].filter(i => PSE.drop.fits(i.accept, f.name, f.type));

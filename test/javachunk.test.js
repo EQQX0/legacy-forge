@@ -171,4 +171,6 @@ test('a spawner keeps its mob in every Java version that has the mob', () => {
   for (const v of ['1.9', '1.10']) assert.equal(java('cave_spider', v).SpawnData.v.id.v, 'CaveSpider', v);
   assert.equal(java('cave_spider', '1.12').SpawnData.v.id.v, 'minecraft:cave_spider');
   assert.equal(java('shulker', '1.8'), undefined);
+  const w = java('wither_skeleton', '1.8'); assert.deepEqual([w.EntityId.v, w.SpawnData.v.SkeletonType.v], ['Skeleton', 1]);
+  const husk = java('husk', '1.10').SpawnData.v; assert.deepEqual([husk.id.v, husk.ZombieType.v], ['Zombie', 6]);
 });

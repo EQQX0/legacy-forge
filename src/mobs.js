@@ -392,6 +392,9 @@
   }
   const isMob = m => !THINGS.has(m.id) && !/ /.test(m.id);
   // The name a mob has in a Java version, or null when that version does not have it.
-  const oldName = (name, v) => { const id = named(name); return !id || JAVA.get(id) > v ? null : v < 11 ? OLD[id] || null : 'minecraft:' + id; };
-  PSE.mobs = { oldName, fromJava, fromConsole, fromBedrock, toJava, toConsoleTag, toBedrock, byChunk, shifted, isMob, named, slotOf, middle, hung, ART, ROCK, JOBS };
+  const oldName = (name, v) => { const id = named(name); return !id || JAVA.get(id) > v ? null : v < 11 ? OLD[id] || OLD[BASE[id]] || null : 'minecraft:' + id; };
+  // Before Java 1.11 these were a kind of another mob, told by a tag beside its name.
+  const BASE = { wither_skeleton: 'skeleton', stray: 'skeleton', husk: 'zombie', zombie_villager: 'zombie' };
+  const oldKind = (name, v) => ({ wither_skeleton: { SkeletonType: N().B(1) }, stray: { SkeletonType: N().B(2) }, husk: { ZombieType: N().I(6) }, zombie_villager: v === 10 ? { ZombieType: N().I(1) } : { IsVillager: N().B(1) } })[named(name)] || null;
+  PSE.mobs = { oldName, oldKind, fromJava, fromConsole, fromBedrock, toJava, toConsoleTag, toBedrock, byChunk, shifted, isMob, named, slotOf, middle, hung, ART, ROCK, JOBS };
 })();
