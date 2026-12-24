@@ -140,7 +140,10 @@
       if (full.length) UI.toast(`${full.map(label).join(', ')}: inventory full, so no generator`, 'bad');
     };
     sum(); redraw();
-    const item = UI.inventory(s.items, list => { G.s = GN.clean({ ...s, items: list }); UI.render(); }, { slots: GN.LIMITS.kinds });
+    const item = UI.inventory(s.items, (list, label) => {
+      if (!list.length) { UI.render(); return UI.toast('A generator needs at least one item', 'bad'); }
+      G.s = GN.clean({ ...s, items: list }); UI.render(); UI.toast(label, 'ok');
+    }, { slots: GN.LIMITS.kinds });
     return h('div', {},
       h('h1', {}, 'Generators'),
       h('datalist', { id: 'items' }, PSE.catalog.items.map(v => h('option', { value: v }))),

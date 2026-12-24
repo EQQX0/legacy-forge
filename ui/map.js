@@ -414,6 +414,7 @@
     const locate = () => {
       if (lx.value === '' || lz.value === '') return UI.toast('Type X and Z first', 'bad');
       const size = kind.value === 'chunk' ? 16 : 1, [x, z] = [lx, lz].map(i => Math.round(+i.value) * size);
+      if (hasBlocks && ![...S.blocks.world.places(d.id)].some(c => c[0] === x >> 4 && c[1] === z >> 4)) return UI.toast('There are no blocks there', 'bad');
       M.found = { dim: d.id, x, z, size };
       Object.assign(v, { x: x + size / 2, z: z + size / 2, s: Math.max(v.s, size > 1 ? 6 : 14) });
       draw();
@@ -627,7 +628,7 @@
       solid = h('div', {}, UI.view3(d.id, edit));
     }
     return h('div', {},
-      h('h1', {}, 'Map'),
+      h('h1', {}, 'World map'),
       h('datalist', { id: 'items' }, PSE.catalog.items.map(v => h('option', { value: v }))),
       h('div', { className: 'row' }, UI.field('World', worlds(dims)), hasBlocks ? UI.lidField(d.id) : null, finding()),
       filters(), tools,

@@ -23,7 +23,7 @@
       UI.toast('Kit added', 'ok');
     };
     const name = h('input', { value: kit.name, maxLength: 40, className: 'lo-name' });
-    name.onchange = () => setTimeout(() => keep({ name: name.value.trim() || kit.name }, 'Name saved'));
+    name.onchange = () => setTimeout(() => { if (name.value.trim()) return keep({ name: name.value.trim() }, 'Name saved'); name.value = kit.name; UI.toast('Type a name first', 'bad'); });
     const drop = async () => {
       const [title, text, yes] = kit.ready ? [`Put back ${kit.id}?`, 'Your changes to this kit are lost.', 'Put it back'] : [`Delete ${kit.name}?`, 'This cannot be undone. Chests and trades already in the save stay.', 'Delete kit'];
       if (!await UI.confirm(title, text, yes)) return;

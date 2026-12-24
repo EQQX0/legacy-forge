@@ -35,6 +35,7 @@
       turn();
       picked.unknown = null;
       picked.note = `${src.name || 'Unnamed world'}: ${src.kind === 'java' && src.version ? 'Java ' + src.version : A.NAMES[src.kind]}`;
+      UI.toast('World opened', 'ok');
     } catch (e) { if (!part && !picked.src) picked.note = ''; UI.toast(e.message || 'That could not be read.', 'bad'); }
     UI.render();
   }

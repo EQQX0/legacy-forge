@@ -3,7 +3,7 @@
   const equal = (a, b) => (typeof a === 'string' ? a === b : a.length === b.length && a.every((x, i) => x === b[i]));
   async function open(bytes, saved) {
     const archive = await PSE.archive.open(saved ? saved.now : bytes), history = saved ? saved.history : [], undone = [];
-    let edits = 0;
+    let edits = 0, fresh = () => {};
     // A file that did not exist before the edit is remembered as null, and a removed one as its whole entry.
     const revert = before => {
       // The last one first, so that each removed file finds its old place again.
@@ -72,7 +72,7 @@
         entry.at = Date.now();
         if ([...entry.before].every(([n, b]) => b && !b.body && archive.has(n) && same(b, archive.get(n)))) revert(entry.before);
         else history.push(entry);
-        edits++; undone.length = 0;
+        edits++; undone.length = 0; fresh();
       },
       undo() {
         const h = history.pop();
@@ -91,6 +91,9 @@
         return last.h.label;
       },
       redos: () => undone.length,
+      // As in terrain.js.
+      onEdit(fn) { fresh = fn; },
+      noRedo() { undone.length = 0; },
       lastUndo: () => undone.at(-1)?.at || 0,
       // Goes up on every edit and undo, for anything that needs to notice.
       edits: () => edits,

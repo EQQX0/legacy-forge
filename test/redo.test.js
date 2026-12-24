@@ -68,3 +68,11 @@ test('redo brings files that were added back in the same order', async () => {
   assert.deepEqual(a.names(), names);
   assert.ok(h.same(a.inflated(), all));
 });
+test('a new edit is told, so that the other half can forget its redo', async () => {
+  const h = require('./helpers'), S = await PSE.save.open(h.raw), n = S.archive.names().find(x => /^N_/.test(x));
+  let told = 0; S.onEdit(() => { told++; });
+  S.edit('One', a => a.set(n, new Uint8Array([...a.get(n), 0])));
+  assert.equal(told, 1);
+  S.undo(); assert.equal(told, 1); assert.equal(S.redos(), 1);
+  S.noRedo(); assert.equal(S.redos(), 0); assert.equal(S.redo(), undefined);
+});

@@ -158,7 +158,7 @@
   let shared = {};
   UI.buildPage = (mode, tools, map) => { shared = map; M.mode = mode; if (map.dim != null) M.dim = map.dim; return page(tools); };
   function page(tools) {
-    const title = h('h1', {}, 'Map');
+    const title = h('h1', {}, 'World map');
     const tabs = () => tools;
     const world = S.blocks?.world;
     if (!world) return h('div', {}, title, h('p', { className: 'note' }, 'Your zip has no .1 files, so there are no blocks to copy or place. Decrypt your .0 and .1 files together with the bot and open that zip.'));
@@ -369,7 +369,7 @@
           if (!addBuild(s, f.name)) break;
           got++;
         } catch (e) { UI.toast(e.message, 'bad'); }
-        if (got) UI.render();
+        if (got) { UI.render(); UI.toast(got > 1 ? `Added ${got} builds` : 'Build added', 'ok'); }
       };
       const out = [h('h2', {}, 'Import a build'),
         h('button', { type: 'button', className: M.s ? '' : 'primary', onclick: () => pickFile.click() }, M.s ? 'Add more buildings' : 'Choose building files'), pickFile,
@@ -378,7 +378,7 @@
       out.push(h('p', { className: 'b-file' }, M.file),
         h('div', { className: 'row' }, h('button', { type: 'button', onclick: () => { turnBuild(1); refresh(); } }, 'Turn right'),
           h('button', { type: 'button', onclick: () => { turnBuild(3); refresh(); } }, 'Turn left'),
-          h('button', { type: 'button', className: 'danger', onclick: () => { dropBuild(); refresh(); } }, M.from ? 'Cancel' : 'Delete')));
+          h('button', { type: 'button', className: 'danger', onclick: () => { const moved = M.from; dropBuild(); refresh(); UI.toast(moved ? 'Move canceled' : 'Build deleted', 'ok'); } }, M.from ? 'Cancel' : 'Delete')));
       const odd = (names, text) => { if (names?.length) out.push(h('p', { className: 'note', role: 'status' }, `${text}: ${names.slice(0, 8).join(', ')}${names.length > 8 ? `, and ${names.length - 8} more` : ''}.`)); };
       odd(M.s.converted?.unknown, 'These blocks are not on the PS4, so they became stone');
       odd(M.s.converted?.gone, 'These blocks are not on the PS4, so they are left out');

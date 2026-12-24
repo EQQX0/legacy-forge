@@ -11,9 +11,11 @@
   UI.showBlocks = top => {
     if (top === S.blocks) return;
     UI.drop3d();
-    S.blocks = top;
+    S.blocks = top; together();
     Object.assign(S.map, { dim: 0, sel: null, view: null, box: null });
   };
+  // Blocks and the rest of the save each have their own redo. After a new edit of either there is nothing left to redo.
+  const together = () => { S.session?.onEdit(() => S.blocks?.world.noRedo()); S.blocks?.world.onEdit(() => S.session?.noRedo()); };
   async function openZip(zip, saved, bases) {
     const found = await PSE.zip.openSave(zip, { trusted: !!saved });
     const session = saved ? await PSE.save.resume(found.main.bytes, saved.session) : await PSE.save.open(found.main.bytes);
@@ -21,7 +23,7 @@
     UI.drop3d();
     if (S.practice) fresh();
     S.practice = false;
-    S.session = session; S.blocks = top;
+    S.session = session; S.blocks = top; together();
     S.sfo = found.sfo; S.half = found.half; S.thumb = found.thumb; S.worldName = saved?.worldName ?? null;
     if (saved?.loot?.length) UI.loot().put(saved.loot);
     S.file = null; Object.assign(S.map, { dim: 0, sel: null, view: null, box: null });
@@ -185,6 +187,7 @@
     lost = false;
     history.replaceState(null, '', location.pathname);
     UI.render();
+    UI.toast('World closed', 'ok');
   };
   function getFileGuide() {
     const code = t => h('code', {}, t);
@@ -325,6 +328,20 @@
   brand.append(UI.icon('grass'), brandText);
   UI.pixel(brandText, 2, '#ffffff');
   const ALONE = new Set(['convert', 'java']);
+  // The button that was used last. When the page is made again it is another one, which gets the keyboard back, also once the window it opened is closed.
+  let used = null;
+  view.addEventListener('focusin', e => { used = e.target; });
+  const place = () => {
+    if (!used?.isConnected || !used.matches('button,a')) return null;
+    const all = () => [...view.querySelectorAll('button,a')], name = b => b.getAttribute('aria-label') || b.textContent, was = all(), i = was.indexOf(used), text = name(used), same = was.filter(b => name(b) === text).indexOf(used);
+    return () => {
+      const now = all(), b = now.filter(x => name(x) === text)[same] || (now.length === was.length ? now[i] : null), d = document.querySelector('dialog[open]');
+      if (!b) return;
+      const go = () => { if (b.isConnected && (!document.activeElement || document.activeElement === document.body)) b.focus({ preventScroll: true }); };
+      used = b;
+      if (d) d.addEventListener('close', () => setTimeout(go), { once: true }); else go();
+    };
+  };
   UI.render = () => {
     const open = !!S.session, key = Object.hasOwn(UI.pages, location.hash.slice(1)) ? location.hash.slice(1) : 'start';
     // While the 3D view fills the screen it stays, and only takes over what the new page would show in it. The page itself follows once it is left.
@@ -349,7 +366,7 @@
     undo.disabled = !n; redo.disabled = !(S.session.redos() + (S.blocks?.world.redos() || 0)); exp.textContent = n ? `Export (${n})` : 'Export';
     const y = window.scrollY, listY = view.querySelector('.list')?.scrollTop || 0;
     // Edits save as you go, which redraws the page: whoever was tabbing through the fields stays where they were.
-    const fields = () => [...view.querySelectorAll('input,select,textarea')], at = fields().indexOf(document.activeElement), from = view.dataset.page;
+    const fields = () => [...view.querySelectorAll('input,select,textarea')], at = fields().indexOf(document.activeElement), from = view.dataset.page, back = key === 'map' ? null : place();
     view.replaceChildren(UI.pages[key][1](), ...(key === 'start' ? [keptWorlds()] : []));
     const list = view.querySelector('.list');
     if (list) list.scrollTop = listY;
@@ -357,9 +374,12 @@
     if (title) UI.pixel(title, 3, '#3f3f3f');
     view.dataset.page = location.hash;
     if (at >= 0 && from === location.hash) fields()[at]?.focus({ preventScroll: true });
+    else if (back && from === location.hash) back();
     window.scrollTo(0, y);
   };
   // A file dropped on a page goes to that page's own file button, as if it had been picked there.
+  // The same file can be picked twice: after a mistake in it was put right, for example.
+  addEventListener('click', e => { if (e.target.matches?.('input[type=file]')) e.target.value = ''; }, true);
   const hasFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
   const dropping = on => view.classList.toggle('dropping', on);
   addEventListener('dragover', e => {
@@ -380,12 +400,14 @@
     if (location.hash === '#java') return UI.toast('Drop the world on the Export from Java box.', 'bad');
     if (!S.session || S.practice && /\.zip$/i.test(files[0]?.name || '') && !document.querySelector('dialog[open]')) return load(files);
     if (document.querySelector('dialog[open]') || !files.length) return;
-    if (files.length > 1) return UI.toast('Drop one file at a time.', 'bad');
     const f = files[0], ok = [...view.querySelectorAll('input[type=file]')].filter(i => PSE.drop.fits(i.accept, f.name, f.type));
     const card = e.target.closest?.('.card'), input = ok.find(i => card?.contains(i)) || (ok.length === 1 ? ok[0] : null);
+    // A save dropped where no page takes it is another world to open.
+    if (!ok.length && files.length === 1 && /\.zip$/i.test(f.name)) return load(files);
+    if (files.length > 1 && !input?.multiple) return UI.toast('Drop one file at a time.', 'bad');
     if (!input) return UI.toast(ok.length ? 'Drop the picture right on the map you want it on.' : 'This page does not take that file. Pictures go on Map pictures, or on World map > Image to pixel art. Buildings go on World map > Import a build.', 'bad');
     const box = new DataTransfer();
-    box.items.add(f);
+    for (const x of files) box.items.add(x);
     input.files = box.files;
     input.dispatchEvent(new Event('change'));
   });

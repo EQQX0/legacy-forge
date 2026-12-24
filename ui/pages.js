@@ -100,7 +100,7 @@
     const saveFx = () => edit(`${name}: effects changed`, a => a.set(n, P.setEffects(a.get(n), [...fx.children].map(r => ({ id: +r.children[0].value, amp: r.children[1].value - 1, ticks: r.children[2].value ? Math.min(2147483646, r.children[2].value * 20) : 2147483647 })))), 'fx:' + n);
     auto(saveFx, fx);
     auto(() => edit(`${name}: moved to ${+x.value} ${+y.value} ${+z.value}`, a => a.set(n, P.setPos(a.get(n), [+x.value, +y.value, +z.value])), 'pos:' + n), x, y, z);
-    auto(() => edit(`${name}: ${+hp.value} hearts, level ${+xp.value}`, a => a.set(n, P.setStats(a.get(n), { health: hp.value * 2, maxHealth: hp.value * 2, xp: +xp.value })), 'stats:' + n), hp, xp);
+    auto(() => edit(`${name}: ${+hp.value} ${+hp.value === 1 ? 'heart' : 'hearts'}, level ${xp.value = Math.round(+xp.value)}`, a => a.set(n, P.setStats(a.get(n), { health: hp.value * 2, maxHealth: hp.value * 2, xp: +xp.value })), 'stats:' + n), hp, xp);
     const items = key => next => edit(`${name}: ${next.label}`, a => a.set(n, P.setItems(a.get(n), key, next.items)));
     const inv = UI.inventory(p.items, (list, label) => items('Inventory')({ items: list, label }));
     const end = UI.inventory(p.ender, (list, label) => items('EnderItems')({ items: list, label }), { ender: true });
@@ -160,6 +160,7 @@
     const giveAll = async () => {
       // With no loot, emptying is the whole job.
       const bare = !loot.length;
+      if (!people) return UI.toast('There are no players in this save', 'bad');
       if (mode.value === 'add' && bare) return UI.toast('Put at least one item in the loot first', 'bad');
       if (mode.value === 'replace' && !await UI.confirm('Empty everyone\'s inventory?', `All ${people} players will have ${bare ? 'nothing' : 'only this loot'}. You can undo it.`, bare ? 'Empty them' : 'Give to everyone')) return;
       edit(bare ? `Emptied the inventory of ${people} players` : `Items given to ${people} players`, a => files.forEach(f => {
@@ -333,9 +334,10 @@
     const sfo = S.sfo || [], main = sfo.find(f => f.slot === '0');
     let was = null;
     try { was = main && PSE.sfo.name(main.bytes); } catch { /* an unreadable name file just hides the box */ }
-    const renamed = was != null && S.worldName != null, blocks = !!w?.edits();
+    let renamed = was != null && S.worldName != null;
+    const blocks = !!w?.edits();
     const picture = half || blocks || renamed ? PSE.save.picture(S.thumb, W.readLevel(s.archive.get('level.dat'))) : null;
-    const zero = half || renamed || !!picture, one = blocks || (renamed && sfo.some(f => f.slot === '1'));
+    let zero = half || renamed || !!picture, one = blocks || (renamed && sfo.some(f => f.slot === '1'));
     const tooBig = (slot, used) => PSE.sfo.over(slot, used, sfo.find(f => f.slot === String(slot))?.bytes);
     const heavy = h('p', { className: 'note', role: 'status', hidden: true });
     // The whole .1 half as a new save, when its files no longer fit in the one from the game.
@@ -419,12 +421,15 @@
         try { sfo.forEach(f => PSE.sfo.rename(f.bytes, to)); } catch (e) { return UI.toast(e.message, 'bad'); }
         S.worldName = to === was ? null : to;
         UI.toast(S.worldName == null ? `The name stays "${was}"` : `It will be called "${to}" after you export`, 'ok');
-        UI.render();
+        renamed = S.worldName != null; zero = half || renamed || !!picture; one = blocks || (renamed && sfo.some(f => f.slot === '1')); lock(false);
+        // A click on Download comes right after this: the page is made again once the mouse is up, so that the click still counts.
+        const later = () => (document.querySelector('button:active') ? setTimeout(later, 50) : box.isConnected && UI.render());
+        setTimeout(later);
       };
-      box.onkeydown = e => { if (e.key === 'Enter') set(); };
+      box.onchange = set;
       rename = [h('h2', {}, 'World name'),
         h('div', { className: 'row' }, UI.field('Name shown on your PS4', box), 
-          renamed ? h('button', { type: 'button', onclick: () => { S.worldName = null; UI.render(); } }, `Keep "${was}"`) : null)];
+          renamed ? h('button', { type: 'button', onclick: () => { S.worldName = null; UI.toast(`The name stays "${was}"`, 'ok'); UI.render(); } }, `Keep "${was}"`) : null)];
     }
     const part = (steps, slot, what) => {
       if (slot === 1 && grown) {

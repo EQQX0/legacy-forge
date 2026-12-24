@@ -478,7 +478,8 @@
       return v === 0xffff ? { id: 0, data: 0 } : { id: (v >> 4) & 0x7ff, data: v & 15 };
     };
     // Each step knows when it was made, so one Undo can cover these and the edits to players and settings in the order they happened.
-    const record = step => { step.at = Date.now(); history.push(step); undone.length = 0; };
+    let fresh = () => {};
+    const record = step => { step.at = Date.now(); history.push(step); undone.length = 0; fresh(); };
     // The last two steps as one, when there are two since depth. What the first had of a chunk is the oldest.
     const asOne = depth => {
       if (history.length - depth !== 2) return;
@@ -1204,6 +1205,9 @@
         return true;
       },
       redos: () => undone.length,
+      // fn is called at every new edit. A new edit of the one half leaves nothing to redo in the other.
+      onEdit(fn) { fresh = fn; },
+      noRedo() { undone.length = 0; },
       lastUndo: () => undone.at(-1)?.at || 0,
       edits: () => history.length + (opts.replace ? 1 : 0),
       lastEdit: () => (history.length ? history.at(-1).at || 1 : 0),

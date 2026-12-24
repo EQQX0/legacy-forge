@@ -11,7 +11,7 @@
     return el;
   }
   UI.h = h;
-  UI.plain = s => String(s).replace(/§./g, '');
+  UI.plain = s => String(s ?? '').replace(/§./g, '');
   UI.short = id => String(id).replace('minecraft:', '').replace(/_/g, ' ');
   // Short messages at the bottom of the page. kind is ok, bad or info: what worked, what did not, and anything else worth knowing.
   const SHOWN = { ok: ['emerald', 3500], bad: ['tnt', 8000], info: ['paper', 5000] };
