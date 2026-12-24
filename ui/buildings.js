@@ -928,11 +928,11 @@
     refresh();
     wm.append(
         h('div', {},
+          in3d ? holder : stage,
           in3d ? null : h('div', { className: 'row wm-zoom' },
             h('button', { type: 'button', 'aria-label': 'Zoom in', onclick: () => zoom(1.5) }, '+'),
               h('button', { type: 'button', 'aria-label': 'Zoom out', onclick: () => zoom(1 / 1.5) }, '−'),
-            h('button', { type: 'button', onclick: () => UI.solidMap(spot3()) }, '3D view')),
-          in3d ? holder : stage),
+            h('button', { type: 'button', onclick: () => UI.solidMap(spot3()) }, '3D view'))),
         panel);
     return h('div', {}, title,
       tabs(),
