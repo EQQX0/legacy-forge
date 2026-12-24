@@ -32,3 +32,11 @@ test('an emoji in a Java world is read whole', () => {
   const N = PSE.nbt, r = PSE.javaworld.nbt(N.write('', N.C({ a: N.Str('Pro 😀 sword') })));
   assert.match(JSON.stringify(r, (k, v) => (typeof v === 'bigint' ? String(v) : v)), /Pro 😀 sword/);
 });
+test('a tag called __proto__ is kept like any other, with all that follows it', () => {
+  const N = PSE.nbt, v = Object.create(null);
+  for (const [k, x] of [['a', N.I(1)], ['__proto__', N.C({ b: N.I(2) })], ['constructor', N.I(3)], ['z', N.Str('end')]]) Object.defineProperty(v, k, { value: x, enumerable: true });
+  const bytes = N.write('', { t: 10, v }), r = N.read(bytes);
+  assert.deepEqual(Object.keys(r.tag.v), ['a', '__proto__', 'constructor', 'z']);
+  assert.deepEqual([...N.write('', r.tag)], [...bytes]);
+  assert.deepEqual([...N.write('', structuredClone(r.tag))], [...bytes]);
+});

@@ -45,7 +45,15 @@
         case 7: { const n = num('getInt32', 4); need(n); const v = b.slice(p, p + n); p += n; return { t, v }; }
         case 8: return { t, v: str() };
         case 9: { const it = u8(), n = num('getInt32', 4), v = []; for (let i = 0; i < n; i++) v.push(val(it)); return { t, it, v }; }
-        case 10: { const v = {}; for (let k; (k = u8()); ) { const name = str(); v[name] = val(k); } return { t, v }; }
+        case 10: {
+          const v = {};
+          for (let k; (k = u8()); ) {
+            const name = str(), x = val(k);
+            // Set the plain way, this one name would be lost and everything after it written wrong.
+            if (name === '__proto__') Object.defineProperty(v, name, { value: x, enumerable: true, configurable: true, writable: true }); else v[name] = x;
+          }
+          return { t, v };
+        }
         case 11: { const n = num('getInt32', 4), v = []; for (let i = 0; i < n; i++) v.push(num('getInt32', 4)); return { t, v }; }
         case 12: { const n = num('getInt32', 4), v = []; for (let i = 0; i < n; i++) v.push(num('getBigInt64', 8)); return { t, v }; }
         default: throw new Error('Unknown NBT tag ' + t + ' at byte ' + p);
