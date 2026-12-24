@@ -66,7 +66,15 @@
   setInterval(keepWork, 700);
   async function resume() {
     let zip, saved, old, bases;
-    try { ({ zip, work: saved, old, bases } = await UI.keep.start() || {}); } catch { return; }
+    // Nothing is thrown away when this fails: too little memory just now, say, is no reason to lose the work.
+    const failed = () => {
+      if (S.session) return;
+      UI.screen('error', 'Your world could not be opened again', {
+        text: 'It is still kept in this browser with your changes. Opening another world replaces it.',
+        actions: [['Try again', resume], ['Not now']],
+      });
+    };
+    try { ({ zip, work: saved, old, bases } = await UI.keep.start() || {}); } catch { return failed(); }
     if (!zip || S.session) return;
     try {
       UI.screen('loading', 'Loading world');
@@ -76,10 +84,7 @@
       await openZip(zip, saved, bases);
       UI.screen.close('loading');
       UI.toast('Your world is back where you left it.');
-    } catch {
-      UI.screen.close('loading');
-      UI.keep.close().catch(() => {});
-    }
+    } catch { UI.screen.close('loading'); failed(); }
   }
   document.getElementById('close').onclick = async () => {
     const unsaved = S.session.changes().length || S.blocks?.world.edits() || S.worldName != null;

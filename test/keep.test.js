@@ -99,3 +99,13 @@ test('a converted world is kept beside the work, written once, and goes when it 
   await again.keep.close();
   assert.equal(bases().length, 0);
 });
+test('trying again in the same tab goes on with its own world, not with a copy', async () => {
+  const b = browser(), one = b.tab();
+  await one.keep.open('zip A');
+  await one.keep.work(one.keep.id(), 'edits');
+  const back = one.refresh();
+  await back.keep.start();
+  const id = back.keep.id(), kept = b.data.size;
+  assert.deepEqual(await back.keep.start(), { zip: 'zip A', work: 'edits' });
+  assert.deepEqual([back.keep.id(), b.data.size], [id, kept]);
+});

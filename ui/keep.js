@@ -17,6 +17,8 @@
   // tabs with different worlds never get each other's files. hold(id) claims a number for this tab, and is false when another tab has it.
   const WEEK = 7 * 864e5;
   UI.keeper = ({ db, hold, free, memory, newId, now }) => {
+    // A number this tab already has is not claimed twice: that would look like another tab.
+    const mine = new Set(), claim = async id => mine.has(id) || (await hold(id) ? !!mine.add(id) : false);
     const wrap = value => ({ at: now(), value });
     const basesOf = async id => (await db.keys()).filter(k => k.startsWith(`base:${id}:`));
     const drop = async id => { for (const k of ['zip:' + id, 'work:' + id, ...await basesOf(id)]) await db.remove(k); if (await db.get('last') === id) await db.remove('last'); };
@@ -37,7 +39,7 @@
     }
     async function put(id, zip, work, bases = []) {
       memory.set(id);
-      await hold(id);
+      await claim(id);
       await db.set('zip:' + id, wrap(zip));
       await putBases(id, bases);
       if (work !== undefined) await db.set('work:' + id, wrap(work));
@@ -63,7 +65,7 @@
         }
         const id = own ?? await db.get('last');
         if (id == null) return null;
-        const alone = await hold(id), zip = (await db.get('zip:' + id))?.value, work = (await db.get('work:' + id))?.value;
+        const alone = await claim(id), zip = (await db.get('zip:' + id))?.value, work = (await db.get('work:' + id))?.value;
         const bases = await Promise.all((await basesOf(id)).map(async k => (await db.get(k)).value));
         if (!zip || overtaken()) return null;
         // Another tab is at work on it, so this one goes on with a copy.
