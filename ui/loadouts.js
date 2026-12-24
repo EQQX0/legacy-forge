@@ -8,7 +8,7 @@
   const ICONS = { 'Arabic UHC': 'lava_bucket', 'Classic PvP': 'diamond_sword', Gapple: 'golden_apple', 'Build UHC': 'diamond_pickaxe', 'Pot PvP': 'ender_pearl' };
   // What is chosen on the page, kept while it is drawn again.
   const on = { kit: null, player: '', seller: null, price: null };
-  const icon = id => UI.icon('minecraft:' + (ICONS[id] || 'chest'));
+  const icon = id => UI.icon('minecraft:' + (ICONS[id] || 'chest'), id === 'Gapple' ? 1 : 0);
 
   function page() {
     const kits = K.list(), kit = kits.find(k => k.id === on.kit) || kits[0];
