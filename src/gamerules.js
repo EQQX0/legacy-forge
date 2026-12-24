@@ -86,16 +86,25 @@
     return Uint8Array.from(o);
   };
   const rule = (name, params, rules = []) => ({ name, params, rules });
+  // The rules keep an item's number, amount, damage and enchantments, and nothing else. Without these an item is of no use, so it is not given.
+  const NEEDS = ['Potion', 'CustomPotionEffects', 'EntityTag', 'BlockEntityTag'], KEPT = ['ench', 'CustomPotionColor'];
+  const extras = it => Object.keys(PSE.players?.itemToTag(it).v.tag?.v || {});
+  // Gives back the items new players do not get (skipped), and the ones that arrive without their name or powers (plain).
   function write(items, spawn) {
-    const skipped = [], give = [];
+    const skipped = [], plain = [], give = [];
     for (const it of items) {
       const short = String(it.id).replace('minecraft:', ''), id = /^\d+$/.test(short) ? +short : ids.get(short);
-      // The rules have no place for what is inside a chest, so it would arrive empty.
-      if (id == null || it.inside?.length) { skipped.push(it.id); continue; }
+      const has = extras(it);
+      if (id == null || has.some(k => NEEDS.includes(k))) { skipped.push(it.id); continue; }
+      if (has.some(k => !KEPT.includes(k))) plain.push(it.id);
       const params = { itemId: id, quantity: it.count || 1, auxValue: it.damage || 0, dataTag: 0, ...(it.slot >= 0 && it.slot < 36 ? { slot: it.slot } : {}) };
       give.push(rule('AddItem', params, (it.ench || []).map(e => rule('AddEnchantment', { enchantmentId: e.id, enchantmentLevel: e.lvl }))));
     }
-    const tree = [rule('LevelRules', {}, [rule('UpdatePlayer', { spawnX: spawn[0], spawnY: spawn[1], spawnZ: spawn[2], yRot: 0 }, give)])];
+    const tree = [rule('LevelRules', {}, [rule('UpdatePlayer', { ...at(spawn), yRot: 0 }, give)])];
+    return { bytes: encode(tree), skipped, plain };
+  }
+  const at = spawn => ({ spawnX: spawn[0], spawnY: spawn[1], spawnZ: spawn[2] });
+  function encode(tree) {
     const names = [], out = [];
     const collect = list => list.forEach(r => { for (const n of [r.name, ...Object.keys(r.params)]) if (!names.includes(n)) names.push(n); collect(r.rules); });
     collect(tree);
@@ -114,7 +123,7 @@
     const content = [TABLE.length >>> 24, TABLE.length >> 16 & 255, TABLE.length >> 8 & 255, TABLE.length & 255, ...TABLE, ...out];
     const z = store(Uint8Array.from(escape(content))), head = [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 3];
     const be = n => [n >>> 24, n >> 16 & 255, n >> 8 & 255, n & 255];
-    return { bytes: Uint8Array.from([...head, ...be(z.length), ...be(content.length), ...z]), skipped };
+    return Uint8Array.from([...head, ...be(z.length), ...be(content.length), ...z]);
   }
   // Reads only the plain kind written here, and throws on anything else.
   function read(b) {
@@ -143,5 +152,38 @@
     return list();
   }
   const ours = b => { try { const t = read(b); return t.length === 1 && t[0].name === 'LevelRules' && t[0].rules.every(r => r.name === 'UpdatePlayer'); } catch { return false; } };
-  PSE.gamerules = { ids, FILE: 'requiredGameRules.grf', write, read, ours };
+  // The same loot, with new players starting somewhere else.
+  const respawn = (bytes, spawn) => encode(read(bytes).map(l => ({ ...l, rules: l.rules.map(u => ({ ...u, params: { ...u.params, ...at(spawn) } })) })));
+  const FILE = 'requiredGameRules.grf';
+  // The loot in a rules file, as the items the grid shows.
+  function items(bytes) {
+    const names = new Map(), list = [];
+    for (const [name, id] of ids) if (!names.has(id)) names.set(id, name);
+    for (const { params: p, rules } of read(bytes).flatMap(l => l.rules).flatMap(u => u.rules)) {
+      if (p.itemId == null) continue;
+      list.push({
+        slot: p.slot == null ? null : +p.slot, id: names.has(+p.itemId) ? 'minecraft:' + names.get(+p.itemId) : String(p.itemId), count: +(p.quantity || 1), damage: +(p.auxValue || 0),
+        name: '', lore: [], ench: rules.map(e => ({ id: +e.params.enchantmentId, lvl: +e.params.enchantmentLevel })), unbreakable: false, potion: [], attrs: [], inside: [], spawns: '', brew: '', tint: null, mob: '',
+      });
+    }
+    // What is worn has no slot in the rules: it goes back where it is worn, or else to the first free place.
+    const WORN = [[/_helmet$/, 103], [/_chestplate$|:elytra$/, 102], [/_leggings$/, 101], [/_boots$/, 100], [/:shield$/, -106]], taken = new Set(list.map(i => i.slot));
+    for (const it of list) if (it.slot == null) {
+      const free = s => s != null && !taken.has(s);
+      it.slot = [WORN.find(([re]) => re.test(it.id))?.[1], ...Array.from({ length: 36 }, (_, i) => i)].find(free) ?? 0;
+      taken.add(it.slot);
+    }
+    return list;
+  }
+  // What the loot grid shows for a save. It follows the rules file, through undo and redo too. A list put in is remembered for the file it made,
+  // because the file does not hold everything: a potion in the grid can still be given to players who already joined.
+  function grid(archive) {
+    const seen = new Map();
+    const file = () => { const b = archive.has(FILE) ? archive.get(FILE) : null; return b && ours(b) ? b : null; };
+    return {
+      get() { const b = file(), k = String(b); if (!seen.has(k)) seen.set(k, b ? items(b) : []); return seen.get(k); },
+      put(list) { seen.set(String(file()), list); },
+    };
+  }
+  PSE.gamerules = { ids, FILE, write, read, ours, respawn, items, grid };
 })();

@@ -1,6 +1,6 @@
 (() => {
   const PSE = globalThis.PSE, UI = PSE.ui, { h } = UI, P = PSE.players, E = PSE.entities, W = PSE.world;
-  const S = (UI.state = { session: null, file: null, loot: [], dim: 'entities.dat' });
+  const S = (UI.state = { session: null, file: null, dim: 'entities.dat' });
   const isPlayer = n => /^[PN]_.*\.dat$/.test(n);
   const who = n => n.replace(/^[PN]_[0-9a-f]+_\d+_/, '').replace(/\.dat$/, '');
   const A = () => S.session.archive;
@@ -24,6 +24,9 @@
     try { S.session.edit(label, fn, key, same); UI.toast(label); } catch (e) { UI.toast('That did not work: ' + e.message); }
     UI.render();
   };
+  // The loot in the grid belongs to the open save.
+  const grids = new WeakMap();
+  UI.loot = () => { if (!grids.has(S.session)) grids.set(S.session, PSE.gamerules.grid(A())); return grids.get(S.session); };
   const number = (value, attrs = {}) => h('input', { type: 'number', value, step: 'any', ...attrs });
   // There are no save buttons: a changed field saves itself, once the focus has moved on.
   const auto = (fn, ...fields) => fields.forEach(f => f.addEventListener('change', () => setTimeout(fn)));
@@ -161,24 +164,27 @@
     const syncNew = list => {
       const has = A().has(R.FILE), mine = has && R.ours(A().get(R.FILE));
       if (has && !mine) return list.length ? UI.toast('This world has its own game rules, so new players get nothing extra') : null;
-      if (!list.length) return mine ? edit('New players start with nothing again', a => a.remove(R.FILE)) : null;
-      const L = PSE.world.readLevel(A().get('level.dat')), { bytes, skipped } = R.write(list, [L.SpawnX, L.SpawnY, L.SpawnZ]);
-      if (skipped.length === list.length) return UI.toast('None of these items can be given to new players');
-      if (skipped.length) UI.toast(`New players cannot get ${skipped.map(UI.short).join(', ')}`);
-      edit('New players start with the loot', a => mine ? a.set(R.FILE, bytes) : a.add(R.FILE, bytes, 'level.dat'));
+      const L = PSE.world.readLevel(A().get('level.dat')), { bytes, skipped, plain } = R.write(list, [L.SpawnX, L.SpawnY, L.SpawnZ]);
+      if (skipped.length === list.length) { if (mine) edit('New players start with nothing again', a => a.remove(R.FILE)); }
+      else edit('New players start with the loot', a => mine ? a.set(R.FILE, bytes) : a.add(R.FILE, bytes, 'level.dat'));
+      // Last, because an edit shows a message of its own.
+      const say = ids => [...new Set(ids.map(UI.short))].join(', ');
+      const lost = [skipped.length && `New players cannot get: ${say(skipped)}`, plain.length && `Without name or powers for new players: ${say(plain)}`].filter(Boolean);
+      if (lost.length) UI.toast(lost.join('. '));
     };
-    const grid = UI.inventory(S.loot, list => { S.loot = list; syncNew(list); UI.render(); });
+    const loot = UI.loot().get();
+    const grid = UI.inventory(loot, list => { syncNew(list); UI.loot().put(list); UI.render(); });
     const mode = UI.select([{ id: 'replace', name: 'Empty their inventory' }, { id: 'add', name: 'Keep their items, replace these slots only' }], S.lootMode);
     mode.onchange = () => { S.lootMode = mode.value; };
     const giveAll = async () => {
       // With no loot, emptying is the whole job.
-      const bare = !S.loot.length;
+      const bare = !loot.length;
       if (mode.value === 'add' && bare) return UI.toast('Put at least one item in the loot first');
       if (mode.value === 'replace' && !await UI.confirm('Empty everyone\'s inventory?', `All ${people} players will have ${bare ? 'nothing' : 'only this loot'}. You can undo it.`, bare ? 'Empty them' : 'Give to everyone')) return;
       edit(bare ? `Emptied the inventory of ${people} players` : `Items given to ${people} players`, a => files.forEach(f => {
-        const b = a.get(f), mine = new Set(S.loot.map(i => i.slot));
+        const b = a.get(f), mine = new Set(loot.map(i => i.slot));
         const keep = mode.value === 'add' ? P.read(b).items.filter(i => !mine.has(i.slot)) : [];
-        a.set(f, P.setItems(b, 'Inventory', [...keep, ...structuredClone(S.loot)]));
+        a.set(f, P.setItems(b, 'Inventory', [...keep, ...structuredClone(loot)]));
       }));
     };
     return h('div', {},
@@ -436,7 +442,16 @@
 
   function world() {
     const L = W.readLevel(A().get('level.dat'));
-    const set = (label, patch) => edit(`World: ${label}`, a => a.set('level.dat', W.setLevel(a.get('level.dat'), patch)));
+    const set = (label, patch) => {
+      const loot = UI.loot().get();
+      edit(`World: ${label}`, a => {
+        a.set('level.dat', W.setLevel(a.get('level.dat'), patch));
+        // The spawn loot says where new players start, so it moves along.
+        const G = PSE.gamerules, to = W.readLevel(a.get('level.dat'));
+        if (['SpawnX', 'SpawnY', 'SpawnZ'].some(k => k in patch) && a.has(G.FILE) && G.ours(a.get(G.FILE))) a.set(G.FILE, G.respawn(a.get(G.FILE), [to.SpawnX, to.SpawnY, to.SpawnZ]));
+      });
+      UI.loot().put(loot);
+    };
     // The load menu starts from the save's picture, not from level.dat, so these two go to both. The LF tag marks the picture for rewriting at export.
     const menu = S.thumb && PSE.thumb.read(S.thumb);
     const pick = (key, label, names) => {

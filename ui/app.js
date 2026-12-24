@@ -15,7 +15,8 @@
     UI.drop3d();
     S.session = session; S.blocks = world && { world, pictures: {} };
     S.sfo = found.sfo; S.thumb = found.thumb; S.worldName = saved?.worldName ?? null;
-    S.loot = saved?.loot || []; S.file = null; Object.assign(S.map, { dim: 0, sel: null, view: null, box: null });
+    if (saved?.loot?.length) UI.loot().put(saved.loot);
+    S.file = null; Object.assign(S.map, { dim: 0, sel: null, view: null, box: null });
     UI.render();
     return world;
   }
@@ -45,11 +46,11 @@
     if (!S.session || keeping || lost) return;
     if (S.session !== session) { session = S.session; stamp++; }
     const c = S.session.changes();
-    const now = [stamp, c.length, c.at(-1)?.label, S.session.edits(), S.blocks?.world.stamp(), S.worldName, JSON.stringify(S.loot, (k, v) => typeof v === 'bigint' ? String(v) : v)].join('|');
+    const now = [stamp, c.length, c.at(-1)?.label, S.session.edits(), S.blocks?.world.stamp(), S.worldName, JSON.stringify(UI.loot().get(), (k, v) => typeof v === 'bigint' ? String(v) : v)].join('|');
     if (now === kept) return;
     keeping = true;
     try {
-      await UI.keep.set('work', { session: await S.session.dump(), blocks: S.blocks?.world.dump(), worldName: S.worldName, loot: S.loot });
+      await UI.keep.set('work', { session: await S.session.dump(), blocks: S.blocks?.world.dump(), worldName: S.worldName, loot: UI.loot().get() });
       kept = now;
     } catch { noKeep(); }
     keeping = false;

@@ -72,3 +72,55 @@ test('the tutorial world\'s own rules are left alone', { skip: !require('node:fs
   assert.deepEqual([...b.subarray(0, 11)], [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 3], 'our header is the tutorial world\'s header');
   assert.equal(unrle(require('node:zlib').inflateSync(b.subarray(19))).length, b.readUInt32BE(15));
 });
+const item = more => ({ slot: 0, id: 'minecraft:diamond_sword', count: 1, damage: 0, ench: [], ...more });
+const POTION = { id: 'minecraft:potion', brew: 'minecraft:strong_healing' };
+test('an item that is nothing without its extras is not given', () => {
+  const useless = [POTION, { id: 'minecraft:potion', potion: [{ id: 1, amp: 0, ticks: 200 }] }, { id: 'minecraft:spawn_egg', mob: 'minecraft:pig' },
+    { id: 'minecraft:mob_spawner', spawns: 'minecraft:pig' }, { id: 'minecraft:chest', inside: [item()] }];
+  for (const more of useless) {
+    const r = G().write([item(more)], SPAWN);
+    assert.deepEqual(r.skipped, [more.id], JSON.stringify(more));
+    assert.equal(G().read(r.bytes)[0].rules[0].rules.length, 0);
+  }
+});
+test('an item that only loses its name or powers is given, and is reported', () => {
+  for (const more of [{ name: 'Excalibur' }, { lore: ['Old'] }, { unbreakable: true }, { attrs: [{ attr: 'generic.maxHealth', amount: 4, op: 0, slot: '' }] }]) {
+    const r = G().write([item(more)], SPAWN);
+    assert.deepEqual([r.skipped, r.plain], [[], ['minecraft:diamond_sword']], JSON.stringify(more));
+    assert.equal(G().read(r.bytes)[0].rules[0].rules.length, 1);
+  }
+  assert.deepEqual(G().write(loot, SPAWN).plain, [], 'enchantments are kept, so nothing to report');
+});
+test('the loot is read back out of the rules file, armor in its own slots', () => {
+  const list = G().items(G().write([...loot, item({ slot: 102, id: 'minecraft:elytra' }), item({ slot: -106, id: 'minecraft:shield' })], SPAWN).bytes);
+  assert.deepEqual(list.map(i => [i.slot, i.id, i.count, i.damage, i.ench]), [
+    [10, 'minecraft:cooked_beef', 3, 0, []],
+    [0, 'minecraft:diamond_sword', 1, 0, [{ id: 16, lvl: 5 }]],
+    [103, 'minecraft:diamond_helmet', 1, 2, []],
+    [102, 'minecraft:elytra', 1, 0, []],
+    [-106, 'minecraft:shield', 1, 0, []],
+  ]);
+});
+test('items without a slot never share one', () => {
+  const helmet = { id: 'minecraft:iron_helmet' };
+  const list = G().items(G().write([item({ slot: 103, ...helmet }), item({ slot: 100, ...helmet }), item({ slot: 0 })], SPAWN).bytes);
+  assert.equal(new Set(list.map(i => i.slot)).size, 3);
+});
+test('moving the spawn moves where new players start, and keeps the loot', () => {
+  const { bytes } = G().write(loot, SPAWN), [up] = G().read(G().respawn(bytes, [7, 70, -9]))[0].rules;
+  assert.deepEqual(up.params, { spawnX: '7', spawnY: '70', spawnZ: '-9', yRot: '0' });
+  assert.deepEqual(up.rules, G().read(bytes)[0].rules[0].rules);
+});
+test('the grid follows the save: loot already in it, undo and redo', async () => {
+  const s = await PSE.save.open(h.raw), a = s.archive, grid = G().grid(a);
+  assert.deepEqual(grid.get(), []);
+  const change = list => { const { bytes } = G().write(list, SPAWN); s.edit('loot', x => (x.has(G().FILE) ? x.set(G().FILE, bytes) : x.add(G().FILE, bytes, 'level.dat'))); grid.put(list); };
+  const one = [item()], two = [item(), item({ slot: 1, ...POTION }), item({ slot: 2, id: 'minecraft:bread' })];
+  change(one); change(two);
+  assert.deepEqual(grid.get(), two, 'the potion stays in the grid, for players who already joined');
+  s.undo(); assert.deepEqual(grid.get(), one);
+  s.undo(); assert.deepEqual(grid.get(), []);
+  s.redo(); s.redo(); assert.deepEqual(grid.get(), two);
+  const again = G().grid(await PSE.archive.open(await a.pack()));
+  assert.deepEqual(again.get().map(i => i.id), ['minecraft:diamond_sword', 'minecraft:bread']);
+});
