@@ -186,7 +186,7 @@
     // The pictures sit beside the drop area, so dragging a file outlines the top of the page and not all of it.
     return h('div', { className: 'start-page' }, box, inside(() => input.click()), legal);
   }
-  const tabs = { start: 'grass', players: 'mob/player', map: 'compass', generators: 'diamond', loot: 'golden_apple', maps: 'filled_map', world: 'clock', convert: 'ender_pearl' };
+  const tabs = { start: 'grass', players: 'mob/player', map: 'compass', generators: 'diamond', loot: 'golden_apple', loadouts: 'chest', maps: 'filled_map', world: 'clock', convert: 'ender_pearl' };
   // Game textures have different amounts of empty space around the art, so crop to the art and scale it to one size.
   const fitted = {};
   function tabIcon(id) {

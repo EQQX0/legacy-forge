@@ -125,8 +125,10 @@
     a.v.Base = N.D(hp);
   }
   const maxHealth = v => num(attr(v, 'generic.maxHealth')?.v.Base, null);
+  // The first inventory slot with nothing in it, the hotbar last. Undefined when every slot is taken.
+  const freeSlot = items => [...Array(27).keys()].map(i => i + 9).concat([...Array(9).keys()]).find(s => !items.some(i => i.slot === s));
   PSE.players = {
-    maxHealth,
+    maxHealth, freeSlot,
     itemFromTag, itemToTag, fxToTag, fxFromTag, patch, setMaxHealth, baseAttrs,
     // Player files with the host's first. The save does not say who that is, so the name comes from the person using the site.
     // The game writes the players who are in the world when it saves it, next to level.dat in [file, time].

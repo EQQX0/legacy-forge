@@ -10,10 +10,10 @@
   const store = v => { try { localStorage.setItem(KEY, JSON.stringify(v, (_, x) => (typeof x === 'bigint' ? { $big: String(x) } : x))); return true; } catch { return false; } };
   // Trades taken from a loadout are new recipes, so they must not carry another villager's saved recipe.
   const fresh = trades => structuredClone(trades).map(({ raw, ...t }) => t);
-  const isVillager = id => /^minecraft:villager(_v2)?$/.test(id);
+  const { isVillager } = PSE.villagerkits;
   function loadouts() {
     const mine = load();
-    return [...Object.entries(PSE.villagerkits.ready).map(([n, t]) => ({ id: 'r:' + n, name: n, trades: t })), ...Object.entries(mine).map(([n, t]) => ({ id: 'm:' + n, name: n + ' (yours)', trades: t }))];
+    return [...PSE.villagerkits.list().map(k => ({ id: 'r:' + k.id, name: k.name, trades: [PSE.villagerkits.trade(k)] })), ...Object.entries(mine).map(([n, t]) => ({ id: 'm:' + n, name: n + ' (yours)', trades: t }))];
   }
   let draft = null;
   function editor(d, t) {
