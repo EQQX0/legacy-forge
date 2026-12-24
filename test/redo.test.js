@@ -60,3 +60,11 @@ test('the save itself redoes changed, added and removed files', async () => {
   s.undo(); s.edit('Other', a => a.set('level.dat', new Uint8Array(was)));
   assert.equal(s.redos(), 0);
 });
+test('redo brings files that were added back in the same order', async () => {
+  const h = require('./helpers'), S = await PSE.save.open(h.raw), a = S.archive, like = a.names().find(n => /^N_/.test(n));
+  S.edit('Added three', x => { x.remove(a.names().filter(n => /^N_/.test(n))[3]); for (const c of 'ABC') x.add(`N_1_1_${c}.dat`, a.get(like), like); });
+  const names = a.names(), all = a.inflated();
+  S.undo(); S.redo();
+  assert.deepEqual(a.names(), names);
+  assert.ok(h.same(a.inflated(), all));
+});

@@ -33,8 +33,10 @@
         if (!good) throw new Error(`${n} did not come out right, so nothing was exported. Undo your last change to it.`);
       }
     }
+    // What an export puts right by itself: hosts who still have the name of the host before them.
+    const repairs = () => PSE.players?.handed?.(archive, history.flatMap(h => [...h.before].filter(([, b]) => b).map(([n]) => n))) || [];
     return {
-      archive,
+      archive, repairs,
       original: bytes.slice(),
       // Edits with the same key are one change, as long as nothing in between touched the same files.
       // A change that leaves every file the way it was (by `same`) is not a change at all.
@@ -77,7 +79,7 @@
         if (!h) return;
         // How the files are now, in the same form, for redo.
         const now = new Map([...h.before].map(([n, b]) => [n, !archive.has(n) ? null : b && !b.body ? archive.get(n) : archive.entry(n)]));
-        undone.push({ h, now, at: performance.now() });
+        undone.push({ h, now, order: archive.names(), at: performance.now() });
         revert(h.before); edits++;
         return h.label;
       },
@@ -85,7 +87,7 @@
       redo() {
         const last = undone.pop();
         if (!last) return;
-        revert(last.now); last.h.at = Date.now(); history.push(last.h); edits++;
+        revert(last.now); archive.order(last.order); last.h.at = Date.now(); history.push(last.h); edits++;
         return last.h.label;
       },
       redos: () => undone.length,
@@ -96,7 +98,7 @@
       changes: () => history.map(h => ({ label: h.label, files: [...h.before.keys()] })),
       export: async () => {
         await check();
-        const { nbt: N, entities: E, players: P } = PSE, named = new Map(P?.handed?.(archive));
+        const { nbt: N, entities: E, players: P } = PSE, named = new Map(repairs());
         const own = (n, b) => (named.has(n) ? P.patch(b, v => { v.UUID = N.Str(named.get(n)); }) : b);
         return archive.pack((n, b) => own(n, /entities\.dat$/.test(n) ? E?.mend(b) ?? b : N.four(b, 0, b.length) < 0 ? b : N.mend(b)));
       },

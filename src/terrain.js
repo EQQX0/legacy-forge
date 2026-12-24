@@ -15,6 +15,8 @@
       if (!n) { n = ((s[i] << 8) | s[i + 1]) + 256; i += 2; }
       p += n;
     }
+    // It ends before it is full: part of the file is missing.
+    if (p < size) throw new Error('A block file in that save is damaged.');
     return o;
   }
   function pack(b) {
@@ -487,7 +489,7 @@
     for (const f of files) {
       const dim = dimOf(f.name);
       if (dim === undefined) continue;
-      const bytes = unpack(f.bytes), d = new DataView(bytes.buffer), region = { name: f.name, size: f.bytes.length, bytes, chunks: [] };
+      const bytes = unpack(f.bytes), d = new DataView(bytes.buffer), region = { name: f.name, size: f.bytes.length, from: f.bytes, bytes, chunks: [] };
       regions.push(region);
       const jobs = [];
       for (let e = 0; e < 1024 && e * 4 + 4 <= bytes.length; e++) {
@@ -1259,7 +1261,8 @@
           for (const k of r.chunks) {
             let stored = k.stored;
             // The file is written anyway, so an emoji the old way on a sign or in a chest is put right too.
-            const raw = mended(k.raw);
+            // One that could not be read has nothing to look at and goes out as it came.
+            const raw = k.raw && mended(k.raw);
             // A generated chunk that has not been edited since was compressed when it was made.
             if (raw !== k.raw || (k.raw !== k.original && !(k.stored && k.raw === k.base))) stored = await sectorsFor(placed(raw, k.x, k.z));
             if (k.base) d.setUint32(4096 + k.e * 4, k.time, true);
@@ -1276,6 +1279,12 @@
         return out;
       },
       // How big the block files of the whole save are with these exported ones in it, the way a save counts: in blocks of 32 KB.
+      // Every file of the half as it will be: the changed ones, and the others exactly as they came.
+      files(exported) {
+        const all = new Map(regions.filter(r => r.from).map(r => [r.name, r.from]));
+        for (const f of exported) all.set(f.name, f.bytes);
+        return [...all].map(([name, bytes]) => ({ name, bytes }));
+      },
       size(exported) {
         const all = new Map(regions.filter(r => r.size).map(r => [r.name, r.size]));
         for (const f of exported) all.set(f.name, f.bytes.length);

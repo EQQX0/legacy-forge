@@ -22,7 +22,7 @@
     if (S.practice) fresh();
     S.practice = false;
     S.session = session; S.blocks = top;
-    S.sfo = found.sfo; S.thumb = found.thumb; S.worldName = saved?.worldName ?? null;
+    S.sfo = found.sfo; S.half = found.half; S.thumb = found.thumb; S.worldName = saved?.worldName ?? null;
     if (saved?.loot?.length) UI.loot().put(saved.loot);
     S.file = null; Object.assign(S.map, { dim: 0, sel: null, view: null, box: null });
     UI.render();
@@ -167,7 +167,7 @@
       if (!S.practice) return;
       S.practice = false;
       UI.drop3d();
-      S.session = null; S.blocks = null; S.sfo = []; S.thumb = null; S.worldName = null; kept = owner = null;
+      S.session = null; S.blocks = null; S.sfo = []; S.half = S.thumb = null; S.worldName = null; kept = owner = null;
       fresh();
       history.replaceState(null, '', location.pathname);
       UI.render(); window.scrollTo(0, 0);
@@ -180,7 +180,7 @@
     if (unsaved && !await UI.confirm('Close this world?', 'Your changes are deleted from this browser. Export first if you want to keep them.', 'Close it')) return;
     lost = true;
     UI.drop3d();
-    S.session = null; S.blocks = null; S.sfo = []; S.thumb = null; S.worldName = null; kept = owner = null;
+    S.session = null; S.blocks = null; S.sfo = []; S.half = S.thumb = null; S.worldName = null; kept = owner = null;
     await UI.keep.close().catch(() => {});
     lost = false;
     history.replaceState(null, '', location.pathname);

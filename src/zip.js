@@ -23,7 +23,8 @@
     let end = b.length - 22;
     while (end >= 0 && d.getUint32(end, true) !== 0x06054b50) end--;
     if (end < 0) throw new Error('That is not a zip. Pick the Decrypted-Saves zip the bot sent you.');
-    const count = d.getUint16(end + 10, true), found = [], sfos = [], thumbs = [], others = [];
+    const count = d.getUint16(end + 10, true), found = [], sfos = [], sys = [], thumbs = [], others = [];
+    let half = null;
     let p = d.getUint32(end + 16, true), total = 0;
     for (let i = 0; i < count; i++) {
       if (p + 46 > b.length || d.getUint32(p, true) !== 0x02014b50) throw damaged();
@@ -32,6 +33,9 @@
       const entry = { name, method: d.getUint16(p + 10, true), crc: d.getUint32(p + 16, true), size: d.getUint32(p + 20, true), full: d.getUint32(p + 24, true), at: d.getUint32(p + 42, true), locked: d.getUint16(p + 8, true) & 1 };
       if ((total += entry.full) > MOST && !trusted) throw new Error('That zip is too big to be a PS4 save.');
       const slot = /\.(\d+)_[^/\\]*[/\\]sce_sys[/\\]param\.sfo$/i.exec(path)?.[1];
+      // The bot names the folder of each half after the save it came from.
+      half ||= /(?:^|[/\\])dec_((CUSA\d{5})-\d+\.1)_[^/\\]*[/\\]/.exec(path)?.slice(1, 3) || null;
+      if (/\.1_[^/\\]*[/\\]sce_sys[/\\](icon0\.png|keystone|sce_icon0png\d|sce_paramsfo\d)$/i.test(path)) sys.push(entry);
       if (/\.0_[^/\\]*[/\\]THUMB$/i.test(path)) thumbs.push(entry);
       else if (slot) sfos.push({ ...entry, slot });
       else if (/^GAMEDATA(_[0-9a-f]{8})?$/i.test(name)) found.push(entry);
@@ -62,10 +66,12 @@
     // Without these the world just cannot be renamed, and the load menu keeps its own settings.
     const sfo = [];
     for (const f of sfos) { const bytes = await side(f); if (bytes) sfo.push({ slot: f.slot, bytes }); }
+    const kit = [];
+    for (const f of sys) { const bytes = await side(f); if (bytes) kit.push({ name: f.name, bytes }); }
     let thumb = null;
     for (const f of thumbs) thumb = await side(f) || thumb;
     // A block file too short to say its own size has no chunks in it.
-    return { sfo, thumb, main: files.find(f => f.name.toUpperCase() === 'GAMEDATA'), blocks: files.filter(f => f.name.includes('_') && f.bytes.length >= 4) };
+    return { sfo, thumb, half: half && { name: half[0], title: half[1], sys: kit }, main: files.find(f => f.name.toUpperCase() === 'GAMEDATA'), blocks: files.filter(f => f.name.includes('_') && f.bytes.length >= 4) };
   }
   // A zip with the files stored as they are. Save files are already compressed.
   function make(files) {

@@ -85,5 +85,23 @@
       `${i}. On the PS4: Settings > Application Saved Data Management > Saved Data on USB Storage Device > Copy to System Storage. Copy both.`, '');
     return out;
   }
-  PSE.ps4save = { shell, blank, make };
+  // The .1 half once more as a save with room for all its files, for when the one from the game is full. half: { name, title, sys } as the zip
+  // said it, sfo: its param.sfo or nothing, files: every block file. Gives { name, mb, folders, files }, or null when too little is known to make one.
+  function bigger(half, sfo, files, name) {
+    if (!half) return null;
+    const known = ['CUSA00265', 'CUSA00744'].includes(half.title), sys = new Map((half.sys || []).map(f => [f.name, f.bytes]));
+    if (!sys.has('keystone')) { if (!known) return null; for (const [n, b] of blank(half.title).halves[1]) if (n !== 'param.sfo' && !sys.has(n)) sys.set(n, b); }
+    const mb = room(files), root = `new .1 save/`, folders = [];
+    let b = sfo || S().blank(half.title);
+    if (!sfo) b = S().set(b, 'SUBTITLE', called(b, name || '', ' - World Data 1'));
+    b = S().blocks(S().set(b, 'SAVEDATA_DIRECTORY', half.name), mb * MB / BLOCK);
+    const out = [{ name: root + 'sce_sys/param.sfo', bytes: b }, ...[...sys].map(([n, bytes]) => ({ name: `${root}sce_sys/${n}`, bytes }))];
+    files.forEach((f, i) => {
+      const k = Math.floor(i / BATCH), folder = `files${k ? ' ' + (k + 1) : ''}`;
+      if (!folders.includes(folder)) folders.push(folder);
+      out.push({ name: `${root}${folder}/${f.name}`, bytes: f.bytes });
+    });
+    return { name: half.name, mb, folders, files: out };
+  }
+  PSE.ps4save = { shell, blank, make, bigger };
 })();

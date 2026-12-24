@@ -329,29 +329,42 @@
     return packed.files;
   }
   function exportPage() {
-    const s = S.session, ch = s.changes(), w = S.blocks?.world;
+    const s = S.session, ch = s.changes(), w = S.blocks?.world, half = !!ch.length || !!s.repairs().length;
     const sfo = S.sfo || [], main = sfo.find(f => f.slot === '0');
     let was = null;
     try { was = main && PSE.sfo.name(main.bytes); } catch { /* an unreadable name file just hides the box */ }
     const renamed = was != null && S.worldName != null, blocks = !!w?.edits();
-    const picture = ch.length || blocks || renamed ? PSE.save.picture(S.thumb, W.readLevel(s.archive.get('level.dat'))) : null;
-    const zero = !!ch.length || renamed || !!picture, one = blocks || (renamed && sfo.some(f => f.slot === '1'));
+    const picture = half || blocks || renamed ? PSE.save.picture(S.thumb, W.readLevel(s.archive.get('level.dat'))) : null;
+    const zero = half || renamed || !!picture, one = blocks || (renamed && sfo.some(f => f.slot === '1'));
     const tooBig = (slot, used) => PSE.sfo.over(slot, used, sfo.find(f => f.slot === String(slot))?.bytes);
     const heavy = h('p', { className: 'note', role: 'status', hidden: true });
-    if (blocks) blockFiles(w).then(files => { heavy.textContent = tooBig(1, w.size(files)) || ''; heavy.hidden = !heavy.textContent; }, () => {}); // a download says what is wrong
+    // The whole .1 half as a new save, when its files no longer fit in the one from the game.
+    const bigger = files => {
+      if (!tooBig(1, w.size(files))) return null;
+      const one = sfo.find(f => f.slot === '1')?.bytes, name = S.worldName ?? was ?? W.readLevel(s.archive.get('level.dat')).LevelName;
+      return PSE.ps4save.bigger(S.half, one && renamed ? PSE.sfo.rename(one, S.worldName) : one, w.files(files), name);
+    };
+    const ways = h('ol', { className: 'steps' });
+    let grown = null;
+    if (blocks) blockFiles(w).then(files => {
+      grown = bigger(files);
+      heavy.textContent = grown ? `Your .1 files no longer fit in your save, so the download has a new .1 save of ${grown.mb} MB.` : tooBig(1, w.size(files)) || '';
+      heavy.hidden = !heavy.textContent; fill();
+    }, () => {}); // a download says what is wrong
     // Says it once more when the files are too big, and gives whether to go on.
     const goOn = async files => {
       const zero = files.filter(f => /\/(GAMEDATA|THUMB)$/.test(f.name)).reduce((n, f) => n + Math.ceil(f.bytes.length / 32768) * 32768, 0);
-      const text = [tooBig(0, zero), blocks && tooBig(1, w.size(await blockFiles(w)))].filter(Boolean).join(' ');
+      const text = [tooBig(0, zero), blocks && !files.some(f => f.name.startsWith('new .1 save/')) && tooBig(1, w.size(await blockFiles(w)))].filter(Boolean).join(' ');
       return !text || new Promise(done => UI.screen('error', 'This may not fit in your save', { text, actions: [['Go on', () => done(true)], ['Back to editing', () => done(false)]] }));
     };
     // Every file the bot needs, named as the folder for its half of the save wants it.
     const collect = async () => {
       const files = [], add = (slot, name, bytes) => files.push({ name: `send with your .${slot} files/${name}`, bytes });
-      if (ch.length) add(0, 'GAMEDATA', await s.export());
+      if (half) add(0, 'GAMEDATA', await s.export());
       if (picture) add(0, 'THUMB', picture);
-      if (blocks) for (const f of await blockFiles(w)) add(1, f.name, f.bytes);
-      if (renamed) for (const f of sfo) if (f.slot === '0' || f.slot === '1') add(f.slot, 'param.sfo', PSE.sfo.rename(f.bytes, S.worldName));
+      const changed = blocks ? await blockFiles(w) : [], big = blocks && bigger(changed);
+      if (big) files.push(...big.files); else for (const f of changed) add(1, f.name, f.bytes);
+      if (renamed) for (const f of sfo) if (f.slot === '0' || (f.slot === '1' && !big)) add(f.slot, 'param.sfo', PSE.sfo.rename(f.bytes, S.worldName));
       return files;
     };
     const buttons = [];
@@ -382,7 +395,8 @@
         const files = await collect();
         if (!files.length) { UI.screen.close(); return UI.toast('There is nothing to upload yet', 'bad'); }
         if (!await goOn(files)) return;
-        const groups = [0, 1].map(slot => ({ name: `Legacy Forge .${slot} files`, files: files.filter(f => f.name.startsWith(`send with your .${slot} files/`)).map(f => ({ name: f.name.split('/')[1], bytes: f.bytes })) })).filter(g => g.files.length);
+        const folder = f => f.name.slice(0, f.name.lastIndexOf('/')), titles = { 'send with your .0 files': 'Legacy Forge .0 files', 'send with your .1 files': 'Legacy Forge .1 files' };
+        const groups = [...new Set(files.map(folder))].map(d => ({ name: titles[d] || 'Legacy Forge ' + d.replace('/', ' '), files: files.filter(f => folder(f) === d).map(f => ({ name: f.name.split('/').pop(), bytes: f.bytes })) }));
         const say = (n, total) => UI.screen('loading', 'Uploading to Google Drive', { text: `${n} / ${total}` });
         say(0, files.length);
         drive.links = await PSE.drive.send(token, groups, say);
@@ -412,15 +426,28 @@
         h('div', { className: 'row' }, UI.field('Name shown on your PS4', box), 
           renamed ? h('button', { type: 'button', onclick: () => { S.worldName = null; UI.render(); } }, `Keep "${was}"`) : null)];
     }
-    const steps = [];
-    const part = (slot, what) => {
+    const part = (steps, slot, what) => {
+      if (slot === 1 && grown) {
+        const [first, ...more] = grown.folders, link = d => `put everything from the folder "new .1 save/${d}" in a Google Drive folder and send it the folder's link`;
+        steps.push(h('li', {}, 'In your bot thread, run /createsave with savename ', h('code', {}, grown.name), ', savesize_mb ', h('code', {}, String(grown.mb)), ' and your PSN name as playstation_id.'),
+          h('li', {}, 'When it asks for sce_sys files, send everything from the folder "new .1 save/sce_sys".'), h('li', {}, `When it asks for the save's files, ${link(first)}.`),
+          ...more.map(d => h('li', {}, `Run /encrypt with both options False and send it the save you just got. When it asks for replacement files, ${link(d)}. Use the save it gives back.`)));
+        return;
+      }
       steps.push(h('li', {}, `In your bot thread, run /encrypt with both options False and send it your original .${slot} and .${slot}.bin files.`));
       // The bot turns away files the save did not have when they are attached in Discord, but not from a Drive link.
       if (slot === 1 && w?.addsFiles()) steps.push(h('li', {}, `When it asks for replacement files, put everything from the folder "send with your .1 files" in a Google Drive folder and send it the folder's link. Attaching them in Discord will not work. Use Upload to Google Drive above, or make the folder yourself.`));
       else steps.push(h('li', {}, `When it asks for replacement files, send everything from the folder "send with your .${slot} files" (${what}). Keep the names as they are.`));
     };
-    if (zero || !one) part(0, [ch.length || !zero ? 'GAMEDATA' : null, picture ? 'THUMB' : null, renamed ? 'param.sfo' : null].filter(Boolean).join(' and '));
-    if (one) part(1, [blocks ? 'the GAMEDATA_ files' : null, renamed ? 'param.sfo' : null].filter(Boolean).join(' and '));
+    const fill = () => {
+      const steps = [];
+      if (zero || !one) part(steps, 0, [ch.length || !zero ? 'GAMEDATA' : null, picture ? 'THUMB' : null, renamed ? 'param.sfo' : null].filter(Boolean).join(' and '));
+      if (one) part(steps, 1, [blocks ? 'the GAMEDATA_ files' : null, renamed ? 'param.sfo' : null].filter(Boolean).join(' and '));
+      ways.replaceChildren(h('li', {}, 'Unzip My-edited-save.zip on your PC.'), ...steps,
+        h('li', {}, zero && one ? 'Put both new saves the bot gives you on your USB.' : 'Put the new save the bot gives you on your USB, next to the files you did not change.'),
+        h('li', {}, 'On the PS4: Settings, Application Saved Data Management, Saved Data on USB Storage Device, Copy to System Storage.'));
+    };
+    fill();
     const placed = S.blocks?.world.edits() || 0, all = ch.length + placed;
     return h('div', {},
       h('h1', {}, 'Export'),
@@ -434,11 +461,7 @@
       h('p', { className: 'dim' }, 'Anyone with the Google Drive link can open those files.'),
       links,
       h('h2', { id: 'toPS4' }, 'Then put it on your PS4'),
-      h('ol', { className: 'steps' },
-        h('li', {}, 'Unzip My-edited-save.zip on your PC.'),
-        steps,
-        h('li', {}, zero && one ? 'Put both new saves the bot gives you on your USB.' : 'Put the new save the bot gives you on your USB, next to the files you did not change.'),
-        h('li', {}, 'On the PS4: Settings, Application Saved Data Management, Saved Data on USB Storage Device, Copy to System Storage.')));
+      ways);
   }
 
   function world() {

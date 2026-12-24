@@ -17,15 +17,15 @@ test('renaming touches nothing outside the name', async () => {
   assert.deepEqual(out, a.bytes);
   assert.equal(PSE.sfo.rename(a.bytes, 'A much longer world name').length, a.bytes.length);
 });
-test('files that take more than the save was made for are told with both sizes', async () => {
+test('files that take more than the save has room for are told with both sizes', async () => {
   const [, b] = await open(), MB = 1048576;
-  assert.equal(PSE.sfo.over(1, 16 * MB, b.bytes), null);
-  assert.equal(PSE.sfo.over(1, 21.1 * MB, b.bytes), 'Your .1 files are 21.1 MB, but your save was made for 16 MB.');
+  // The PS4 keeps up to 1 MB of a save for its own lists of files.
+  assert.equal(PSE.sfo.over(1, 15 * MB, b.bytes), null);
+  assert.equal(PSE.sfo.over(1, 15.5 * MB, b.bytes), 'Your .1 files are 15.5 MB, but your save has room for 15 MB.');
+  assert.equal(PSE.sfo.over(1, 21.1 * MB, b.bytes), 'Your .1 files are 21.1 MB, but your save has room for 15 MB.');
   assert.equal(PSE.sfo.over(1, 21.1 * MB, PSE.sfo.blocks(b.bytes, 1024)), null);
-  assert.equal(PSE.sfo.over(1, 32 * MB), null, 'a real PS4 opened 32 MB of blocks');
-  assert.equal(PSE.sfo.over(1, 32 * MB + 1), 'Your .1 files are 32.1 MB, but saves are made for 32 MB.');
-  assert.equal(PSE.sfo.over(0, 16 * MB + 1), 'Your .0 files are 16.1 MB, but saves are made for 16 MB.');
-  assert.equal(PSE.sfo.over(1, 16 * MB, PSE.sfo.blocks(b.bytes, 0)), null);
+  for (const slot of [0, 1]) assert.equal(PSE.sfo.over(slot, 19.4 * MB), `Your .${slot} files are 19.4 MB, but saves have room for 15 MB.`);
+  assert.equal(PSE.sfo.over(1, 15 * MB, PSE.sfo.blocks(b.bytes, 0)), null);
 });
 test('Arabic names survive', async () => {
   const [a] = await open();
