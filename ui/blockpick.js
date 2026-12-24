@@ -23,7 +23,7 @@
   };
 
   // A generator is a monster spawner with settings of its own, and goes by what it gives.
-  const generator = gen => ({ id: 52, data: 0, gen, name: `${UI.itemName(gen.items[0].id, gen.items[0].damage)} generator${gen.items.length > 1 ? ` +${gen.items.length - 1}` : ''}` });
+  const generator = gen => ({ id: 52, data: 0, gen, get name() { return UI.t('blockpick.generator', UI.itemName(gen.items[0].id, gen.items[0].damage)) + (gen.items.length > 1 ? ` +${gen.items.length - 1}` : ''); } });
   // One is enough to choose from, as its settings change what it gives.
   let first_ = null;
   const starter = () => (first_ ||= generator(PSE.generators.READY[0]));
@@ -31,7 +31,7 @@
   // What only this site makes stands out from the plain blocks: a color of its own wherever it is in a slot, and a place at the top of its tab.
   const special = b => (b?.gen ? 'gen' : b?.holo ? 'holo' : b?.id === 209 ? 'gate' : '');
   UI.slotClass = b => 'slot' + (special(b) ? ' own own-' + special(b) : '');
-  const PARTS = [['Special', b => !!special(b)], ['Blocks', b => !special(b)]];
+  const PARTS = () => [[UI.t('blockpick.special'), b => !!special(b)], [UI.t('gui.blocks'), b => !special(b)]];
 
   // --- Pictures of blocks, as they look in an inventory ---
   // The parts of a block that is not a whole cube, in sixteenths: x, y, z from and to. Farthest from the eye first.
@@ -85,7 +85,7 @@
     const key = b.look ? keyOf(b) + '/' + b.look : keyOf(b), item = b.name.toLowerCase().replace(/ \(.*/, '').replace(/ /g, '_'), T = PSE.blockTextures.map;
     if (!b.id) return h('i', { className: 'bp-air', 'aria-hidden': 'true' });
     if ((!form.get(keyOf(b)) || item === 'lit_furnace') && PSE.textures.icons[item]) return UI.icon(item);
-    if (!T[keyOf(b)] && !T[b.id]) return h('span', { className: 'noicon', 'aria-hidden': 'true' }, b.name.replace(/ \(.*/, ''));
+    if (!T[keyOf(b)] && !T[b.id]) return h('span', { className: 'noicon', 'aria-hidden': 'true' }, UI.shown(b).replace(/ \(.*/, ''));
     const cv = h('canvas', { width: 64, height: 64, 'aria-hidden': 'true' });
     load().then(() => {
       if (!pictures.has(key)) { const p = h('canvas', { width: 64, height: 64 }); draw(p.getContext('2d'), key); pictures.set(key, p); }
@@ -99,22 +99,22 @@
   // chosen things in a row of their own at the foot. what = { label, tabs: [{ text, icon }], icon(x), tabOf(x), all, first, current, at, key(x), opened(tab) }.
   // Resolves to { picked, amount }; picked is one thing, or a list with many = { picks, from, most }, or null when it was closed.
   // With many a press adds or takes out, and Done ends it. from is what was pressed to get here: the first other thing picked takes its place.
-  UI.slotWindow = ({ label, tabs, icon, tip = (el, b) => UI.nameTip(el, b.name), tabOf, all, parts = () => null, slotClass = () => 'slot', first = [], current = null, at = 0, key, off = () => false, opened = () => {} }, many = null, amount = null) => new Promise(done => {
+  UI.slotWindow = ({ label, tabs, icon, tip = (el, b) => UI.nameTip(el, UI.shown(b)), tabOf, all, parts = () => null, slotClass = () => 'slot', first = [], current = null, at = 0, key, off = () => false, opened = () => {} }, many = null, amount = null) => new Promise(done => {
     let tab = at, picked = null, swap = many?.from || null;
     const picks = many ? [...many.picks] : [], chosen = b => (many ? picks.some(p => key(p) === key(b)) : !!current && key(b) === key(current));
     const d = h('dialog', { className: 'bp', 'aria-label': label }), title = h('h2', { 'aria-live': 'polite' });
-    const search = h('input', { type: 'search', placeholder: 'Search', 'aria-label': 'Search' });
-    const grid = h('div', { className: 'bp-grid', role: 'group', 'aria-label': 'Choices' });
-    const bar = many && h('div', { className: 'bp-bar', role: 'group', 'aria-label': 'Chosen' }), ok = many && h('button', { type: 'button', className: 'primary', onclick: () => finish(picks) }, 'Done');
+    const search = h('input', { type: 'search', placeholder: UI.t('blockpick.search'), 'aria-label': UI.t('blockpick.search') });
+    const grid = h('div', { className: 'bp-grid', role: 'group', 'aria-label': UI.t('blockpick.choices') });
+    const bar = many && h('div', { className: 'bp-bar', role: 'group', 'aria-label': UI.t('blockpick.chosen') }), ok = many && h('button', { type: 'button', className: 'primary', onclick: () => finish(picks) }, UI.t('gui.done'));
     const count = amount && h('input', { type: 'number', min: 1, max: 127, value: amount });
     const heads = tabs.map((t, i) => { const el = h('button', { type: 'button', 'aria-label': t.text, onclick: () => { tab = i; search.value = ''; list(); } }, t.icon()); UI.nameTip(el, t.text); return el; });
     const finish = b => { picked = b; d.close(); };
     const reorder = (from, to, keys) => { picks.splice(0, picks.length, ...PSE.shapes.moved(picks, from, to)); showBar(); if (keys) bar.children[to].focus(); };
     // What is chosen, in slots like the hotbar's. A press on one takes it out, and dragging one changes the order.
     const showBar = () => {
-      const full = picks.map((b, i) => { const el = h('button', { type: 'button', className: slotClass(b), 'aria-label': 'Remove ' + b.name, onclick: () => press(b) }, icon(b)); tip(el, b); return UI.sortSlot(el, i, picks.length, picks, reorder); });
+      const full = picks.map((b, i) => { const el = h('button', { type: 'button', className: slotClass(b), 'aria-label': UI.t('blockpick.remove', UI.shown(b)), onclick: () => press(b) }, icon(b)); tip(el, b); return UI.sortSlot(el, i, picks.length, picks, reorder); });
       bar.replaceChildren(...full, ...Array.from({ length: Math.max(0, Math.min(9, many.most) - full.length) }, (_, i) => UI.sortSlot(h('span', { className: 'slot', 'aria-hidden': 'true' }), full.length + i, full.length, picks, reorder)));
-      ok.disabled = !picks.length; ok.textContent = picks.length > 1 ? `Done (${picks.length})` : 'Done';
+      ok.disabled = !picks.length; ok.textContent = picks.length > 1 ? UI.t('blockpick.done', picks.length) : UI.t('gui.done');
     };
     const press = b => {
       if (off(b)) return;
@@ -122,7 +122,7 @@
       const had = picks.findIndex(p => key(p) === key(b)), old = swap ? picks.indexOf(swap) : -1;
       if (had >= 0) picks.splice(had, 1);
       else if (old >= 0) picks[old] = Object.assign({ ...b }, { instead: swap });
-      else if (picks.length >= many.most) { title.textContent = `${many.most} at most`; return; }
+      else if (picks.length >= many.most) { title.textContent = UI.tn('blockpick.at_most', many.most); return; }
       else picks.push(b);
       swap = null;
       for (const s of grid.querySelectorAll('.slot')) s.setAttribute('aria-pressed', String(chosen(slots.get(s))));
@@ -130,19 +130,19 @@
     };
     const slots = new WeakMap(); // what each slot in the grid holds
     const slot = b => {
-      const el = h('button', { type: 'button', className: slotClass(b), tabIndex: -1, 'aria-label': b.name, 'aria-pressed': String(chosen(b)), 'aria-disabled': String(off(b)), onclick: () => press(b), ondblclick: () => { if (!many || off(b)) return; if (!chosen(b)) press(b); finish(picks); } }, icon(b));
+      const el = h('button', { type: 'button', className: slotClass(b), tabIndex: -1, 'aria-label': UI.shown(b), 'aria-pressed': String(chosen(b)), 'aria-disabled': String(off(b)), onclick: () => press(b), ondblclick: () => { if (!many || off(b)) return; if (!chosen(b)) press(b); finish(picks); } }, icon(b));
       slots.set(el, b); tip(el, b);
       return el;
     };
     function list() {
       const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
-      const shown = words.length ? [...first, ...all].filter(b => words.every(w => b.name.toLowerCase().includes(w) || b.say?.includes(w))) : [...(tab === 0 ? first : []), ...all.filter(b => tabOf(b) === tab)];
+      const shown = words.length ? [...first, ...all].filter(b => words.every(w => b.name.toLowerCase().includes(w) || UI.shown(b).toLowerCase().includes(w) || b.say?.includes(w))) : [...(tab === 0 ? first : []), ...all.filter(b => tabOf(b) === tab)];
       heads.forEach((b, i) => b.setAttribute('aria-pressed', String(!words.length && i === tab)));
-      title.textContent = words.length ? 'Search' : tabs[tab].text;
+      title.textContent = words.length ? UI.t('blockpick.search') : tabs[tab].text;
       if (!words.length) opened(tab);
       UI.hideTip();
       const split = !words.length && parts(tab);
-      grid.replaceChildren(...(split ? split.flatMap(([text, is]) => { const some = shown.filter(is); return some.length ? [h('h3', {}, text), ...some.map(slot)] : []; }) : shown.length ? shown.map(slot) : [h('p', {}, 'Nothing with that name.')]));
+      grid.replaceChildren(...(split ? split.flatMap(([text, is]) => { const some = shown.filter(is); return some.length ? [h('h3', {}, text), ...some.map(slot)] : []; }) : shown.length ? shown.map(slot) : [h('p', {}, UI.t('blockpick.nothing_with_that_name'))]));
       const on = grid.querySelector('[aria-pressed=true]') || grid.querySelector('button');
       if (on) on.tabIndex = 0;
       grid.scrollTop = 0;
@@ -150,7 +150,7 @@
     }
     search.oninput = list;
     search.onkeydown = e => {
-      if (e.key === 'Enter') { e.preventDefault(); if (search.value.trim()) { const hit = B.find([...first, ...all].filter(b => !off(b)), search.value); if (hit) press(hit); else grid.querySelector('button:not([aria-disabled=true])')?.click(); } }
+      if (e.key === 'Enter') { e.preventDefault(); if (search.value.trim()) { const can = [...first, ...all].filter(b => !off(b)), hit = B.find(can, search.value) || B.find(can.map(b => ({ name: UI.shown(b), b })), search.value)?.b; if (hit) press(hit); else grid.querySelector('button:not([aria-disabled=true])')?.click(); } }
       if (e.key === 'ArrowDown') { e.preventDefault(); grid.querySelector('button[tabindex="0"]')?.focus(); }
     };
     // The arrow keys walk over the slots.
@@ -171,9 +171,9 @@
       const to = slots[Math.min(slots.length - 1, at + step)];
       slots[at].tabIndex = -1; to.tabIndex = 0; to.focus();
     };
-    d.append(h('div', { className: 'bp-tabs', role: 'group', 'aria-label': 'Groups' }, heads),
-      h('div', { className: 'bp-panel' }, h('div', { className: 'bp-top' }, search, title, h('button', { type: 'button', 'aria-label': 'Close', onclick: () => d.close() }, '×')), grid,
-        many || count ? h('div', { className: 'bp-foot' }, bar, count && h('label', {}, 'Amount', count), ok) : null));
+    d.append(h('div', { className: 'bp-tabs', role: 'group', 'aria-label': UI.t('blockpick.groups') }, heads),
+      h('div', { className: 'bp-panel' }, h('div', { className: 'bp-top' }, search, title, h('button', { type: 'button', 'aria-label': UI.t('gui.close'), onclick: () => d.close() }, '×')), grid,
+        many || count ? h('div', { className: 'bp-foot' }, bar, count && h('label', {}, UI.t('gui.amount'), count), ok) : null));
     if (many) showBar();
     // A press on the dark part around the window closes it.
     const outside = e => [...d.children].every(el => { const r = el.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; });
@@ -188,7 +188,7 @@
   UI.chooseBlock = async (title, now, many = null) => {
     const made = many?.gens ? [HOLOGRAM, starter()] : [];
     const current = now && (now.gen || now.holo ? now : now.id ? stock().by.get(keyOf(now)) : AIR), last = L.TABS.length - 1;
-    const { picked } = await UI.slotWindow({ label: title, tabs: groups(), icon: b => (b.off ? itemIcon(b.item) : UI.blockIcon(b)), parts: t => (t === last ? PARTS : null), slotClass: UI.slotClass, tabOf: b => b.tab ?? last, all: [...stock().list, ...made], first: [],
+    const { picked } = await UI.slotWindow({ label: title, tabs: groups(), icon: b => (b.off ? itemIcon(b.item) : UI.blockIcon(b)), parts: t => (t === last ? PARTS() : null), slotClass: UI.slotClass, tabOf: b => b.tab ?? last, all: [...stock().list, ...made], first: [],
       off: b => !!b.off || (!many && UI.loneBlock(b)),
       current, at: current?.gen || current?.holo ? last : current?.tab ?? lastTab, key: keyOf, opened: t => { lastTab = t; } }, many && { most: 16, ...many });
     return picked;
@@ -196,7 +196,7 @@
   const named = b => (b.holo ? HOLOGRAM : b.gen ? generator(b.gen) : b.id ? stock().by.get(keyOf(b)) || { id: b.id, data: b.data, name: B.name(b.id) } : AIR);
   // Chooses the blocks of a mix together. Those that stay keep their share of it, and one that takes the place of another gets its share.
   UI.chooseBlocks = async ({ blocks, set }, from = null) => {
-    const picks = blocks.map(named), got = await UI.chooseBlock('Blocks', from, { gens: true, picks, from: from && picks.find(p => keyOf(p) === keyOf(from)) });
+    const picks = blocks.map(named), got = await UI.chooseBlock(UI.t('gui.blocks'), from, { gens: true, picks, from: from && picks.find(p => keyOf(p) === keyOf(from)) });
     if (!got) return;
     const share = b => blocks.find(x => keyOf(named(x)) === keyOf(b.instead || b))?.pct;
     set(got.map(b => ({ id: b.id, data: b.data, pct: share(b), ...(b.gen && { gen: structuredClone(b.gen) }), ...(b.holo && { holo: true }), ...(b.kind != null && { kind: b.kind }) })));
@@ -206,13 +206,13 @@
   // mix, when given, is { blocks, set }: the window then chooses all of them together, and set gets the new list.
   UI.blockPick = (label, now, onPick, mix = null) => {
     const b = named(now);
-    const button = h('button', { type: 'button', className: 'b-pick', 'aria-label': `${label}: ${b.name}`, 'aria-haspopup': 'dialog', onclick: async () => {
+    const button = h('button', { type: 'button', className: 'b-pick', 'aria-label': `${label}: ${UI.shown(b)}`, 'aria-haspopup': 'dialog', onclick: async () => {
       if (mix) await UI.chooseBlocks(mix, b);
       const got = mix ? null : await UI.chooseBlock(label, b);
       if (got && got !== b) onPick({ id: got.id, data: got.data });
       // Picking makes the panel again, and the keyboard should stay on this block.
       (button.isConnected ? button : [...document.querySelectorAll('.b-pick')].find(x => x.getAttribute('aria-label').startsWith(label + ':')))?.focus({ preventScroll: true });
-    } }, UI.blockIcon(b), h('span', {}, b.name));
+    } }, UI.blockIcon(b), h('span', {}, UI.shown(b)));
     return button;
   };
 
@@ -220,15 +220,15 @@
   const L = PSE.itemList, V = PSE.variants, K = PSE.villagerkits, itemKey = x => x.id + ':' + x.damage + ':' + (x.brew || x.mob || x.spawns || x.kit?.id || ''), small = id => String(id).replace('minecraft:', '');
   let itemTab = 0;
   // The tabs of the game's menu, for blocks and for items.
-  const groups = () => L.TABS.map(([text, id]) => ({ text, icon: () => UI.icon(id, 0, { brew: 'water' }) }));
+  const groups = () => L.TABS.map(([text, id]) => ({ text: UI.nm(text), icon: () => UI.icon(id, 0, { brew: 'water' }) }));
   const itemIcon = x => (x.kit ? UI.icon(x.kit.icon.id, x.kit.icon.damage) : UI.icon(x.id, x.damage, x));
-  UI.itemName = (id, damage = 0, of = null) => L.find(id, V.of(id)?.max ? 0 : damage, of)?.name || UI.short(id);
+  UI.itemName = (id, damage = 0, of = null) => UI.nm(L.find(id, V.of(id)?.max ? 0 : damage, of)?.name || UI.short(id));
   // Resolves to { picked, amount }: picked is one { id, damage, name }, a list of them with many, or null.
   UI.chooseItem = (label, now, { many = null, amount = null, tab = null } = {}) => {
     // Head, chest, legs and feet open on a tab of their own, and have no use for a chest with a kit.
     const kits = tab == null ? K.picks().map(x => ({ ...x, tab: L.OTHER })) : [], all = [...kits, ...L.all()], current = now?.inside?.length && kits.find(x => x.id === now.id && x.name === now.name) || (now?.id ? L.find(now.id, V.of(now.id)?.max ? 0 : now.damage, now) : null);
     for (const x of all) x.say ||= small(x.id).replace(/_/g, ' ');
-    return UI.slotWindow({ label, tabs: groups(), icon: itemIcon, tip: (el, x) => UI.itemTip(el, () => UI.plainItem(x)), tabOf: x => x.tab, all, current, parts: t => (t === L.OTHER && kits.length ? [['Loadouts', x => x.kit], ['Other', x => !x.kit]] : null),
+    return UI.slotWindow({ label, tabs: groups(), icon: itemIcon, tip: (el, x) => UI.itemTip(el, () => UI.plainItem(x)), tabOf: x => x.tab, all, current, parts: t => (t === L.OTHER && kits.length ? [[UI.t('nav.loadouts'), x => x.kit], [UI.t('gui.other'), x => !x.kit]] : null),
       at: current?.tab ?? tab ?? itemTab, key: itemKey, opened: t => { if (tab == null) itemTab = t; } }, many, amount);
   };
   // An item with nothing special about it. Tools and armor come one to a slot.

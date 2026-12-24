@@ -28,17 +28,17 @@
     UI.render();
     return top;
   }
-  const leave = () => UI.confirm('Open another world?', lost ? 'Your changes to this one could not be kept. Export them first.' : 'The world that is open now stays in this browser.', 'Open it');
+  const leave = () => UI.confirm(UI.t('app.open_another_world'), lost ? UI.t('app.your_changes_to_this_one_could') : UI.t('app.the_world_that_is_open_now'), UI.t('app.open_it'));
   async function load(list) {
     const files = [...list];
     if (!files.length) return;
-    const failed = text => UI.screen('error', 'Could not open that file', { text, actions: [['OK']] });
-    if (files.length > 1 || !/\.zip$/i.test(files[0].name)) return failed('This site opens one .zip: the Decrypted-Saves zip the bot sends you.');
+    const failed = text => UI.screen('error', UI.t('app.could_not_open_that_file'), { text, actions: [['OK']] });
+    if (files.length > 1 || !/\.zip$/i.test(files[0].name)) return failed(UI.t('app.this_site_opens_one_zip_the'));
     // The world this tab had can still be on its way back, and it may have come back while the file was being picked.
     await back;
     if (S.session && !S.practice && !await leave()) return;
     try {
-      UI.screen('loading', 'Loading world');
+      UI.screen('loading', UI.t('app.loading_world'));
       await UI.screen.painted();
       const zip = new Uint8Array(await files[0].arrayBuffer());
       await keepNow();
@@ -48,8 +48,8 @@
       owner = { session: S.session, id: UI.keep.id() };
       if (backupOnOpen) UI.download(zip, files[0].name);
       UI.screen.close('loading');
-      UI.toast((world ? 'Save opened with your real map.' : 'Save opened. No map: that zip has no .1 files.') + (backupOnOpen ? ' A backup of your zip was downloaded.' : ''), 'ok');
-    } catch (e) { failed(e.message); }
+      UI.toast((world ? UI.t('app.save_opened_with_your_real_map') : UI.t('app.save_opened_no_map_that_zip')) + (backupOnOpen ? ' ' + UI.t('app.backup_downloaded') : ''), 'ok');
+    } catch (e) { failed(UI.said(e.message)); }
   }
   // The name the world has on the PS4, when the save says it.
   const title = () => { try { return S.worldName ?? PSE.sfo.name(S.sfo.find(f => f.slot === '0').bytes); } catch { return undefined; } };
@@ -57,7 +57,7 @@
   // The number the open session is kept under. While one world makes way for another the two do not belong together, and nothing is written.
   let owner = null;
   function noKeep() {
-    if (!lost) UI.toast('Your browser will not keep your work after a refresh. Export before you leave.', 'bad');
+    if (!lost) UI.toast(UI.t('app.your_browser_will_not_keep_your'), 'bad');
     lost = true; tried = performance.now();
   }
   // Tells one state of the work from another.
@@ -76,7 +76,7 @@
       await UI.keep.work(id, { session: await S.session.dump(), ...rest }, bases, title());
       if (id !== owner?.id) return;
       kept = now;
-      if (lost) { lost = false; UI.toast('Your work is kept again', 'ok'); }
+      if (lost) { lost = false; UI.toast(UI.t('app.your_work_is_kept_again'), 'ok'); }
     } catch { noKeep(); }
   }
   // After it went wrong it is tried again now and then: there may be room by then.
@@ -97,9 +97,9 @@
     // Nothing is thrown away when this fails: too little memory just now, say, is no reason to lose the work.
     const failed = again => {
       UI.render();
-      UI.screen('error', 'Your world could not be opened again', {
-        text: 'It is still kept in this browser with your changes.',
-        actions: [['Try again', () => { back = bring(again); }], ['Not now']],
+      UI.screen('error', UI.t('app.your_world_could_not_be_opened'), {
+        text: UI.t('app.it_is_still_kept_in_this'),
+        actions: [[UI.t('app.try_again'), () => { back = bring(again); }], [UI.t('app.not_now')]],
       });
     };
     // The storage itself failing, with no world known here, is only a browser that keeps nothing.
@@ -107,7 +107,7 @@
     if (!found) return;
     let { id, zip, work, bases, left } = found;
     if (zip) try {
-      UI.screen('loading', 'Loading world');
+      UI.screen('loading', UI.t('app.loading_world'));
       await UI.screen.painted();
       // An earlier version could still put work under another world's number.
       if (work && !await fits(zip, work)) { work = undefined; left = true; }
@@ -118,29 +118,29 @@
       kept = work ? state() : null; lost = false;
       UI.screen.close('loading');
     } catch { UI.screen.close('loading'); return failed(async () => found); }
-    if (left) UI.screen('error', zip ? 'Your world is back without your changes' : 'Some changes are gone', { text: 'An older version of this site did not keep them right.', actions: [['OK']] });
-    else UI.toast('Your world is back where you left it.', 'ok');
+    if (left) UI.screen('error', zip ? UI.t('app.your_world_is_back_without_your') : UI.t('app.some_changes_are_gone'), { text: UI.t('app.an_older_version_of_this_site'), actions: [['OK']] });
+    else UI.toast(UI.t('app.your_world_is_back_where_you'), 'ok');
   }
   // The other worlds this browser still has, on the Start page.
   function keptWorlds() {
-    const box = h('section', { className: 'kept', hidden: true, 'aria-label': 'Kept worlds' });
+    const box = h('section', { className: 'kept', hidden: true, 'aria-label': UI.t('app.kept_worlds') });
     const fill = async () => {
       await back;
       const list = await UI.keep.list(S.session ? UI.keep.id() : null).catch(() => []);
       box.hidden = !list.length;
-      box.replaceChildren(h('h2', {}, 'Kept worlds'), h('ul', {}, list.map(({ id, name = 'World', at }) => {
-        const when = new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+      box.replaceChildren(h('h2', {}, UI.t('app.kept_worlds')), h('ul', {}, list.map(({ id, name = UI.t('nav.world'), at }) => {
+        const when = new Date(at).toLocaleString(PSE.lang.now.code === 'en_us' ? [] : PSE.lang.locale, { dateStyle: 'medium', timeStyle: 'short' });
         return h('li', {}, h('b', {}, name), h('time', { dateTime: new Date(at).toISOString() }, when),
-          h('button', { type: 'button', 'aria-label': `Open ${name}, ${when}`, onclick: async () => {
+          h('button', { type: 'button', 'aria-label': UI.t('app.open', name, when), onclick: async () => {
             await keepNow();
             if (S.session && lost && !await leave()) return;
-            back = bring(async () => { const w = await UI.keep.take(id); if (!w) { UI.toast('That world is open in another tab.', 'bad'); fill(); } return w; });
-          } }, 'Open'),
-          h('button', { type: 'button', className: 'danger', 'aria-label': `Delete ${name}, ${when}`, onclick: async () => {
-            if (!await UI.confirm(`Delete ${name}?`, 'Its changes are deleted from this browser.', 'Delete')) return;
-            if (await UI.keep.remove(id).catch(() => false)) UI.toast(`Deleted ${name}`, 'ok'); else UI.toast('That world is open in another tab.', 'bad');
+            back = bring(async () => { const w = await UI.keep.take(id); if (!w) { UI.toast(UI.t('app.that_world_is_open_in_another'), 'bad'); fill(); } return w; });
+          } }, UI.t('app.open_2')),
+          h('button', { type: 'button', className: 'danger', 'aria-label': UI.t('app.delete', name, when), onclick: async () => {
+            if (!await UI.confirm(UI.t('gui.delete', name), UI.t('app.its_changes_are_deleted_from_this'), UI.t('gui.delete_2'))) return;
+            if (await UI.keep.remove(id).catch(() => false)) UI.toast(UI.t('gui.deleted', name), 'ok'); else UI.toast(UI.t('app.that_world_is_open_in_another'), 'bad');
             fill();
-          } }, 'Delete'));
+          } }, UI.t('gui.delete_2')));
       })));
     };
     fill();
@@ -154,13 +154,13 @@
       await back;
       if (S.session) return;
       try {
-        UI.screen('loading', 'Making a practice world');
+        UI.screen('loading', UI.t('app.making_a_practice_world'));
         await UI.screen.painted();
         await openZip(await PSE.practice.zip());
         S.practice = true; kept = owner = null; lost = false;
         UI.screen.close('loading');
         UI.tour.start();
-      } catch (e) { UI.screen('error', 'The tutorial could not start', { text: e.message, actions: [['OK']] }); }
+      } catch (e) { UI.screen('error', UI.t('app.the_tutorial_could_not_start'), { text: UI.said(e.message), actions: [['OK']] }); }
     },
     close(done) {
       UI.tour.stop();
@@ -177,7 +177,7 @@
   document.getElementById('close').onclick = async () => {
     if (S.practice) return UI.practice.close();
     const unsaved = S.session.changes().length || S.blocks?.world.edits() || S.worldName != null;
-    if (unsaved && !await UI.confirm('Close this world?', 'Your changes are deleted from this browser. Export first if you want to keep them.', 'Close it')) return;
+    if (unsaved && !await UI.confirm(UI.t('app.close_this_world'), UI.t('app.your_changes_are_deleted_from_this'), UI.t('app.close_it'))) return;
     lost = true;
     UI.drop3d();
     S.session = null; S.blocks = null; S.sfo = []; S.thumb = null; S.worldName = null; kept = owner = null;
@@ -190,37 +190,37 @@
     const code = t => h('code', {}, t);
     const part = (title, start, steps) => [h('h3', {}, title), h('ol', { start }, steps.map(s => h('li', {}, s)))];
     return h('details', { className: 'guide getfile' },
-      h('summary', {}, 'How to get your world file (about 10 minutes)'),
-      h('p', {}, 'You need your PS4, a USB stick (exFAT or FAT32), a PC and Discord.'),
-      part('1. Get the encrypted file off your PS4', 1, [
-        'Plug the USB stick into the PS4.',
-        'Open Settings > Application Saved Data Management > Saved Data in System Storage.',
-        'Choose Copy to USB Storage Device, then Minecraft.',
-        'Tick your world and press Copy.',
+      h('summary', {}, UI.t('app.how_to_get_your_world_file')),
+      h('p', {}, UI.t('app.you_need_your_ps4_a_usb')),
+      part(UI.t('app.1_get_the_encrypted_file_off'), 1, [
+        UI.t('app.plug_the_usb_stick_into_the'),
+        UI.t('app.open_settings_application_saved_data_management'),
+        UI.t('app.choose_copy_to_usb_storage_device'),
+        UI.t('app.tick_your_world_and_press_copy'),
       ]),
-      part('2. Find it on your PC', 5, [
-        'Plug the USB stick into your PC.',
-        ['Open ', code('PS4'), ' > ', code('SAVEDATA'), ' > the long number > the game code (starts with ', code('CUSA'), ').'],
-        ['Your world is the files with the same name ending in ', code('.0'), ', ', code('.0.bin'), ', ', code('.1'), ' and ', code('.1.bin'), '. These are the encrypted files.'],
-        'Copy them to a folder called Backup and never edit that folder.',
+      part(UI.t('app.2_find_it_on_your_pc'), 5, [
+        UI.t('app.plug_the_usb_stick_into_your'),
+        UI.parts('app.guide_open_folders', code('PS4'), code('SAVEDATA'), code('CUSA')),
+        UI.parts('app.guide_world_files', code('.0'), code('.0.bin'), code('.1'), code('.1.bin')),
+        UI.t('app.copy_them_to_a_folder_called'),
       ]),
-      part('3. Decrypt it', 9, [
-        ['Open the ', h('a', { href: 'https://discord.com/invite/htos', target: '_blank', rel: 'noopener noreferrer' }, 'HTOS Discord'), ' and start a thread with the bot.'],
-        ['Run ', code('/decrypt'), ' and send it the ', code('.0'), ' file and the ', code('.0.bin'), ' file.'],
-        ['Send it the ', code('.1'), ' and ', code('.1.bin'), ' files too. That is where your buildings are.'],
-        ['Download the zip it sends back, called ', code('Decrypted-Saves'), '. Do not unzip it.'],
-        'Press "Open my save" above and pick that zip.',
+      part(UI.t('app.3_decrypt_it'), 9, [
+        UI.parts('gui.guide_start_thread', h('a', { href: 'https://discord.com/invite/htos', target: '_blank', rel: 'noopener noreferrer' }, 'HTOS Discord')),
+        UI.parts('app.guide_run_decrypt', code('/decrypt'), code('.0'), code('.0.bin')),
+        UI.parts('app.guide_send_blocks', code('.1'), code('.1.bin')),
+        UI.parts('app.guide_download_zip', code('Decrypted-Saves')),
+        UI.t('app.press_open_my_save_above_and'),
       ]));
   }
   // What the site can do, one block per page with a picture of it, shown as the reader scrolls down.
-  const INSIDE = [
-    ['players', 'Players', 'mob/player', ['Fill inventories and ender chests', 'Enchant, rename and boost items', 'Set hearts, XP and effects', 'Turn on fly, creative and more', 'Teleport anyone']],
-    ['map', 'World map', 'compass', ['Move players and mobs', 'Add mobs and set villager trades', 'Edit and fill blocks', 'Place teleport blocks and holograms', 'Import and export builds', 'Turn an image into pixel art', 'Look around in 3D']],
-    ['generators', 'Item generators', 'diamond', ['Pick what drops', 'Set how often and how close', 'Give it to a player as an item']],
-    ['loot', 'Spawn loot', 'golden_apple', ['Items for players when they first join', 'Items for players who already joined']],
-    ['maps', 'Map pictures', 'filled_map', ['Put your picture on a map', 'Hand it to players']],
-    ['world', 'World settings', 'clock', ['Make the map bigger', 'Game mode and difficulty', 'Weather and time', 'Spawn point']],
-    ['convert', 'World converter', 'ender_pearl', ['PS4 and Java worlds', 'Works without a PS4 save']],
+  const INSIDE = () => [
+    ['players', UI.t('nav.players'), 'mob/player', [UI.t('app.fill_inventories_and_ender_chests'), UI.t('app.enchant_rename_and_boost_items'), UI.t('app.set_hearts_xp_and_effects'), UI.t('app.turn_on_fly_creative_and_more'), UI.t('app.teleport_anyone')]],
+    ['map', UI.t('nav.map'), 'compass', [UI.t('app.move_players_and_mobs'), UI.t('app.add_mobs_and_set_villager_trades'), UI.t('app.edit_and_fill_blocks'), UI.t('app.place_teleport_blocks_and_holograms'), UI.t('app.import_and_export_builds'), UI.t('app.turn_an_image_into_pixel_art'), UI.t('app.look_around_in_3d')]],
+    ['generators', UI.t('app.item_generators'), 'diamond', [UI.t('app.pick_what_drops'), UI.t('app.set_how_often_and_how_close'), UI.t('app.give_it_to_a_player_as')]],
+    ['loot', UI.t('nav.loot'), 'golden_apple', [UI.t('app.items_for_players_when_they_first'), UI.t('app.items_for_players_who_already_joined')]],
+    ['maps', UI.t('nav.maps'), 'filled_map', [UI.t('app.put_your_picture_on_a_map'), UI.t('app.hand_it_to_players')]],
+    ['world', UI.t('app.world_settings'), 'clock', [UI.t('app.make_the_map_bigger'), UI.t('app.game_mode_and_difficulty'), UI.t('gui.weather_and_time'), UI.t('gui.spawn_point')]],
+    ['convert', UI.t('app.world_converter'), 'ender_pearl', [UI.t('app.ps4_and_java_worlds'), UI.t('app.works_without_a_ps4_save')]],
   ];
   const SIZES = { players: [640, 500], map: [640, 456], generators: [575, 575], loot: [640, 510], maps: [640, 338], world: [624, 322], convert: [640, 196] };
   let watchers = [];
@@ -228,18 +228,18 @@
     watchers.forEach(w => w.disconnect()); watchers = [];
     const still = matchMedia('(prefers-reduced-motion:reduce)').matches, seeing = 'IntersectionObserver' in window;
     const two = n => String(n).padStart(2, '0');
-    const blocks = INSIDE.map(([shot, title, icon, can], i) => h('article', { className: 'feature', id: 'inside-' + shot },
-      h('span', { className: 'num', 'aria-hidden': 'true' }, `${two(i + 1)} / ${two(INSIDE.length)}`),
+    const blocks = INSIDE().map(([shot, title, icon, can], i) => h('article', { className: 'feature', id: 'inside-' + shot },
+      h('span', { className: 'num', 'aria-hidden': 'true' }, `${two(i + 1)} / ${two(INSIDE().length)}`),
       h('h3', {}, tabIcon(icon), title),
       h('ul', {}, can.map(t => h('li', {}, t))),
-      h('img', { src: `ui/shots/${shot}.webp`, alt: `The ${title} page`, loading: 'lazy', width: SIZES[shot][0], height: SIZES[shot][1] }),
-      shot === 'convert' ? h('a', { className: 'btn', href: '#convert' }, 'Convert a world') : null));
+      h('img', { src: `ui/shots/${shot}.webp`, alt: UI.t('app.the_page', title), loading: 'lazy', width: SIZES[shot][0], height: SIZES[shot][1] }),
+      shot === 'convert' ? h('a', { className: 'btn', href: '#convert' }, UI.t('gui.convert_a_world')) : null));
     // A bar that stays under the header and jumps to a block. The links are buttons: the address holds the page.
-    const jumps = INSIDE.map(([shot, title], i) => h('button', { type: 'button', onclick: () => {
+    const jumps = INSIDE().map(([shot, title], i) => h('button', { type: 'button', onclick: () => {
       blocks[i].classList.remove('wait');
       blocks[i].scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
     } }, title));
-    const bar = h('nav', { className: 'jump', 'aria-label': "What's inside" }, jumps);
+    const bar = h('nav', { className: 'jump', 'aria-label': UI.t('app.whats_inside') }, jumps);
     // Without the observer every block is simply there, and with motion turned off none of them slides in.
     if (seeing && !still) {
       const reveal = new IntersectionObserver(seen => seen.forEach(e => { if (e.isIntersecting) { e.target.classList.remove('wait'); reveal.unobserve(e.target); } }), { rootMargin: '0px 0px -12% 0px' });
@@ -260,8 +260,8 @@
       bar.style.top = top + 'px';
       blocks.forEach(b => { b.style.scrollMarginTop = top + bar.offsetHeight + 20 + 'px'; });
     });
-    return h('section', { className: 'inside-site', 'aria-label': 'What is inside' }, h('h2', {}, "What's inside"), bar, blocks,
-      h('button', { type: 'button', className: 'primary', onclick: open }, 'Open my save'));
+    return h('section', { className: 'inside-site', 'aria-label': UI.t('gui.what_is_inside') }, h('h2', {}, UI.t('app.whats_inside')), bar, blocks,
+      h('button', { type: 'button', className: 'primary', onclick: open }, UI.t('app.open_my_save')));
   }
   function openPage() {
     const input = h('input', { type: 'file', accept: '.zip,application/zip', hidden: true, onchange: () => { load(input.files); } });
@@ -270,23 +270,23 @@
     const shown = 'diamond_sword diamond_pickaxe golden_apple diamond_helmet bow filled_map chest tnt emerald'.split(' ');
     const box = h('div', { className: 'hero' },
       h('h1', {}, title),
-      h('p', {}, 'Edit your PS4 Minecraft world: items, players, mobs, villagers and map pictures.'),
+      h('p', {}, UI.t('app.edit_your_ps4_minecraft_world_items')),
       h('div', { className: 'hotbar', 'aria-hidden': 'true' }, shown.map(id => h('span', {}, UI.icon(id)))),
       h('div', { className: 'go' },
-        h('button', { type: 'button', className: 'primary', onclick: () => input.click() }, 'Open my save'),
-        h('button', { type: 'button', onclick: () => UI.practice.open() }, 'Tutorial'),
-        h('a', { className: 'btn', href: '#convert' }, 'Convert a world'),
-        h('a', { className: 'btn', href: '#java' }, 'Export from Java')),
+        h('button', { type: 'button', className: 'primary', onclick: () => input.click() }, UI.t('app.open_my_save')),
+        h('button', { type: 'button', onclick: () => UI.practice.open() }, UI.t('gui.tutorial')),
+        h('a', { className: 'btn', href: '#convert' }, UI.t('gui.convert_a_world')),
+        h('a', { className: 'btn', href: '#java' }, UI.t('gui.export_from_java'))),
       h('label', { className: 'check' },
         h('input', { type: 'checkbox', role: 'switch', checked: backupOnOpen, onchange: e => remember.set(backupOnOpen = e.target.checked) }),
-        'Download a backup when I open it'),
-      h('p', {}, 'Or drop your Decrypted-Saves .zip here. It stays on your device.'),
-      h('ol', { className: 'how' }, ['Decrypt with the HTOS bot', 'Edit it here', 'Export to your PS4'].map(t => h('li', {}, t))),
+        UI.t('app.download_a_backup_when_i_open')),
+      h('p', {}, UI.t('app.or_drop_your_decrypted_saves_zip')),
+      h('ol', { className: 'how' }, [UI.t('app.decrypt_with_the_htos_bot'), UI.t('app.edit_it_here'), UI.t('app.export_to_your_ps4')].map(t => h('li', {}, t))),
       keptWorlds(),
       getFileGuide(),
       input);
     // Google asks for these two pages wherever a site signs in to Drive.
-    const legal = h('div', { className: 'row legal' }, [['privacy.html', 'Privacy policy'], ['terms.html', 'Terms of use']].map(([href, text]) => h('a', { className: 'btn', href, target: '_blank', rel: 'noopener' }, text)));
+    const legal = h('div', { className: 'row legal' }, [['privacy.html', UI.t('app.privacy_policy')], ['terms.html', UI.t('app.terms_of_use')]].map(([href, text]) => h('a', { className: 'btn', href, target: '_blank', rel: 'noopener' }, text)));
     box.ondragover = e => { e.preventDefault(); box.classList.add('over'); };
     box.ondragleave = () => box.classList.remove('over');
     box.ondrop = e => { e.preventDefault(); box.classList.remove('over'); load(e.dataTransfer.files); };
@@ -344,9 +344,9 @@
     }
     if (!open) return view.replaceChildren(openPage());
     nav.replaceChildren(...Object.entries(UI.pages).filter(([, p]) => p[0]).map(([k, p]) =>
-      h('a', { href: '#' + k, ...(k === key ? { 'aria-current': 'page' } : {}) }, tabIcon(tabs[k]), p[0])));
+      h('a', { href: '#' + k, ...(k === key ? { 'aria-current': 'page' } : {}) }, tabIcon(tabs[k]), UI.t(p[0]))));
     const n = S.session.changes().length + (S.blocks?.world.edits() || 0);
-    undo.disabled = !n; redo.disabled = !(S.session.redos() + (S.blocks?.world.redos() || 0)); exp.textContent = n ? `Export (${n})` : 'Export';
+    undo.disabled = !n; redo.disabled = !(S.session.redos() + (S.blocks?.world.redos() || 0)); exp.textContent = n ? UI.t('app.export_n', n) : UI.t('gui.export');
     const y = window.scrollY, listY = view.querySelector('.list')?.scrollTop || 0;
     // Edits save as you go, which redraws the page: whoever was tabbing through the fields stays where they were.
     const fields = () => [...view.querySelectorAll('input,select,textarea')], at = fields().indexOf(document.activeElement), from = view.dataset.page;
@@ -376,14 +376,14 @@
     e.preventDefault();
     const files = e.dataTransfer.files;
     // On the converter a world is not a save to open: it belongs on the converter itself.
-    if ((!S.session || S.practice) && location.hash === '#convert') return UI.toast('Drop the world on the converter box.', 'bad');
-    if (location.hash === '#java') return UI.toast('Drop the world on the Export from Java box.', 'bad');
+    if ((!S.session || S.practice) && location.hash === '#convert') return UI.toast(UI.t('app.drop_the_world_on_the_converter'), 'bad');
+    if (location.hash === '#java') return UI.toast(UI.t('app.drop_the_world_on_the_export'), 'bad');
     if (!S.session || S.practice && /\.zip$/i.test(files[0]?.name || '') && !document.querySelector('dialog[open]')) return load(files);
     if (document.querySelector('dialog[open]') || !files.length) return;
-    if (files.length > 1) return UI.toast('Drop one file at a time.', 'bad');
+    if (files.length > 1) return UI.toast(UI.t('app.drop_one_file_at_a_time'), 'bad');
     const f = files[0], ok = [...view.querySelectorAll('input[type=file]')].filter(i => PSE.drop.fits(i.accept, f.name, f.type));
     const card = e.target.closest?.('.card'), input = ok.find(i => card?.contains(i)) || (ok.length === 1 ? ok[0] : null);
-    if (!input) return UI.toast(ok.length ? 'Drop the picture right on the map you want it on.' : 'This page does not take that file. Pictures go on Map pictures, or on World map > Image to pixel art. Buildings go on World map > Import a build.', 'bad');
+    if (!input) return UI.toast(ok.length ? UI.t('app.drop_the_picture_right_on_the') : UI.t('app.this_page_does_not_take_that'), 'bad');
     const box = new DataTransfer();
     box.items.add(f);
     input.files = box.files;
@@ -392,15 +392,15 @@
   undo.onclick = () => {
     const w = S.blocks?.world;
     // Whichever was changed last, the blocks or the rest of the save.
-    if (w?.lastEdit() && w.lastEdit() >= S.session.lastEdit()) { w.undo(); S.blocks.pictures = {}; UI.toast('Undid the last block change', 'ok'); }
-    else { const l = S.session.undo(); UI.showBlocks(PSE.layers.undone(S.blocks, l)); if (l) UI.toast('Undid: ' + l, 'ok'); }
+    if (w?.lastEdit() && w.lastEdit() >= S.session.lastEdit()) { w.undo(); S.blocks.pictures = {}; UI.toast(UI.t('gui.undid_the_last_block_change'), 'ok'); }
+    else { const l = S.session.undo(); UI.showBlocks(PSE.layers.undone(S.blocks, l)); if (l) UI.toast(UI.t('gui.undid', UI.step(l)), 'ok'); }
     UI.render();
   };
   redo.onclick = () => {
     const w = S.blocks?.world;
     // Whichever was undone last comes back first.
-    if (w?.redos() && w.lastUndo() >= S.session.lastUndo()) { w.redo(); S.blocks.pictures = {}; UI.toast('Redid the last block change', 'ok'); }
-    else { const l = S.session.redo(); UI.showBlocks(PSE.layers.redone(S.blocks, l)); if (l) UI.toast('Redid: ' + l, 'ok'); }
+    if (w?.redos() && w.lastUndo() >= S.session.lastUndo()) { w.redo(); S.blocks.pictures = {}; UI.toast(UI.t('gui.redid_the_last_block_change'), 'ok'); }
+    else { const l = S.session.redo(); UI.showBlocks(PSE.layers.redone(S.blocks, l)); if (l) UI.toast(UI.t('gui.redid', UI.step(l)), 'ok'); }
     UI.render();
   };
   addEventListener('hashchange', () => { UI.render(); window.scrollTo(0, 0); });

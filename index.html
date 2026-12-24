@@ -4,22 +4,24 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; script-src 'self' 'unsafe-inline' blob: data: https://accounts.google.com/gsi/client; connect-src https://www.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style">
-<title>Legacy Forge · PS4 Minecraft save editor</title>
+<title data-t="page.title">Legacy Forge · PS4 Minecraft save editor</title>
 <link rel="stylesheet" href="ui/app.css">
+<script src="src/lang.js"></script>
 </head>
 <body>
 <header class="top">
   <a class="brand" href="#start" aria-label="Legacy Forge"></a>
-  <nav id="nav" hidden aria-label="Sections"></nav>
-  <a class="btn discord" href="https://discord.com/invite/htos" target="_blank" rel="noopener noreferrer" title="HTOS server: the bot that decrypts and encrypts your save">HTOS Discord</a>
+  <nav id="nav" hidden aria-label="Sections" data-t-label="page.sections"></nav>
+  <a class="btn discord" href="https://discord.com/invite/htos" target="_blank" rel="noopener noreferrer" title="HTOS server: the bot that decrypts and encrypts your save" data-t-title="page.discord">HTOS Discord</a>
+  <button class="language" id="language" type="button" aria-label="Language" title="Language" data-t-label="page.language" data-t-title="page.language"></button>
   <div class="actions" id="actions" hidden>
-    <button id="undo" type="button">Undo</button>
-    <button id="redo" type="button">Redo</button>
-    <button id="close" type="button" class="danger" title="Close this world and open another one">Close</button>
-    <a class="btn primary" href="#export" id="exportLink">Export</a>
+    <button id="undo" type="button" data-t="gui.undo">Undo</button>
+    <button id="redo" type="button" data-t="gui.redo">Redo</button>
+    <button id="close" type="button" class="danger" title="Close this world and open another one" data-t="page.close" data-t-title="page.close_title">Close</button>
+    <a class="btn primary" href="#export" id="exportLink" data-t="gui.export">Export</a>
   </div>
 </header>
-<main id="view" tabindex="-1"><h1 class="boot" role="status">Loading…</h1></main>
+<main id="view" tabindex="-1"><h1 class="boot" role="status" data-t="page.loading">Loading…</h1></main>
 <footer><span class="by">Built by <b>EQQX2</b>. Support on Discord: <a href="https://discord.com/users/521808468202618883" target="_blank" rel="noopener noreferrer"><b>eqqx2</b></a></span>Fan-made tool. Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft. Minecraft textures belong to Mojang AB.</footer>
 <div class="desktop-only"><h1>Open this on a computer</h1><p>Legacy Forge needs a PC or Mac: you edit save files from a USB stick, and the map needs a mouse.</p></div>
 <div id="toast" role="status" aria-live="polite" aria-atomic="false" popover="manual"></div>

@@ -25,12 +25,12 @@
   function page() {
     if (G.session !== S.session) Object.assign(G, { s: GN.DEFAULTS(), session: S.session });
     const files = playerFiles();
-    if (!files.length) return h('div', {}, h('h1', {}, 'Generators'), h('div', { className: 'note' }, h('p', {}, 'There are no players in this save to give a generator to.')));
+    if (!files.length) return h('div', {}, h('h1', {}, UI.t('nav.generators')), h('div', { className: 'note' }, h('p', {}, UI.t('generators.there_are_no_players_in_this'))));
     const s = G.s;
 
     // ---- the view
     const SIZE = 460;
-    const far = h('canvas', { width: SIZE, height: SIZE, role: 'img', 'aria-label': 'Top view: the circle is how close a player must be' });
+    const far = h('canvas', { width: SIZE, height: SIZE, role: 'img', 'aria-label': UI.t('generators.top_view_the_circle_is_how') });
     const fg = far.getContext('2d');
     const T0 = performance.now();
     const rate = () => s.perSecond;
@@ -64,7 +64,7 @@
       fg.fillStyle = '#fff'; fg.beginPath(); fg.arc(hx, hy, 17, 0, Math.PI * 2); fg.fill(); fg.strokeStyle = '#000'; fg.lineWidth = 2; fg.stroke();
       stamp(fg, pic('mob/player', 0, () => draw(performance.now())), hx, hy, 24);
       fg.font = '16px "Legacy Pixel", sans-serif'; fg.textBaseline = 'middle'; fg.fillStyle = '#000';
-      const label = `${s.range} blocks`, lw = fg.measureText(label).width;
+      const label = UI.tn('gui.blocks', s.range), lw = fg.measureText(label).width;
       const lx = Math.min(SIZE - lw - 14, Math.max(6, hx - lw / 2)), ly = hy > 40 ? hy + 30 : hy + 40;
       fg.fillStyle = '#100010'; fg.fillRect(lx - 4, ly - 12, lw + 8, 24); fg.fillStyle = '#fff'; fg.fillText(label, lx, ly);
       if (t != null) for (const p of pops(t, .7)) popItems(fg, p, dx, dz, box);
@@ -77,17 +77,17 @@
     // ---- the settings
     // The page speaks in seconds between drops. The game counts 20 ticks to a second, so these are whole ticks.
     const secs = perSecond => GN.ticks(perSecond) / 20, lo = 1 / LIM.perSecond[1], hi = 1 / LIM.perSecond[0];
-    const speed = h('input', { type: 'number', min: lo, max: hi, step: 0.05, value: secs(s.perSecond), 'aria-label': 'Seconds per drop' });
-    const speedBar = h('input', { type: 'range', min: lo, max: hi, step: 0.05, value: secs(s.perSecond), 'aria-label': 'Seconds per drop slider' });
-    const range = h('input', { type: 'number', min: LIM.range[0], max: LIM.range[1], step: 1, value: s.range, 'aria-label': 'Works within, in blocks' });
-    const rangeBar = h('input', { type: 'range', min: LIM.range[0], max: LIM.range[1], step: 1, value: s.range, 'aria-label': 'Distance slider' });
+    const speed = h('input', { type: 'number', min: lo, max: hi, step: 0.05, value: secs(s.perSecond), 'aria-label': UI.t('gui.seconds_per_drop') });
+    const speedBar = h('input', { type: 'range', min: lo, max: hi, step: 0.05, value: secs(s.perSecond), 'aria-label': UI.t('generators.seconds_per_drop_slider') });
+    const range = h('input', { type: 'number', min: LIM.range[0], max: LIM.range[1], step: 1, value: s.range, 'aria-label': UI.t('generators.works_within_in_blocks') });
+    const rangeBar = h('input', { type: 'range', min: LIM.range[0], max: LIM.range[1], step: 1, value: s.range, 'aria-label': UI.t('generators.distance_slider') });
     const drop = [0, 1, 2].map(k => h('input', { type: 'number', step: 1, value: s.drop[k], min: k === 1 ? -LIM.below : -LIM.side, max: k === 1 ? LIM.above : LIM.side }));
-    const dropBar = h('input', { type: 'range', min: -LIM.below, max: LIM.above, step: 1, value: s.drop[1], 'aria-label': 'Height slider' });
+    const dropBar = h('input', { type: 'range', min: -LIM.below, max: LIM.above, step: 1, value: s.drop[1], 'aria-label': UI.t('generators.height_slider') });
     const summary = h('p', { className: 'gn-sum' });
     const sum = () => {
       const total = s.items.reduce((n, i) => n + i.count, 0), per = s.perSecond * total, f = n => (Math.round(n * 10) / 10).toString();
-      const what = s.items.length > 1 ? `${total} items (${s.items.length} kinds)` : `${total} × ${UI.short(s.items[0].id)}`;
-      summary.textContent = `${what} each drop, ${f(per)} per second, ${f(per * 60)} per minute`;
+      const what = s.items.length > 1 ? UI.t('generators.items_kinds', total, s.items.length) : `${total} × ${UI.itemName(s.items[0].id, s.items[0].damage)}`;
+      summary.textContent = UI.t('generators.summary', what, f(per), f(per * 60));
     };
     const apply = (patch, from) => {
       Object.assign(s, GN.clean({ ...s, ...patch }));
@@ -123,7 +123,7 @@
     far.onpointerup = far.onpointercancel = () => { grab = false; };
     // ---- give it to a player as a spawner item
     if (!files.includes(G.who) && G.who !== '*') G.who = files[0] || '';
-    const who = UI.select([...files.map(f => ({ id: f, name: label(f) })), ...(files.length > 1 ? [{ id: '*', name: `All ${files.length} players` }] : [])], G.who);
+    const who = UI.select([...files.map(f => ({ id: f, name: label(f) })), ...(files.length > 1 ? [{ id: '*', name: UI.tn('generators.all_players', files.length) }] : [])], G.who);
     who.onchange = () => { G.who = who.value; };
     const give = () => {
       const targets = G.who === '*' ? files : files.filter(f => f === G.who), full = [], at = {};
@@ -132,28 +132,28 @@
         if (slot == null) full.push(f); else at[f] = slot;
       }
       const ok = targets.filter(f => f in at);
-      if (!ok.length) return UI.toast(targets.length > 1 ? 'Everyone\'s inventory is full' : `${label(targets[0])}'s inventory is full`, 'bad');
-      edit(ok.length > 1 ? `Generator given to ${ok.length} players` : `Generator given to ${label(ok[0])}`, a => ok.forEach(f => {
+      if (!ok.length) return UI.toast(targets.length > 1 ? UI.t('generators.everyones_inventory_is_full') : UI.t('generators.s_inventory_is_full', label(targets[0])), 'bad');
+      edit(ok.length > 1 ? UI.tn('generators.given_to_n', ok.length) : UI.t('generators.generator_given_to', label(ok[0])), a => ok.forEach(f => {
         const b = a.get(f), tag = GN.held(s, at[f]), it = { ...P.itemFromTag(structuredClone(tag)), raw: structuredClone(tag) };
         a.set(f, P.setItems(b, 'Inventory', [...P.read(b).items, it]));
       }));
-      if (full.length) UI.toast(`${full.map(label).join(', ')}: inventory full, so no generator`, 'bad');
+      if (full.length) UI.toast(UI.t('generators.inventory_full', UI.list(full.map(label))), 'bad');
     };
     sum(); redraw();
     const item = UI.inventory(s.items, list => { G.s = GN.clean({ ...s, items: list }); UI.render(); }, { slots: GN.LIMITS.kinds });
     return h('div', {},
-      h('h1', {}, 'Generators'),
+      h('h1', {}, UI.t('nav.generators')),
       h('datalist', { id: 'items' }, PSE.catalog.items.map(v => h('option', { value: v }))),
       h('div', { className: 'gn' },
         h('div', { className: 'card gn-set' },
-          h('h2', {}, 'Gives'), item, summary,
-          h('h2', {}, 'Seconds per drop'), h('div', { className: 'slide' }, speedBar, speed),
-          h('h2', {}, 'Works within (blocks)'), h('div', { className: 'slide' }, rangeBar, range),
-          h('h2', {}, 'Drops at'), h('div', { className: 'wm-xyz' }, UI.field('X', drop[0]), UI.field('Y', drop[1]), UI.field('Z', drop[2])), h('div', { className: 'slide' }, dropBar),
-          h('h2', {}, 'Give to a player'), h('div', { className: 'row' }, UI.field('Player', who), h('button', { type: 'button', className: 'primary', onclick: give }, 'Give generator'))),
+          h('h2', {}, UI.t('generators.gives')), item, summary,
+          h('h2', {}, UI.t('gui.seconds_per_drop')), h('div', { className: 'slide' }, speedBar, speed),
+          h('h2', {}, UI.t('gui.works_within_blocks')), h('div', { className: 'slide' }, rangeBar, range),
+          h('h2', {}, UI.t('gui.drops_at')), h('div', { className: 'wm-xyz' }, UI.field('X', drop[0]), UI.field('Y', drop[1]), UI.field('Z', drop[2])), h('div', { className: 'slide' }, dropBar),
+          h('h2', {}, UI.t('generators.give_to_a_player')), h('div', { className: 'row' }, UI.field(UI.t('generators.player'), who), h('button', { type: 'button', className: 'primary', onclick: give }, UI.t('gui.give_generator')))),
         h('div', { className: 'gn-views' },
           h('div', { className: 'card' }, far))));
   }
   const { players, map, ...rest } = UI.pages;
-  UI.pages = { players, map, generators: ['Generators', page], ...rest };
+  UI.pages = { players, map, generators: ['nav.generators', page], ...rest };
 })();

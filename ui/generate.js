@@ -6,7 +6,7 @@
   // One square per chunk of a world "width" chunks across.
   function chunkMap(world, width) {
     const k = Math.max(2, Math.floor(640 / width)), lo = -Math.floor(width / 2);
-    const cv = h('canvas', { className: 'gen-map', width: width * k, height: width * k, role: 'img', 'aria-label': 'Which chunks the world has, seen from above' });
+    const cv = h('canvas', { className: 'gen-map', width: width * k, height: width * k, role: 'img', 'aria-label': UI.t('generate.which_chunks_the_world_has_seen') });
     const g = cv.getContext('2d');
     const paint = (x, z, color) => { g.fillStyle = color; g.fillRect((x - lo) * k, (z - lo) * k, k > 4 ? k - 1 : k, k > 4 ? k - 1 : k); };
     const centre = () => {
@@ -21,7 +21,7 @@
     centre();
     return { el: cv, paint, centre };
   }
-  const legend = () => h('ul', { className: 'gen-key' }, [['there', 'Existing'], ['made', 'Generated'], ['missing', 'Missing']].map(([key, name]) =>
+  const legend = () => h('ul', { className: 'gen-key' }, [['there', UI.t('generate.existing')], ['made', UI.t('generate.generated')], ['missing', UI.t('generate.missing')]].map(([key, name]) =>
     h('li', {}, h('i', { style: `background:${COLORS[key]}` }), name)));
 
   // How many chunks across the world is, when new chunks may be made in it: a Superflat world whose ground is known. Otherwise 0.
@@ -36,6 +36,6 @@
   UI.chunkCard = L => {
     const world = S.blocks?.world;
     if (!world?.count(0) || !L.XZSize) return null;
-    return h('div', { className: 'card gen-card' }, h('h2', {}, 'Chunks'), chunkMap(world, L.XZSize).el, legend());
+    return h('div', { className: 'card gen-card' }, h('h2', {}, UI.t('generate.chunks')), chunkMap(world, L.XZSize).el, legend());
   };
 })();

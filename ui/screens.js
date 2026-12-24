@@ -45,12 +45,12 @@
   UI.screen = Object.assign(show, { close, painted, kind: () => kind });
 
   const broke = e => {
-    const text = real(e, location.origin);
-    if (text) show('error', 'Something went wrong', { text, actions: [['Reload', () => location.reload()], ['Keep going']] });
+    const text = UI.said(real(e, location.origin) || '');
+    if (text) show('error', UI.t('screens.something_went_wrong'), { text, actions: [[UI.t('screens.reload'), () => location.reload()], [UI.t('screens.keep_going')]] });
   };
   addEventListener('error', broke);
   addEventListener('unhandledrejection', broke);
   // Editing happens on this computer, so losing the internet stops nothing.
-  addEventListener('offline', () => { if (kind !== 'loading') show('offline', 'Connection lost', { actions: [['Keep editing']] }); });
-  addEventListener('online', () => { if (kind === 'offline') { close(); UI.toast('Back online', 'ok'); } });
+  addEventListener('offline', () => { if (kind !== 'loading') show('offline', UI.t('screens.connection_lost'), { actions: [[UI.t('screens.keep_editing')]] }); });
+  addEventListener('online', () => { if (kind === 'offline') { close(); UI.toast(UI.t('screens.back_online'), 'ok'); } });
 })();

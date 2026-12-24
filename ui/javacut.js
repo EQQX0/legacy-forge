@@ -1,9 +1,9 @@
 // Export from Java: opens a Java world, shows a part of it, and saves what is in a box as a .schematic.
 (() => {
   const PSE = globalThis.PSE, UI = PSE.ui, { h } = UI, S = UI.state, J = PSE.javacut, H = PSE.handles;
-  const DIMS = [{ id: 0, name: 'Overworld' }, { id: -1, name: 'Nether' }, { id: 1, name: 'The End' }];
-  const SIZES = [256, 512, 1024].map(n => ({ id: n, name: `${n} blocks` }));
-  const num = v => v.toLocaleString('en-US');
+  const DIMS = [[0, 'overworld'], [-1, 'nether'], [1, 'end']].map(([id, key]) => ({ id, get name() { return UI.t('gui.' + key); } }));
+  const SIZES = () => [256, 512, 1024].map(n => ({ id: n, name: UI.t('javacut.area_blocks', n) }));
+  const num = UI.num;
   // The world that is open and the part of it on show. shown is { world, pictures, offset, low, high }: a place in the world is the place in it plus offset.
   // box is [lowest, highest] and ends the two blocks that were clicked, all in the world's own coordinates. view is the middle of the map, as shown.
   const P = { world: null, dim: 0, size: 512, base: 0, at: [0, 0], shown: null, view: null, box: null, ends: null, in3d: false, look: null, name: 'my-building' };
@@ -14,17 +14,17 @@
   async function during(title, failed, work) {
     if (busy) return null;
     let stop = false;
-    const show = text => UI.screen('loading', title, { text, actions: [['Cancel', () => { stop = true; }]] });
+    const show = text => UI.screen('loading', title, { text, actions: [[UI.t('gui.cancel'), () => { stop = true; }]] });
     busy = true;
     try {
       show();
       await UI.screen.painted();
-      const made = await work({ cancelled: () => stop, onProgress: (n, total) => { if (!stop) show(`${n} / ${total} files`); } });
+      const made = await work({ cancelled: () => stop, onProgress: (n, total) => { if (!stop) show(UI.tn('gui.n_files', total, n)); } });
       if (stop) return null;
       UI.screen.close('loading');
       return made;
     } catch (e) {
-      if (e.cancelled) UI.screen.close(); else UI.screen('error', failed, { text: e.message, actions: [['OK']] });
+      if (e.cancelled) UI.screen.close(); else UI.screen('error', failed, { text: UI.said(e.message), actions: [['OK']] });
       return null;
     } finally { busy = false; }
   }
@@ -53,7 +53,7 @@
     UI.render();
   }
   async function open(source) {
-    const got = await during('Opening the world', 'That world could not be opened', async run => {
+    const got = await during(UI.t('javacut.opening_the_world'), UI.t('javacut.that_world_could_not_be_opened'), async run => {
       const src = await source();
       if (src.files.some(f => /(^|\/)(db\/[^/]+|GAMEDATA)$/i.test(f.path))) throw new Error('Only Java worlds work here.');
       const world = await PSE.javaworld.open(src), dim = DIMS.find(d => world.list(d.id).length).id;
@@ -64,30 +64,29 @@
     put(got.world, got.dim, 0, got.a, true);
   }
   async function go({ dim = P.dim, spots = [P.at], base = P.base, look = true }) {
-    const a = await during('Loading the land', 'That could not be shown', run => around(P.world, dim, spots, base, run));
+    const a = await during(UI.t('javacut.loading_the_land'), UI.t('javacut.that_could_not_be_shown'), run => around(P.world, dim, spots, base, run));
     // Whatever was picked goes back to what is still on show.
     if (a) put(P.world, dim, base, a, look); else UI.render();
   }
 
   const cutting = run => J.cut(P.world, { dim: P.dim, a: P.box[0], b: P.box[1], ...run });
   const fileName = () => P.name.trim().replace(/[\\/:*?"<>|]+/g, '-') || 'my-building';
-  const list = names => `${names.slice(0, 8).join(', ')}${names.length > 8 ? `, and ${names.length - 8} more` : ''}`;
   async function save() {
-    const made = await during('Exporting the building', 'The building could not be exported', async run => { const c = await cutting(run); return { c, bytes: c.count ? await PSE.schematic.write(c) : null }; });
+    const made = await during(UI.t('javacut.exporting_the_building'), UI.t('javacut.the_building_could_not_be_exported'), async run => { const c = await cutting(run); return { c, bytes: c.count ? await PSE.schematic.write(c) : null }; });
     if (!made) return;
     const { c, bytes } = made, name = fileName() + '.schematic';
-    if (!c.count) return UI.toast('There are no blocks in that box.', 'bad');
+    if (!c.count) return UI.toast(UI.t('javacut.there_are_no_blocks_in_that'), 'bad');
     UI.download(bytes, name);
-    UI.screen('success', 'Building exported', { actions: [['OK']], text: `${name}. ${num(c.count)} block${c.count === 1 ? '' : 's'}.${c.unknown.length ? ` These blocks are not on the PS4, so they became stone: ${list(c.unknown)}.` : ''}` });
+    UI.screen('success', UI.t('javacut.building_exported'), { actions: [['OK']], text: `${name}. ${UI.tn('javacut.count', c.count)}${c.unknown.length ? ' ' + UI.t('buildings.became_stone', UI.list(c.unknown.map(UI.thing), 8)) : ''}` });
   }
   async function bring() {
     const size = P.box[1].map((n, i) => n - P.box[0][i] + 1), all = size[0] * size[1] * size[2];
-    if (all > PSE.schematic.MAX) return UI.toast(`That box is ${num(all)} blocks. The most for a PS4 world is ${num(PSE.schematic.MAX)}.`, 'bad');
-    if (size[1] > 256) return UI.toast(`That box is ${size[1]} high. The most for a PS4 world is 256.`, 'bad');
-    const c = await during('Adding the building', 'The building could not be added', cutting);
+    if (all > PSE.schematic.MAX) return UI.toast(UI.t('javacut.that_box_is_blocks_the_most', num(all), num(PSE.schematic.MAX)), 'bad');
+    if (size[1] > 256) return UI.toast(UI.t('javacut.that_box_is_high_the_most', size[1]), 'bad');
+    const c = await during(UI.t('javacut.adding_the_building'), UI.t('javacut.the_building_could_not_be_added'), cutting);
     if (!c) return;
     const { count, unknown, ...s } = c;
-    if (!count) return UI.toast('There are no blocks in that box.', 'bad');
+    if (!count) return UI.toast(UI.t('javacut.there_are_no_blocks_in_that'), 'bad');
     if (!UI.addBuild({ ...s, converted: { from: null, unknown } }, fileName())) return;
     UI.mapTool('import'); location.hash = '#map';
   }
@@ -97,7 +96,7 @@
   function explorer() {
     const { shown, dim, base } = P, v = P.view, world = shown.world, pic = UI.mapPicture(dim, shown), wm = h('div', { className: 'wm' });
     const panel = h('div', { className: 'card wm-panel b-panel' });
-    const stage = h('canvas', { className: 'b-map', width: 640, height: 460, role: 'application', 'aria-label': 'World seen from above' });
+    const stage = h('canvas', { className: 'b-map', width: 640, height: 460, role: 'application', 'aria-label': UI.t('gui.world_seen_from_above') });
     // The box as it is on show, which has 256 blocks of height. A box above or below that is not there.
     const corners = () => {
       if (!P.box) return null;
@@ -143,7 +142,7 @@
         const t = pic.top(x, z);
         if (t >= 0) { lo = Math.min(lo, t); hi = Math.max(hi, t); }
       }
-      if (hi < 0) return UI.toast('There is no land there.', 'bad');
+      if (hi < 0) return UI.toast(UI.t('javacut.there_is_no_land_there'), 'bad');
       P.box = [real([x0, H.start(world, dim, [x0, z0, x1, z1], lo, hi), z0]), real([x1, hi, z1])]; P.ends = null;
     };
     const aimed = e => {
@@ -201,8 +200,8 @@
       box: marks, area: corners, gates: () => [], pick: choose, hit: choose, sides: true,
       drag: (lo, hi, end) => { setBox(lo, hi); Object.assign(marks, { from: lo, to: hi }); if (end) refresh(); },
       undo() {}, redo() {}, turn() {}, reset: () => { P.box = P.ends = null; refresh(); }, go: () => panel.querySelector('.b-go')?.click(),
-      bar: () => [h('p', { className: 'w3-now' }, 'Export from Java')], modes: '', panel,
-      keys: 'R: first corner   F: second corner   X: remove corners   Enter: export\nHold left click on a handle: size or move   Arrows, Page Up, Page Down: move',
+      bar: () => [h('p', { className: 'w3-now' }, UI.t('gui.export_from_java'))], modes: '', panel,
+      keys: UI.t('buildings.keys_box_export') + '\n' + UI.t('javacut.hold_left_click_on_a_handle'),
       left: () => { if (panel.parentNode !== wm) wm.append(panel); },
     };
     const spot = () => {
@@ -232,17 +231,17 @@
       return UI.field(t, el);
     });
     function controls() {
-      const out = [h('h2', {}, 'Export a build')];
-      if (!P.box) return [...out, h('p', {}, P.in3d ? 'Left click one corner, right click the other.' : 'Drag a box around the building.')];
+      const out = [h('h2', {}, UI.t('gui.export_a_build'))];
+      if (!P.box) return [...out, h('p', {}, P.in3d ? UI.t('javacut.left_click_one_corner_right_click') : UI.t('javacut.drag_a_box_around_the_building'))];
       const [w, tall, l] = P.box[1].map((n, i) => n - P.box[0][i] + 1), big = w * tall * l > PSE.schematic.MAX;
       const name = h('input', { value: P.name });
       name.oninput = () => { P.name = name.value; };
-      return [...out, h('div', { className: 'b-group b-corners' }, h('h3', {}, 'From'), h('div', { className: 'wm-xyz' }, xyz(0)), h('h3', {}, 'To'), h('div', { className: 'wm-xyz' }, xyz(1))),
-        h('p', { className: 'j-size' }, `Size: ${num(w)} x ${num(tall)} x ${num(l)}`),
-        big ? h('p', { className: 'note' }, `That box is ${num(w * tall * l)} blocks. The most is ${num(PSE.schematic.MAX)}.`) : null,
-        UI.field('File name', name),
-        h('button', { type: 'button', className: 'primary b-go', disabled: big, onclick: save }, 'Export .schematic'),
-        S.blocks ? h('button', { type: 'button', disabled: big, onclick: bring }, 'Add to my world') : null];
+      return [...out, h('div', { className: 'b-group b-corners' }, h('h3', {}, UI.t('gui.from')), h('div', { className: 'wm-xyz' }, xyz(0)), h('h3', {}, UI.t('gui.to')), h('div', { className: 'wm-xyz' }, xyz(1))),
+        h('p', { className: 'j-size' }, UI.t('javacut.size', [w, tall, l].map(num).join(' x '))),
+        big ? h('p', { className: 'note' }, UI.t('javacut.that_box_is_blocks_the_most_2', num(w * tall * l), num(PSE.schematic.MAX))) : null,
+        UI.field(UI.t('gui.file_name'), name),
+        h('button', { type: 'button', className: 'primary b-go', disabled: big, onclick: save }, UI.t('javacut.export_schematic')),
+        S.blocks ? h('button', { type: 'button', disabled: big, onclick: bring }, UI.t('javacut.add_to_my_world')) : null];
     }
     const nameOf = el => el.closest('.wm-xyz') ? [...panel.querySelectorAll('.wm-xyz input')].indexOf(el) : el.textContent || el.tagName;
     function refresh() {
@@ -256,21 +255,21 @@
     }
     refresh();
     wm.append(h('div', {}, P.in3d ? holder : stage, P.in3d ? '' : h('div', { className: 'row wm-zoom' },
-      h('button', { type: 'button', 'aria-label': 'Zoom in', onclick: () => zoom(1.5) }, '+'), h('button', { type: 'button', 'aria-label': 'Zoom out', onclick: () => zoom(1 / 1.5) }, '−'),
-      h('button', { type: 'button', onclick: () => { P.look = spot(); P.in3d = true; UI.render(); } }, '3D view'))), panel);
+      h('button', { type: 'button', 'aria-label': UI.t('gui.zoom_in'), onclick: () => zoom(1.5) }, '+'), h('button', { type: 'button', 'aria-label': UI.t('gui.zoom_out'), onclick: () => zoom(1 / 1.5) }, '−'),
+      h('button', { type: 'button', onclick: () => { P.look = spot(); P.in3d = true; UI.render(); } }, UI.t('gui.3d_view')))), panel);
     return wm;
   }
   // Which part of the world is on show.
   function where() {
     const { world, shown } = P, dims = DIMS.filter(d => world.list(d.id).length);
-    const dim = UI.select(dims, P.dim), size = UI.select(SIZES, P.size), [x, z] = P.at.map(n => h('input', { type: 'number', step: 1, required: true, value: n }));
+    const dim = UI.select(dims, P.dim), size = UI.select(SIZES(), P.size), [x, z] = P.at.map(n => h('input', { type: 'number', step: 1, required: true, value: n }));
     dim.onchange = () => go({ dim: +dim.value, spots: places(world, +dim.value), base: 0 });
     size.onchange = () => { const was = P.size; P.size = +size.value; go({ look: false }).then(() => { if (P.shown === shown) { P.size = was; UI.render(); } }); };
     const tall = [0, ...(shown.low < 0 ? [-64] : []), ...(shown.high > 255 || P.base === 64 ? [64] : [])];
-    const heights = (tall.length > 1 || P.base) && UI.select(tall.map(n => ({ id: n, name: `${n} to ${n + 255}` })), P.base);
+    const heights = (tall.length > 1 || P.base) && UI.select(tall.map(n => ({ id: n, name: UI.t('javacut.heights', n, n + 255) })), P.base);
     if (heights) heights.onchange = () => go({ base: +heights.value, look: false });
     return h('form', { className: 'row j-go', onsubmit: e => { e.preventDefault(); go({ spots: [[Math.round(+x.value), Math.round(+z.value)]] }); } },
-      UI.field('World', dim), UI.field('Area', size), heights ? UI.field('Heights', heights) : '', UI.field('X', x), UI.field('Z', z), h('button', { type: 'submit' }, 'Go to'), UI.lidField(P.dim, shown) || '');
+      UI.field(UI.t('nav.world'), dim), UI.field(UI.t('javacut.area'), size), heights ? UI.field(UI.t('javacut.heights_2'), heights) : '', UI.field('X', x), UI.field('Z', z), h('button', { type: 'submit' }, UI.t('javacut.go_to')), UI.lidField(P.dim, shown) || '');
   }
   function page() {
     const file = h('input', { type: 'file', accept: '.zip,application/zip', hidden: true, onchange: () => { const f = file.files[0]; if (f) open(() => PSE.javaworld.fromZip(f)); } });
@@ -284,14 +283,14 @@
         // Both have to be read before the first await: the browser empties the drop after that.
         const { files, items } = e.dataTransfer, f = files[0], entry = items[0]?.webkitGetAsEntry?.();
         if (!f || busy || document.querySelector('dialog[open]')) return;
-        if (files.length > 1) return UI.toast('Drop one world at a time.', 'bad');
+        if (files.length > 1) return UI.toast(UI.t('gui.drop_one_world_at_a_time'), 'bad');
         open(async () => (entry?.isDirectory ? PSE.javaworld.fromFiles(await UI.filesIn(entry)) : PSE.javaworld.fromZip(f)));
       },
     };
     const w = P.world;
-    return h('div', drop, S.session ? '' : h('a', { className: 'btn back', href: '#start' }, 'Back'), h('h1', {}, 'Export from Java'),
-      h('div', { className: 'card convert' }, h('div', { className: 'row' }, h('button', { type: 'button', className: w ? '' : 'primary', onclick: () => file.click() }, w ? 'Choose or drop another world' : 'Choose or drop world')),
-        w ? h('p', {}, `${w.name || 'Unnamed world'}${w.version ? ': Java ' + w.version : ''}`) : '', file),
+    return h('div', drop, S.session ? '' : h('a', { className: 'btn back', href: '#start' }, UI.t('gui.back')), h('h1', {}, UI.t('gui.export_from_java')),
+      h('div', { className: 'card convert' }, h('div', { className: 'row' }, h('button', { type: 'button', className: w ? '' : 'primary', onclick: () => file.click() }, w ? UI.t('javacut.choose_or_drop_another_world') : UI.t('gui.choose_or_drop_world'))),
+        w ? h('p', {}, `${w.name || UI.t('gui.unnamed_world')}${w.version ? ': Java ' + w.version : ''}`) : '', file),
       w ? where() : '', w ? explorer() : '');
   }
   const { export: exporting, ...rest } = UI.pages;

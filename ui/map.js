@@ -3,12 +3,12 @@
   const { edit, label, playerFiles } = UI.kit2;
   const A = () => S.session.archive;
   const DIMS = [
-    { id: 0, name: 'Overworld', file: 'entities.dat' },
-    { id: -1, name: 'Nether', file: 'DIM-1entities.dat' },
-    { id: 1, name: 'The End', file: 'DIM1/entities.dat' },
+    { id: 0, key: 'overworld', get name() { return UI.t('gui.overworld'); }, file: 'entities.dat' },
+    { id: -1, key: 'nether', get name() { return UI.t('gui.nether'); }, file: 'DIM-1entities.dat' },
+    { id: 1, key: 'end', get name() { return UI.t('gui.end'); }, file: 'DIM1/entities.dat' },
   ];
   const M = (S.map = { dim: 0, hide: new Set(), sel: null, view: null, tool: 'move' });
-  const KINDS = [['player', 'Players'], ['villager', 'Villagers'], ['animal', 'Animals'], ['monster', 'Monsters'], ['decor', 'Frames and paintings'], ['other', 'Other']];
+  const KINDS = () => [['player', UI.t('nav.players')], ['villager', UI.t('map.villagers')], ['animal', UI.t('map.animals')], ['monster', UI.t('map.monsters')], ['decor', UI.t('map.frames_and_paintings')], ['other', UI.t('gui.other')]];
   const kindOf = id => {
     const s = id.replace('minecraft:', '');
     if (/villager(?!_golem)/.test(s) && !/zombie/.test(s)) return 'villager';
@@ -41,7 +41,7 @@
     UI.lid(dim, b);
     const high = (b.highs ||= {})[dim] ??= b.lids[dim] === 255 ? 255 : 127, up = b.offset?.[1] || 0;
     const box = h('input', { type: 'number', min: 1 + up, max: high + up, step: 1, value: b.lids[dim] + up });
-    const field = UI.slide(box, high, 'Hide above height'), el = h('div', { className: 'f wm-lid' }, 'Hide above', field);
+    const field = UI.slide(box, high, UI.t('map.hide_above_height')), el = h('div', { className: 'f wm-lid' }, UI.t('map.hide_above'), field);
     let timer = 0;
     field.addEventListener('change', e => {
       const v = Math.max(1, Math.min(high, box.value === '' ? b.lids[dim] : Math.round(+box.value) - up)), which = e.target.type;
@@ -165,13 +165,13 @@
     if (A().has(d.file)) E.list(E.read(A().get(d.file))).forEach((m, i) => {
       if (m.pos.length !== 3 || M.hide.has(kindOf(m.id))) return;
       const short = m.id.replace('minecraft:', '');
-      out.push({ key: `e${i}:${m.id}`, index: i, id: m.id, opts: E.options(m.ref), gear: E.gear(m.ref), villager: UI.villagers.isVillager(m.id) ? E.villager(m.ref) : null, title: (short === 'area_effect_cloud' ? 'Hologram' : UI.short(m.id)) + (m.name ? ` "${UI.plain(m.name)}"` : ''), pos: m.pos, icon: short === 'giant' ? 'mob/zombie' : short === 'ender_crystal' ? 'end_crystal' : short === 'area_effect_cloud' ? 'name_tag' : PSE.textures.icons['mob/' + short] ? 'mob/' + short : short });
+      out.push({ key: `e${i}:${m.id}`, index: i, id: m.id, opts: E.options(m.ref), gear: E.gear(m.ref), villager: UI.villagers.isVillager(m.id) ? E.villager(m.ref) : null, title: (short === 'area_effect_cloud' ? UI.nm('Hologram') : UI.mob(m.id)) + (m.name ? ` "${UI.plain(m.name)}"` : ''), pos: m.pos, icon: short === 'giant' ? 'mob/zombie' : short === 'ender_crystal' ? 'end_crystal' : short === 'area_effect_cloud' ? 'name_tag' : PSE.textures.icons['mob/' + short] ? 'mob/' + short : short });
     });
     return out;
   }
   function move(d, t, pos) {
     pos = pos.map(round);
-    const text = `Moved ${t.title} to ${pos.join(' ')}`;
+    const text = UI.t('map.moved_to', t.title, pos.join(' '));
     if (t.player) return edit(text, a => a.set(t.file, P.setPos(a.get(t.file), pos)));
     edit(text, a => {
       const c = E.read(a.get(d.file)), ref = E.list(c)[t.index].ref;
@@ -183,7 +183,7 @@
   }
   function remove(d, t) {
     M.sel = null;
-    edit(`Deleted ${t.title}`, a => {
+    edit(UI.t('gui.deleted', t.title), a => {
       const c = E.read(a.get(d.file));
       E.remove(c, E.list(c)[t.index].ref);
       a.set(d.file, E.write(c));
@@ -197,11 +197,11 @@
       a.set(d.file, E.write(c));
     });
   }
-  const GEAR = [['head', 'Helmet', 103], ['chest', 'Chestplate', 102], ['legs', 'Leggings', 101], ['feet', 'Boots', 100], ['hand', 'Main hand', 0], ['offhand', 'Off hand', -106]];
+  const GEAR = () => [['head', UI.t('map.helmet'), 103], ['chest', UI.t('map.chestplate'), 102], ['legs', UI.t('map.leggings'), 101], ['feet', UI.t('map.boots'), 100], ['hand', UI.t('map.main_hand'), 0], ['offhand', UI.t('gui.off_hand'), -106]];
   // Six slots for what a mob wears and holds. get() returns the current items, set(key, item or null) stores one.
   function gearSlots(get, set) {
-    return h('div', { className: 'wm-gear', role: 'group', 'aria-label': 'Armor and held items' }, GEAR.map(([k, text, slot]) => {
-      const it = get()[k], what = it ? UI.plain(it.name) || UI.itemName(it.id, it.damage, it) : 'Empty';
+    return h('div', { className: 'wm-gear', role: 'group', 'aria-label': UI.t('map.armor_and_held_items') }, GEAR().map(([k, text, slot]) => {
+      const it = get()[k], what = it ? UI.plain(it.name) || UI.itemName(it.id, it.damage, it) : UI.t('pages.empty_map');
       const b = h('button', { type: 'button', className: 'slot' + (it?.ench?.length ? ' ench' : ''), title: it ? '' : `${text}: ${what}`, 'aria-label': `${text}: ${what}`,
         onclick: async () => {
           const r = await UI.itemDialog(it || undefined, slot);
@@ -213,9 +213,9 @@
   }
   const heartsOf = o => (o.health ?? o.maxHealth) != null ? UI.hearts(o.health ?? o.maxHealth, o.maxHealth) : '';
   function entityOptions(d, t) {
-    const o = t.opts, name = h('input', { value: o.name, maxLength: 100, placeholder: 'No name' }), half = o.health == null ? '' : String(Math.round(o.health * 50) / 100), hp = h('input', { type: 'number', min: .5, max: 512, step: 'any', value: half, placeholder: 'Normal' });
+    const o = t.opts, name = h('input', { value: o.name, maxLength: 100, placeholder: UI.t('map.no_name') }), half = o.health == null ? '' : String(Math.round(o.health * 50) / 100), hp = h('input', { type: 'number', min: .5, max: 512, step: 'any', value: half, placeholder: UI.t('pages.difficulty_normal') });
     const boxes = {};
-    const flags = [['Invulnerable', 'Cannot be hurt'], ['NoAI', 'Frozen (no AI)'], ['Silent', 'Silent'], ['NoGravity', 'No gravity'], ['CustomNameVisible', 'Always show name'], ['Invisible', 'Invisible'], ['Small', 'Small'], ['baby', 'Baby']].filter(([k]) => (k !== 'baby' || E.canBaby(t.id)) && (k !== 'Small' || t.id === 'minecraft:armor_stand'))
+    const flags = [['Invulnerable', UI.t('map.cannot_be_hurt')], ['NoAI', UI.t('map.frozen_no_ai')], ['Silent', UI.t('map.silent')], ['NoGravity', UI.t('map.no_gravity')], ['CustomNameVisible', UI.t('map.always_show_name')], ['Invisible', UI.t('map.invisible')], ['Small', UI.t('map.small')], ['baby', UI.t('map.baby')]].filter(([k]) => (k !== 'baby' || E.canBaby(t.id)) && (k !== 'Small' || t.id === 'minecraft:armor_stand'))
       .map(([k, text]) => h('label', { className: 'check' }, boxes[k] = h('input', { type: 'checkbox', role: 'switch', checked: o[k] }), text));
     const save = () => {
       const ch = {};
@@ -223,14 +223,14 @@
       if (hp.value !== '' && hp.value !== half) ch.health = hp.value * 2;
       for (const [k, b] of Object.entries(boxes)) if (b.checked !== o[k]) ch[k] = b.checked;
       if (!Object.keys(ch).length) return;
-      change(d, t, `Changed ${t.title}`, (c, ref) => E.setOptions(ref, ch));
+      change(d, t, UI.t('map.changed', t.title), (c, ref) => E.setOptions(ref, ch));
     };
     for (const f of [name, hp, ...Object.values(boxes)]) f.onchange = () => setTimeout(save);
-    return [UI.field('Name', name), ...(o.alive ? [heartsOf(o), UI.field('Hearts', hp)] : []), h('div', { className: 'wm-flags' }, flags),
+    return [UI.field(UI.t('gui.name'), name), ...(o.alive ? [heartsOf(o), UI.field(UI.t('gui.hearts'), hp)] : []), h('div', { className: 'wm-flags' }, flags),
       h('div', { className: 'row' },
-        h('button', { type: 'button', onclick: () => change(d, t, `Copied ${t.title}`, (c, ref) => E.duplicate(c, ref)) }, 'Make a copy')),
-      ...(kindOf(t.id) === 'decor' && t.id !== 'minecraft:armor_stand' ? [] : [h('h3', {}, 'Armor and held items'),
-        gearSlots(() => t.gear, (k, item) => change(d, t, `Changed what ${t.title} wears or holds`, (c, ref) => E.setGear(ref, { ...E.gear(ref), [k]: item })))])];
+        h('button', { type: 'button', onclick: () => change(d, t, UI.t('map.copied', t.title), (c, ref) => E.duplicate(c, ref)) }, UI.t('map.make_a_copy'))),
+      ...(kindOf(t.id) === 'decor' && t.id !== 'minecraft:armor_stand' ? [] : [h('h3', {}, UI.t('map.armor_and_held_items')),
+        gearSlots(() => t.gear, (k, item) => change(d, t, UI.t('map.changed_what_wears_or_holds', t.title), (c, ref) => E.setGear(ref, { ...E.gear(ref), [k]: item })))])];
   }
   // A teleport block can carry a comment: a hologram right above it, found again by its spot. One that is two blocks tall has it above the upper half.
   const tagSpot = (p, tall) => [p[0] + .5, p[1] + tall, p[2] + .5];
@@ -249,7 +249,7 @@
     if (!A().has(d.file)) return;
     const at = tagSpot(p, tall), found = c => tagAt(E.list(c), p, was);
     if (!text && !found(E.read(A().get(d.file)))) return;
-    S.session.edit(text ? `Comment above the teleport block at ${p.join(' ')}` : `Removed the comment above the teleport block at ${p.join(' ')}`, a => {
+    S.session.edit(UI.t(text ? 'map.comment_above' : 'map.comment_removed', p.join(' ')), a => {
       const c = E.read(a.get(d.file)), old = found(c);
       if (old) E.remove(c, old.ref);
       // The same words keep the color they had.
@@ -267,15 +267,15 @@
       const file = dim => DIMS.find(d => d.id === dim).file, list = A().has(file(from)) ? E.holograms(E.read(A().get(file(from)))).map(e => ({ ...e, id: 'minecraft:area_effect_cloud' })) : [];
       const spots = gates.map(([g, pos]) => [tagAt(list, g.pos, g.tall)?.pos, tagSpot(pos, g.tall)]).filter(([at]) => at);
       if (!spots.length) return false;
-      S.session.edit('Teleport comments moved', a => { E.moveHolograms(a, file(from), file(to), spots); });
+      S.session.edit(UI.t('map.teleport_comments_moved'), a => { E.moveHolograms(a, file(from), file(to), spots); });
       return true;
     },
   };
   // The colors a hologram can have, for a dropdown.
-  const TEXT_COLORS = 'Black,Dark blue,Dark green,Dark aqua,Dark red,Purple,Gold,Gray,Dark gray,Blue,Green,Aqua,Red,Pink,Yellow,White'.split(',').map((name, i) => ({ id: PSE.catalog.colorCodes[i].code, name }));
+  const TEXT_COLORS = () => 'black dark_blue dark_green dark_aqua dark_red purple gold gray dark_gray blue green aqua red pink yellow white'.split(' ').map((k, i) => ({ id: PSE.catalog.colorCodes[i].code, name: UI.t('color.' + k) }));
   let seen = {};
   UI.holograms = {
-    COLORS: TEXT_COLORS, can: UI.gateTag.can,
+    get COLORS() { return TEXT_COLORS(); }, can: UI.gateTag.can,
     // Read again only when the save has changed.
     list(dim) {
       const { file } = DIMS.find(d => d.id === dim), key = file + S.session.edits();
@@ -284,19 +284,19 @@
     },
     set(dim, was, now) {
       const { file } = DIMS.find(d => d.id === dim), text = UI.plain((now || was).name);
-      S.session.edit(`${!was ? 'Added' : now ? 'Changed' : 'Removed'} hologram "${text}"`, a => { const c = E.read(a.get(file)); E.setHologram(c, was, now); a.set(file, E.write(c)); });
+      S.session.edit(UI.t(!was ? 'map.added_hologram' : now ? 'map.changed_hologram' : 'map.removed_hologram', text), a => { const c = E.read(a.get(file)); E.setHologram(c, was, now); a.set(file, E.write(c)); });
     },
   };
 
   // Health, size and gear for a mob that is about to be added. Returns the form and a reader for its values.
   function mobExtras() {
     const num = (placeholder, min, max) => h('input', { type: 'number', min, max, placeholder });
-    const health = num('Normal', .5, 512), size = num('Normal', 0, 16), row = h('div', {}), gear = {}, slots = h('div', {});
+    const health = num(UI.t('pages.difficulty_normal'), .5, 512), size = num(UI.t('pages.difficulty_normal'), 0, 16), row = h('div', {}), gear = {}, slots = h('div', {});
     const paint = () => slots.replaceChildren(gearSlots(() => gear, (k, item) => { gear[k] = item; paint(); }));
     paint();
-    const sizeField = UI.field('Size', size);
-    const form = h('details', { className: 'wm-more', open: true }, h('summary', {}, 'Armor, held items, hearts'),
-      h('div', { className: 'wm-more-fields' }, slots, row, UI.field('Hearts', health), sizeField));
+    const sizeField = UI.field(UI.t('gui.size'), size);
+    const form = h('details', { className: 'wm-more', open: true }, h('summary', {}, UI.t('map.armor_held_items_hearts')),
+      h('div', { className: 'wm-more-fields' }, slots, row, UI.field(UI.t('gui.hearts'), health), sizeField));
     health.step = 'any';
     // The hearts it will have: the ones typed, or the normal ones of this mob.
     let mob = '';
@@ -308,7 +308,7 @@
   }
 
   // Buildings are worked on from this page too: the same row of tools switches to them.
-  const TOOLS = [['move', 'Players and mobs'], ['edit', 'Edit blocks'], ['import', 'Import a build'], ['export', 'Export a build'], ['picture', 'Image to pixel art']];
+  const TOOLS = () => [['move', UI.t('map.players_and_mobs')], ['edit', UI.t('gui.edit_blocks')], ['import', UI.t('gui.import_a_build')], ['export', UI.t('gui.export_a_build')], ['picture', UI.t('gui.image_to_pixel_art')]];
   const BUILD = new Set(['edit', 'import', 'export', 'picture']);
   UI.mapTool = k => { M.tool = k; M.sel = null; UI.render(); };
   // One 3D view of the world for all tools, which stays on while you change them. look says where it opens, as X, Y, Z and how far from it.
@@ -323,18 +323,18 @@
     const to = (M.goto ||= { x: '', z: '' }), [x, z] = ['x', 'z'].map(k => h('input', { type: 'number', step: 1, value: to[k], oninput: e => { to[k] = e.target.value; } }));
     const go = e => {
       e.preventDefault();
-      if (x.value === '' || z.value === '') return UI.toast('Type X and Z first', 'bad');
+      if (x.value === '' || z.value === '') return UI.toast(UI.t('map.type_x_and_z_first'), 'bad');
       const [bx, bz] = [x, z].map(i => Math.round(+i.value)), top = UI.mapPicture(dim)?.top(bx, bz) ?? -1;
-      if (top < 0) return UI.toast('There are no blocks there', 'bad');
+      if (top < 0) return UI.toast(UI.t('map.there_are_no_blocks_there'), 'bad');
       M.look3 = [bx + .5, top + 1, bz + .5, 30]; UI.render();
     };
-    return h('div', { className: 'card w3-options' }, UI.field('World', world), UI.lidField(dim), ...more,
-      h('form', { onsubmit: go }, UI.field('X', x), UI.field('Z', z), h('button', { type: 'submit' }, 'Go')));
+    return h('div', { className: 'card w3-options' }, UI.field(UI.t('nav.world'), world), UI.lidField(dim), ...more,
+      h('form', { onsubmit: go }, UI.field('X', x), UI.field('Z', z), h('button', { type: 'submit' }, UI.t('map.go'))));
   };
   // The same tools in full screen, above the settings. Image to pixel art has no use for the world.
-  UI.mapModes = tool => h('div', { className: 'card w3-modes', role: 'group', 'aria-label': 'Tool' }, TOOLS.filter(([k]) => k !== 'picture').map(([k, text]) =>
+  UI.mapModes = tool => h('div', { className: 'card w3-modes', role: 'group', 'aria-label': UI.t('map.tool') }, TOOLS().filter(([k]) => k !== 'picture').map(([k, text]) =>
     h('button', { type: 'button', className: tool === k ? 'primary' : '', 'aria-pressed': String(tool === k), onclick: () => UI.mapTool(k) }, text)));
-  const toolRow = tool => h('div', { className: 'row wm-tools', role: 'group', 'aria-label': 'Tool' }, TOOLS.map(([k, text]) =>
+  const toolRow = tool => h('div', { className: 'row wm-tools', role: 'group', 'aria-label': UI.t('map.tool') }, TOOLS().map(([k, text]) =>
     h('button', { type: 'button', className: tool === k ? 'primary' : '', 'aria-pressed': String(tool === k), onclick: () => UI.mapTool(k) }, text)));
   function page() {
     if (BUILD.has(M.tool) && S.blocks?.world) return UI.buildPage(M.tool, toolRow(M.tool), M);
@@ -360,7 +360,7 @@
     if (pic) world.append(pic.cv, close);
     const hasBlocks = !!S.blocks?.world.count(d.id);
     const tool = hasBlocks ? M.tool : 'move', in3d = hasBlocks && !!M.see3d;
-    const edge = edges(d.id, L), [first, last] = W.span(L, d.id), inside = n => Math.min(last, Math.max(first, n)), border = edge && h('span', { className: 'wm-edge' }, h('b', {}, 'End of the map'));
+    const edge = edges(d.id, L), [first, last] = W.span(L, d.id), inside = n => Math.min(last, Math.max(first, n)), border = edge && h('span', { className: 'wm-edge' }, h('b', {}, UI.t('map.end_of_the_map')));
     if (border) world.append(border);
     const cursor = h('span', { className: 'wm-cursor', hidden: true });
     world.append(cursor);
@@ -387,7 +387,7 @@
       place(cursor, over[0] + .5, over[1] + .5);
       cursor.style.width = cursor.style.height = `${Math.max(8, v.s)}px`;
     };
-    const stage = h('div', { className: 'wm-stage', role: 'application', 'aria-label': 'World map seen from above. Drag to look around.' }, world);
+    const stage = h('div', { className: 'wm-stage', role: 'application', 'aria-label': UI.t('map.world_map_seen_from_above_drag') }, world);
     // What the pointer is over: its chunk and block, the top block there and the biome.
     const tip = h('div', { className: 'wm-tip', hidden: true });
     let grid = null, gridOf = '';
@@ -399,7 +399,7 @@
     };
     const showTip = (e, top) => {
       const [x, z] = over, state = top && PSE.blockState.describe(top.id, top.data), biome = top && biomeAt(x, z);
-      tip.replaceChildren(...[`Block ${x}, ${z}`, `Chunk ${x >> 4}, ${z >> 4}`, top && `${PSE.blockState.variant(top.id, top.data)}, Y ${top.y}`, state, biome && `Biome: ${biome}`].filter(Boolean).map(text => h('div', {}, text)));
+      tip.replaceChildren(...[UI.t('map.block', x, z), UI.t('map.chunk', x >> 4, z >> 4), top && UI.t('map.block_at_y', UI.nm(PSE.blockState.variant(top.id, top.data)), top.y), state && UI.list(state.split(', ').map(UI.said)), biome && UI.t('map.biome', UI.nm(biome))].filter(Boolean).map(text => h('div', {}, text)));
       tip.hidden = false;
       const r = stage.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, w = tip.offsetWidth, high = tip.offsetHeight;
       tip.style.left = `${px + 16 + w > r.width - 4 ? Math.max(4, px - 16 - w) : px + 16}px`;
@@ -408,19 +408,19 @@
     stage.append(tip);
     // Goes to a block or a chunk and marks it.
     const L3 = (M.locate ||= { mode: 'block', x: '', z: '' });
-    const kind = UI.select([{ id: 'block', name: 'Block' }, { id: 'chunk', name: 'Chunk' }], L3.mode);
+    const kind = UI.select([{ id: 'block', name: UI.t('gui.block') }, { id: 'chunk', name: UI.t('map.chunk_2') }], L3.mode);
     kind.onchange = () => { L3.mode = kind.value; };
     const [lx, lz] = ['x', 'z'].map(k => h('input', { type: 'number', step: 1, value: L3[k], oninput: e => { L3[k] = e.target.value; } }));
     const locate = () => {
-      if (lx.value === '' || lz.value === '') return UI.toast('Type X and Z first', 'bad');
+      if (lx.value === '' || lz.value === '') return UI.toast(UI.t('map.type_x_and_z_first'), 'bad');
       const size = kind.value === 'chunk' ? 16 : 1, [x, z] = [lx, lz].map(i => Math.round(+i.value) * size);
       M.found = { dim: d.id, x, z, size };
       Object.assign(v, { x: x + size / 2, z: z + size / 2, s: Math.max(v.s, size > 1 ? 6 : 14) });
       draw();
     };
     for (const i of [lx, lz]) i.addEventListener('keydown', e => { if (e.key === 'Enter') locate(); });
-    const finder = h('div', { className: 'row wm-locate', role: 'group', 'aria-label': 'Locate' }, UI.field('Locate', kind), UI.field('X', lx), UI.field('Z', lz), h('button', { type: 'button', onclick: locate }, 'Go'));
-    const where = h('p', { className: 'dim wm-where' }, 'North is up. Drag a head to move it. Click an empty spot to add a mob there.');
+    const finder = h('div', { className: 'row wm-locate', role: 'group', 'aria-label': UI.t('map.locate') }, UI.field(UI.t('map.locate'), kind), UI.field('X', lx), UI.field('Z', lz), h('button', { type: 'button', onclick: locate }, UI.t('map.go')));
+    const where = h('p', { className: 'dim wm-where' }, UI.t('map.north_is_up_drag_a_head'));
     const marks = new Map();
     const place = (el, x, z) => {
       el.style.left = `calc(50% + ${(x - v.x) * v.s}px)`;
@@ -461,12 +461,12 @@
     const pin = h('span', { className: 'wm-pin', hidden: true });
     world.append(pin);
     if (d.id === 0) {
-      const sp = h('span', { className: 'wm-spawn', title: 'World spawn' }, 'Spawn');
+      const sp = h('span', { className: 'wm-spawn', title: UI.t('map.world_spawn') }, UI.t('map.spawn'));
       marks.set(sp, [L.SpawnX, 0, L.SpawnZ]);
       world.append(sp);
     }
     const panel = h('div', { className: 'card wm-panel' }), below = h('div', {});
-    const num = (value, name) => h('input', { type: 'number', step: 'any', ...(name === 'Y' || name === 'Height' ? { min: 0, max: 320 } : { min: first, max: last }), value: round(value), 'aria-label': name });
+    const num = (value, name, up = name === 'Y') => h('input', { type: 'number', step: 'any', ...(up ? { min: 0, max: 320 } : { min: first, max: last }), value: round(value), 'aria-label': name });
     const show = () => {
       for (const b of world.querySelectorAll('.wm-mark')) b.classList.toggle('on', b.dataset.key === M.sel);
       const t = all.find(t => t.key === M.sel);
@@ -480,12 +480,12 @@
           h('h2', {}, t.title),
           h('div', { className: 'wm-xyz' }, UI.field('X', x), UI.field('Y', y), UI.field('Z', z)),
           h('div', { className: 'row' },
-            d.id === 0 ? h('button', { type: 'button', onclick: to(() => [L.SpawnX + .5, L.SpawnY, L.SpawnZ + .5]) }, 'Send to spawn') : null,
+            d.id === 0 ? h('button', { type: 'button', onclick: to(() => [L.SpawnX + .5, L.SpawnY, L.SpawnZ + .5]) }, UI.t('map.send_to_spawn')) : null,
             t.player
-              ? h('button', { type: 'button', onclick: () => { S.file = t.file; S.query = ''; location.hash = 'players'; } }, 'Open inventory and mod')
-              : h('button', { type: 'button', className: 'danger', onclick: () => remove(d, t) }, 'Delete'),
-            h('button', { type: 'button', onclick: () => { M.sel = null; show(); } }, 'Close')),
-          t.villager ? h('button', { type: 'button', className: 'primary vl-jump', onclick: () => below.scrollIntoView({ block: 'start' }) }, 'Trades and loadouts') : '',
+              ? h('button', { type: 'button', onclick: () => { S.file = t.file; S.query = ''; location.hash = 'players'; } }, UI.t('map.open_inventory_and_mod'))
+              : h('button', { type: 'button', className: 'danger', onclick: () => remove(d, t) }, UI.t('gui.delete_2')),
+            h('button', { type: 'button', onclick: () => { M.sel = null; show(); } }, UI.t('gui.close'))),
+          t.villager ? h('button', { type: 'button', className: 'primary vl-jump', onclick: () => below.scrollIntoView({ block: 'start' }) }, UI.t('map.trades_and_loadouts')) : '',
           ...(t.player ? [heartsOf(t)] : entityOptions(d, t)));
       } else if (spot) {
         // The marker sits on the whole block that was pressed.
@@ -493,26 +493,26 @@
         place(pin, ...mid);
         pin.style.width = pin.style.height = `${Math.max(10, v.s)}px`;
         marks.set(pin, [mid[0], 0, mid[1]]);
-        const type = UI.select(PSE.catalog.mobs.map(m => ({ id: m, name: UI.short(m) })), 'minecraft:villager');
-        type.setAttribute('aria-label', 'Mob');
-        const x = num(spot[0], 'X'), y = num(spot[2] ?? L.SpawnY, 'Y'), z = num(spot[1], 'Z'), name = h('input', { maxLength: 100, placeholder: 'Optional' });
+        const type = UI.select(PSE.catalog.mobs.map(m => ({ id: m, name: UI.mob(m) })), 'minecraft:villager');
+        type.setAttribute('aria-label', UI.t('map.mob'));
+        const x = num(spot[0], 'X'), y = num(spot[2] ?? L.SpawnY, 'Y'), z = num(spot[1], 'Z'), name = h('input', { maxLength: 100, placeholder: UI.t('map.optional') });
         const more = mobExtras();
-        const baby = h('input', { type: 'checkbox', role: 'switch' }), babyField = h('label', { className: 'check' }, baby, 'Baby');
+        const baby = h('input', { type: 'checkbox', role: 'switch' }), babyField = h('label', { className: 'check' }, baby, UI.t('map.baby'));
         type.onchange = () => {
           babyField.hidden = !E.canBaby(type.value);
           more.sizeField.hidden = !/slime|magma_cube/.test(type.value);
           more.setMob(type.value);
         };
         type.onchange();
-        const words = h('input', { placeholder: 'Text to show', maxLength: 60 });
-        const color = UI.select(TEXT_COLORS, '§f');
+        const words = h('input', { placeholder: UI.t('gui.text_to_show'), maxLength: 60 });
+        const color = UI.select(TEXT_COLORS(), '§f');
         const ground = hasBlocks && topAt(Math.floor(spot[0]), Math.floor(spot[1]));
-        const height = num(spot[2] ?? (ground ? ground.y + 1 : L.SpawnY), 'Height');
+        const height = num(spot[2] ?? (ground ? ground.y + 1 : L.SpawnY), UI.t('gui.height'), true);
         const addTag = () => {
           const text = words.value.trim();
-          if (!text) return UI.toast('Type the text for the hologram first', 'bad');
+          if (!text) return UI.toast(UI.t('map.type_the_text_for_the_hologram'), 'bad');
           const pos = [mid[0], +height.value, mid[1]];
-          edit(`Added hologram "${text}" at ${pos.join(' ')}`, a => {
+          edit(UI.t('map.added_hologram_at', text, pos.join(' ')), a => {
             const c = E.read(a.get(d.file));
             const ref = E.add(c, { id: 'minecraft:area_effect_cloud', pos, name: color.value + text, hologram: true });
             M.sel = `e${E.list(c).findIndex(o => o.ref === ref)}:minecraft:area_effect_cloud`;
@@ -522,23 +522,23 @@
         const HOLOGRAMS = true;
         panel.replaceChildren(
           ...(HOLOGRAMS ? [h('h2', {}, 'Hologram'),
-            UI.field('Text', words), UI.field('Color', color), UI.field('Height', height),
-            h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', disabled: !A().has(d.file), onclick: addTag }, 'Add hologram'))] : []),
-          h('h2', {}, 'Add a mob here'),
-          L.Difficulty === 0 ? h('p', { className: 'note' }, 'This world is on Peaceful, so hostile mobs disappear as soon as it loads. Choose Easy or higher in the game before you load it.') : '',
-          UI.field('Mob', type), babyField, UI.field('Name', name),
+            UI.field(UI.t('gui.text'), words), UI.field(UI.t('gui.color'), color), UI.field(UI.t('gui.height'), height),
+            h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', disabled: !A().has(d.file), onclick: addTag }, UI.t('map.add_hologram')))] : []),
+          h('h2', {}, UI.t('map.add_a_mob_here')),
+          L.Difficulty === 0 ? h('p', { className: 'note' }, UI.t('map.this_world_is_on_peaceful_so')) : '',
+          UI.field(UI.t('map.mob'), type), babyField, UI.field(UI.t('gui.name'), name),
           h('div', { className: 'wm-xyz' }, UI.field('X', x), UI.field('Y', y), UI.field('Z', z)),
           more.form,
           h('div', { className: 'row' },
-            h('button', { type: 'button', className: 'primary', disabled: !A().has(d.file), onclick: () => edit(`Added ${UI.short(type.value)} at ${+x.value} ${+y.value} ${+z.value}`, a => {
+            h('button', { type: 'button', className: 'primary', disabled: !A().has(d.file), onclick: () => edit(UI.t('map.added_mob_at', UI.mob(type.value), `${+x.value} ${+y.value} ${+z.value}`), a => {
               const c = E.read(a.get(d.file));
               const ref = E.add(c, { id: type.value, pos: [+x.value, +y.value, +z.value], name: name.value, baby: baby.checked, ...more.read() });
               M.sel = `e${E.list(c).findIndex(o => o.ref === ref)}:${type.value}`;
               a.set(d.file, E.write(c));
-            }) }, 'Add mob'),
-            h('button', { type: 'button', onclick: () => { spot = null; show(); } }, 'Cancel')));
+            }) }, UI.t('map.add_mob')),
+            h('button', { type: 'button', onclick: () => { spot = null; show(); } }, UI.t('gui.cancel'))));
       } else {
-        panel.replaceChildren(h('h2', {}, 'Nothing picked'), h('p', {}, 'Click a player or mob on the map, or pick one from the list.'));
+        panel.replaceChildren(h('h2', {}, UI.t('map.nothing_picked')), h('p', {}, UI.t('map.click_a_player_or_mob_on')));
       }
     };
 
@@ -555,7 +555,7 @@
         from.moved = true;
         const x = t.pos[0] + dx / v.s, z = t.pos[2] + dz / v.s;
         place(b, x, z);
-        where.textContent = `${t.title}: X ${round(x)}, Z ${round(z)}`;
+        where.textContent = UI.t('map.at_x_z', t.title, round(x), round(z));
       };
       b.onpointercancel = () => { from = null; draw(); };
       b.onpointerup = e => {
@@ -594,22 +594,22 @@
 
     const worlds = list => { const dim = UI.select(list, d.id); dim.onchange = () => { M.dim = +dim.value; M.view = null; M.sel = null; M.found = null; UI.render(); }; return dim; };
     const finding = () => {
-      const pick = UI.select([{ id: '', name: `Pick one (${all.length})` }, ...all.map(t => ({ id: t.key, name: t.title }))], M.sel || '');
+      const pick = UI.select([{ id: '', name: UI.t('map.pick_one', all.length) }, ...all.map(t => ({ id: t.key, name: t.title }))], M.sel || '');
       pick.onchange = () => {
         const t = all.find(t => t.key === pick.value);
         M.sel = t ? t.key : null; spot = null;
         if (t) { v.x = t.pos[0]; v.z = t.pos[2]; draw(); if (in3d) { M.look3 = [...t.pos, 30]; return UI.render(); } }
         show();
       };
-      return UI.field('Find', pick);
+      return UI.field(UI.t('map.find'), pick);
     };
-    const filters = () => h('div', { className: 'wm-filters', role: 'group', 'aria-label': 'Show on the map' }, KINDS.map(([k, text]) =>
+    const filters = () => h('div', { className: 'wm-filters', role: 'group', 'aria-label': UI.t('map.show_on_the_map') }, KINDS().map(([k, text]) =>
       h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: !M.hide.has(k), onchange: e => { e.target.checked ? M.hide.delete(k) : M.hide.add(k); UI.render(); } }), h('i', { className: `wm-swatch wm-k-${k}` }), text)));
     const options = in3d && UI.mapOptions(d.id, worlds(dims.filter(x => S.blocks.world.count(x.id))), finding(), filters());
     const tools = hasBlocks
       ? toolRow(tool)
       : h('div', { className: 'note wm-need' },
-        h('p', {}, S.blocks ? 'Your save has no blocks for this dimension.' : 'Your zip has no .1 files, so there are no buildings to show. Decrypt your .0 and .1 files together with the bot and open that zip.'));
+        h('p', {}, S.blocks ? UI.t('map.your_save_has_no_blocks_for') : UI.t('map.your_zip_has_no_1_files')));
     draw(); show();
     let solid = null;
     if (in3d) {
@@ -617,7 +617,7 @@
       const picks = hit => { const next = hit.at.map((n, i) => n + hit.face[i]); spot = [next[0] + .5, next[2] + .5, next[1]]; M.sel = null; show(); UI.wake3d(); };
       const pickMob = x => { M.sel = x.key; spot = null; show(); UI.wake3d(); return true; };
       const edit = { panel, options, modes: UI.mapModes(tool), undo: press('undo'), redo: press('redo'), left: () => { if (panel.parentNode !== wm) wm.append(panel); },
-        bar: () => [h('p', { className: 'w3-now' }, 'Players and mobs')], keys: 'Left click: choose a player or mob   Right click: add one there   Backspace: delete',
+        bar: () => [h('p', { className: 'w3-now' }, UI.t('map.players_and_mobs'))], keys: UI.t('map.left_click_choose_a_player_or'),
         clear: () => { const t = all.find(t => t.key === M.sel); if (t && !t.player) remove(d, t); },
         box: { get from() { return spot && M.sel == null ? [Math.floor(spot[0]), spot[2], Math.floor(spot[1])] : null; }, to: null }, pick: picks, hit: () => {}, gates: () => [],
         names: () => all.map(t => ({ name: t.title, icon: t.icon, pos: t.pos, key: t.key, chosen: t.key === M.sel, far: 128 })),
@@ -627,23 +627,23 @@
       solid = h('div', {}, UI.view3(d.id, edit));
     }
     return h('div', {},
-      h('h1', {}, 'Map'),
+      h('h1', {}, UI.t('gui.map')),
       h('datalist', { id: 'items' }, PSE.catalog.items.map(v => h('option', { value: v }))),
-      h('div', { className: 'row' }, UI.field('World', worlds(dims)), hasBlocks ? UI.lidField(d.id) : null, finding()),
+      h('div', { className: 'row' }, UI.field(UI.t('nav.world'), worlds(dims)), hasBlocks ? UI.lidField(d.id) : null, finding()),
       filters(), tools,
       in3d ? [h('div', { className: 'wm' }, solid, panel), below] : [
       h('div', { className: 'wm' },
         h('div', {},
           h('div', { className: 'row wm-zoom' },
-            h('button', { type: 'button', 'aria-label': 'Zoom in', onclick: () => zoom(1.5) }, '+'),
-            h('button', { type: 'button', 'aria-label': 'Zoom out', onclick: () => zoom(1 / 1.5) }, '−'),
-            h('button', { type: 'button', onclick: () => { Object.assign(v, fit(stage.clientWidth, stage.clientHeight)); draw(); } }, 'Show everything'),
-            hasBlocks ? h('button', { type: 'button', onclick: () => { const top = topAt(Math.floor(v.x), Math.floor(v.z)); UI.solidMap([v.x, top ? top.y + 1 : 64, v.z, 60]); } }, '3D view') : null),
+            h('button', { type: 'button', 'aria-label': UI.t('gui.zoom_in'), onclick: () => zoom(1.5) }, '+'),
+            h('button', { type: 'button', 'aria-label': UI.t('gui.zoom_out'), onclick: () => zoom(1 / 1.5) }, '−'),
+            h('button', { type: 'button', onclick: () => { Object.assign(v, fit(stage.clientWidth, stage.clientHeight)); draw(); } }, UI.t('map.show_everything')),
+            hasBlocks ? h('button', { type: 'button', onclick: () => { const top = topAt(Math.floor(v.x), Math.floor(v.z)); UI.solidMap([v.x, top ? top.y + 1 : 64, v.z, 60]); } }, UI.t('gui.3d_view')) : null),
           stage,
           finder, where,
-          pic?.made ? h('ul', { className: 'gen-key' }, h('li', {}, h('i', { style: 'background:#22C55E' }), 'Generated by Legacy Forge')) : null),
+          pic?.made ? h('ul', { className: 'gen-key' }, h('li', {}, h('i', { style: 'background:#22C55E' }), UI.t('map.generated_by_legacy_forge'))) : null),
         panel), below]);
   }
   const { players, ...rest } = UI.pages;
-  UI.pages = { players, map: ['World map', page], ...rest };
+  UI.pages = { players, map: ['nav.map', page], ...rest };
 })();

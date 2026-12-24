@@ -6,27 +6,27 @@
   const stage = () => $('#view .w3-stage');
   const edits = () => S.session.edits() + (S.blocks?.world.stamp() ?? '') + JSON.stringify(UI.loot().get(), (k, v) => (typeof v === 'bigint' ? String(v) : v));
   // page: where it happens. at: what to use there. now: something that is another value once it is done. Without it there is only something to see.
-  const STEPS = [
-    { page: 'players', name: 'Players', title: 'Give yourself an item', text: 'Click an empty slot and choose something.', at: () => $('#view .slot[aria-label^="Empty slot"]'), now: edits },
-    { page: 'map', name: 'World map', title: 'Build and change blocks', text: 'Click Edit blocks.', at: () => button('Edit blocks'), now: () => S.map.tool === 'edit', done: () => S.map.tool === 'edit' },
-    { page: 'map', name: 'World map', title: 'See it in 3D', text: 'Click 3D view.', at: () => button('3D view') || stage(), now: () => !!stage(), done: () => !!stage() },
-    { page: 'map', name: 'World map', title: 'Look around', text: 'Hold the mouse on the world and drag.', at: () => stage() || button('3D view'), now: () => dragged },
-    { page: 'generators', name: 'Generators', title: 'Endless diamonds', text: 'Give yourself a generator. It drops items all the time.', at: () => button('Give generator'), now: edits },
-    { page: 'loot', name: 'Spawn loot', title: 'A gift for new players', text: 'Put an item in. Everyone who joins starts with it.', at: () => $('#view .slot[aria-label^="Empty slot"]'), now: edits },
-    { page: 'loadouts', name: 'Loadouts', title: 'Ready-made kits', text: 'Click a kit to see what is in it.', at: () => $('#view .list'), now: () => kits },
-    { page: 'maps', name: 'Map pictures', title: 'Your picture on a map', text: 'Make a new map. Then any picture can go on it.', at: () => button('New map'), now: edits },
-    { page: 'world', name: 'World', title: 'Make it night', text: 'Choose another time of day.', at: () => field('Time'), now: edits },
-    { page: 'world', name: 'World', title: 'Changed your mind?', text: 'Undo takes back every change, one by one.', at: () => $('#undo'), now: () => S.session.redos() + (S.blocks?.world.redos() || 0), done: () => $('#undo').disabled },
-    { page: 'convert', name: 'Convert a world', title: 'PS4 and Java', text: 'Turns a PS4 world into a Java one, and back.', at: () => $('#view select') },
-    { page: 'java', name: 'Export from Java', title: 'Buildings from Java', text: 'Cuts a building out of a Java world for your PS4 world.', at: () => button('Choose or drop world') },
-    { page: 'export', name: 'Export', title: 'Back to your PS4', text: 'Downloads your edited world and shows how to put it on your PS4.', at: () => $('#view .primary') },
+  const STEPS = () => [
+    { page: 'players', name: UI.t('nav.players'), title: UI.t('tour.give_yourself_an_item'), text: UI.t('tour.click_an_empty_slot_and_choose'), at: () => $('#view .slot[data-empty]'), now: edits },
+    { page: 'map', name: UI.t('nav.map'), title: UI.t('tour.build_and_change_blocks'), text: UI.t('tour.click_edit_blocks'), at: () => button(UI.t('gui.edit_blocks')), now: () => S.map.tool === 'edit', done: () => S.map.tool === 'edit' },
+    { page: 'map', name: UI.t('nav.map'), title: UI.t('tour.see_it_in_3d'), text: UI.t('tour.click_3d_view'), at: () => button(UI.t('gui.3d_view')) || stage(), now: () => !!stage(), done: () => !!stage() },
+    { page: 'map', name: UI.t('nav.map'), title: UI.t('tour.look_around'), text: UI.t('tour.hold_the_mouse_on_the_world'), at: () => stage() || button(UI.t('gui.3d_view')), now: () => dragged },
+    { page: 'generators', name: UI.t('nav.generators'), title: UI.t('tour.endless_diamonds'), text: UI.t('tour.give_yourself_a_generator_it_drops'), at: () => button(UI.t('gui.give_generator')), now: edits },
+    { page: 'loot', name: UI.t('nav.loot'), title: UI.t('tour.a_gift_for_new_players'), text: UI.t('tour.put_an_item_in_everyone_who'), at: () => $('#view .slot[data-empty]'), now: edits },
+    { page: 'loadouts', name: UI.t('nav.loadouts'), title: UI.t('tour.ready_made_kits'), text: UI.t('tour.click_a_kit_to_see_what'), at: () => $('#view .list'), now: () => kits },
+    { page: 'maps', name: UI.t('nav.maps'), title: UI.t('tour.your_picture_on_a_map'), text: UI.t('tour.make_a_new_map_then_any'), at: () => button(UI.t('gui.new_map')), now: edits },
+    { page: 'world', name: UI.t('nav.world'), title: UI.t('tour.make_it_night'), text: UI.t('tour.choose_another_time_of_day'), at: () => field(UI.t('gui.time')), now: edits },
+    { page: 'world', name: UI.t('nav.world'), title: UI.t('tour.changed_your_mind'), text: UI.t('tour.undo_takes_back_every_change_one'), at: () => $('#undo'), now: () => S.session.redos() + (S.blocks?.world.redos() || 0), done: () => $('#undo').disabled },
+    { page: 'convert', name: UI.t('gui.convert_a_world'), title: UI.t('tour.ps4_and_java'), text: UI.t('tour.turns_a_ps4_world_into_a'), at: () => $('#view select') },
+    { page: 'java', name: UI.t('gui.export_from_java'), title: UI.t('tour.buildings_from_java'), text: UI.t('tour.cuts_a_building_out_of_a'), at: () => button(UI.t('gui.choose_or_drop_world')) },
+    { page: 'export', name: UI.t('gui.export'), title: UI.t('tour.back_to_your_ps4'), text: UI.t('tour.downloads_your_edited_world_and_shows'), at: () => $('#view .primary') },
   ];
   let i = -1, start = null, dragged = 0, kits = 0, shown = '', timer = null, leaving = null;
   const ring = h('div', { className: 'tour-ring', hidden: true, 'aria-hidden': 'true' });
   const count = h('span', { className: 'tour-count' }), title = h('h2', {}), text = h('p', {});
-  const back = h('button', { type: 'button', onclick: () => go(i - 1) }, 'Back'), next = h('button', { type: 'button', className: 'primary', onclick: () => forward() }, 'Next');
-  const card = h('section', { className: 'tour', hidden: true, 'aria-label': 'Tutorial' },
-    h('div', { className: 'tour-top' }, count, h('button', { type: 'button', className: 'tour-x', 'aria-label': 'Leave the tutorial', onclick: () => UI.practice.close() }, '\u00d7')),
+  const back = h('button', { type: 'button', onclick: () => go(i - 1) }, UI.t('gui.back')), next = h('button', { type: 'button', className: 'primary', onclick: () => forward() }, UI.t('tour.next'));
+  const card = h('section', { className: 'tour', hidden: true, 'aria-label': UI.t('gui.tutorial') },
+    h('div', { className: 'tour-top' }, count, h('button', { type: 'button', className: 'tour-x', 'aria-label': UI.t('tour.leave_the_tutorial'), onclick: () => UI.practice.close() }, '\u00d7')),
     h('div', { 'aria-live': 'polite' }, title, text), h('div', { className: 'row' }, back, next));
   document.body.append(ring, card);
 
@@ -39,7 +39,7 @@
     follow();
   }
   function forward() {
-    const s = STEPS[i];
+    const s = STEPS()[i];
     if (!s) return UI.practice.close(true);
     if (!there(s)) { location.hash = '#' + s.page; return; }
     go(i + 1);
@@ -68,23 +68,23 @@
     // A window that is open, or the full screen, has the floor.
     const busy = !!$('dialog[open]') || !!document.fullscreenElement;
     card.hidden = busy; if (busy) { ring.hidden = true; return; }
-    const s = STEPS[i], on = s && there(s), key = i + (on ? 'on' : 'off');
+    const s = STEPS()[i], on = s && there(s), key = i + (on ? 'on' : 'off');
     const el = !s ? null : on ? s.at() : link(s);
     if (key !== shown) {
       shown = key; card.classList.remove('done');
-      count.textContent = s ? `${i + 1} / ${STEPS.length}` : '';
-      title.textContent = !s ? 'You have seen it all' : on ? s.title : s.name;
-      text.textContent = !s ? 'Now open your own world.' : on ? s.text : link(s) ? `Click ${s.name}.` : 'Press Next to go there.';
-      back.hidden = !i; next.textContent = !s ? 'Finish' : on && s.now && !s.done?.() ? 'Skip' : 'Next'; // done already, from trying things out or going back
+      count.textContent = s ? `${i + 1} / ${STEPS().length}` : '';
+      title.textContent = !s ? UI.t('tour.you_have_seen_it_all') : on ? s.title : s.name;
+      text.textContent = !s ? UI.t('tour.now_open_your_own_world') : on ? s.text : link(s) ? UI.t('tour.click', s.name) : UI.t('tour.press_next_to_go_there');
+      back.hidden = !i; next.textContent = !s ? UI.t('tour.finish') : on && s.now && !s.done?.() ? UI.t('tour.skip') : UI.t('tour.next'); // done already, from trying things out or going back
       if (on) start = s.now?.();
       if (el) { const r = el.getBoundingClientRect(); if (r.top < 90 || r.bottom > innerHeight - 40) { el.scrollIntoView({ block: r.height > innerHeight * .6 ? 'start' : 'center' }); const top = el.getBoundingClientRect().top; if (top < 130) scrollBy(0, top - 130); } }
     }
     if (on && s.now && !leaving && s.now() !== start) {
-      card.classList.add('done'); title.textContent = 'Done!'; next.textContent = 'Next';
+      card.classList.add('done'); title.textContent = UI.t('tour.done'); next.textContent = UI.t('tour.next');
       leaving = setTimeout(() => go(i + 1), 1400);
     }
     place(el);
   }
   function stop() { i = -1; clearTimeout(timer); clearTimeout(leaving); leaving = null; card.hidden = ring.hidden = true; }
-  UI.tour = { start: () => { dragged = 0; S.map.tool = undefined; S.map.see3d = false; go(0); next.focus({ preventScroll: true }); }, stop, steps: STEPS };
+  UI.tour = { start: () => { dragged = 0; S.map.tool = undefined; S.map.see3d = false; go(0); next.focus({ preventScroll: true }); }, stop, get steps() { return STEPS(); } };
 })();

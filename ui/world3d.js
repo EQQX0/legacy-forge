@@ -99,20 +99,20 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
   const SIDES = [0, 1, 2].flatMap(axis => [0, 1].flatMap(end => [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]].flatMap(p => { const v = [...p]; v.splice(axis, 0, end); return v; })));
   const RINGS = [0, 1, 2].flatMap(axis => Array.from({ length: 64 }, (_, i) => [i, i + 1]).flat().flatMap(i => { const a = i / 32 * Math.PI, v = [.5 + Math.cos(a) / 2, .5 + Math.sin(a) / 2]; v.splice(axis, 0, .5); return v; }));
   const START = { yaw: .7, pitch: .65, dist: 150 };
-  const SHORTCUTS = [['F', 'Go to the box'], ['Arrows', 'Move the box'], ['Page Up, Page Down', 'Move the box up, down'], ['R', 'Turn'], ['Enter', 'Fill or place'], ['Backspace', 'Clear'], ['X', 'Remove the corners'], ['Ctrl+Z', 'Undo'], ['Ctrl+Y', 'Redo'],
-    ['Q, E', 'Camera down, up'], ['Shift+Arrows', 'Move the camera'], ['W, A, S, D', 'Turn the camera'], ['+, −', 'Zoom']];
+  const SHORTCUTS = () => [['F', UI.t('world3d.go_to_the_box')], [UI.t('world3d.arrows'), UI.t('world3d.move_the_box')], [UI.t('world3d.page_up_page_down'), UI.t('world3d.move_the_box_up_down')], ['R', UI.t('world3d.turn')], [UI.t('world3d.enter'), UI.t('world3d.fill_or_place')], [UI.t('world3d.backspace'), UI.t('world3d.clear_box')], ['X', UI.t('world3d.remove_the_corners')], [UI.t('world3d.ctrl_z'), UI.t('gui.undo')], [UI.t('world3d.ctrl_y'), UI.t('gui.redo')],
+    ['Q, E', UI.t('world3d.camera_down_up')], [UI.t('world3d.shift_arrows'), UI.t('world3d.move_the_camera')], ['W, A, S, D', UI.t('world3d.turn_the_camera')], ['+, −', UI.t('gui.zoom')]];
   // The keys that do the same whatever is being worked on.
-  const KEYS = '\nTab: all settings   Space: fly up   Shift: fly down   Ctrl+W or W twice: sprint   Ctrl+Z: undo   Ctrl+Y: redo   Esc: leave';
+  const KEYS = () => '\n' + UI.t('world3d.tab_all_settings_space_fly_up');
   const svg = (tag, attrs) => { const el = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); return el; };
   // One fixed late-morning sun.
   const SUN = (v => v.map(x => x / Math.hypot(...v)))([.5, .866, .45]);
   const SKY = [.53, .72, .92], SUN_COLOR = [.52, .5, .44], SKY_LIGHT = [.62, .65, .7];
   const views = new Map();
   // How far to show, the same for every view and kept for next time. Auto finds the distance this computer can hold.
-  const { pace } = PSE, DISTANCES = [['auto', 'Auto'], ...[8, 12, 16, 24, 32, 48, 64, 80].map(n => [n, n + ' chunks']), ['all', 'Whole world']];
+  const { pace } = PSE, DISTANCES = () => [['auto', UI.t('world3d.auto')], ...[8, 12, 16, 24, 32, 48, 64, 80].map(n => [n, UI.tn('gui.chunks', n)]), ['all', UI.t('world3d.whole_world')]];
   const read = (k, or) => { try { return localStorage.getItem(k) || or; } catch { return or; } }, save = (k, v) => { try { localStorage.setItem(k, v); } catch { /* not kept */ } };
   let distance = read('view3d-distance', 'auto');
-  if (!DISTANCES.some(([id]) => String(id) === distance)) distance = 'auto';
+  if (!DISTANCES().some(([id]) => String(id) === distance)) distance = 'auto';
   const governor = pace.governor(Math.max(0, Math.min(pace.STEPS.length - 1, Math.round(+read('view3d-step', 0)) || 0)));
   const reachNow = () => (distance === 'auto' ? pace.STEPS[governor.step] : distance === 'all' ? 4500 : distance * 16);
   const retune = () => { for (const v of views.values()) v.tuned(); };
@@ -181,43 +181,43 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     // Another world chosen in full screen goes on in the same screen: taking its part of the page away would end full screen.
     const kept = live && document.fullscreenElement === live.stage ? live.stage : null;
     live?.drop();
-    const cv = h('canvas', { className: 'w3-canvas', tabIndex: 0, role: 'application', 'aria-label': 'Your world in 3D. Drag or W A S D to turn, right drag or arrow keys to move, scroll or plus and minus to zoom.' });
+    const cv = h('canvas', { className: 'w3-canvas', tabIndex: 0, role: 'application', 'aria-label': UI.t('world3d.your_world_in_3d_drag_or') });
     const status = h('span', { className: 'dim', role: 'status' });
     const speedText = h('span', {}, '120');
     // One in the menu of full screen, and one under the view in the page.
     const boxes = [], distanceBox = () => {
-      const box = UI.select(DISTANCES.map(([id, name]) => ({ id, name })), distance);
+      const box = UI.select(DISTANCES().map(([id, name]) => ({ id, name })), distance);
       box.onchange = () => { distance = box.value; save('view3d-distance', distance); retune(); };
       boxes.push(box); return box;
     };
     // With a bar, blocks can be edited in full screen: the mouse aims with a cross in the middle, or is let go to use the bar and the handles.
-    const tools = opts.edit?.bar ? h('div', { className: 'w3-tools', role: 'group', 'aria-label': 'Tools' }) : null;
+    const tools = opts.edit?.bar ? h('div', { className: 'w3-tools', role: 'group', 'aria-label': UI.t('world3d.tools') }) : null;
     // Full screen has everything there is to build with: what to do with the view, the panel of the page, and the blocks in use.
     const button = (text, onclick) => h('button', { type: 'button', onclick }, text);
     const keyText = h('p', { className: 'w3-keys' });
     const extras = tools && h('div', {}), side = tools && h('div', { className: 'w3-side' }), menu = tools && h('div', { className: 'w3-menu' },
-      button('Continue', () => grab()), h('div', { className: 'card' }, UI.field('Render distance', distanceBox())), extras);
+      button(UI.t('world3d.continue'), () => grab()), h('div', { className: 'card' }, UI.field(UI.t('world3d.render_distance'), distanceBox())), extras);
     const stage = kept || h('div', { className: 'w3-stage' }), off = new AbortController();
     for (const old of kept ? [...stage.children] : []) if (old.id !== 'toast') old.remove();
     stage.prepend(...[cv, h('i', { className: 'w3-cross', 'aria-hidden': 'true' }), menu, side, h('div', { className: 'w3-foot' }, tools, tools
       ? keyText
-      : h('p', { className: 'w3-keys' }, 'W A S D to move   Mouse to look   Space up   Shift down   Arrows ↑ ↓ speed: ', speedText, '   Esc to leave'))].filter(Boolean));
+      : h('p', { className: 'w3-keys' }, UI.parts('world3d.fly_keys', speedText)))].filter(Boolean));
     const full = () => document.fullscreenElement === stage;
     const enter = () => {
       if (full()) return grab();
       // Some browsers have no full screen for a part of a page.
-      if (!stage.requestFullscreen) return UI.toast('Your browser would not open full screen', 'bad');
+      if (!stage.requestFullscreen) return UI.toast(UI.t('world3d.your_browser_would_not_open_full'), 'bad');
       // The mouse is taken before going full screen: a browser gives it only right after a click, and opening full screen uses that click up.
-      const open = () => stage.requestFullscreen().catch(() => { if (locked()) document.exitPointerLock(); UI.toast('Your browser would not open full screen', 'bad'); });
+      const open = () => stage.requestFullscreen().catch(() => { if (locked()) document.exitPointerLock(); UI.toast(UI.t('world3d.your_browser_would_not_open_full'), 'bad'); });
       const taken = cv.requestPointerLock?.();
       if (taken?.then) taken.then(open, open); else open();
     };
-    const fullBtn = h('button', { type: 'button', onclick: enter, className: 'w3-full' }, 'Full screen');
+    const fullBtn = h('button', { type: 'button', onclick: enter, className: 'w3-full' }, UI.t('world3d.full_screen'));
     const el = h('div', { className: 'w3' }, kept ? null : stage,
       h('div', { className: 'row w3-bar' }, fullBtn,
-        h('button', { type: 'button', onclick: () => (opts.flat || UI.flatMap)() }, 'Top view'), status),
-      h('div', { className: 'row w3-tune' }, UI.field('Render distance', distanceBox())),
-      tools ? h('details', { className: 'w3-help' }, h('summary', {}, 'Shortcuts'), h('dl', {}, SHORTCUTS.flatMap(([key, text]) => [h('dt', {}, key), h('dd', {}, text)]))) : null);
+        h('button', { type: 'button', onclick: () => (opts.flat || UI.flatMap)() }, UI.t('world3d.top_view')), status),
+      h('div', { className: 'row w3-tune' }, UI.field(UI.t('world3d.render_distance'), distanceBox())),
+      tools ? h('details', { className: 'w3-help' }, h('summary', {}, UI.t('world3d.shortcuts')), h('dl', {}, SHORTCUTS().flatMap(([key, text]) => [h('dt', {}, key), h('dd', {}, text)]))) : null);
     // The knobs and arrows on the box, drawn over the picture.
     const over = tools ? svg('svg', { class: 'w3-handles', 'aria-hidden': 'true' }) : null;
     if (over) stage.append(over);
@@ -225,7 +225,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     const floating = tools ? h('div', { className: 'w3-names', 'aria-hidden': 'true' }) : null;
     if (floating) stage.append(floating);
     const gl = cv.getContext('webgl2', { antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
-    if (!gl) { el.replaceChildren(h('p', { className: 'note' }, 'Your browser has 3D turned off, so this view cannot open. Try Chrome or Edge.')); return el; }
+    if (!gl) { el.replaceChildren(h('p', { className: 'note' }, UI.t('world3d.your_browser_has_3d_turned_off'))); return el; }
     const program = (vs, fs) => {
       const p = gl.createProgram();
       for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
@@ -456,7 +456,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       if (up?.high > 0) {
         // Beside the line down that is nearest on the screen.
         const [lo, hi] = area, q = [[lo[0], lo[2]], [hi[0] + 1, lo[2]], [lo[0], hi[2] + 1], [hi[0] + 1, hi[2] + 1]].map(([x, z]) => spot([x, (lo[1] + up.ground + 1) / 2, z], w, ht)).filter(Boolean).sort((a, b) => b[1] - a[1])[0];
-        if (q) { const t = svg('text', { x: Math.min(w - 190, Math.max(8, q[0] + 10)), y: Math.max(24, Math.min(ht - 10, q[1] + 6)) }); t.textContent = `${up.high} above the ground`; parts.push(t); }
+        if (q) { const t = svg('text', { x: Math.min(w - 190, Math.max(8, q[0] + 10)), y: Math.max(24, Math.min(ht - 10, q[1] + 6)) }); t.textContent = UI.tn('world3d.above_ground', up.high); parts.push(t); }
       }
       if (held && area) {
         const [lo, hi] = area, t = svg('text', { x: Math.min(w - 150, Math.max(8, held.x + 18)), y: Math.max(24, held.y - 14) });
@@ -849,7 +849,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     }
     // Shown while chunks near the camera are still being built.
     function progress() {
-      const q = chunks?.stats(), text = q && (q.queued || q.inFlight) ? 'Loading nearby blocks' : '';
+      const q = chunks?.stats(), text = q && (q.queued || q.inFlight) ? UI.t('world3d.loading_nearby_blocks') : '';
       if (status.textContent !== text) status.textContent = text;
     }
     function refresh(next, nextWorld, nextCam) {
