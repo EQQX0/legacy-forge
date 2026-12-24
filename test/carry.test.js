@@ -94,3 +94,18 @@ test('a player who stood where no land came along is put at the spawn', async ()
   const s = save(); s.files.set('P_0a_1_Ann.dat', file(ITEMS, [], [4000, 70, 4000]));
   assert.deepEqual(A.people(await reopen(await A.convert(s, 'java')))[0].pos, [3.5, 4, 3.5]);
 });
+test('the one who plays alone is counted once, though their file is there too', async () => {
+  const w = async player => { const src = await reopen(await A.convert(save(), 'java')); src.world.player = player; return src; };
+  const tag = (id, more = {}) => ({ UUID: id, Inventory: [{ Slot: 2, id: 'minecraft:apple', Count: 4 }], Pos: [1, 4, 1], Dimension: 'minecraft:overworld', ...more }), id = '01234567-89ab-cdef-0123-456789abcdef';
+  const own = Int32Array.of(0x01234567, 0x89abcdef | 0, 0x01234567, 0x89abcdef | 0);
+  for (const [a, b, others] of [[tag(own), tag(own, { XpLevel: 3 }), 0], [tag(undefined), tag(undefined), 0], [tag(Int32Array.of(1, 2, 3, 4)), tag(own), 1]]) {
+    const src = await w(a);
+    src.world.people = [{ id, tag: b }];
+    assert.equal((await A.convert(src, 'ps4')).others, others);
+  }
+});
+test('what a player had that the PS4 lacks is told, once', async () => {
+  const src = await reopen(await A.convert(save(), 'java')), tag = { Inventory: [{ Slot: 2, id: 'minecraft:apple', Count: 4 }, { Slot: 3, id: 'minecraft:netherite_ingot', Count: 5 }], Pos: [1, 4, 1] };
+  src.world.player = tag; src.world.people = [{ id: '01234567-89ab-cdef-0123-456789abcdef', tag: structuredClone(tag) }];
+  for (const to of ['ps4', 'java']) { src.people = null; assert.deepEqual([...(await A.convert(src, to)).lost], [['netherite_ingot', 5]], to); }
+});

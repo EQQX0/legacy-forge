@@ -56,13 +56,13 @@ test('older Java targets turn blocks they lack into the nearest one, tell what b
     for (const [id, d, v, want] of [[251, 14, '1.11', [35, 14]], [252, 3, '1.9', [35, 3]], [248, 2, '1.11', [159, 13]], [214, 0, '1.9', [35, 14]], [215, 0, '1.9', [112, 0]], [216, 4, '1.9', [155, 3]], [208, 0, '1.8', [3, 1]],
       [207, 3, '1.8', [141, 7]], [205, 8, '1.8', [44, 15]], [198, 2, '1.8', [50, 4]], [168, 0, '1.7', [35, 9]], [179, 0, '1.7', [159, 1]], [193, 5, '1.7', [64, 5]], [184, 6, '1.7', [107, 6]], [259, 3, '1.9', [35, 14]],
       // The PS4 has more kinds of these slabs than Java 1.12, which would show them as red sandstone and purpur.
-      [205, 2, '1.12', [44, 7]], [205, 11, '1.12', [44, 8]], [182, 3, '1.12', [44, 0]], [182, 1, '1.12', [182, 0]], [204, 2, '1.12', [43, 7]], [205, 8, '1.12', [205, 8]]]) assert.deepEqual(as(id, d, v), want, `${id}:${d} in ${v}`);
+      [322, 0, '1.12', [43, 8]], [205, 2, '1.12', [44, 7]], [205, 11, '1.12', [44, 8]], [182, 3, '1.12', [44, 0]], [182, 1, '1.12', [182, 0]], [204, 2, '1.12', [43, 7]], [205, 8, '1.12', [205, 8]]]) assert.deepEqual(as(id, d, v), want, `${id}:${d} in ${v}`);
     const gone = new Map();
-    assert.deepEqual(as(322, 0, '1.12', gone), [1, 0]); assert.deepEqual([...gone], [['Block 322', 1]]);
+    assert.deepEqual(as(999, 0, '1.12', gone), [1, 0]); assert.deepEqual([...gone], [['Block 999', 1]]);
     // Everything up to 255 that 1.12 has is something in every version, apart from blocks that hold their own and the structure block.
     for (const v of ['1.11', '1.10', '1.9', '1.8', '1.7']) for (let id = 1; id < 253; id++) as(id, 0, v, gone);
     // 217 is the structure void, which nobody sees.
-    assert.deepEqual([...gone.keys()].sort(), ['Block 176', 'Block 177', 'Block 217', 'Block 322']);
+    assert.deepEqual([...gone.keys()].sort(), ['Block 176', 'Block 177', 'Block 217', 'Block 999']);
     gone.clear(); as(258, 0, '1.12', gone); as(279, 0, '1.12', gone); as(9, 0, '1.12', gone);
     assert.deepEqual([...gone], [['Block 258', 1], ['Block 279', 1]]);
   } finally { PSE.legacychunk.decode = orig; }

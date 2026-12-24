@@ -58,6 +58,13 @@
     return openConsole(new Uint8Array(await file.arrayBuffer()));
   }
 
+  // The one who plays alone is in level.dat, and often once more in a file under their own id.
+  const idIn = t => {
+    if (t.UUID?.length === 4) return [...t.UUID].map(n => (Number(n) >>> 0).toString(16).padStart(8, '0')).join('');
+    return t.UUIDMost !== undefined ? [t.UUIDMost, t.UUIDLeast].map(n => BigInt.asUintN(64, BigInt(n)).toString(16).padStart(16, '0')).join('') : '';
+  };
+  const said = t => JSON.stringify([t.Pos, t.Inventory], (k, v) => (typeof v === 'bigint' ? String(v) : v));
+  const twice = (o, player) => !!player && (o.tag === player || (idIn(player) ? idIn(player) === o.id.replace(/-/g, '').toLowerCase() : said(o.tag) === said(player)));
   // Everyone in a world who has items, the one who plays or hosts it first. Read once, and kept with the world.
   function people(src) {
     if (src.people) return src.people;
@@ -66,7 +73,7 @@
     const all = [];
     const add = (read, more) => { try { const p = { ...read(), ...more }; if (C.has(p)) all.push(p); } catch { /* a damaged player is left out */ } };
     if (w.player) add(() => (src.kind === 'bedrock' ? C.fromBedrock(w.player) : C.fromJava(w.player)), { main: true });
-    for (const o of w.people || []) if (o.tag !== w.player) add(() => C.fromJava(o.tag, o.id), { id: o.id });
+    for (const o of w.people || []) if (!twice(o, w.player)) add(() => C.fromJava(o.tag, o.id), { id: o.id });
     return (src.people = all);
   }
   // Who the items are taken from: the one who plays or hosts it. A server has no host, so there it is the only player, if there is just one.
@@ -101,7 +108,7 @@
       else if (!roomy) { const s = classic ? PSE.world.sizes[0] : await fit(src.world); size = s.chunks; hell = s.nether; }
       const r = await PSE.javaconvert.convert(src.world, { ...opts, size, hellScale: hell, keepRaw: true, stay: roomy });
       const maps = PSE.wallmaps[src.kind === 'bedrock' ? 'bedrockMaps' : 'javaMaps'](src.world.maps || []).map(m => { const [x, z] = r.moved(m.dim); return { ...m, x: m.x + x, z: m.z + z }; });
-      return { chunks: r.raws, unknown: r.unknown, spawn: r.spawn, size, hell, left: r.left, lift: r.lift, maps, frames: r.frames, mobs: r.mobs, strays: r.strays };
+      return { chunks: r.raws, unknown: r.unknown, spawn: r.spawn, size, hell, left: r.left, lift: r.lift, lost: r.lost, outside: r.outside, maps, frames: r.frames, mobs: r.mobs, strays: r.strays };
     }
     const size = Math.min(src.size, room ? room.size : classic ? 54 : src.size), hell = room ? room.hell : size === src.size ? src.hell : 3;
     let chunks;
@@ -117,7 +124,7 @@
       left = before - chunks[0].length - chunks[-1].length;
     }
     const strays = new Map();
-    return { mobs: PSE.mobs.fromConsole(src.files, strays), strays, chunks, unknown: new Map(), spawn: src.spawn, size, hell, left, maps: PSE.wallmaps.consoleMaps(src.files), frames: PSE.wallmaps.consoleFrames(src.files) };
+    return { lost: new Map(), outside: null, mobs: PSE.mobs.fromConsole(src.files, strays), strays, chunks, unknown: new Map(), spawn: src.spawn, size, hell, left, maps: PSE.wallmaps.consoleMaps(src.files), frames: PSE.wallmaps.consoleFrames(src.files) };
   }
 
   // ---- Writing ----
@@ -183,6 +190,8 @@
   };
   // Someone in a world that had to come up comes up with it.
   const raised = (p, up) => (up && p.pos && p.dim === 0 ? { ...p, pos: [p.pos[0], p.pos[1] + up, p.pos[2]] } : p);
+  // Adds what a player had that has no match to what else was lost.
+  const losses = (lost, p) => { for (const [n, k] of p?.lost || []) lost.set(n, (lost.get(n) || 0) + k); };
   // Leaves a player's items in chests at the spawn of a console world.
   function leave(p, r, all) {
     const n = p ? PSE.carry.chests(p, r.chunks[0], r.spawn) : 0;
@@ -190,7 +199,7 @@
   }
 
   // src: from open(). to: 'ps4', 'ps3', 'wiiu', 'switch', 'bedrock' or a key of JAVA. opts: { onProgress(done, total, text), onWrite(done, total), cancelled(), shell: a PS4 save to make a new one of, from src.shell }.
-  // Returns { name, bytes, title, chunks, unknown, left, lost: Map of items the version does not have, carried: { name, chests } or null, others: players whose items stay behind, maps: how many map pictures came along, crowded: item frames that had no block to themselves, mobs: how many mobs came along, strays: Map of mobs the version does not have }.
+  // Returns { name, bytes, title, chunks, unknown: Map of blocks that became stone or nothing, left, lost: Map of items the version does not have, outside: land out of its height (see javaconvert), carried: { name, chests } or null, others: players whose items stay behind, maps: how many map pictures came along, crowded: item frames that had no block to themselves, mobs: how many mobs came along, strays: Map of mobs the version does not have }.
   async function convert(src, to, opts = {}) {
     const { cancelled = () => false, onWrite = () => {} } = opts;
     const r = await read(src, to, opts), count = [0, -1, 1].reduce((s, d) => s + r.chunks[d].length, 0);
@@ -198,12 +207,13 @@
     if (cancelled()) throw cancel();
     r.spawn = grounded(r.spawn, r.chunks);
     const step = (n, total) => { if (cancelled()) throw cancel(); onWrite(n, total); };
-    const lost = new Map(), done = (name, bytes, title) => ({ name, bytes, title, chunks: count, unknown: r.unknown, left: r.left, lost, maps: r.maps.length, crowded, mobs: passing ? 0 : [0, -1, 1].reduce((s, d) => { const here = new Set(r.chunks[d].map(c => c.x + ':' + c.z)); return s + [...PSE.mobs.byChunk(r.mobs[d])].reduce((n, [k, l]) => n + (here.has(k) ? l.filter(PSE.mobs.isMob).length : 0), 0); }, 0) - missed, strays: passing ? new Map() : r.strays, ...gone });
+    const { lost } = r, done = (name, bytes, title) => ({ name, bytes, title, chunks: count, unknown: r.unknown, left: r.left, lost, outside: r.outside, maps: r.maps.length, crowded, mobs: passing ? 0 : [0, -1, 1].reduce((s, d) => { const here = new Set(r.chunks[d].map(c => c.x + ':' + c.z)); return s + [...PSE.mobs.byChunk(r.mobs[d])].reduce((n, [k, l]) => n + (here.has(k) ? l.filter(PSE.mobs.isMob).length : 0), 0); }, 0) - missed, strays: passing ? new Map() : r.strays, ...gone });
     // From one console to another the mobs pass with the rest of the save.
     const passing = !src.world && !JAVA[to] && to !== 'bedrock';
     let missed = 0;
     const onStray = n => { r.strays.set(n, (r.strays.get(n) || 0) + 1); if (PSE.mobs.isMob({ id: n })) missed++; };
     const p = host(src), count2 = people(src).length, there = p && standing(raised(p, r.lift), r.chunks);
+    losses(lost, p);
     let gone = { carried: null, others: 0 }, crowded = 0;
     const world = { chunks: r.chunks, spawn: r.spawn, name: src.name || 'World', seed: src.seed, maps: r.maps, frames: r.frames, mobs: r.mobs, onStray, pets: src.kind === 'java', onLost: () => { crowded++; }, onProgress: step };
     if (JAVA[to]) {
@@ -211,7 +221,11 @@
       if (src.shell?.name) world.name = src.shell.name;
       world.play = src.play; world.flat = src.flat;
       // From Java to Java everyone else has an id that still means them.
-      const others = src.kind === 'java' ? src.world.people.map(o => ({ id: o.id, tag: PSE.carry.toJava(standing(raised(PSE.carry.fromJava(o.tag, o.id), r.lift), r.chunks), JAVA[to], r.spawn, lost) })) : [];
+      const others = src.kind === 'java' ? src.world.people.map(o => {
+        const q = PSE.carry.fromJava(o.tag, o.id);
+        if (!twice(o, src.world.player)) losses(lost, q);
+        return { id: o.id, tag: PSE.carry.toJava(standing(raised(q, r.lift), r.chunks), JAVA[to], r.spawn, lost) };
+      }) : [];
       if (there) { world.player = PSE.carry.toJava(there, JAVA[to], r.spawn, lost); gone.carried = { name: p.name, chests: 0 }; }
       world.others = others;
       gone.others = src.kind === 'java' ? 0 : count2 - (p ? 1 : 0);

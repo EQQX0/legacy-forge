@@ -1,4 +1,4 @@
-// Every block of every Java version as a block of this edition: a name and its properties in, [id, data, wet] out.
+// Every block of every Java version as a block of this edition: a name and its properties in, [id, data, wet] out. After that comes true when it only became stone, or 'like' when it was picked by the sound of its name.
 // This edition has the blocks up to Village & Pillage. Newer Java blocks become the closest older block.
 (() => {
   const PSE = (globalThis.PSE ||= {});
@@ -63,7 +63,7 @@
     crafter: [158, 0], trial_spawner: [52, 0], vault: [49, 0], heavy_core: [42, 0], copper_grate: [101, 0], copper_bulb: [123, 0], resin_block: [159, 1], resin_bricks: [45, 0],
     creaking_heart: [17, 0], pale_moss_block: [35, 13], pale_moss_carpet: [171, 13], open_eyeblossom: [38, 0], closed_eyeblossom: [38, 0], bush: [31, 1], firefly_bush: [31, 1], cactus_flower: [81, 0],
     dried_ghast: [0, 0], leaf_litter: [0, 0], wildflowers: [38, 0], short_dry_grass: [32, 0], tall_dry_grass: [32, 0], test_block: [1, 0], test_instance_block: [1, 0], moving_piston: [0, 0],
-    target: [170, 0], light: [0, 0], jigsaw: [255, 0], hay: [170, 0], chain: [101, 0], candle: [0, 0], candle_cake: [92, 0], cake: [92, 0],
+    infested_deepslate: [97, 0], chiseled_bookshelf: [47, 0], big_dripleaf_stem: [0, 0], target: [170, 0], light: [0, 0], jigsaw: [255, 0], hay: [170, 0], chain: [101, 0], candle: [0, 0], candle_cake: [92, 0], cake: [92, 0],
   };
   const dir6 = { down: 0, up: 1, north: 2, south: 3, west: 4, east: 5 };
   const side = { north: 2, south: 3, west: 4, east: 5 };
@@ -80,13 +80,14 @@
     let r = special(name, p);
     if (!r) r = fallback(name, p);
     if (!r) return null;
-    return [r[0], r[1] || 0, wet || r[2] === true || /(^|_)(seagrass|kelp|kelp_plant|bubble_column)$/.test(name)];
+    return [r[0], r[1] || 0, wet || r[2] === true || /(^|_)(seagrass|kelp|kelp_plant|bubble_column)$/.test(name), ...(r[3] ? [r[3]] : [])];
   }
   // What a block this file knows nothing about most likely is: something solid, or something small that can go.
   function fallback(name, p) {
     const to = PSE.schem?.block(name, p);
-    if (to) return to;
-    return /(block|bricks?|planks|ore|stone|concrete|terracotta|wool|log|wood|stem|leaves|tiles|slab|stairs|glass|ice|lamp|lantern|table|box|chest|bars|wall|fence|gate|door|trapdoor)$/.test(name) ? [1, 0] : null;
+    // Likely only by the sound of the name, which will do for a block that stands somewhere but not for an item.
+    if (to) return [...to.slice(0, 2), false, to[0] === 1 && !to[1] ? true : 'like'];
+    return /(block|bricks?|planks|ore|stone|concrete|terracotta|wool|log|wood|stem|leaves|tiles|slab|stairs|glass|ice|lamp|lantern|table|box|chest|bars|wall|fence|gate|door|trapdoor)$/.test(name) ? [1, 0, false, true] : null;
   }
   function special(name, p) {
     let m;
@@ -253,7 +254,13 @@
     if (plain[name]) return plain[name];
     if (/^potted_/.test(name)) return [140, 0];
     // Ores of the newer kinds and blocks made of one material.
-    if (/copper/.test(name)) return copperTo((/(exposed|weathered|oxidized)_/.exec(name) || [])[1]);
+    if ((m = /^(?:waxed_)?(?:(exposed|weathered|oxidized)_)?(?:cut_|chiseled_)?copper(?:_(block|chest|bulb|grate|bars|chain|lantern|torch|wall_torch))?$/.exec(name))) {
+      if (m[2] === 'chest') return [54, side[p.facing] ?? 2];
+      if (m[2] === 'bulb') return [bool(p.lit) ? 124 : 123, 0];
+      if (/^(grate|bars|chain)$/.test(m[2])) return [101, 0];
+      if (/^(lantern|torch|wall_torch)$/.test(m[2])) return special(m[2], p);
+      return copperTo(m[1]);
+    }
     return null;
   }
   const copperTo = stage => (stage === 'oxidized' || stage === 'weathered' ? [168, 1] : stage === 'exposed' ? [159, 12] : [159, 1]);
