@@ -194,7 +194,7 @@
   const losses = (lost, p) => { for (const [n, k] of p?.lost || []) lost.set(n, (lost.get(n) || 0) + k); };
   // Leaves a player's items in chests at the spawn of a console world.
   function leave(p, r, all) {
-    const n = p ? PSE.carry.chests(p, r.chunks[0], r.spawn) : 0;
+    const n = p ? PSE.carry.chests(p, r.chunks[0], [r.spawn[0], feet(r.spawn, r.chunks), r.spawn[2]]) : 0;
     return { carried: n ? { name: p.name, chests: n } : null, others: all - (n ? 1 : 0) };
   }
 
@@ -207,7 +207,7 @@
     if (cancelled()) throw cancel();
     r.spawn = grounded(r.spawn, r.chunks);
     const step = (n, total) => { if (cancelled()) throw cancel(); onWrite(n, total); };
-    const { lost } = r, done = (name, bytes, title) => ({ name, bytes, title, chunks: count, unknown: r.unknown, left: r.left, lost, outside: r.outside, maps: r.maps.length, crowded, mobs: passing ? 0 : [0, -1, 1].reduce((s, d) => { const here = new Set(r.chunks[d].map(c => c.x + ':' + c.z)); return s + [...PSE.mobs.byChunk(r.mobs[d])].reduce((n, [k, l]) => n + (here.has(k) ? l.filter(PSE.mobs.isMob).length : 0), 0); }, 0) - missed, strays: passing ? new Map() : r.strays, ...gone });
+    const { lost } = r, done = (name, bytes, title) => ({ name, bytes, title, chunks: count, unknown: r.unknown, left: r.left, lost, outside: r.outside, maps: r.maps.length, crowded, mobs: passing ? 0 : standingMobs(r) - missed, strays: passing ? new Map() : r.strays, ...gone });
     // From one console to another the mobs pass with the rest of the save.
     const passing = !src.world && !JAVA[to] && to !== 'bedrock';
     let missed = 0;
@@ -253,20 +253,79 @@
     const out = await PSE.consolewrite.build(to, { chunks: r.chunks, files, onProgress: step });
     return done(out.name, out.bytes, out.platform);
   }
-  // The region files that put src into a save of the given size: { files, chunks, unknown, spawn, left, flat, seed }.
+  // How many mobs stand in the chunks that came along.
+  const standingMobs = r => [0, -1, 1].reduce((s, d) => { const here = new Set(r.chunks[d].map(c => c.x + ':' + c.z)); return s + [...PSE.mobs.byChunk(r.mobs[d])].reduce((n, [k, l]) => n + (here.has(k) ? l.filter(PSE.mobs.isMob).length : 0), 0); }, 0);
+  // Where someone put at the spawn has their feet: not in a block, and not far above the ground.
+  function feet(spawn, chunks) {
+    const [x, y, z] = spawn, c = chunks[0].find(c => c.x === x >> 4 && c.z === z >> 4);
+    if (!c) return y;
+    const { blocks } = PSE.legacychunk.decode(c.raw), solid = h => { const id = (blocks[h * 256 + (z & 15) * 16 + (x & 15)] >> 4) & 0x7ff; return h < 256 && !!id && ![6, 31, 32, 37, 38, 39, 40, 50, 78, 106, 171, 175].includes(id); };
+    let at = Math.max(1, Math.min(255, y));
+    if (solid(at) || solid(at + 1)) { while (at < 256 && (solid(at) || solid(at + 1))) at++; return at; }
+    while (at > 0 && !solid(at - 1)) at--;
+    return at || y;
+  }
+  // The region files that put src into a save of the given size, and what "arrive" puts beside them:
+  // { files, chunks, unknown, spawn, feet, left, flat, seed, lost, outside, strays, mobs, maps, pictures: map files, entities: entity files, table }.
+  // opts.archive: the save it goes into, so its maps keep their numbers.
   async function into(src, room, opts = {}) {
-    const r = await read(src, 'ps4', opts, room), files = [], J = PSE.javaconvert;
+    const r = await read(src, 'ps4', opts, room), files = [], J = PSE.javaconvert, M = PSE.wallmaps;
     r.spawn = grounded(r.spawn, r.chunks);
-    const gone = leave(host(src), r, people(src).length);
+    losses(r.lost, src.world && host(src));
+    const gone = leave(host(src), r, people(src).length), beside = new Map();
+    let missed = 0;
+    if (src.world) {
+      const by = Object.fromEntries([0, -1, 1].map(d => [d, PSE.mobs.byChunk(r.mobs[d])])), miss = n => { r.strays.set(n, (r.strays.get(n) || 0) + 1); if (PSE.mobs.isMob({ id: n })) missed++; };
+      M.toConsole(beside, r.maps, r.frames, r.chunks, (d, x, z) => (by[d].get(x + ':' + z) || []).map(m => PSE.mobs.toConsoleTag(m, d, true, miss)).filter(Boolean));
+    } else for (const [n, b] of src.files) if (/^data\/map_\d+\.dat$/.test(n) || Object.values(M.ENTITIES).includes(n)) beside.set(n, b);
+    // Maps that players of the save hold keep their picture, so the ones that come in get numbers nobody has.
+    const own = opts.archive ? M.numbers(opts.archive) : { used: new Set(), table: null, at: 0 }, to = M.fresh(own || { used: new Set(opts.archive.names().map(n => +/^data\/map_(\d+)\.dat$/.exec(n)?.[1])) });
+    const pictures = new Map(), entities = new Map();
+    // Without a list of numbers that is understood nothing can be added to it, so then the pictures stay behind.
+    if (own) for (const [n, b] of beside) { const id = /^data\/map_(\d+)\.dat$/.exec(n)?.[1], as = id && to.of(+id); if (as != null) pictures.set(`data/map_${as}.dat`, b); }
+    for (const [dim, name] of Object.entries(M.ENTITIES)) {
+      const here = new Set(r.chunks[dim].map(c => c.x + ':' + c.z)), b = beside.get(name);
+      if (!(b?.length > 4)) continue;
+      try {
+        const e = PSE.entities.read(b);
+        e.chunks = e.chunks.filter(k => here.has(k.x + ':' + k.z));
+        for (const k of e.chunks) M.renumber(k.tag, to.of);
+        entities.set(name, PSE.entities.write(e));
+      } catch { /* a damaged file has nobody to bring */ }
+    }
     let chunks = 0;
     for (const dim of [0, -1, 1]) {
       const stored = [];
-      for (const c of r.chunks[dim]) stored.push({ x: c.x, z: c.z, time: c.time || 0, bytes: await J.stored(c.raw) });
+      for (const c of r.chunks[dim]) stored.push({ x: c.x, z: c.z, time: c.time || 0, bytes: await J.stored(M.renumbered(c.raw, to.of)) });
       chunks += stored.length;
       files.push(...J.regionFiles(dim, stored));
     }
     if (!chunks) throw new Error('That world has no chunks that can be converted.');
-    return { files, chunks, unknown: r.unknown, spawn: r.spawn, left: r.left, flat: src.flat, seed: src.seed, ...gone };
+    return { files, chunks, unknown: r.unknown, spawn: r.spawn, feet: feet(r.spawn, r.chunks), left: r.left, flat: src.flat, seed: src.seed, lost: r.lost, outside: r.outside, strays: src.world ? r.strays : new Map(), mobs: standingMobs(r) - missed,
+      maps: pictures.size, pictures, entities, table: own && to.given.size ? M.taking(own, to.given.values()) : null, ...gone };
+  }
+  // Everything beside the blocks that changes in a save after "into". Everyone keeps what they have and starts at the new spawn, the old world's mobs and frames go, and the new world's come.
+  function arrive(a, r) {
+    const N = PSE.nbt, G = PSE.gamerules, like = 'level.dat', put = (n, b) => (a.has(n) ? a.set(n, b) : a.add(n, b, like));
+    a.set('level.dat', settle(a.get('level.dat'), r));
+    for (const n of a.names().filter(n => /^(players\/.+|[PN]_.+)\.dat$/.test(n))) {
+      let moved;
+      try {
+        moved = PSE.players.patch(a.get(n), v => {
+          v.Pos = N.List(6, [r.spawn[0] + .5, r.feet, r.spawn[2] + .5].map(N.D)); v.Motion = N.List(6, [0, 0, 0].map(N.D));
+          v.Dimension = N.I(0); v.FallDistance = N.F(0);
+          if (v.Sleeping) v.Sleeping = N.B(0);
+          // The bed they slept in, and what they rode, are of the old world.
+          for (const k of ['SpawnX', 'SpawnY', 'SpawnZ', 'SpawnForced', 'RootVehicle', 'Riding']) delete v[k];
+        });
+      } catch { continue; /* a damaged player file stays as it is */ }
+      a.set(n, moved);
+    }
+    for (const n of Object.values(PSE.wallmaps.ENTITIES)) if (r.entities.has(n) || a.has(n)) put(n, r.entities.get(n) || new Uint8Array(4));
+    for (const [n, b] of r.pictures) put(n, b);
+    if (r.table) put(PSE.world.MAP_TABLE, r.table);
+    // The spawn loot says where new players start.
+    if (a.has(G.FILE) && G.ours(a.get(G.FILE))) a.set(G.FILE, G.respawn(a.get(G.FILE), r.spawn));
   }
   // The level.dat of a save after "into": where people start, and what the game makes where the new world ends.
   const settle = (level, r) => PSE.players.patch(level, top => {
@@ -275,5 +334,5 @@
     v.RandomSeed = N.L(N.seed(r.seed));
     PSE.flatworld.apply(v, r.flat);
   });
-  PSE.anyworld = { people, open, openFiles, openSession, convert, into, settle, level, fit, JAVA, NAMES };
+  PSE.anyworld = { people, open, openFiles, openSession, convert, into, arrive, settle, level, fit, JAVA, NAMES };
 })();
