@@ -1,7 +1,7 @@
 // Modern .schem (WorldEdit/Sponge) and .litematic files, blocks stored by name, turned into the numeric blocks the PS4 uses.
 (() => {
   const PSE = (globalThis.PSE ||= {});
-  const MAX_H = 240, SOURCE_MAX = 40e6;
+  const MAX_H = 240, SOURCE_MAX = 150e6;
   const colors = 'white orange magenta light_blue yellow lime pink gray light_gray cyan purple blue brown green red black'.split(' ');
   const dyed = { wool: 35, stained_glass: 95, terracotta: 159, stained_glass_pane: 160, carpet: 171, concrete: 251, concrete_powder: 252 };
   const woods = { oak: 0, spruce: 1, birch: 2, jungle: 3, acacia: 4, dark_oak: 5, mangrove: 3, cherry: 2, bamboo: 2, crimson: 4, warped: 1, pale_oak: 2 };

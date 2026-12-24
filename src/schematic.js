@@ -134,6 +134,6 @@
     return { side: door ? Object.keys(votes).sort((a, b) => votes[b] - votes[a])[0] : s.facing || 'south', door };
   }
   // The most blocks in one building, the empty space in it included. It goes for every export and import.
-  const MAX = 12e6;
+  const MAX = 100e6;
   PSE.schematic = { MAX, asWorld, read, write, rotate, front };
 })();
