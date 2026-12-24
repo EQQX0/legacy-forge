@@ -133,11 +133,24 @@
     d.oncancel = null;
     d.showModal(); box.focus();
   };
+  // The number in a box when someone starts to change it.
+  const typed = new WeakMap();
+  document.addEventListener('focusin', e => { if (e.target.type === 'number' && e.target.value !== '') typed.set(e.target, e.target.value); });
   // A number typed past its box's min or max snaps to the nearest safe value, before anything reads it.
   document.addEventListener('change', e => {
     const i = e.target;
-    if (i.type !== 'number' || i.value === '') return;
+    if (i.type !== 'number') return;
+    // Emptied, or not a number: what was there comes back, unless empty has a meaning of its own there.
+    if (i.value === '') {
+      if (i.placeholder || !typed.has(i)) return;
+      i.value = typed.get(i);
+      i.dispatchEvent(new Event('input', { bubbles: true }));
+      // Nothing was changed, so nothing is to be saved.
+      e.stopImmediatePropagation();
+      return;
+    }
     const v = +i.value, safe = Math.min(i.max === '' ? Infinity : +i.max, Math.max(i.min === '' ? -Infinity : +i.min, v));
+    typed.set(i, String(safe));
     if (safe === v) return;
     i.value = safe;
     i.dispatchEvent(new Event('input', { bubbles: true }));

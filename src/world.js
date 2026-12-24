@@ -68,6 +68,12 @@
     newMap, mapTable, MAP_TABLE: TABLE,
     mapRgb: i => palette[i - 4].rgb,
     sizes,
+    // The first and last block of a world, the same for X and Z. The End has no size in the save, nor has an older save.
+    span(L, dim) {
+      if (dim === 1 || !L.XZSize) return [-2560, 2560];
+      const chunks = dim === -1 ? Math.floor(L.XZSize / (L.HellScale || 3)) : L.XZSize, lo = -Math.floor(chunks / 2) * 16;
+      return [lo, lo + chunks * 16 - 1];
+    },
     // DayTime counts every tick since day one, so only the part inside the current day changes.
     atTimeOfDay: (dayTime, tick) => String(BigInt(dayTime || 0) / 24000n * 24000n + BigInt(tick)),
     readLevel(bytes) {

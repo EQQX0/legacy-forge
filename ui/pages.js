@@ -95,7 +95,8 @@
     const last = P.latest(files, f => A().time(f));
     if (!files.includes(S.file) || (!S.showOld && !last.has(S.file))) S.file = files.find(f => last.has(f));
     const n = S.file, b = A().get(n), p = P.read(b), name = who(n);
-    const [x, y, z] = [0, 1, 2].map(i => number(Math.round((p.pos[i] || 0) * 10) / 10, i === 1 ? { min: 0, max: 320 } : { min: -2560, max: 2560 }));
+    const [min, max] = W.span(W.readLevel(A().get('level.dat')), p.dim);
+    const [x, y, z] = [0, 1, 2].map(i => number(Math.round((p.pos[i] || 0) * 10) / 10, i === 1 ? { min: 0, max: 320 } : { min, max }));
     const hp = number(p.maxHealth / 2, { min: 1, max: 512 }), xp = number(p.xp, { min: 0, max: 21863, step: 1 });
     const fx = h('div', { className: 'lines' });
     const addFx = e => {
@@ -431,6 +432,7 @@
       rename,
       h('p', {}),
       h('div', { className: 'row pair' }, go, up),
+      h('p', { className: 'dim' }, 'Anyone with the Google Drive link can open those files.'),
       links,
       h('h2', {}, 'Then put it on your PS4'),
       h('ol', { className: 'steps' },
@@ -471,7 +473,8 @@
     const now = String(BigInt(L.DayTime || 0) % 24000n);
     const time = UI.select([...(times.some(([v]) => v === now) ? [] : [{ id: now, name: 'As saved' }]), ...times.map(([id, name]) => ({ id, name }))], now);
     auto(() => set('Time', { DayTime: W.atTimeOfDay(L.DayTime, time.value) }), time);
-    const spawn = [['SpawnX', 'X', -2560, 2560], ['SpawnY', 'Y', 0, 255], ['SpawnZ', 'Z', -2560, 2560]].map(([key, label, min, max]) => {
+    const [first, last] = W.span(L, 0);
+    const spawn = [['SpawnX', 'X', first, last], ['SpawnY', 'Y', 0, 255], ['SpawnZ', 'Z', first, last]].map(([key, label, min, max]) => {
       const el = number(L[key], { min, max, step: 1 });
       auto(() => el.value !== '' && set(`Spawn ${label}`, { [key]: Math.round(Number(el.value)) }), el);
       return UI.field(label, el);

@@ -148,8 +148,8 @@
   // Where the world ends, in blocks: [west, north, east, south]. The End has no size in the save, so its saved chunks are used.
   function edges(dim, L) {
     if (dim !== 1 && L.XZSize) {
-      const chunks = dim === -1 ? Math.ceil(L.XZSize / (L.HellScale || 3)) : L.XZSize, lo = -Math.floor(chunks / 2) * 16;
-      return [lo, lo, lo + chunks * 16, lo + chunks * 16];
+      const [lo, hi] = W.span(L, dim);
+      return [lo, lo, hi + 1, hi + 1];
     }
     if (!S.blocks?.world.count(dim)) return null;
     const c = [...S.blocks.world.surfaces(dim)], xs = c.map(k => k.x), zs = c.map(k => k.z);
@@ -332,7 +332,7 @@
     if (pic) world.append(pic.cv, close);
     const hasBlocks = !!S.blocks?.world.count(d.id);
     const tool = hasBlocks ? M.tool : 'move', in3d = hasBlocks && !!M.see3d;
-    const edge = edges(d.id, L), border = edge && h('span', { className: 'wm-edge' }, h('b', {}, 'End of the map'));
+    const edge = edges(d.id, L), [first, last] = W.span(L, d.id), inside = n => Math.min(last, Math.max(first, n)), border = edge && h('span', { className: 'wm-edge' }, h('b', {}, 'End of the map'));
     if (border) world.append(border);
     const cursor = h('span', { className: 'wm-cursor', hidden: true });
     world.append(cursor);
@@ -438,7 +438,7 @@
       world.append(sp);
     }
     const panel = h('div', { className: 'card wm-panel' }), below = h('div', {});
-    const num = (value, name) => h('input', { type: 'number', step: 'any', ...(name === 'Y' || name === 'Height' ? { min: 0, max: 320 } : { min: -2560, max: 2560 }), value: round(value), 'aria-label': name });
+    const num = (value, name) => h('input', { type: 'number', step: 'any', ...(name === 'Y' || name === 'Height' ? { min: 0, max: 320 } : { min: first, max: last }), value: round(value), 'aria-label': name });
     const show = () => {
       for (const b of world.querySelectorAll('.wm-mark')) b.classList.toggle('on', b.dataset.key === M.sel);
       const t = all.find(t => t.key === M.sel);
@@ -534,7 +534,7 @@
         if (!from) return;
         const f = from; from = null;
         M.sel = t.key; spot = null;
-        if (f.moved) move(d, t, [t.pos[0] + (e.clientX - f.x) / v.s, t.pos[1], t.pos[2] + (e.clientY - f.y) / v.s]);
+        if (f.moved) move(d, t, [inside(t.pos[0] + (e.clientX - f.x) / v.s), t.pos[1], inside(t.pos[2] + (e.clientY - f.y) / v.s)]);
         else show();
       };
       b.onclick = e => { if (e.detail === 0) { M.sel = t.key; spot = null; show(); } };
@@ -556,7 +556,7 @@
     };
     stage.onpointercancel = () => { pan = null; };
     // A click on the map, or Enter for the middle of it, is a mob's spot.
-    const press = at => { spot = at.map(round); M.sel = null; show(); };
+    const press = at => { spot = at.map(n => inside(round(n))); M.sel = null; show(); };
     stage.onpointerup = e => {
       if (pan && !pan.moved && e.button === 0) press(aimed(e));
       pan = null;
