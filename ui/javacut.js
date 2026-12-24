@@ -195,7 +195,9 @@
       P.box = [p.map((n, i) => Math.min(n, q[i])), p.map((n, i) => Math.max(n, q[i]))];
       refresh();
     };
+    const lid = P.in3d && UI.lidField(dim, shown);
     const edit = {
+      options: lid && h('div', { className: 'card w3-options' }, lid),
       box: marks, area: corners, gates: () => [], pick: choose, hit: choose, sides: true,
       drag: (lo, hi, end) => { setBox(lo, hi); Object.assign(marks, { from: lo, to: hi }); if (end) refresh(); },
       undo() {}, redo() {}, turn() {}, reset: () => { P.box = P.ends = null; refresh(); }, go: () => panel.querySelector('.b-go')?.click(),

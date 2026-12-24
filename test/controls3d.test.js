@@ -11,7 +11,7 @@ function el(tag, props = {}, ...kids) {
   return Object.assign({
     tag, children: kids.flat().filter(Boolean), heard, clientWidth: 800, clientHeight: 600, isConnected: true,
     classList: { toggle() {} }, setAttribute() {}, setPointerCapture() {}, focus() {},
-    append(...c) { this.children.push(...c); }, replaceChildren(...c) { this.children = c; },
+    append(...c) { this.children.push(...c); }, prepend(...c) { this.children.unshift(...c); }, remove() {}, replaceChildren(...c) { this.children = c; },
     addEventListener(k, f) { heard[k] = f; }, removeEventListener() {},
     querySelector(s) { return (found[s] ||= el(s)); },
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
@@ -127,4 +127,34 @@ test('a browser without full screen for a part of the page says so', async () =>
   stage.requestFullscreen = undefined;
   full.onclick();
   assert.deepEqual(toasts, ['Your browser would not open full screen']);
+});
+
+test('another world chosen in full screen comes up in the same screen, flying', async () => {
+  const { world, stage } = await view();
+  document.fullscreenElement = stage; stage.heard.fullscreenchange();
+  const c = { x: 0, y: 60, z: 0, yaw: 0, pitch: .65, dist: 60 };
+  PSE.ui.world3d(world, -1, [0, 60, 0], { cam: c });
+  assert.ok(PSE.ui.full3d(), 'the screen goes on with the new view');
+  assert.equal(c.fly, true);
+  document.fullscreenElement = null; stage.heard.fullscreenchange();
+  assert.equal(c.fly, false);
+});
+
+test('going to a place in full screen looks at it from a little way off, still flying', async () => {
+  const { world, stage, cam } = await view();
+  document.fullscreenElement = stage; stage.heard.fullscreenchange();
+  const key = Math.random();
+  PSE.ui.world3d(world, 0, [0, 60, 0], { key }); 
+  PSE.ui.world3d(world, 0, [0, 60, 0], { key, look: [500, 70, -300, 30] });
+  assert.equal(cam.fly, true);
+  assert.ok(Math.abs(Math.hypot(cam.x - 500, cam.y - 70, cam.z + 300) - 30) < .01, [cam.x, cam.y, cam.z].join());
+  document.fullscreenElement = null; stage.heard.fullscreenchange();
+});
+
+test('after choosing another world in full screen and leaving, the 3D view opens again', async () => {
+  const { world, stage } = await view(), key = Math.random();
+  document.fullscreenElement = stage; stage.heard.fullscreenchange();
+  PSE.ui.world3d(world, -1, [0, 60, 0], { key });
+  document.fullscreenElement = null; stage.heard.fullscreenchange();
+  assert.ok(PSE.ui.world3d(world, -1, [0, 60, 0], { key }).children.includes(stage), 'the picture is on the page again');
 });

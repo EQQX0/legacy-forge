@@ -139,6 +139,8 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
   // The spot a view is looking at, as [x, z], or null when it is not up.
   // Whether the one 3D view of the world fills the screen.
   UI.wake3d = () => { const v = views.get('map'); v?.bar(); v?.wake(); };
+  // Fills the screen with a view that is on the page. It has to come from a click, or the browser says no.
+  UI.go3d = (slot = 'map') => views.get(slot)?.enter();
   UI.full3d = () => { const v = views.get('map'); return !!v && document.fullscreenElement === v.stage; };
   UI.place3d = (slot = 'map') => { const c = views.get(slot)?.cam; return c ? [c.x, c.z] : null; };
   const ALL = [[-1e6, -1e6], [1e6, 1e6]];
@@ -151,46 +153,68 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     const key = dim + ':' + (opts.key ?? world.stamp());
     let live = views.get(slot);
     // look: the place to turn to, and from how far, when another map was moved there since this view was last up.
-    const turn = c => { const k = opts.look; if (k && (k[3] || Math.hypot(c.x - k[0], c.z - k[2]) > 1)) Object.assign(c, { fly: false, x: k[0], y: k[1], z: k[2] }, k[3] ? { dist: k[3] } : {}); return c; };
+    const turn = c => {
+      const k = opts.look;
+      // In full screen you go on flying, and end up a little way off with the place in the middle.
+      if (k && c.fly && live && document.fullscreenElement === live.stage) {
+        const d = k[3] || 30; c.pitch = .65;
+        return Object.assign(c, { x: k[0] - Math.sin(c.yaw) * Math.cos(.65) * d, y: k[1] + Math.sin(.65) * d, z: k[2] + Math.cos(c.yaw) * Math.cos(.65) * d });
+      }
+      if (k && (k[3] || Math.hypot(c.x - k[0], c.z - k[2]) > 1)) Object.assign(c, { fly: false, x: k[0], y: k[1], z: k[2] }, k[3] ? { dist: k[3] } : {});
+      return c;
+    };
     // A view stays up when blocks change and only rebuilds the chunks that did.
     if (live && live.owner === owner && live.dim === dim && live.key !== key) live.refresh(key, world, opts.cam);
     if (live && live.owner === owner && live.key === key) {
       if (opts.edit) { live.edit = opts.edit; live.bar(); }
       turn(live.cam); live.wake();
       // Taken out of the page it would stop filling the screen, so a page made meanwhile gets it only once it is left.
-      return document.fullscreenElement && live.stage === document.fullscreenElement ? h('div') : live.el;
+      if (document.fullscreenElement && live.stage === document.fullscreenElement) return h('div');
+      // One that took over the screen of another is not in its own part of the page yet.
+      if (live.stage.parentNode !== live.el) live.el.prepend(live.stage);
+      return live.el;
     }
     const same = live && live.owner === owner && live.dim === dim;
     let cam = opts.cam || turn(same ? live.cam : { x: start[0], y: start[1], z: start[2], ...home });
+    // Another world chosen in full screen goes on in the same screen: taking its part of the page away would end full screen.
+    const kept = live && document.fullscreenElement === live.stage ? live.stage : null;
     live?.drop();
     const cv = h('canvas', { className: 'w3-canvas', tabIndex: 0, role: 'application', 'aria-label': 'Your world in 3D. Drag or W A S D to turn, right drag or arrow keys to move, scroll or plus and minus to zoom.' });
     const status = h('span', { className: 'dim', role: 'status' });
     const speedText = h('span', {}, '120');
+    // One in the menu of full screen, and one under the view in the page.
+    const boxes = [], distanceBox = () => {
+      const box = UI.select(DISTANCES.map(([id, name]) => ({ id, name })), distance);
+      box.onchange = () => { distance = box.value; save('view3d-distance', distance); retune(); };
+      boxes.push(box); return box;
+    };
     // With a bar, blocks can be edited in full screen: the mouse aims with a cross in the middle, or is let go to use the bar and the handles.
     const tools = opts.edit?.bar ? h('div', { className: 'w3-tools', role: 'group', 'aria-label': 'Tools' }) : null;
     // Full screen has everything there is to build with: what to do with the view, the panel of the page, and the blocks in use.
     const button = (text, onclick) => h('button', { type: 'button', onclick }, text);
     const keyText = h('p', { className: 'w3-keys' });
-    const side = tools && h('div', { className: 'w3-side' }), menu = tools && h('div', { className: 'w3-menu' },
-      button('Continue', () => grab()));
-    const stage = h('div', { className: 'w3-stage' }, cv, h('i', { className: 'w3-cross', 'aria-hidden': 'true' }), menu, side, h('div', { className: 'w3-foot' }, tools, tools
+    const extras = tools && h('div', {}), side = tools && h('div', { className: 'w3-side' }), menu = tools && h('div', { className: 'w3-menu' },
+      button('Continue', () => grab()), h('div', { className: 'card' }, UI.field('Render distance', distanceBox())), extras);
+    const stage = kept || h('div', { className: 'w3-stage' }), off = new AbortController();
+    for (const old of kept ? [...stage.children] : []) if (old.id !== 'toast') old.remove();
+    stage.prepend(...[cv, h('i', { className: 'w3-cross', 'aria-hidden': 'true' }), menu, side, h('div', { className: 'w3-foot' }, tools, tools
       ? keyText
-      : h('p', { className: 'w3-keys' }, 'W A S D to move   Mouse to look   Space up   Shift down   Arrows ↑ ↓ speed: ', speedText, '   Esc to leave')));
+      : h('p', { className: 'w3-keys' }, 'W A S D to move   Mouse to look   Space up   Shift down   Arrows ↑ ↓ speed: ', speedText, '   Esc to leave'))].filter(Boolean));
     const full = () => document.fullscreenElement === stage;
-    const fullBtn = h('button', { type: 'button', onclick: () => {
+    const enter = () => {
+      if (full()) return grab();
       // Some browsers have no full screen for a part of a page.
       if (!stage.requestFullscreen) return UI.toast('Your browser would not open full screen', 'bad');
       // The mouse is taken before going full screen: a browser gives it only right after a click, and opening full screen uses that click up.
       const open = () => stage.requestFullscreen().catch(() => { if (locked()) document.exitPointerLock(); UI.toast('Your browser would not open full screen', 'bad'); });
       const taken = cv.requestPointerLock?.();
       if (taken?.then) taken.then(open, open); else open();
-    }, className: 'w3-full' }, 'Full screen');
-    const distanceBox = UI.select(DISTANCES.map(([id, name]) => ({ id, name })), distance);
-    distanceBox.onchange = () => { distance = distanceBox.value; save('view3d-distance', distance); retune(); };
-    const el = h('div', { className: 'w3' }, stage,
+    };
+    const fullBtn = h('button', { type: 'button', onclick: enter, className: 'w3-full' }, 'Full screen');
+    const el = h('div', { className: 'w3' }, kept ? null : stage,
       h('div', { className: 'row w3-bar' }, fullBtn,
         h('button', { type: 'button', onclick: () => (opts.flat || UI.flatMap)() }, 'Top view'), status),
-      h('div', { className: 'row w3-tune' }, UI.field('Render distance', distanceBox)),
+      h('div', { className: 'row w3-tune' }, UI.field('Render distance', distanceBox())),
       tools ? h('details', { className: 'w3-help' }, h('summary', {}, 'Shortcuts'), h('dl', {}, SHORTCUTS.flatMap(([key, text]) => [h('dt', {}, key), h('dd', {}, text)]))) : null);
     // The knobs and arrows on the box, drawn over the picture.
     const over = tools ? svg('svg', { class: 'w3-handles', 'aria-hidden': 'true' }) : null;
@@ -371,6 +395,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       tools.replaceChildren(...live.edit.bar(regrab));
       keyText.textContent = (live.edit.keys || '') + KEYS;
       if (live.edit.panel && live.edit.panel.parentNode !== side) side.replaceChildren(live.edit.modes, live.edit.panel);
+      if (live.edit.options && live.edit.options.parentNode !== extras) extras.replaceChildren(live.edit.options);
       // The button that was in use may be gone, and the keys have to go on working.
       if (!stage.contains(document.activeElement) && !document.querySelector('dialog[open]')) cv.focus({ preventScroll: true });
     };
@@ -862,7 +887,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       if (tools) navigator.keyboard?.lock?.(['Escape', ...[...'WASDEXYZRFT'].map(k => 'Key' + k), ...[...'123456789'].map(k => 'Digit' + k)])?.catch?.(() => {});
       if (locked()) relock(); else grab();
     };
-    stage.addEventListener('fullscreenchange', screened);
+    stage.addEventListener('fullscreenchange', screened, { signal: off.signal });
     // A view taken off the page while it fills the screen is not told: only the document is.
     const unscreened = () => { if (!stage.isConnected && !document.fullscreenElement) screened(); };
     document.addEventListener('fullscreenchange', unscreened);
@@ -889,7 +914,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       addEventListener('contextmenu', stop, true);
       setTimeout(() => addEventListener('pointerdown', () => removeEventListener('contextmenu', stop, true), { capture: true, once: true }));
     };
-    cv.ondblclick = () => { if (!full()) fullBtn.click(); };
+    cv.ondblclick = () => { if (!full()) enter(); };
     // A middle button drag moves the map. Without this the page starts scrolling itself.
     cv.onmousedown = e => { if (e.button === 1) { e.preventDefault(); cv.focus({ preventScroll: true }); } };
     cv.onpointerdown = e => {
@@ -1088,10 +1113,10 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       else if (e.key === 'Backspace') { e.preventDefault(); if (!e.repeat) live.edit.clear?.(); }
       else if (e.code === 'KeyE') { e.preventDefault(); inventory(); }
       else if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); grab(); }
-    });
+    }, { signal: off.signal });
     live = { owner, dim, key, cam, el, stage, bar,
-      tuned() { distanceBox.value = distance; lastScan.at = 0; paint(); }, edit: opts.edit || null, refresh, wake() { el.wake(); }, drop() {
-        dead = true; clearTimeout(lookTimer); clearTimeout(resting); clearTimeout(ghost.timer); laying.drop(); document.removeEventListener('pointerlockchange', relock); document.removeEventListener('fullscreenchange', unscreened); chunks?.drop(); clearTimeout(scanTimer); clearTimeout(tileTimer); clearInterval(sweeper); land.drop();
+      enter, tuned() { for (const box of boxes) box.value = distance; lastScan.at = 0; paint(); }, edit: opts.edit || null, refresh, wake() { el.wake(); }, drop() {
+        dead = true; off.abort(); clearTimeout(lookTimer); clearTimeout(resting); clearTimeout(ghost.timer); laying.drop(); document.removeEventListener('pointerlockchange', relock); document.removeEventListener('fullscreenchange', unscreened); chunks?.drop(); clearTimeout(scanTimer); clearTimeout(tileTimer); clearInterval(sweeper); land.drop();
         res.dispose(); ovl.dispose(); ghost.set?.dispose();
         gl.getExtension('WEBGL_lose_context')?.loseContext();
       }, stats: () => ({ ...stats, reach: reachNow(), size: [cv.width, cv.height], resident: res.count(), residentBytes: res.bytes(), overviewTiles: ovl.count(), overviewBytes: ovl.bytes(), levels: [res.list.filter(m => m.level === 0).length, res.list.filter(m => m.level === 1).length], chunks: chunks?.stats(), lost, eye: eye.map(Math.round), hidden: hiddenNow() }) };
@@ -1123,6 +1148,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       lastScan.at = 0;
       growOverview(); scan(); paint();
     });
+    if (kept) { setFly(true); relock(); bar(); cv.focus({ preventScroll: true }); }
     return el;
   };
 })();

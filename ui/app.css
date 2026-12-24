@@ -314,7 +314,11 @@ div.wm-lid{flex:1 1 260px;max-width:420px}
 .w3-side .b-builds{display:none}
 .w3-pct{position:absolute;right:4px;bottom:3px;color:#fff;font-size:12px;text-shadow:1px 1px 0 #000,-1px 0 0 #000,0 -1px 0 #000}
 .w3-menu,.w3-side{display:none}
-.w3-stage:fullscreen .w3-menu{position:absolute;z-index:2;left:16px;top:16px;display:grid;gap:8px}
+.w3-stage:fullscreen .w3-menu{position:absolute;z-index:2;left:16px;top:16px;width:290px;max-height:calc(100% - 32px);overflow:hidden auto;display:grid;gap:8px}
+.w3-options,.w3-options form{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.w3-options form{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:end}
+.w3-options form input{width:100%;min-width:0}
+.w3-menu .card{margin:0}
 .w3-stage:fullscreen .w3-side{position:absolute;z-index:2;right:16px;top:16px;width:376px;max-height:calc(100% - 32px);display:flex;flex-direction:column}
 .w3-modes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 8px;flex:none}
 .w3-modes button{justify-content:center;text-align:center;padding-left:6px;padding-right:6px}

@@ -574,7 +574,7 @@
       return [shape, blocks, making, pattern, edges,
         cut && group(h('h3', {}, 'Replace'), search, h('div', { className: 'b-ticks', role: 'group', 'aria-label': 'Replace' }, ticks.map(t => t.row))),
         h('div', { className: cut ? 'b-actions ready' : 'b-actions' },
-          M.mix.length && !solids().length ? button('Place it in 3D', () => { if (!in3d) UI.solidMap(spot3()); document.querySelector('.w3-full')?.click(); }, { className: 'primary b-go' })
+          M.mix.length && !solids().length ? button('Place it in 3D', () => { if (!in3d) UI.solidMap(spot3()); UI.go3d(); }, { className: 'primary b-go' })
             : button('Fill', () => run('Filled', null), { className: 'primary b-go', disabled: !cut, title: 'Enter, in the 3D view' }),
           button('Replace', () => run('Replaced', null, kinds()), { disabled: !cut }),
           button('Undo', undoLast, { disabled: !world.edits() && !mine(), title: 'Ctrl+Z, in the 3D view' }),
@@ -896,7 +896,9 @@
       import: 'E: add buildings   Right click: put it there   Wheel, 1-9: change building   Enter: place   Backspace: take back\n' + BOX.replace('size or move', 'move'),
       export: 'R: first corner   F: second corner   X: remove corners   Enter: export\n' + BOX };
     const label = importing ? 'Add a building' : 'Copy a building';
-    const view3 = () => UI.view3(T.dim, { box: clicked, area: footprint, gates: () => (editing ? world.gateways(T.dim).map(g => g.pos) : []), pick: pick3, sides: !importing, drag: dragBox, undo: undoLast, redo: redoLast, reset: () => { if (footprint()) { unplace(); refresh(); } }, high: () => highUp(true), go: () => panel.querySelector('.b-go')?.click(), turn, zones, names, onName, ghost,
+    const worlds = () => { const dim = UI.select(dims, T.dim); dim.onchange = () => { Object.assign(T, { dim: +dim.value, box: null, y: null }); shared.view = null; if (T === M) { M.at = null; shared.dim = T.dim; } UI.render(); }; return dim; };
+    const options = in3d && UI.mapOptions(T.dim, worlds());
+    const view3 = () => UI.view3(T.dim, { options, box: clicked, area: footprint, gates: () => (editing ? world.gateways(T.dim).map(g => g.pos) : []), pick: pick3, sides: !importing, drag: dragBox, undo: undoLast, redo: redoLast, reset: () => { if (footprint()) { unplace(); refresh(); } }, high: () => highUp(true), go: () => panel.querySelector('.b-go')?.click(), turn, zones, names, onName, ghost,
       bar: editing ? hotbar : importing ? buildBar : () => [h('p', { className: 'w3-now' }, label)], modes: UI.mapModes(M.mode), panel, keys: KEYS[M.mode], ...(editing ? { clear: () => panel.querySelector('.b-clear')?.click(), sample, hold, open, hit } : importing ? { hit: pick3, hold: holdBuild, stock: () => panel.querySelector('input[type=file]').click(), clear: () => { M.at = null; refresh(); } } : { hit: pick3 }),
       left: () => { picking = null; if (panel.parentNode !== wm) wm.append(panel); } });
     // Where the 3D view opens: at what is being worked on, or where the flat map was.
@@ -923,8 +925,6 @@
       showBlocks(in3d ? null : importing ? M.s : cut);
       draw(); show3();
     }
-    const dim = UI.select(dims, T.dim);
-    dim.onchange = () => { Object.assign(T, { dim: +dim.value, box: null, y: null }); shared.view = null; if (T === M) { M.at = null; shared.dim = T.dim; } UI.render(); };
     refresh();
     wm.append(
         h('div', {},
@@ -936,7 +936,7 @@
         panel);
     return h('div', {}, title,
       tabs(),
-      dims.length ? h('div', { className: 'row' }, UI.field('World', dim), UI.lidField(T.dim)) : null,
+      dims.length ? h('div', { className: 'row' }, UI.field('World', worlds()), UI.lidField(T.dim)) : null,
       wm, below);
   }
 })();

@@ -50,7 +50,7 @@
       timer = setTimeout(() => {
         if (!el.isConnected || v === b.lids[dim]) return;
         b.lids[dim] = v; UI.render();
-        document.querySelector(`.wm-lid input[type=${which}]`)?.focus();
+        (document.fullscreenElement || document).querySelector(`.wm-lid input[type=${which}]`)?.focus();
       }, 200);
     });
     return el;
@@ -318,6 +318,19 @@
     const look = M.look3, L = W.readLevel(A().get('level.dat')); M.look3 = null;
     return UI.world3d(S.blocks.world, dim, dim === 0 ? [L.SpawnX, L.SpawnY, L.SpawnZ] : [0, 64, 0], { look, edit });
   };
+  // The rest of the page's options for the menu of full screen: which world, how high it is shown, and going somewhere.
+  UI.mapOptions = (dim, world, ...more) => {
+    const to = (M.goto ||= { x: '', z: '' }), [x, z] = ['x', 'z'].map(k => h('input', { type: 'number', step: 1, value: to[k], oninput: e => { to[k] = e.target.value; } }));
+    const go = e => {
+      e.preventDefault();
+      if (x.value === '' || z.value === '') return UI.toast('Type X and Z first', 'bad');
+      const [bx, bz] = [x, z].map(i => Math.round(+i.value)), top = UI.mapPicture(dim)?.top(bx, bz) ?? -1;
+      if (top < 0) return UI.toast('There are no blocks there', 'bad');
+      M.look3 = [bx + .5, top + 1, bz + .5, 30]; UI.render();
+    };
+    return h('div', { className: 'card w3-options' }, UI.field('World', world), UI.lidField(dim), ...more,
+      h('form', { onsubmit: go }, UI.field('X', x), UI.field('Z', z), h('button', { type: 'submit' }, 'Go')));
+  };
   // The same tools in full screen, above the settings. The image converter has no use for the world.
   UI.mapModes = tool => h('div', { className: 'card w3-modes', role: 'group', 'aria-label': 'Tool' }, TOOLS.filter(([k]) => k !== 'picture').map(([k, text]) =>
     h('button', { type: 'button', className: tool === k ? 'primary' : '', 'aria-pressed': String(tool === k), onclick: () => UI.mapTool(k) }, text)));
@@ -579,17 +592,20 @@
     UI.mapControls(stage, v, { redraw: draw, drop: () => { pan = null; draw(); } });
     stage.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target === stage) press([v.x, v.z], e.shiftKey ? 2 : 0); });
 
-    const dim = UI.select(dims, d.id);
-    dim.onchange = () => { M.dim = +dim.value; M.view = null; M.sel = null; M.found = null; UI.render(); };
-    const pick = UI.select([{ id: '', name: `Pick one (${all.length})` }, ...all.map(t => ({ id: t.key, name: t.title }))], M.sel || '');
-    pick.onchange = () => {
-      const t = all.find(t => t.key === pick.value);
-      M.sel = t ? t.key : null; spot = null;
-      if (t) { v.x = t.pos[0]; v.z = t.pos[2]; draw(); if (in3d) { M.look3 = [...t.pos, 30]; return UI.render(); } }
-      show();
+    const worlds = list => { const dim = UI.select(list, d.id); dim.onchange = () => { M.dim = +dim.value; M.view = null; M.sel = null; M.found = null; UI.render(); }; return dim; };
+    const finding = () => {
+      const pick = UI.select([{ id: '', name: `Pick one (${all.length})` }, ...all.map(t => ({ id: t.key, name: t.title }))], M.sel || '');
+      pick.onchange = () => {
+        const t = all.find(t => t.key === pick.value);
+        M.sel = t ? t.key : null; spot = null;
+        if (t) { v.x = t.pos[0]; v.z = t.pos[2]; draw(); if (in3d) { M.look3 = [...t.pos, 30]; return UI.render(); } }
+        show();
+      };
+      return UI.field('Find', pick);
     };
-    const filters = h('div', { className: 'wm-filters', role: 'group', 'aria-label': 'Show on the map' }, KINDS.map(([k, text]) =>
+    const filters = () => h('div', { className: 'wm-filters', role: 'group', 'aria-label': 'Show on the map' }, KINDS.map(([k, text]) =>
       h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: !M.hide.has(k), onchange: e => { e.target.checked ? M.hide.delete(k) : M.hide.add(k); UI.render(); } }), h('i', { className: `wm-swatch wm-k-${k}` }), text)));
+    const options = in3d && UI.mapOptions(d.id, worlds(dims.filter(x => S.blocks.world.count(x.id))), finding(), filters());
     const tools = hasBlocks
       ? toolRow(tool)
       : h('div', { className: 'note wm-need' },
@@ -600,7 +616,7 @@
       const press = id => () => document.getElementById(id).click();
       const picks = hit => { const next = hit.at.map((n, i) => n + hit.face[i]); spot = [next[0] + .5, next[2] + .5, next[1]]; M.sel = null; show(); UI.wake3d(); };
       const pickMob = x => { M.sel = x.key; spot = null; show(); UI.wake3d(); return true; };
-      const edit = { panel, modes: UI.mapModes(tool), undo: press('undo'), redo: press('redo'), left: () => { if (panel.parentNode !== wm) wm.append(panel); },
+      const edit = { panel, options, modes: UI.mapModes(tool), undo: press('undo'), redo: press('redo'), left: () => { if (panel.parentNode !== wm) wm.append(panel); },
         bar: () => [h('p', { className: 'w3-now' }, 'Players and mobs')], keys: 'Left click: choose a player or mob   Right click: add one there   Backspace: delete',
         clear: () => { const t = all.find(t => t.key === M.sel); if (t && !t.player) remove(d, t); },
         box: { get from() { return spot && M.sel == null ? [Math.floor(spot[0]), spot[2], Math.floor(spot[1])] : null; }, to: null }, pick: picks, hit: () => {}, gates: () => [],
@@ -613,8 +629,8 @@
     return h('div', {},
       h('h1', {}, 'Map'),
       h('datalist', { id: 'items' }, PSE.catalog.items.map(v => h('option', { value: v }))),
-      h('div', { className: 'row' }, UI.field('World', dim), hasBlocks ? UI.lidField(d.id) : null, UI.field('Find', pick)),
-      filters, tools,
+      h('div', { className: 'row' }, UI.field('World', worlds(dims)), hasBlocks ? UI.lidField(d.id) : null, finding()),
+      filters(), tools,
       in3d ? [h('div', { className: 'wm' }, solid, panel), below] : [
       h('div', { className: 'wm' },
         h('div', {},

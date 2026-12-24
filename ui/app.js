@@ -328,7 +328,7 @@
   UI.render = () => {
     const open = !!S.session, key = Object.hasOwn(UI.pages, location.hash.slice(1)) ? location.hash.slice(1) : 'start';
     // While the 3D view fills the screen it stays, and only takes over what the new page would show in it. The page itself follows once it is left.
-    if (open && key === 'map' && UI.full3d()) { UI.late = true; UI.pages.map[1](); UI.wake3d(); return; }
+    if ((key === 'java' || (open && key === 'map')) && UI.full3d()) { UI.late = true; UI.pages[key][1](); UI.wake3d(); return; }
     // These two work without a save: a Java world needs no PS4 file.
     const alone = !open && ALONE.has(key);
     nav.hidden = actions.hidden = !open;
