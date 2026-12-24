@@ -53,3 +53,10 @@ test('a file that unpacks to more than it says, or a zip that says it is huge, i
   d.setUint32(c + 24, 0xfffffff0, true);
   await assert.rejects(Z.openSave(z), /too big/);
 });
+test('a damaged zip is refused by the converter too', async () => {
+  require('../src/javaworld.js');
+  const zip = PSE.zip.make([{ name: 'w/level.dat', bytes: new Uint8Array(500).fill(7) }]), read = async z => (await PSE.javaworld.fromZip(z)).files[0].read();
+  assert.equal((await read(zip)).length, 500);
+  const bad = zip.slice(); bad[200] ^= 1;
+  await assert.rejects(read(bad), /damaged/);
+});

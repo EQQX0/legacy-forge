@@ -33,7 +33,7 @@
     crafting_table: [58, 0], redstone_ore: [73, 0], ice: [79, 0], snow_block: [80, 0], clay: [82, 0], jukebox: [84, 0], netherrack: [87, 0], soul_sand: [88, 0], glowstone: [89, 0],
     stone_bricks: [98, 0], mossy_stone_bricks: [98, 1], cracked_stone_bricks: [98, 2], chiseled_stone_bricks: [98, 3], iron_bars: [101, 0], glass_pane: [102, 0], melon: [103, 0],
     mycelium: [110, 0], lily_pad: [111, 0], nether_bricks: [112, 0], enchanting_table: [116, 0], end_portal: [119, 0], end_stone: [121, 0], dragon_egg: [122, 0], emerald_ore: [129, 0],
-    ender_chest: [130, 0], emerald_block: [133, 0], command_block: [137, 0], beacon: [138, 0], cobblestone_wall: [139, 0], mossy_cobblestone_wall: [139, 1], nether_quartz_ore: [153, 0],
+    emerald_block: [133, 0], command_block: [137, 0], beacon: [138, 0], cobblestone_wall: [139, 0], mossy_cobblestone_wall: [139, 1], nether_quartz_ore: [153, 0],
     redstone_block: [152, 0], quartz_block: [155, 0], chiseled_quartz_block: [155, 1], dropper: [158, 0], terracotta: [172, 0], slime_block: [165, 0], barrier: [166, 0],
     prismarine: [168, 0], prismarine_bricks: [168, 1], dark_prismarine: [168, 2], sea_lantern: [169, 0], hay_block: [170, 0], coal_block: [173, 0], packed_ice: [174, 0],
     red_sandstone: [179, 0], chiseled_red_sandstone: [179, 1], cut_red_sandstone: [179, 2], smooth_red_sandstone: [179, 2], end_rod: [198, 0], chorus_plant: [199, 0], purpur_block: [201, 0],
@@ -169,7 +169,7 @@
     if (name === 'redstone_torch') return [bool(p.lit) ? 76 : 75, 5];
     if (name === 'redstone_wall_torch') return [bool(p.lit) ? 76 : 75, { east: 1, west: 2, south: 3, north: 4 }[p.facing] || 5];
     if (name === 'ladder') return [65, side[p.facing] ?? 2];
-    if (name === 'chest' || name === 'trapped_chest') return [name === 'chest' ? 54 : 146, side[p.facing] ?? 2];
+    if (name === 'chest' || name === 'trapped_chest' || name === 'ender_chest') return [{ chest: 54, trapped_chest: 146, ender_chest: 130 }[name], side[p.facing] ?? 2];
     if (name === 'furnace' || name === 'blast_furnace' || name === 'smoker') return [name === 'furnace' ? (bool(p.lit) ? 62 : 61) : name === 'blast_furnace' ? 352 : 355, side[p.facing] ?? 2];
     if (name === 'dispenser' || name === 'dropper') return [name === 'dispenser' ? 23 : 158, (dir6[p.facing] ?? 2) | (bool(p.triggered) ? 8 : 0)];
     if (name === 'observer') return [218, (dir6[p.facing] ?? 2) | (bool(p.powered) ? 8 : 0)];
@@ -303,6 +303,8 @@
   // The same answers for the same block, found once.
   const cache = new Map();
   function lookup(name, props) {
+    // Names every object has are no blocks.
+    if (name.replace(/^minecraft:/, '') in Object.prototype) return null;
     const key = name + (props ? '|' + Object.entries(props).map(([k, v]) => k + '=' + v).join(',') : '');
     let r = cache.get(key);
     if (r === undefined) { r = convert(name, props); cache.set(key, r); }

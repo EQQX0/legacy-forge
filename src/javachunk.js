@@ -212,8 +212,18 @@
     return null;
   }
   // The patterns on a banner: a short code and a dye number each.
-  function patterns(t) {
-    const Nn = N(), v = (t.Patterns || []).filter(p => typeof p.Pattern === 'string' && typeof p.Color === 'number').map(p => Nn.C({ Pattern: Nn.Str(p.Pattern), Color: Nn.I(p.Color) }));
+  // Since 1.20.5 a pattern has a whole name. Those without a code here came later than this edition.
+  const COLORS = 'white orange magenta light_blue yellow lime pink gray light_gray cyan purple blue brown green red black'.split(' ');
+  const PATTERN = Object.fromEntries(`square_bottom_left:bl square_bottom_right:br square_top_left:tl square_top_right:tr stripe_bottom:bs stripe_top:ts stripe_left:ls stripe_right:rs stripe_center:cs
+    stripe_middle:ms stripe_downright:drs stripe_downleft:dls small_stripes:ss cross:cr straight_cross:sc triangle_bottom:bt triangle_top:tt triangles_bottom:bts triangles_top:tts diagonal_left:ld
+    diagonal_up_right:rd diagonal_up_left:lud diagonal_right:rud circle:mc rhombus:mr half_vertical:vh half_horizontal:hh half_vertical_right:vhr half_horizontal_bottom:hhb border:bo curly_border:cbo
+    gradient:gra gradient_up:gru bricks:bri creeper:cre skull:sku flower:flo mojang:moj`.split(/\s+/).map(s => s.split(':')));
+  function patterns(t, flat = false) {
+    const Nn = N(), short = x => { const n = String(x).replace(/^minecraft:/, ''); return Object.hasOwn(PATTERN, n) ? PATTERN[n] : n.length <= 3 ? n : null; };
+    const v = (t.patterns || t.Patterns || []).map(p => {
+      const code = short(p.pattern ?? p.Pattern), number = p.color !== undefined ? 15 - COLORS.indexOf(p.color) : typeof p.Color === 'number' ? (flat ? 15 - p.Color : p.Color) : -1;
+      return code && number >= 0 && number <= 15 ? Nn.C({ Pattern: Nn.Str(code), Color: Nn.I(number) }) : null;
+    }).filter(Boolean);
     return Nn.List(v.length ? 10 : 0, v);
   }
   const SKULL = { skeleton: 0, wither_skeleton: 1, zombie: 2, player: 3, creeper: 4, dragon: 5, piglin: 2 };
@@ -316,12 +326,15 @@
       const get = b.data && names.length > 1 ? reader(b.data, bitsFor(names.length, 1), 64) : () => 0;
       for (let zz = 0; zz < 16; zz++) for (let xx = 0; xx < 16; xx++) biomes[zz * 16 + xx] = names[get(((zz >> 2) * 4) + (xx >> 2))] ?? 1;
     }
-    // Block entities.
-    const given = new Set();
+    // Block entities. Since 1.13 the color of a banner and whose head it is are in the block's name, and the colors of patterns count the other way.
+    const given = new Set(), said = new Map(extra.filter(([n]) => /_(banner|skull|head)$/.test(n)).map(([n, props, pos]) => [pos.join(), tileFor(n, props, pos)]));
     for (const t of tag.block_entities || level.TileEntities || level.tile_entities || []) {
       const at = [t.x, t.y, t.z];
       if (!(at[1] >= 0 && at[1] <= 255)) { if (ITEMS.test(String(t.id || '').replace(/^minecraft:/, ''))) boxes++; continue; }
       const c = tile(t, at);
+      const own = c && said.get(at.join());
+      if (own?.v.Base && c.v.Base) { c.v.Base = own.v.Base; c.v.Patterns = patterns(t, true); }
+      if (own?.v.SkullType && c.v.SkullType) { c.v.SkullType = own.v.SkullType; c.v.Rot = own.v.Rot; }
       if (c) { tiles.push(c); given.add(at.join()); }
     }
     for (const [name, props, pos] of extra) {

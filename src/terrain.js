@@ -3,7 +3,10 @@
   const PSE = (globalThis.PSE ||= {});
   // Each file starts with its unpacked size. A zero byte is a run of zeros: the next byte is the length, or 0 and then a 16-bit length minus 256.
   function unpack(s) {
-    const o = new Uint8Array(new DataView(s.buffer, s.byteOffset, 4).getUint32(0, true));
+    const size = s.length < 4 ? 0 : new DataView(s.buffer, s.byteOffset, 4).getUint32(0, true);
+    // Far more than any real one unpacks to.
+    if (size > 1 << 28) throw new Error('A block file in that save is damaged.');
+    const o = new Uint8Array(size);
     let p = 0;
     for (let i = 4; i < s.length && p < o.length;) {
       const c = s[i++];

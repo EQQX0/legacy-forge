@@ -140,3 +140,21 @@ test('unopened chests keep their loot, and spawners their mob', () => {
   const f = C.tile({ id: 'minecraft:blast_furnace', Items: [{ Slot: 0, id: 'minecraft:coal', Count: 3 }] }, [1, 2, 3]);
   assert.deepEqual([PSE.items.javaTile(f, '1.12', new Uint16Array(65536)).v.id.v, PSE.items.javaTile(f, '1.12', new Uint16Array(65536)).v.Items.v.length], ['minecraft:furnace', 1]);
 });
+test('banners and heads of a newer Java world keep their color, their patterns and whose head it is', () => {
+  const C = PSE.javachunk, data = [0n, 0n]; // four bits a block
+  const pal = [{ Name: 'minecraft:air' }, { Name: 'minecraft:red_banner', Properties: { rotation: '4' } }, { Name: 'minecraft:creeper_head', Properties: { rotation: '4' } }, { Name: 'minecraft:light_blue_banner', Properties: { rotation: '0' } }];
+  const words = new Int32Array(512); words[0] = 0x321 << 4;
+  const tag = { DataVersion: 3955, xPos: 0, zPos: 0, yPos: 0, Status: 'minecraft:full', sections: [{ Y: 4, block_states: { palette: pal, data: words } }], block_entities: [
+    { id: 'minecraft:banner', x: 1, y: 64, z: 0, patterns: [{ pattern: 'minecraft:stripe_bottom', color: 'white' }] },
+    { id: 'minecraft:skull', x: 2, y: 64, z: 0 },
+    { id: 'minecraft:banner', x: 3, y: 64, z: 0, Patterns: [{ Pattern: 'cr', Color: 15 }] }] };
+  const c = C.decode(tag, {}), at = x => c.tiles.find(t => t.v.x.v === x).v, pats = t => t.Patterns.v.map(p => [p.v.Pattern.v, p.v.Color.v]);
+  assert.deepEqual([at(1).Base.v, pats(at(1))], [1, [['bs', 15]]]);
+  assert.deepEqual([at(2).SkullType.v, at(2).Rot.v], [4, 4]);
+  assert.deepEqual([at(3).Base.v, pats(at(3))], [12, [['cr', 0]]]);
+});
+test('an ender chest keeps the way it faces, and names like constructor are no block', () => {
+  const B = PSE.javablocks;
+  assert.deepEqual(B.lookup('minecraft:ender_chest', { facing: 'east' }).slice(0, 2), [130, B.lookup('minecraft:chest', { facing: 'east' })[1]]);
+  for (const n of ['constructor', 'toString', '__proto__']) assert.ok(!Array.isArray(B.lookup('minecraft:' + n, {})) && !B.lookup('minecraft:' + n, {}));
+});

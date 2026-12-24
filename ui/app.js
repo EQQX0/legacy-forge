@@ -26,72 +26,127 @@
     UI.render();
     return top;
   }
+  const leave = () => UI.confirm('Open another world?', lost ? 'Your changes to this one could not be kept. Export them first.' : 'The world that is open now stays in this browser.', 'Open it');
   async function load(list) {
     const files = [...list];
     if (!files.length) return;
     const failed = text => UI.screen('error', 'Could not open that file', { text, actions: [['OK']] });
     if (files.length > 1 || !/\.zip$/i.test(files[0].name)) return failed('This site opens one .zip: the Decrypted-Saves zip the bot sends you.');
+    // The world this tab had can still be on its way back, and it may have come back while the file was being picked.
+    await back;
+    if (S.session && !await leave()) return;
     try {
       UI.screen('loading', 'Loading world');
       await UI.screen.painted();
       const zip = new Uint8Array(await files[0].arrayBuffer());
+      await keepNow();
       const world = await openZip(zip);
       kept = null; lost = false;
-      UI.keep.open(zip).catch(noKeep);
+      UI.keep.open(zip, title() ?? files[0].name.replace(/\.zip$/i, '')).catch(noKeep);
+      owner = { session: S.session, id: UI.keep.id() };
       if (backupOnOpen) UI.download(zip, files[0].name);
       UI.screen.close('loading');
       UI.toast((world ? 'Save opened with your real map.' : 'Save opened. No map: that zip has no .1 files.') + (backupOnOpen ? ' A backup of your zip was downloaded.' : ''));
     } catch (e) { failed(e.message); }
   }
-  let kept = null, lost = false, keeping = false, session = null, stamp = 0;
+  // The name the world has on the PS4, when the save says it.
+  const title = () => { try { return S.worldName ?? PSE.sfo.name(S.sfo.find(f => f.slot === '0').bytes); } catch { return undefined; } };
+  let kept = null, lost = false, keeping = null, session = null, stamp = 0, back = null;
+  // The number the open session is kept under. While one world makes way for another the two do not belong together, and nothing is written.
+  let owner = null;
   function noKeep() {
     if (!lost) UI.toast('Your browser will not keep your work after a refresh. Export before you leave.');
     lost = true;
   }
-  async function keepWork() {
-    if (!S.session || keeping || lost) return;
+  // Tells one state of the work from another.
+  function state() {
     if (S.session !== session) { session = S.session; stamp++; }
     const c = S.session.changes();
-    const now = [stamp, c.length, c.at(-1)?.label, S.session.edits(), S.blocks?.world.stamp(), S.worldName, JSON.stringify(UI.loot().get(), (k, v) => typeof v === 'bigint' ? String(v) : v)].join('|');
+    return [stamp, c.length, c.at(-1)?.label, S.session.edits(), S.blocks?.world.stamp(), S.worldName, JSON.stringify(UI.loot().get(), (k, v) => typeof v === 'bigint' ? String(v) : v)].join('|');
+  }
+  async function write() {
+    if (owner?.session !== S.session) return;
+    const now = state();
     if (now === kept) return;
-    keeping = true;
     try {
       // All of it is taken at once: another world may be opened while the save is being packed.
-      const id = UI.keep.id(), bases = PSE.layers.bases(S.blocks), rest = { blocks: PSE.layers.dump(S.blocks), worldName: S.worldName, loot: UI.loot().get() };
-      await UI.keep.work(id, { session: await S.session.dump(), ...rest }, bases);
-      kept = now;
+      const { id } = owner, bases = PSE.layers.bases(S.blocks), rest = { blocks: PSE.layers.dump(S.blocks), worldName: S.worldName, loot: UI.loot().get() };
+      await UI.keep.work(id, { session: await S.session.dump(), ...rest }, bases, title());
+      if (id === owner?.id) kept = now;
     } catch { noKeep(); }
-    keeping = false;
   }
+  const keepWork = () => (!S.session || lost ? null : (keeping ||= write().finally(() => { keeping = null; })));
+  // Done once everything up to now is on disk. False when this browser will not keep it, which was said then.
+  async function keepNow() { await keeping; await keepWork(); return !lost; }
+  UI.keepNow = keepNow;
   setInterval(keepWork, 700);
-  async function resume() {
-    let zip, saved, old, bases;
+  // A tab of an older version clears all kept worlds when it opens a zip. This one is then written again.
+  setInterval(async () => { const at = owner; if (S.session && kept && !lost && !await UI.keep.there(at.id).catch(() => true) && at === owner) kept = null; }, 3000);
+  addEventListener('pagehide', keepWork);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) keepWork(); });
+  // Whether what an older version kept is all there and of this world.
+  const fits = async (zip, work) => !PSE.layers.half(work) && await PSE.save.belongs((await PSE.zip.openSave(zip, { trusted: true })).main.bytes, work.session);
+  // Opens what find() brings out of the browser's storage.
+  async function bring(find) {
+    let found;
     // Nothing is thrown away when this fails: too little memory just now, say, is no reason to lose the work.
-    const failed = () => {
-      if (S.session) return;
+    const failed = again => {
+      UI.render();
       UI.screen('error', 'Your world could not be opened again', {
-        text: 'It is still kept in this browser with your changes. Opening another world replaces it.',
-        actions: [['Try again', resume], ['Not now']],
+        text: 'It is still kept in this browser with your changes.',
+        actions: [['Try again', () => { back = bring(again); }], ['Not now']],
       });
     };
-    try { ({ zip, work: saved, old, bases } = await UI.keep.start() || {}); } catch { return failed(); }
-    if (!zip || S.session) return;
-    try {
+    // The storage itself failing, with no world known here, is only a browser that keeps nothing.
+    try { found = await find(); } catch (e) { if (UI.keep.id() || !(e instanceof DOMException)) failed(find); return; }
+    if (!found) return;
+    let { id, zip, work, bases, left } = found;
+    if (zip) try {
       UI.screen('loading', 'Loading world');
       await UI.screen.painted();
-      if (old && saved && !await PSE.save.belongs((await PSE.zip.openSave(zip, { trusted: true })).main.bytes, saved.session)) saved = undefined;
-      if (saved && PSE.layers.half(saved)) saved = undefined;
-      await openZip(zip, saved, bases);
+      // An earlier version could still put work under another world's number.
+      if (work && !await fits(zip, work)) { work = undefined; left = true; }
+      await openZip(zip, work, bases);
+      if (id !== UI.keep.id()) UI.keep.use(found).catch(() => {});
+      owner = { session: S.session, id };
+      // All of it is on disk already, unless some was left out.
+      kept = work ? state() : null; lost = false;
       UI.screen.close('loading');
-      UI.toast('Your world is back where you left it.');
-    } catch { UI.screen.close('loading'); failed(); }
+    } catch { UI.screen.close('loading'); return failed(async () => found); }
+    if (left) UI.screen('error', zip ? 'Your world is back without your changes' : 'Some changes are gone', { text: 'An older version of this site did not keep them right.', actions: [['OK']] });
+    else UI.toast('Your world is back where you left it.');
+  }
+  // The other worlds this browser still has, on the Start page.
+  function keptWorlds() {
+    const box = h('section', { className: 'kept', hidden: true, 'aria-label': 'Kept worlds' });
+    const fill = async () => {
+      await back;
+      const list = await UI.keep.list(S.session ? UI.keep.id() : null).catch(() => []);
+      box.hidden = !list.length;
+      box.replaceChildren(h('h2', {}, 'Kept worlds'), h('ul', {}, list.map(({ id, name = 'World', at }) => {
+        const when = new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+        return h('li', {}, h('b', {}, name), h('time', { dateTime: new Date(at).toISOString() }, when),
+          h('button', { type: 'button', 'aria-label': `Open ${name}, ${when}`, onclick: async () => {
+            await keepNow();
+            if (S.session && lost && !await leave()) return;
+            back = bring(async () => { const w = await UI.keep.take(id); if (!w) { UI.toast('That world is open in another tab.'); fill(); } return w; });
+          } }, 'Open'),
+          h('button', { type: 'button', className: 'danger', 'aria-label': `Delete ${name}, ${when}`, onclick: async () => {
+            if (!await UI.confirm(`Delete ${name}?`, 'Its changes are deleted from this browser.', 'Delete')) return;
+            if (!await UI.keep.remove(id).catch(() => false)) UI.toast('That world is open in another tab.');
+            fill();
+          } }, 'Delete'));
+      })));
+    };
+    fill();
+    return box;
   }
   document.getElementById('close').onclick = async () => {
     const unsaved = S.session.changes().length || S.blocks?.world.edits() || S.worldName != null;
     if (unsaved && !await UI.confirm('Close this world?', 'Your changes are deleted from this browser. Export first if you want to keep them.', 'Close it')) return;
     lost = true;
     UI.drop3d();
-    S.session = null; S.blocks = null; S.sfo = []; S.thumb = null; S.worldName = null; kept = null;
+    S.session = null; S.blocks = null; S.sfo = []; S.thumb = null; S.worldName = null; kept = owner = null;
     await UI.keep.close().catch(() => {});
     lost = false;
     history.replaceState(null, '', location.pathname);
@@ -192,6 +247,7 @@
         'Download a backup when I open it'),
       h('p', {}, 'Or drop your Decrypted-Saves .zip here. It stays on your device.'),
       h('ol', { className: 'how' }, ['Decrypt with the HTOS bot', 'Edit it here', 'Export to your PS4'].map(t => h('li', {}, t))),
+      keptWorlds(),
       getFileGuide(),
       input);
     // Google asks for these two pages wherever a site signs in to Drive.
@@ -259,7 +315,7 @@
     const y = window.scrollY, listY = view.querySelector('.list')?.scrollTop || 0;
     // Edits save as you go, which redraws the page: whoever was tabbing through the fields stays where they were.
     const fields = () => [...view.querySelectorAll('input,select,textarea')], at = fields().indexOf(document.activeElement), from = view.dataset.page;
-    view.replaceChildren(UI.pages[key][1]());
+    view.replaceChildren(UI.pages[key][1](), ...(key === 'start' ? [keptWorlds()] : []));
     const list = view.querySelector('.list');
     if (list) list.scrollTop = listY;
     const title = view.querySelector('h1');
@@ -313,7 +369,12 @@
     UI.render();
   };
   addEventListener('hashchange', () => { UI.render(); window.scrollTo(0, 0); });
-  addEventListener('beforeunload', e => { if (lost && (S.session?.changes().length || S.blocks?.world.edits())) e.preventDefault(); });
+  // Asks only while there are changes that are not on disk yet, and goes on writing them meanwhile.
+  addEventListener('beforeunload', e => {
+    if (!S.session?.changes().length && !S.blocks?.world.edits() && S.worldName == null) return;
+    keepWork();
+    if (lost || state() !== kept) e.preventDefault();
+  });
+  back = bring(() => UI.keep.start(fits));
   UI.render();
-  resume();
 })();

@@ -97,6 +97,7 @@
         S.session.edit(PSE.layers.LABEL, a => A.arrive(a, r), null, () => false);
         UI.loot().put(loot);
         UI.showBlocks(top);
+        await UI.keepNow();
         UI.screen('success', 'World converted', { text: summary(r) + carried(r), actions: [['OK']] });
       } else {
         r = await A.convert(src, to, { ...opts, shell: to !== 'ps4' || src.kind === 'ps4' ? null : picked.game === 'other' ? picked.shell : PSE.ps4save.blank(picked.game) });
@@ -150,12 +151,13 @@
     const alone = !S.session, kinds = alone ? KINDS : [THIS, ...KINDS];
     if (alone && picked.from === 'save') picked.from = 'java';
     if (alone && picked.to === 'save') picked.to = null;
-    picked.to ||= alone ? 'ps4' : 'save';
+    // Until something else is chosen it follows whether a save is open, which after a refresh comes a moment later.
+    if (!picked.to || picked.auto) Object.assign(picked, { auto: true, to: alone ? 'ps4' : 'save' });
     const java = !!A.JAVA[picked.to];
     const from = UI.select(kinds, picked.from), to = UI.select(kinds, java ? 'java' : picked.to);
     const version = java && UI.select(JAVA, picked.to);
     from.onchange = () => { Object.assign(picked, { from: from.value, note: '', src: null, unknown: null }); UI.render(); };
-    to.onchange = () => { picked.to = to.value; UI.render(); };
+    to.onchange = () => { picked.auto = false; picked.to = to.value; UI.render(); };
     if (version) version.onchange = () => { picked.to = version.value; UI.render(); };
     // Java to Java changes the version. Any other version to itself would change nothing.
     const own = picked.from === 'save', ready = own ? S.blocks : picked.src, same = !java && picked.from === picked.to;

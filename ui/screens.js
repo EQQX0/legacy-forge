@@ -17,14 +17,16 @@
   const el = h('dialog', { id: 'screen' });
   document.body.append(el);
   let kind = null;
-  // Only its own buttons close it, so Escape does not skip past a loading screen.
-  el.addEventListener('cancel', e => e.preventDefault());
+  // Escape closes any of them but a loading screen, and does nothing else.
+  el.addEventListener('cancel', e => { e.preventDefault(); if (kind !== 'loading') close(); });
   function close(only) {
     if (only && only !== kind) return;
     kind = null;
     el.close();
   }
   function show(what, title, { text, actions = [] } = {}) {
+    // A loading screen is drawn again at every step: whoever was on its button stays there.
+    const onButton = el.open && document.activeElement !== el && el.contains(document.activeElement);
     kind = what;
     el.className = what;
     el.setAttribute('aria-label', title);
@@ -35,6 +37,7 @@
       actions.length ? h('div', { className: 'row' }, actions.map(([label, fn], i) =>
         h('button', { type: 'button', className: i ? '' : 'primary', onclick: () => { close(); fn?.(); } }, label))) : ''));
     if (!el.open) el.showModal();
+    if (what !== 'loading' || onButton) el.querySelector('button')?.focus();
   }
   // Two frames, so the screen is painted before slow work takes over the page.
   const painted = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));

@@ -12,7 +12,7 @@
     for (const x of parts) { out.set(x, p); p += x.length; }
     return out;
   }
-  const bad = () => new Error('This is not a decrypted GAMEDATA file. Decrypt your save with the bot first, unzip it, and drop the file named GAMEDATA from the folder ending in .0');
+  const bad = () => new Error('This is not a decrypted GAMEDATA file. Decrypt your save with the bot first, then pick the zip it sends back.');
   async function open(bytes) {
     if (bytes.length < 16 || bytes[0] || bytes[1] || bytes[2] || bytes[3] || bytes[8] !== 0x78) throw bad();
     let data;

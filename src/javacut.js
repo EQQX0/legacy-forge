@@ -69,7 +69,7 @@
     for (const s of tag.sections || tag.Level?.Sections || []) {
       const list = s.block_states?.palette || s.Palette;
       if (!list || s.Y * 16 > b[1] || s.Y * 16 + 15 < a[1]) continue;
-      const names = list.map(e => { const n = typeof e === 'string' ? e : e.id ?? e.Name; return PSE.javablocks.lookup(n, e.properties || e.Properties || {}) ? null : n.replace(/^.*:/, '').replace(/_/g, ' '); });
+      const names = list.map(e => { const n = typeof e === 'string' ? e : e.id ?? e.Name; const r = PSE.javablocks.lookup(n, e.properties || e.Properties || {}); return r && !r[3] ? null : n.replace(/^.*:/, '').replace(/_/g, ' '); });
       if (!names.some(n => n && !out.has(n))) continue;
       const words = s.block_states ? s.block_states.data : s.BlockStates, get = words && names.length > 1 ? PSE.javachunk.reader(words, PSE.javachunk.bitsFor(names.length, 4), 4096) : () => 0;
       for (let i = 0; i < 4096; i++) {

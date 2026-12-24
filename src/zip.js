@@ -91,5 +91,5 @@
     for (const x of all) { out.set(x, p); p += x.length; }
     return out;
   }
-  PSE.zip = { openSave, make };
+  PSE.zip = { openSave, make, crc32 };
 })();

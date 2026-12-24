@@ -111,9 +111,9 @@
     // ---- the settings
     // The page speaks in seconds between drops. The game counts 20 ticks to a second, so these are whole ticks.
     const secs = perSecond => GN.ticks(perSecond) / 20, lo = 1 / LIM.perSecond[1], hi = 1 / LIM.perSecond[0];
-    const speed = h('input', { type: 'number', min: lo, max: hi, step: 0.05, value: secs(s.perSecond) });
+    const speed = h('input', { type: 'number', min: lo, max: hi, step: 0.05, value: secs(s.perSecond), 'aria-label': 'Seconds per drop' });
     const speedBar = h('input', { type: 'range', min: lo, max: hi, step: 0.05, value: secs(s.perSecond), 'aria-label': 'Seconds per drop slider' });
-    const range = h('input', { type: 'number', min: LIM.range[0], max: LIM.range[1], step: 1, value: s.range });
+    const range = h('input', { type: 'number', min: LIM.range[0], max: LIM.range[1], step: 1, value: s.range, 'aria-label': 'Works within, in blocks' });
     const rangeBar = h('input', { type: 'range', min: LIM.range[0], max: LIM.range[1], step: 1, value: s.range, 'aria-label': 'Distance slider' });
     const drop = [0, 1, 2].map(k => h('input', { type: 'number', step: 1, value: s.drop[k], min: k === 1 ? -LIM.below : -LIM.side, max: k === 1 ? LIM.above : LIM.side }));
     const dropBar = h('input', { type: 'range', min: -LIM.below, max: LIM.above, step: 1, value: s.drop[1], 'aria-label': 'Height slider' });
@@ -161,7 +161,8 @@
     };
 
     // ---- the world
-    const at = [0, 1, 2].map(k => { const i = h('input', { type: 'number', step: 1, min: k === 1 ? 0 : -2560, max: k === 1 ? 255 : 2560, value: G.at[k] ?? '' }); i.oninput = () => { G.at[k] = i.value === '' ? null : Math.round(+i.value); }; return i; });
+    const [lo, hi] = PSE.world.span(PSE.world.readLevel(S.session.archive.get('level.dat')), G.dim);
+    const at = [0, 1, 2].map(k => { const i = h('input', { type: 'number', step: 1, min: k === 1 ? 0 : lo, max: k === 1 ? 255 : hi, value: G.at[k] ?? '' }); i.oninput = () => { G.at[k] = i.value === '' ? null : Math.round(+i.value); }; return i; });
     const dim = UI.select(dims, G.dim);
     dim.onchange = () => { G.dim = +dim.value; G.at = null; UI.render(); };
     const placed = w.spawners(G.dim).map(p => ({ pos: p.pos, s: GN.read(p.tile, p.pos) })).filter(p => p.s);

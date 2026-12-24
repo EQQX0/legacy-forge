@@ -534,3 +534,8 @@ test('a very big fill keeps the light that is stored, so it stays quick, and sti
   assert.deepEqual(now.get(key).sky, was.get(key).sky);
   assert.deepEqual([...now.get(key).heights], [...L.heights(now.get(key).blocks)]);
 });
+test('a region file that claims an impossible size is refused, and an empty one has no chunks', async () => {
+  const bad = new Uint8Array(8); new DataView(bad.buffer).setUint32(0, 0xfffffff0, true);
+  await assert.rejects(T.open([{ name: 'GAMEDATA_00000000', bytes: bad }]), /damaged/);
+  assert.equal([...(await T.open([{ name: 'GAMEDATA_00000000', bytes: new Uint8Array(0) }])).places(0)].length, 0);
+});

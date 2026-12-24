@@ -55,6 +55,7 @@
     let p = 0, total = 0;
     while (p + 21 <= b.length && dec.decode(b.subarray(p, p + 8)) === 'LZ4Block') {
       const token = b[p + 8], comp = d.getInt32(p + 9, true), orig = d.getInt32(p + 13, true);
+      if (comp < 0 || orig < 0 || orig > 1 << 25) throw new Error('A chunk is damaged.');
       p += 21;
       const piece = new Uint8Array(orig);
       if ((token & 0xf0) === 0x10) piece.set(b.subarray(p, p + orig)); else lz4Block(b.subarray(p, p + comp), piece, 0, orig);
@@ -200,6 +201,7 @@
       if (d.getUint32(p, true) !== 0x02014b50) throw new Error('That zip is damaged.');
       const method = d.getUint16(p + 10, true), nameLen = d.getUint16(p + 28, true), extraLen = d.getUint16(p + 30, true), commentLen = d.getUint16(p + 32, true);
       let csize = d.getUint32(p + 20, true), usize = d.getUint32(p + 24, true), at = d.getUint32(p + 42, true);
+      const crc = d.getUint32(p + 16, true);
       const name = dec.decode(cd.subarray(p + 46, p + 46 + nameLen));
       if (csize === 0xffffffff || usize === 0xffffffff || at === 0xffffffff) {
         let q = p + 46 + nameLen;
@@ -222,7 +224,9 @@
         read: async () => {
           const head = await grab(at, at + 30), h = new DataView(head.buffer, head.byteOffset, head.byteLength);
           const start = at + 30 + h.getUint16(26, true) + h.getUint16(28, true), raw = await grab(start, start + csize);
-          return method === 0 ? raw.slice() : pipe(raw, 'deflate-raw');
+          const out = method === 0 ? raw.slice() : await pipe(raw, 'deflate-raw').catch(() => null);
+          if (!out || (PSE.zip && PSE.zip.crc32(out) !== crc)) throw new Error('That zip is damaged. Download or copy it again.');
+          return out;
         },
       });
     }
