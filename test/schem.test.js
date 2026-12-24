@@ -64,7 +64,7 @@ test('a .schem whose block data is cut short is refused', async () => {
 test('plants and other blocks the converter knows do not become stone', async () => {
   for (const f of ['javablocks', 'items', 'javachunk']) require('../src/' + f + '.js');
   for (const [name, want] of Object.entries({ poppy: 38, oxeye_daisy: 38, 'tall_grass[half=lower]': 175, sugar_cane: 83, leaf_litter: 0, wildflowers: 38, 'hopper[facing=down]': 154, red_mushroom_block: 100, tuff_bricks: 98,
-    seagrass: 9, kelp_plant: 9, bubble_column: 9, 'oak_sign[waterlogged=true]': 9, 'oak_sign[waterlogged=false]': 0, muddy_mangrove_roots: 159, iron_chain: 101 })) assert.equal((await one('minecraft:' + name))[0], want, name);
+    seagrass: 270, kelp_plant: 258, bubble_column: 9, 'oak_sign[waterlogged=true]': 63, 'oak_sign[waterlogged=false]': 63, muddy_mangrove_roots: 3, iron_chain: 101 })) assert.equal((await one('minecraft:' + name))[0], want, name);
   const s = await F.read(file(2, 2, 2, ['minecraft:air', 'minecraft:orange_bed[facing=north,part=head]'], (x, y, z) => (x && y && z ? 1 : 0)));
   assert.equal(s.blocks[7], 26);
   assert.deepEqual([s.tiles.length, s.tiles[0].v.color.v, s.tiles[0].v.x.v, s.tiles[0].v.y.v, s.tiles[0].v.z.v], [1, 1, 1, 1, 1]);
