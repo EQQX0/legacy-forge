@@ -31,12 +31,13 @@
       });
     }
     const find = n => { const x = entries.find(e => e.name === n); if (!x) throw new Error('The save has no file called ' + n); return x; };
-    function inflated() {
-      const body = entries.reduce((s, e) => s + e.body.length, 0);
+    // fix(name, bytes): what to write for a file in place of what it holds.
+    function inflated(fix = (n, b) => b) {
+      const list = entries.map(e => ({ ...e, body: fix(e.name, e.body) })), body = list.reduce((s, e) => s + e.body.length, 0);
       const out = new Uint8Array(12 + body + entries.length * 144), o = new DataView(out.buffer);
       o.setUint32(0, 12 + body, true); o.setUint32(4, entries.length, true); out.set(version, 8);
       let p = 12, q = 12 + body;
-      for (const e of entries) {
+      for (const e of list) {
         out.set(e.body, p); out.set(e.head, q);
         o.setUint32(q + 128, e.body.length, true); o.setUint32(q + 132, p, true); out.set(e.tail, q + 136);
         p += e.body.length; q += 144;
@@ -61,9 +62,9 @@
       // at: its place among the others, where it goes back to.
       entry: n => { const e = find(n); return { ...structuredClone(e), at: entries.indexOf(e) }; },
       restore: ({ at = Infinity, ...e }) => { entries.splice(at, 0, structuredClone(e)); },
-      inflated,
-      async pack() {
-        const raw = inflated(), z = await pipe(raw, new CompressionStream('deflate'));
+      inflated: () => inflated(),
+      async pack(fix) {
+        const raw = inflated(fix), z = await pipe(raw, new CompressionStream('deflate'));
         const out = new Uint8Array(8 + z.length);
         new DataView(out.buffer).setUint32(4, raw.length, true); out.set(z, 8);
         return out;

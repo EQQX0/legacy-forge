@@ -135,3 +135,20 @@ test('a PS4 save put into another one can be exported', async () => {
   assert.ok(PSE.entities.read(a.get('entities.dat')).chunks.length, 'its mobs came along');
   await S.export();
 });
+test('nobody lands in lava: the spawn goes to the nearest dry place', async () => {
+  const L = PSE.legacychunk, S = await PSE.save.open(require('./helpers.js').raw);
+  const world = async lake => {
+    const list = [];
+    for (let x = -2; x < 2; x++) for (let z = -2; z < 2; z++) {
+      const blocks = new Uint16Array(65536), liquid = new Uint16Array(65536); blocks.fill(16, 0, 64 * 256);
+      for (let i = 0; i < 256; i++) if (Math.hypot(x * 16 + (i & 15) - 3, z * 16 + (i >> 4) - 3) < lake) blocks[63 * 256 + i] = 11 << 4;
+      const lit = L.light(blocks, liquid);
+      list.push({ x, z, time: 0, bytes: await PSE.javaconvert.stored(L.encode({ x, z, blocks, liquid, sky: lit.sky, light: lit.light, heights: L.heights(blocks), biomes: new Uint8Array(256), tiles: [], time: 0n })) });
+    }
+    const main = await PSE.consolewrite.wrapped(PSE.consolewrite.table([['level.dat', A.level({ name: 'Lake', spawn: [3, 64, 3] })]], false, 11), false);
+    return A.open(new Blob([PSE.zip.make([{ name: 'GAMEDATA', bytes: main }, ...PSE.javaconvert.regionFiles(0, list)])]));
+  };
+  const dry = await A.into(await world(0), { size: 54, hell: 3 }, { archive: S.archive }), hot = await A.into(await world(9), { size: 54, hell: 3 }, { archive: S.archive });
+  assert.deepEqual([...dry.spawn, dry.feet].map((n, i) => i === 1 ? 0 : n), [3, 0, 3, 64], 'a good spawn stays');
+  const [x, , z] = hot.spawn; assert.ok(Math.hypot(x - 3, z - 3) >= 9 && Math.hypot(x - 3, z - 3) < 14, String(hot.spawn)); assert.equal(hot.feet, 64);
+});

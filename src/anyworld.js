@@ -205,7 +205,7 @@
     const r = await read(src, to, opts), count = [0, -1, 1].reduce((s, d) => s + r.chunks[d].length, 0);
     if (!count) throw new Error('That world has no chunks that can be converted.');
     if (cancelled()) throw cancel();
-    r.spawn = grounded(r.spawn, r.chunks);
+    r.spawn = ashore(grounded(r.spawn, r.chunks), r.chunks);
     const step = (n, total) => { if (cancelled()) throw cancel(); onWrite(n, total); };
     const { lost } = r, done = (name, bytes, title) => ({ name, bytes, title, chunks: count, unknown: r.unknown, left: r.left, lost, outside: r.outside, maps: r.maps.length, crowded, mobs: passing ? 0 : standingMobs(r) - missed, strays: passing ? new Map() : r.strays, ...gone });
     // From one console to another the mobs pass with the rest of the save.
@@ -255,11 +255,27 @@
   }
   // How many mobs stand in the chunks that came along.
   const standingMobs = r => [0, -1, 1].reduce((s, d) => { const here = new Set(r.chunks[d].map(c => c.x + ':' + c.z)); return s + [...PSE.mobs.byChunk(r.mobs[d])].reduce((n, [k, l]) => n + (here.has(k) ? l.filter(PSE.mobs.isMob).length : 0), 0); }, 0);
+  // The spawn, or the nearest place to it (within two chunks) where nobody lands in lava or fire.
+  function ashore(spawn, chunks) {
+    const near = new Map(chunks[0].filter(c => Math.abs(c.x - (spawn[0] >> 4)) < 3 && Math.abs(c.z - (spawn[2] >> 4)) < 3).map(c => [c.x + ':' + c.z, c])), read = new Map();
+    const blocksOf = c => { if (!read.has(c)) read.set(c, PSE.legacychunk.decode(c.raw).blocks); return read.get(c); };
+    const safe = (x, z) => {
+      const c = near.get((x >> 4) + ':' + (z >> 4));
+      if (!c) return null;
+      const y = feet([x, spawn[1], z], chunks, blocksOf);
+      if (y > 254) return null;
+      const id = h => (blocksOf(c)[h * 256 + (z & 15) * 16 + (x & 15)] >> 4) & 0x7ff, hot = [y - 1, y, y + 1].some(h => h >= 0 && [10, 11, 51].includes(id(h)));
+      return hot ? 'hot' : y > 0 && id(y - 1) ? [x, y, z] : null;
+    };
+    if (safe(spawn[0], spawn[2]) !== 'hot') return spawn;
+    for (let r = 1; r <= 32; r++) for (let i = -r; i <= r; i++) for (const [x, z] of [[i, -r], [i, r], [-r, i], [r, i]]) { const at = safe(spawn[0] + x, spawn[2] + z); if (Array.isArray(at)) return at; }
+    return spawn;
+  }
   // Where someone put at the spawn has their feet: not in a block, and not far above the ground.
-  function feet(spawn, chunks) {
+  function feet(spawn, chunks, blocksOf = c => PSE.legacychunk.decode(c.raw).blocks) {
     const [x, y, z] = spawn, c = chunks[0].find(c => c.x === x >> 4 && c.z === z >> 4);
     if (!c) return y;
-    const { blocks } = PSE.legacychunk.decode(c.raw), solid = h => { const id = (blocks[h * 256 + (z & 15) * 16 + (x & 15)] >> 4) & 0x7ff; return h < 256 && !!id && ![6, 31, 32, 37, 38, 39, 40, 50, 78, 106, 171, 175].includes(id); };
+    const blocks = blocksOf(c), solid = h => { const id = (blocks[h * 256 + (z & 15) * 16 + (x & 15)] >> 4) & 0x7ff; return h < 256 && !!id && ![6, 31, 32, 37, 38, 39, 40, 50, 78, 106, 171, 175].includes(id); };
     let at = Math.max(1, Math.min(255, y));
     if (solid(at) || solid(at + 1)) { while (at < 256 && (solid(at) || solid(at + 1))) at++; return at; }
     while (at > 0 && !solid(at - 1)) at--;
@@ -270,7 +286,7 @@
   // opts.archive: the save it goes into, so its maps keep their numbers.
   async function into(src, room, opts = {}) {
     const r = await read(src, 'ps4', opts, room), files = [], J = PSE.javaconvert, M = PSE.wallmaps;
-    r.spawn = grounded(r.spawn, r.chunks);
+    r.spawn = ashore(grounded(r.spawn, r.chunks), r.chunks);
     losses(r.lost, src.world && host(src));
     const gone = leave(host(src), r, people(src).length), beside = new Map();
     let missed = 0;

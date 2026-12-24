@@ -19,6 +19,14 @@
     out.set(c.tail, p);
     return out;
   }
+  // The file with old emojis written the way the game reads them, or the same bytes when there are none.
+  function mend(b) {
+    if (N.four(b, 0, b.length) < 0) return b;
+    const count = new DataView(b.buffer, b.byteOffset, b.byteLength).getUint32(0);
+    let out = b, p = 4;
+    for (let i = 0; i < count; i++) { const end = { p: 0 }; out = N.mend(out, p + 8, end); if (!end.p) return b; p = end.p; }
+    return out;
+  }
   function listFor(c, pos) {
     const x = Math.floor(pos[0] / 16), z = Math.floor(pos[2] / 16);
     let k = c.chunks.find(k => k.x === x && k.z === z);
@@ -191,5 +199,5 @@
     ref: e, raw: e, id: e.v.id?.v || '?', name: e.v.CustomName?.v || '',
     pos: (e.v.Pos?.v || []).map(x => x.v), health: e.v.Health ? Number(e.v.Health.v) : null,
   })));
-  PSE.entities = { normalHealth, holograms, setHologram, moveHolograms, read, write, add, remove, move, list, options, setOptions, duplicate, villager, setVillager, gear, setGear, canBaby };
+  PSE.entities = { mend, normalHealth, holograms, setHologram, moveHolograms, read, write, add, remove, move, list, options, setOptions, duplicate, villager, setVillager, gear, setGear, canBaby };
 })();

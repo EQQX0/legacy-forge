@@ -242,6 +242,14 @@
     for (const x of parts) { out.set(x, p); p += x.length; }
     return out;
   }
+  // Behind the light come the heights, two flags and the biomes, and then the chests and signs.
+  function mended(raw) {
+    if (!PSE.nbt?.mend) return raw;
+    let at = HEAD + (((raw[0x1c] << 8) | raw[0x1d]) << 8);
+    for (let k = 0; k < 4; k++) at += 132 + raw[at + 3] * 128;
+    at += 256 + 2 + 256;
+    return at < raw.length && PSE.nbt.four(raw, at, raw.length) >= 0 ? PSE.nbt.mend(raw, at) : raw;
+  }
   function withHeights(raw, heights) {
     let at = HEAD + (((raw[0x1c] << 8) | raw[0x1d]) << 8);
     for (let k = 0; k < 4; k++) at += 132 + raw[at + 3] * 128;
@@ -1250,8 +1258,10 @@
           for (let e = 0; e < 1024; e++) if (!held.has(e)) { d.setUint32(e * 4, 0, true); d.setUint32(4096 + e * 4, 0, true); }
           for (const k of r.chunks) {
             let stored = k.stored;
+            // The file is written anyway, so an emoji the old way on a sign or in a chest is put right too.
+            const raw = mended(k.raw);
             // A generated chunk that has not been edited since was compressed when it was made.
-            if (k.raw !== k.original && !(k.stored && k.raw === k.base)) stored = await sectorsFor(placed(k.raw, k.x, k.z));
+            if (raw !== k.raw || (k.raw !== k.original && !(k.stored && k.raw === k.base))) stored = await sectorsFor(placed(raw, k.x, k.z));
             if (k.base) d.setUint32(4096 + k.e * 4, k.time, true);
             const n = Math.ceil(stored.length / 4096);
             if (n > 255) throw new Error('One chunk got too big to save. Undo the last fill.');

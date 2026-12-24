@@ -27,6 +27,45 @@
     }
     return Uint8Array.from(out);
   }
+  // Where a character of four bytes starts at or after i, or -1.
+  const four = (b, i, end) => { for (; i + 3 < end; i++) if (b[i] >> 3 === 30 && b[i + 1] >> 6 === 2 && b[i + 2] >> 6 === 2 && b[i + 3] >> 6 === 2) return i; return -1; };
+  // This site once wrote an emoji as one piece of four bytes, which the game does not know. Gives the bytes with such texts written its way, and all
+  // else as it is: the very same array when there is nothing to do. at: where the NBT starts. What cannot be read is left alone.
+  function mend(b, at = 0, end = { p: 0 }) {
+    const d = new DataView(b.buffer, b.byteOffset, b.byteLength), cuts = [], SIZE = [0, 1, 2, 4, 8, 4, 8];
+    let p = at;
+    const skip = n => { if (n < 0 || p + n > b.length) throw new Error('cut short'); p += n; };
+    const num = () => { skip(4); return d.getInt32(p - 4); };
+    const str = () => {
+      skip(2); const from = p, n = d.getUint16(p - 2); skip(n);
+      if (four(b, from, p) < 0) return;
+      const text = bytesOf(dec.decode(b.subarray(from, p)));
+      if (text.length <= 65535) cuts.push([from, p, text]);
+    };
+    const val = t => {
+      if (t > 0 && t < 7) return skip(SIZE[t]);
+      if (t === 7) return skip(num());
+      if (t === 8) return str();
+      if (t === 9) { skip(1); const it = b[p - 1], n = num(); if (it === 0) return; for (let i = 0; i < n; i++) val(it); return; }
+      if (t === 10) { for (;;) { skip(1); const k = b[p - 1]; if (!k) return; str(); val(k); } }
+      if (t === 11) return skip(num() * 4);
+      if (t === 12) return skip(num() * 8);
+      throw new Error('no such tag');
+    };
+    try { skip(1); if (b[p - 1] !== 10) return b; str(); val(10); } catch { return b; }
+    end.p = p;
+    if (!cuts.length) return b;
+    const out = new Uint8Array(b.length + cuts.reduce((n, [f, t, x]) => n + x.length - (t - f), 0));
+    let to = 0, from = 0;
+    for (const [f, t, x] of cuts) {
+      out.set(b.subarray(from, f), to); to += f - from;
+      out[to - 2] = x.length >> 8; out[to - 1] = x.length & 255;
+      out.set(x, to); to += x.length; from = t;
+    }
+    out.set(b.subarray(from), to);
+    end.p = p + out.length - b.length;
+    return out;
+  }
   function read(b) {
     const d = new DataView(b.buffer, b.byteOffset, b.byteLength);
     let p = 0;
@@ -98,7 +137,7 @@
   }
   const clamp = (lo, hi) => x => Math.min(hi, Math.max(lo, Math.round(Number(x) || 0)));
   const cb = clamp(-128, 127), cs = clamp(-32768, 32767), ci = clamp(-2147483648, 2147483647);
-  PSE.nbt = {
+  PSE.nbt = { mend, four,
     read, write, text,
     B: x => ({ t: 1, v: cb(x) }), S: x => ({ t: 2, v: cs(x) }), I: x => ({ t: 3, v: ci(x) }),
     L: x => ({ t: 4, v: BigInt(x) }), F: x => ({ t: 5, v: +x }), D: x => ({ t: 6, v: +x }),
