@@ -8,32 +8,23 @@
   // What new trades ask for, and the button to go back to once the page is drawn again.
   let price = UI.plainItem({ id: 'minecraft:emerald', damage: 0 }), back = null;
   const nameOf = it => UI.plain(it.name || '') || UI.itemName(it.id, it.damage, it);
-  // Another item in the place of this one. It keeps the amount, and what means nothing by itself is filled in first.
-  const choose = async (label, now) => {
-    const { picked } = await UI.chooseItem(label, now);
-    if (!picked) return null;
-    const made = UI.plainItem(picked, now?.count || 1);
-    if (!UI.needsMore(made)) return made;
-    const r = await UI.itemDialog(made, 0);
-    return r && !r.remove ? r : null;
-  };
-  // A slot, the name of what is in it, its amount and the way to its enchantments, name and contents.
+  // A slot, the name of what is in it and its amount. A press opens the item's own window, or the item picker when the slot is empty.
   // change: gets the new item, or null when it is taken out, which only the second price can be.
   function part(it, text, most, change, optional = false) {
-    const slot = h('button', { type: 'button', className: 'slot' + (it?.ench?.length ? ' ench' : ''), 'aria-label': `${text}: ${it ? nameOf(it) : 'nothing'}`, onclick: async () => { UI.hideTip(); const r = await choose(text, it); if (r) change(r); } },
-      it ? UI.icon(it.id, it.damage, it) : h('span', { className: 'vt-plus', 'aria-hidden': 'true' }, '+'));
-    if (!it) return h('div', { className: 'vt-part' }, slot);
-    const count = h('input', { type: 'number', min: 1, max: most, step: 1, value: it.count, 'aria-label': `${text}: amount` });
-    count.onchange = () => setTimeout(() => change({ ...it, count: T.amount(count.value, most) }));
-    const more = async () => {
+    const open = async () => {
+      UI.hideTip();
       const r = await UI.itemDialog(it, 0);
       if (!r) return;
       if (!r.remove) return change(r);
       if (optional) change(null); else UI.toast('A trade needs this item. Remove the whole trade instead.');
     };
+    const slot = h('button', { type: 'button', className: 'slot' + (it?.ench?.length ? ' ench' : ''), 'aria-label': `${text}: ${it ? nameOf(it) : 'nothing'}`, onclick: open },
+      it ? UI.icon(it.id, it.damage, it) : h('span', { className: 'vt-plus', 'aria-hidden': 'true' }, '+'));
+    if (!it) return h('div', { className: 'vt-part' }, slot);
+    const count = h('input', { type: 'number', min: 1, max: most, step: 1, value: it.count, 'aria-label': `${text}: amount` });
+    count.onchange = () => setTimeout(() => change({ ...it, count: T.amount(count.value, most) }));
     return h('div', { className: 'vt-part' }, UI.itemTip(slot, () => it), h('div', { className: 'vt-what' }, h('span', { className: 'vt-name' }, nameOf(it)),
-      h('div', { className: 'vt-set' }, count, h('button', { type: 'button', 'aria-label': `Edit ${nameOf(it)}`, onclick: more }, 'Edit'),
-        optional ? h('button', { type: 'button', 'aria-label': `Take out ${nameOf(it)}`, onclick: () => change(null) }, '✕') : null)));
+      h('div', { className: 'vt-set' }, count, optional ? h('button', { type: 'button', 'aria-label': `Take out ${nameOf(it)}`, onclick: () => change(null) }, '✕') : null)));
   }
 
   let draft = null;
