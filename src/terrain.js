@@ -996,13 +996,17 @@
         }
         return true;
       },
-      teleport(dim, pos, target) {
-        const k = at(dim, pos[0], pos[2]);
-        if (!k || !tilesIn(k.raw) || !this.fill(dim, pos, pos, 209, 0)) return false;
+      // tall: 1 or 2 blocks. Both halves send to the same place. Making a tall one short takes its upper half away. One undo step.
+      teleport(dim, pos, target, tall = 1) {
+        const k = at(dim, pos[0], pos[2]), top = [pos[0], pos[1] + tall - 1, pos[2]], was = this.gate(dim, ...pos), depth = history.length;
+        if (!k || !tilesIn(k.raw) || pos[1] < 0 || top[1] > 255 || !this.fill(dim, pos, top, 209, 0)) return false;
+        if (was?.tall > tall) this.fill(dim, [pos[0], pos[1] + 1, pos[2]], [pos[0], pos[1] + 1, pos[2]], 0, 0);
+        // It is all in one chunk, so the first step already has what was there before.
+        history.splice(depth + 1);
         const N = PSE.nbt, int = N.I;
         k.raw = withExtras(k.raw, list => {
           list.it = 10;
-          list.v.push(N.C({ id: N.Str('minecraft:end_gateway'), x: int(pos[0]), y: int(pos[1]), z: int(pos[2]), Age: { t: 4, v: 1000n },
+          for (let y = pos[1]; y <= top[1]; y++) list.v.push(N.C({ id: N.Str('minecraft:end_gateway'), x: int(pos[0]), y: int(y), z: int(pos[2]), Age: { t: 4, v: 1000n },
             ExactTeleport: N.B(1), ExitPortal: N.C({ X: int(target[0]), Y: int(target[1]), Z: int(target[2]) }) }));
           return true;
         });
@@ -1052,6 +1056,16 @@
         const k = at(dim, x, z), t = k && tilesIn(k.raw)?.find(t => t.v.id?.v === 'minecraft:end_gateway' && t.v.x.v === x && t.v.y.v === y && t.v.z.v === z);
         const e = t?.v.ExitPortal?.v;
         return e ? [e.X.v, e.Y.v, e.Z.v] : null;
+      },
+      // The whole teleport block that x, y, z is a part of: { pos: its lowest block, tall: 1 or 2, to }, or null. Two on top of each other that send to the same place are one.
+      gate(dim, x, y, z) {
+        const to = this.destination(dim, x, y, z);
+        if (!to) return null;
+        const same = n => this.destination(dim, x, n, z)?.every((v, i) => v === to[i]);
+        let low = y;
+        while (same(low - 1)) low--;
+        low = y - (y - low) % 2;
+        return { pos: [x, low, z], tall: same(low + 1) ? 2 : 1, to };
       },
       gateways(dim) {
         const out = [];

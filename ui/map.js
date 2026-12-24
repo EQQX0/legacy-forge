@@ -232,16 +232,22 @@
       ...(kindOf(t.id) === 'decor' && t.id !== 'minecraft:armor_stand' ? [] : [h('h3', {}, 'Armor and held items'),
         gearSlots(() => t.gear, (k, item) => change(d, t, `Changed what ${t.title} wears or holds`, (c, ref) => E.setGear(ref, { ...E.gear(ref), [k]: item })))])];
   }
-  // A teleport block can carry a comment: a hologram one block above it, found again by its spot.
-  const tagSpot = p => [p[0] + .5, p[1] + 1, p[2] + .5];
+  // A teleport block can carry a comment: a hologram right above it, found again by its spot. One that is two blocks tall has it above the upper half.
+  const tagSpot = (p, tall) => [p[0] + .5, p[1] + tall, p[2] + .5];
+  // Two that were put on top of each other by hand can have it above the lower one still.
+  const tagAt = (list, p, tall) => {
+    const find = n => { const at = tagSpot(p, n); return list.find(e => e.id === 'minecraft:area_effect_cloud' && e.pos.every((v, i) => Math.abs(v - at[i]) < .01)); };
+    return find(tall) || (tall === 2 ? find(1) : undefined);
+  };
   // The comment now above the teleport block at p, without its color code.
-  const gateTagText = (d, p) => {
-    const at = tagSpot(p), e = A().has(d.file) && E.list(E.read(A().get(d.file))).find(e => e.id === 'minecraft:area_effect_cloud' && e.pos.every((n, i) => Math.abs(n - at[i]) < .01));
+  const gateTagText = (d, p, tall) => {
+    const e = A().has(d.file) && tagAt(E.list(E.read(A().get(d.file))), p, tall);
     return e ? UI.plain(e.name) : '';
   };
-  function gateTag(d, p, text) {
+  // was: how tall it was before, which is where its comment is now.
+  function gateTag(d, p, tall, text, was) {
     if (!A().has(d.file)) return;
-    const at = tagSpot(p), found = c => E.list(c).find(e => e.id === 'minecraft:area_effect_cloud' && e.pos.every((n, i) => Math.abs(n - at[i]) < .01));
+    const at = tagSpot(p, tall), found = c => tagAt(E.list(c), p, was);
     if (!text && !found(E.read(A().get(d.file)))) return;
     S.session.edit(text ? `Comment above the teleport block at ${p.join(' ')}` : `Removed the comment above the teleport block at ${p.join(' ')}`, a => {
       const c = E.read(a.get(d.file)), old = found(c);
@@ -253,8 +259,8 @@
   // For the building tools, which follow a change by themselves.
   UI.gateTag = {
     can: dim => A().has(DIMS.find(d => d.id === dim).file),
-    text: (dim, p) => gateTagText(DIMS.find(d => d.id === dim), p),
-    set: (dim, p, text) => gateTag(DIMS.find(d => d.id === dim), p, text),
+    text: (dim, p, tall) => gateTagText(DIMS.find(d => d.id === dim), p, tall),
+    set: (dim, p, tall, text, was) => gateTag(DIMS.find(d => d.id === dim), p, tall, text, was),
   };
   // The colors a hologram can have, for a dropdown.
   const TEXT_COLORS = 'Black,Dark blue,Dark green,Dark aqua,Dark red,Purple,Gold,Gray,Dark gray,Blue,Green,Aqua,Red,Pink,Yellow,White'.split(',').map((name, i) => ({ id: PSE.catalog.colorCodes[i].code, name }));

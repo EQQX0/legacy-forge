@@ -491,3 +491,26 @@ test('changing where a teleport block sends leaves one destination, and one undo
   w.redo();
   assert.deepEqual(w.destination(0, 5, 14, 7), [40, 50, 60]);
 });
+test('a teleport block can be two blocks tall, and both halves are one thing', async () => {
+  const w = await T.open(files()), one = [5, 200, 7], up = [5, 201, 7], id = p => w.get(0, ...p).id;
+  assert.equal(w.teleport(0, one, [100, 20, -60], 2), true);
+  assert.equal(w.edits(), 1);
+  for (const p of [one, up]) assert.deepEqual(w.gate(0, ...p), { pos: one, tall: 2, to: [100, 20, -60] });
+  const again = await T.open(await w.export());
+  assert.deepEqual(again.gate(0, ...up), { pos: one, tall: 2, to: [100, 20, -60] }, 'also after export and reopen');
+  // Another place to go, and one block again: one step each.
+  w.teleport(0, one, [1, 2, 3], 2);
+  assert.deepEqual([w.destination(0, ...one), w.destination(0, ...up), w.edits()], [[1, 2, 3], [1, 2, 3], 2]);
+  w.teleport(0, one, [1, 2, 3], 1);
+  assert.deepEqual([w.gate(0, ...one), id(up), w.gate(0, ...up), w.edits()], [{ pos: one, tall: 1, to: [1, 2, 3] }, 0, null, 3]);
+  w.undo();
+  assert.deepEqual(w.gate(0, ...up), { pos: one, tall: 2, to: [1, 2, 3] }, 'one undo brings the upper half back');
+  w.undo(); w.undo();
+  assert.deepEqual([id(one), id(up), w.gateways(0).filter(g => g.pos[1] >= 200).length], [0, 0, 0]);
+});
+test('two teleport blocks on top of each other that send to different places stay apart', async () => {
+  const w = await T.open(files());
+  w.teleport(0, [5, 200, 7], [1, 2, 3]); w.teleport(0, [5, 201, 7], [4, 5, 6]);
+  assert.deepEqual([w.gate(0, 5, 200, 7).tall, w.gate(0, 5, 201, 7).pos, w.gate(0, 5, 201, 7).tall], [1, [5, 201, 7], 1]);
+  assert.equal(w.teleport(0, [5, 255, 7], [1, 2, 3], 2), false, 'there is nothing over 255');
+});
