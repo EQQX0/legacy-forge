@@ -1,0 +1,301 @@
+# Names the game's files do not have (any more): English|fr|es|de|ar. bench/langnames.py adds them to lang/names/. "kit:" is what the ready kits write on their items.
+Creeper banner pattern|Motif de bannière Creeper|Diseño de estandarte de creeper|Creeper-Bannervorlage|نمط راية كريبر
+Skull banner pattern|Motif de bannière Crâne|Diseño de estandarte de calavera|Schädel-Bannervorlage|نمط راية جمجمة
+Flower banner pattern|Motif de bannière Fleur|Diseño de estandarte de flor|Blumen-Bannervorlage|نمط راية زهرة
+Mojang banner pattern|Motif de bannière Mojang|Diseño de estandarte de Mojang|Mojang-Bannervorlage|نمط راية Mojang
+Bricks banner pattern|Motif de bannière Briques|Diseño de estandarte de ladrillos|Ziegel-Bannervorlage|نمط راية طوب
+Bordure banner pattern|Motif de bannière Bordure|Diseño de estandarte de bordura|Spickelbord-Bannervorlage|نمط راية إطار مسنن
+Arrow of wither|Flèche de décomposition|Flecha de descomposición|Pfeil der Verdorrung|سهم الذبول
+Potion of wither|Potion de décomposition|Poción de descomposición|Trank der Verdorrung|جرعة الذبول
+Splash potion of wither|Potion jetable de décomposition|Poción arrojadiza de descomposición|Wurftrank der Verdorrung|رشة جرعة الذبول
+Lingering potion of wither|Potion persistante de décomposition|Poción persistente de descomposición|Verweiltrank der Verdorrung|غاز جرعة الذبول
+Zombie pigman spawn egg|Œuf d'apparition de cochon zombie|Huevo generador de hombrecerdo zombi|Schweinezombie-Spawn-Ei|بيضة ظهور خنزير زومبي
+zombie pigman|Cochon zombie|Hombrecerdo zombi|Schweinezombie|خنزير زومبي
+Lava block|Bloc de lave|Bloque de lava|Lavablock|كتلة حمم
+Water block|Bloc d'eau|Bloque de agua|Wasserblock|كتلة ماء
+Flowing water|Eau qui coule|Agua fluyendo|Fließendes Wasser|ماء جارٍ
+Flowing lava|Lave qui coule|Lava fluyendo|Fließende Lava|حمم جارية
+Ender dragon spawner|Générateur d'Ender Dragon|Generador de enderdragón|Enderdrachen-Spawner|مولد تنين الاندر
+Decorations|Décorations|Decoración|Dekoration|الزينة
+Redstone & Transportation|Redstone et transport|Redstone y transporte|Redstone & Transport|الريدستون والنقل
+Materials|Matériaux|Materiales|Materialien|المواد
+Food|Nourriture|Comida|Nahrung|الطعام
+Tools, Weapons & Armor|Outils, armes et armures|Herramientas, armas y armaduras|Werkzeuge, Waffen & Rüstung|الأدوات والأسلحة والدروع
+Brewing|Alchimie|Pociones|Brauen|تحضير الجرعات
+Miscellaneous|Divers|Varios|Verschiedenes|متنوع
+Other|Autres|Otros|Andere|أخرى
+Sandstone (top on every side)|Grès (dessus de tous les côtés)|Arenisca (cara superior en todos los lados)|Sandstein (Oberseite auf allen Seiten)|حجر رملي (الوجه العلوي من كل الجهات)
+Red sandstone (top on every side)|Grès rouge (dessus de tous les côtés)|Arenisca roja (cara superior en todos los lados)|Roter Sandstein (Oberseite auf allen Seiten)|حجر رملي أحمر (الوجه العلوي من كل الجهات)
+Old oak slab|Ancienne dalle en chêne|Losa de roble antigua|Alte Eichenholzstufe|بلاطة بلوط قديمة
+Double old oak slab|Ancienne dalle en chêne (double)|Losa de roble antigua (doble)|Alte Eichenholzstufe (doppelt)|بلاطة بلوط قديمة (مزدوج)
+Bed|Lit|Cama|Bett|سرير
+Head|Tête|Cabeza|Kopf|رأس
+Standing banner|Bannière sur pied|Estandarte de pie|Stehendes Banner|راية قائمة
+Wall banner|Bannière murale|Estandarte de pared|Wandbanner|راية جدارية
+Inverted daylight sensor|Capteur de lumière inversé|Sensor de luz solar invertido|Umgekehrter Tageslichtsensor|كاشف ضوء النهار المعكوس
+Teleport block|Bloc de téléportation|Bloque de teletransporte|Teleportblock|كتلة انتقال
+Hologram|Hologramme|Holograma|Hologramm|هولوغرام
+Planks|Planches|Tablones|Bretter|ألواح خشب
+Log|Bûche|Tronco|Stamm|جذع
+Stripped log|Bûche écorcée|Tronco sin corteza|Entrindeter Stamm|جذع منزوع اللحاء
+Wood|Bois|Madera|Holz|خشب
+Leaves|Feuilles|Hojas|Laub|أوراق
+Sapling|Pousse|Brote|Setzling|شتلة
+Wool|Laine|Lana|Wolle|صوف
+Carpet|Tapis|Alfombra|Teppich|سجاد
+Concrete|Béton|Hormigón|Beton|أسمنت
+Concrete powder|Béton en poudre|Cemento|Trockenbeton|مسحوق أسمنت
+Glazed terracotta|Terre cuite émaillée|Terracota esmaltada|Glasierte Keramik|طين مزجج
+Quartz|Quartz|Cuarzo|Quarz|كوارتز
+Purpur|Purpur|Púrpur|Purpur|بوربور
+Slab|Dalle|Losa|Stufe|بلاطة
+Double slab|Double dalle|Losa doble|Doppelstufe|بلاطة مزدوجة
+Wooden slab|Dalle en bois|Losa de madera|Holzstufe|بلاطة خشبية
+Double wooden slab|Double dalle en bois|Losa de madera doble|Doppelte Holzstufe|بلاطة خشبية مزدوجة
+Stairs|Escalier|Escaleras|Treppe|درج
+Fence|Barrière|Valla|Zaun|سياج
+Fence gate|Portillon|Puerta de valla|Zauntor|بوابة سياج
+Wall|Muret|Muro|Mauer|جدار
+Door|Porte|Puerta|Tür|باب
+Trapdoor|Trappe|Trampilla|Falltür|باب أرضي
+Pressure plate|Plaque de pression|Placa de presión|Druckplatte|صفيحة ضغط
+Button|Bouton|Botón|Knopf|زر
+Wall sign|Pancarte murale|Cartel de pared|Wandschild|لافتة جدارية
+Flower|Fleur|Flor|Blume|زهرة
+Tall flower|Grande fleur|Flor alta|Hohe Blume|زهرة طويلة
+Mushroom|Champignon|Champiñón|Pilz|فطر
+Infested block|Bloc infesté|Bloque infestado|Befallener Block|كتلة مسكونة
+Coral block|Bloc de corail|Bloque de coral|Korallenblock|كتلة مرجان
+Coral|Corail|Coral|Koralle|مرجان
+Coral fan|Gorgone|Gorgonia|Korallenfächer|مروحة مرجان
+Coral wall fan|Gorgone murale|Gorgonia de pared|Wandkorallenfächer|مروحة مرجان جدارية
+Oak|Chêne|Roble|Eiche|بلوط
+Spruce|Sapin|Abeto|Fichte|تنوب
+Birch|Bouleau|Abedul|Birke|بتولا
+Jungle|Jungle|Jungla|Dschungel|أدغال
+Acacia|Acacia|Acacia|Akazie|سنط
+Dark oak|Chêne noir|Roble oscuro|Schwarzeiche|بلوط داكن
+Dry|Sec|Seco|Trocken|جاف
+Wet|Mouillé|Mojado|Nass|مبلل
+Mossy|Moussu|Musgoso|Bemoost|مطحلب
+Cracked|Craquelé|Agrietado|Rissig|متشقق
+Chiseled|Sculpté|Cincelado|Gemeißelt|منقوش
+Smooth|Lisse|Liso|Glatt|أملس
+Pillar|Pilier|Pilar|Säule|عمود
+Dark|Sombre|Oscuro|Dunkel|داكن
+Stone brick|Pierre taillée|Ladrillos de piedra|Steinziegel|طوب حجري
+Mossy brick|Pierre taillée moussue|Ladrillos de piedra musgosos|Bemooste Steinziegel|طوب حجري مطحلب
+Cracked brick|Pierre taillée craquelée|Ladrillos de piedra agrietados|Rissige Steinziegel|طوب حجري متشقق
+Chiseled brick|Pierre taillée sculptée|Ladrillos de piedra cincelados|Gemeißelte Steinziegel|طوب حجري منقوش
+Golden|Dorée|Dorada|Golden|ذهبي
+Enchanted|Enchantée|Encantada|Verzaubert|مسحور
+Cod|Morue|Bacalao|Kabeljau|قد
+Salmon|Saumon|Salmón|Lachs|سلمون
+Skeleton|Squelette|Esqueleto|Skelett|هيكل عظمي
+Wither skeleton|Wither squelette|Esqueleto wither|Witherskelett|هيكل ذابل
+Zombie|Zombie|Zombi|Zombie|زومبي
+Steve|Steve|Steve|Steve|ستيف
+Creeper|Creeper|Creeper|Creeper|كريبر
+Dragon|Dragon|Dragón|Drache|تنين
+Chipped|Ébréchée|Mellado|Angeschlagen|متشقق قليلًا
+Damaged|Endommagée|Dañado|Beschädigt|متضرر
+Max health (hearts)|Santé max. (cœurs)|Salud máxima (corazones)|Maximale Gesundheit (Herzen)|أقصى صحة (قلوب)
+In main hand|Dans la main principale|En la mano principal|In der Haupthand|في اليد الرئيسية
+In off hand|Dans la main secondaire|En la mano secundaria|In der Zweithand|في اليد الثانوية
+On head|Sur la tête|En la cabeza|Auf dem Kopf|على الرأس
+On chest|Sur le torse|En el torso|Am Körper|على الجسم
+On legs|Aux jambes|En las piernas|An den Beinen|على الساقين
+On feet|Aux pieds|En los pies|An den Füßen|على القدمين
+Anywhere|N'importe où|En cualquier sitio|Überall|في أي مكان
+Classic|Classique|Clásico|Klassisch|كلاسيكي
+Small|Petite|Pequeño|Klein|صغير
+Medium|Moyenne|Mediano|Mittel|متوسط
+Large|Grande|Grande|Groß|كبير
+Extreme hills|Montagnes|Montañas|Berge|جبال
+Swampland|Marais|Pantano|Sumpf|مستنقع
+Nether|Nether|Nether|Nether|النذر
+Ice plains|Plaine enneigée|Llanura nevada|Verschneite Tundra|سهول جليدية
+Ice mountains|Montagnes enneigées|Montañas nevadas|Verschneite Berge|جبال جليدية
+Mushroom island|Île champignon|Isla de champiñones|Pilzinsel|جزيرة الفطر
+Mushroom shore|Rivage champignon|Costa de champiñones|Pilzküste|شاطئ الفطر
+Desert hills|Collines désertiques|Colinas del desierto|Wüstenhügel|تلال الصحراء
+Forest hills|Collines boisées|Colinas del bosque|Waldhügel|تلال الغابة
+Taiga hills|Collines de la taïga|Colinas de la taiga|Taigahügel|تلال التايغا
+Extreme hills edge|Bord des montagnes|Borde de las montañas|Bergrand|حافة الجبال
+Jungle hills|Collines de la jungle|Colinas de la jungla|Dschungelhügel|تلال الأدغال
+Jungle edge|Orée de la jungle|Borde de la jungla|Dschungelrand|حافة الأدغال
+Stone beach|Plage de pierre|Playa de piedra|Steinstrand|شاطئ حجري
+Cold beach|Plage enneigée|Playa nevada|Verschneiter Strand|شاطئ بارد
+Birch forest hills|Collines boisées de bouleaux|Colinas del bosque de abedules|Birkenwaldhügel|تلال غابة البتولا
+Roofed forest|Forêt noire|Bosque oscuro|Dichter Wald|غابة مظلمة
+Cold taiga|Taïga enneigée|Taiga nevada|Verschneite Taiga|تايغا باردة
+Cold taiga hills|Collines de la taïga enneigée|Colinas de la taiga nevada|Verschneite Taigahügel|تلال التايغا الباردة
+Mega taiga|Taïga géante|Taiga gigante|Riesentaiga|تايغا عملاقة
+Mega taiga hills|Collines de la taïga géante|Colinas de la taiga gigante|Riesentaigahügel|تلال التايغا العملاقة
+Extreme hills+|Montagnes boisées|Montañas boscosas|Bewaldete Berge|جبال مشجرة
+Mesa|Badlands|Tierras baldías|Tafelberge|أراضي وعرة
+Mesa plateau F|Plateau boisé des badlands|Meseta boscosa de tierras baldías|Bewaldetes Tafelbergplateau|هضبة وعرة مشجرة
+Mesa plateau|Plateau des badlands|Meseta de tierras baldías|Tafelbergplateau|هضبة وعرة
+Deep warm ocean|Océan chaud profond|Océano cálido profundo|Warme Tiefsee|محيط دافئ عميق
+Desert M|Lacs du désert|Lagos del desierto|Wüstenseen|بحيرات الصحراء
+Extreme hills M|Montagnes de gravier|Montañas de grava|Geröllberge|جبال الحصى
+Taiga M|Montagnes de la taïga|Montañas de la taiga|Taigaberge|جبال التايغا
+Swampland M|Collines marécageuses|Colinas del pantano|Sumpfhügel|تلال المستنقع
+Ice plains spikes|Pics de glace|Picos de hielo|Eiszapfentundra|أشواك جليدية
+Jungle M|Jungle modifiée|Jungla modificada|Veränderter Dschungel|أدغال معدّلة
+Jungle edge M|Orée de la jungle modifiée|Borde de la jungla modificado|Veränderter Dschungelrand|حافة الأدغال المعدّلة
+Birch forest M|Forêt de grands bouleaux|Bosque de abedules altos|Hoher Birkenwald|غابة بتولا طويلة
+Birch forest hills M|Collines de grands bouleaux|Colinas de abedules altos|Hohe Birkenhügel|تلال البتولا الطويلة
+Roofed forest M|Collines de la forêt noire|Colinas del bosque oscuro|Dichte Waldhügel|تلال الغابة المظلمة
+Cold taiga M|Montagnes de la taïga enneigée|Montañas de la taiga nevada|Verschneite Taigaberge|جبال التايغا الباردة
+Mega spruce taiga|Taïga de sapins géants|Taiga de abetos gigantes|Riesenfichtentaiga|تايغا التنوب العملاق
+Mega spruce taiga hills|Collines de la taïga de sapins géants|Colinas de la taiga de abetos gigantes|Riesenfichtentaigahügel|تلال تايغا التنوب العملاق
+Extreme hills+ M|Montagnes de gravier+|Montañas de grava+|Geröllberge+|جبال الحصى+
+Savanna M|Savane fracturée|Sabana fragmentada|Zerklüftete Savanne|سافانا متصدعة
+Savanna plateau M|Plateau de la savane fracturée|Meseta de sabana fragmentada|Zerklüftetes Savannenplateau|هضبة سافانا متصدعة
+Mesa (Bryce)|Badlands érodés|Tierras baldías erosionadas|Abgetragene Tafelberge|أراضي وعرة متآكلة
+Mesa plateau F M|Plateau boisé des badlands modifié|Meseta boscosa de tierras baldías modificada|Verändertes bewaldetes Tafelbergplateau|هضبة وعرة مشجرة معدّلة
+Mesa plateau M|Plateau des badlands modifié|Meseta de tierras baldías modificada|Verändertes Tafelbergplateau|هضبة وعرة معدّلة
+You|Vous|Tú|Du|أنت
+north|nord|norte|Norden|الشمال
+south|sud|sur|Süden|الجنوب
+east|est|este|Osten|الشرق
+west|ouest|oeste|Westen|الغرب
+up|haut|arriba|oben|الأعلى
+down|bas|abajo|unten|الأسفل
+tnt|TNT|TNT|TNT|تي إن تي
+kit:Arabic UHC|UHC arabe|UHC árabe|Arabisches UHC|UHC عربي
+kit:Classic PvP|PvP classique|PvP clásico|Klassisches PvP|PvP كلاسيكي
+kit:Gapple|Pommes dorées|Manzanas doradas|Goldäpfel|تفاح ذهبي
+kit:Build UHC|UHC construction|UHC de construcción|Bau-UHC|UHC البناء
+kit:Pot PvP|PvP aux potions|PvP con pociones|Trank-PvP|PvP الجرعات
+kit:Modded|Modifié|Modificado|Gemoddet|معدّل
+kit:Generators|Générateurs|Generadores|Generatoren|مولّدات
+kit:Speed 2|Rapidité 2|Velocidad 2|Geschwindigkeit 2|السرعة 2
+kit:Strength|Force|Fuerza|Stärke|القوة
+kit:Gear|Équipement|Equipo|Ausrüstung|العتاد
+kit:Sword Sharpness 1000|Épée Tranchant 1000|Espada Filo 1000|Schwert Schärfe 1000|سيف حدة 1000
+kit:Sword Knockback 1000|Épée Recul 1000|Espada Empuje 1000|Schwert Rückstoß 1000|سيف إبعاد 1000
+kit:Fire sword|Épée de feu|Espada de fuego|Feuerschwert|سيف النار
+kit:Ultimate sword|Épée ultime|Espada definitiva|Ultimatives Schwert|السيف الخارق
+kit:Looting sword|Épée de butin|Espada de botín|Plünderungsschwert|سيف النهب
+kit:Battle axe Sharpness 1000|Hache de guerre Tranchant 1000|Hacha de guerra Filo 1000|Streitaxt Schärfe 1000|فأس القتال حدة 1000
+kit:Knockback stick|Bâton de recul|Palo de empuje|Rückstoßstock|عصا الإبعاد
+kit:Bow Power 1000|Arc Puissance 1000|Arco Poder 1000|Bogen Stärke 1000|قوس طاقة 1000
+kit:Ultimate bow|Arc ultime|Arco definitivo|Ultimativer Bogen|القوس الخارق
+kit:Punch bow|Arc de frappe|Arco de retroceso|Schlagbogen|قوس اللكم
+kit:Ultimate trident|Trident ultime|Tridente definitivo|Ultimativer Dreizack|الرمح الثلاثي الخارق
+kit:Riptide 10 trident|Trident Impulsion 10|Tridente Propulsión acuática 10|Dreizack Sog 10|رمح ثلاثي اندفاع 10
+kit:Diving helmet|Casque de plongée|Casco de buceo|Taucherhelm|خوذة الغوص
+kit:Silk Touch pickaxe|Pioche Toucher de soie|Pico Toque de seda|Behutsamkeitsspitzhacke|معول لمسة الحرير
+kit:Shears Efficiency 1000|Cisailles Efficacité 1000|Tijeras Eficiencia 1000|Schere Effizienz 1000|مقص كفاءة 1000
+kit:Elytra that never breaks|Élytres incassables|Élitros irrompibles|Unzerstörbare Elytren|أجنحة لا تنكسر
+kit:Potions and arrows|Potions et flèches|Pociones y flechas|Tränke und Pfeile|جرعات وسهام
+kit:Everything potion|Potion de tout|Poción de todo|Alles-Trank|جرعة كل شيء
+kit:Nausea and Blindness (throw)|Nausée et Cécité (à lancer)|Náusea y Ceguera (arrojar)|Übelkeit und Blindheit (werfen)|غثيان وعمى (للرمي)
+kit:Nausea and Blindness (drink)|Nausée et Cécité (à boire)|Náusea y Ceguera (beber)|Übelkeit und Blindheit (trinken)|غثيان وعمى (للشرب)
+kit:Levitation (throw)|Lévitation (à lancer)|Levitación (arrojar)|Schwebekraft (werfen)|طوفان (للرمي)
+kit:Levitation (drink)|Lévitation (à boire)|Levitación (beber)|Schwebekraft (trinken)|طوفان (للشرب)
+kit:Instant kill arrow|Flèche mortelle|Flecha letal|Sofort tödlicher Pfeil|سهم القتل الفوري
+kit:Levitation arrow|Flèche de lévitation|Flecha de levitación|Schwebepfeil|سهم الطوفان
+kit:Nausea and Blindness arrow|Flèche de nausée et cécité|Flecha de náusea y ceguera|Pfeil der Übelkeit und Blindheit|سهم الغثيان والعمى
+kit:Wither arrow|Flèche de décomposition|Flecha de descomposición|Verdorrungspfeil|سهم الذبول
+kit:Ghost potion|Potion de fantôme|Poción de fantasma|Geistertrank|جرعة الشبح
+kit:Moon jump potion|Potion de saut lunaire|Poción de salto lunar|Mondsprungtrank|جرعة القفز القمري
+kit:Full heal|Soin complet|Curación completa|Volle Heilung|شفاء كامل
+kit:Freeze bomb|Bombe de gel|Bomba de hielo|Einfrierbombe|قنبلة التجميد
+kit:Items with powers|Objets à pouvoirs|Objetos con poderes|Gegenstände mit Kräften|أغراض ذات قوى
+kit:Totem of Power|Totem de puissance|Tótem de poder|Totem der Macht|طوطم القوة
+kit:Totem of the Tank|Totem du tank|Tótem del tanque|Totem des Panzers|طوطم الدبابة
+kit:Heart|Cœur|Corazón|Herz|قلب
+kit:Speed gem|Gemme de vitesse|Gema de velocidad|Tempo-Edelstein|جوهرة السرعة
+kit:Strength gem|Gemme de force|Gema de fuerza|Stärke-Edelstein|جوهرة القوة
+kit:Wall|Mur|Muro|Wand|الجدار
+kit:Dash stick|Bâton de vitesse|Palo veloz|Sprintstock|عصا السرعة
+kit:Glass cannon|Canon de verre|Cañón de cristal|Glaskanone|المدفع الزجاجي
+kit:Crown of health|Couronne de santé|Corona de salud|Krone der Gesundheit|تاج الصحة
+kit:Immovable chestplate|Plastron inébranlable|Peto inamovible|Unverrückbarer Harnisch|صفيحة الصدر الثابتة
+kit:Leggings of might|Jambières de force|Grebas de poder|Beinschutz der Macht|سروال القوة
+kit:Speed boots|Bottes de vitesse|Botas de velocidad|Tempo-Stiefel|حذاء السرعة
+kit:Fast hands|Mains rapides|Manos rápidas|Schnelle Hände|اليدان السريعتان
+kit:Lucky charm|Porte-bonheur|Amuleto de la suerte|Glücksbringer|تميمة الحظ
+kit:Command blocks|Blocs de commande|Bloques de comandos|Befehlsblöcke|كتل الأوامر
+kit:Spawners|Générateurs de créatures|Generadores de criaturas|Spawner|مولدات الوحوش
+kit:Ender dragon spawner|Générateur d'Ender Dragon|Generador de enderdragón|Enderdrachen-Spawner|مولد تنين الاندر
+kit:Wither spawner|Générateur de Wither|Generador de wither|Wither-Spawner|مولد الويذر
+kit:Giant spawner|Générateur de géant|Generador de zombis gigantes|Riesen-Spawner|مولد العملاق
+kit:Iron golem spawner|Générateur de golem de fer|Generador de gólems de hierro|Eisengolem-Spawner|مولد الرجل الحديدي
+kit:Snow golem spawner|Générateur de golem de neige|Generador de gólems de nieve|Schneegolem-Spawner|مولد رجل الثلج
+kit:Elder guardian spawner|Générateur de grand gardien|Generador de guardianes ancianos|Großwächter-Spawner|مولد الحارس الأقدم
+kit:Evoker spawner|Générateur d'évocateur|Generador de evocadores|Magier-Spawner|مولد المستدعي
+kit:Vindicator spawner|Générateur de vindicateur|Generador de vindicadores|Diener-Spawner|مولد المنتقم
+kit:Vex spawner|Générateur de vex|Generador de vex|Plagegeist-Spawner|مولد المغيظ
+kit:Shulker spawner|Générateur de shulker|Generador de shulkers|Shulker-Spawner|مولد الشلكر
+kit:Ghast spawner|Générateur de ghast|Generador de ghasts|Ghast-Spawner|مولد الشبح
+kit:Wither skeleton spawner|Générateur de wither squelette|Generador de esqueletos wither|Witherskelett-Spawner|مولد الهيكل الذابل
+kit:Witch spawner|Générateur de sorcière|Generador de brujas|Hexen-Spawner|مولد الساحرة
+kit:Enderman spawner|Générateur d'enderman|Generador de endermans|Enderman-Spawner|مولد اندرمان
+kit:Creeper spawner|Générateur de creeper|Generador de creepers|Creeper-Spawner|مولد كريبر
+kit:Slime spawner|Générateur de slime|Generador de slimes|Schleim-Spawner|مولد اللزج
+kit:Zombie horse spawner|Générateur de cheval-zombie|Generador de caballos zombi|Zombiepferd-Spawner|مولد الحصان الزومبي
+kit:Skeleton horse spawner|Générateur de cheval-squelette|Generador de caballos esqueleto|Skelettpferd-Spawner|مولد الحصان الهيكلي
+kit:Kills almost anything in one hit|Tue presque tout en un coup|Mata casi todo de un golpe|Tötet fast alles mit einem Schlag|يقتل كل شيء تقريبًا بضربة واحدة
+kit:Sends them flying|Les fait voler au loin|Los manda volando|Lässt sie wegfliegen|يقذفهم بعيدًا
+kit:Burns for a very long time|Brûle très longtemps|Quema durante mucho tiempo|Brennt sehr lange|يحرق لوقت طويل جدًا
+kit:All the swords in one|Toutes les épées en une|Todas las espadas en una|Alle Schwerter in einem|كل السيوف في واحد
+kit:Mobs drop piles of loot|Les créatures lâchent des tas de butin|Las criaturas sueltan montones de botín|Kreaturen lassen haufenweise Beute fallen|تُسقط المخلوقات أكوامًا من الغنائم
+kit:One hit, and it chops wood too|Un coup, et elle coupe aussi le bois|Un golpe, y también corta madera|Ein Schlag, und sie fällt auch Holz|ضربة واحدة، ويقطع الخشب أيضًا
+kit:One arrow is enough|Une flèche suffit|Con una flecha basta|Ein Pfeil genügt|سهم واحد يكفي
+kit:Never runs out of arrows|N'est jamais à court de flèches|Nunca se queda sin flechas|Die Pfeile gehen nie aus|لا تنفد سهامه أبدًا
+kit:Arrows push players far away|Les flèches repoussent les joueurs très loin|Las flechas empujan lejos a los jugadores|Pfeile stoßen Spieler weit weg|تدفع السهام اللاعبين بعيدًا
+kit:Who it hits glows through walls|Qui est touché brille à travers les murs|A quien da brilla a través de las paredes|Wer getroffen wird, leuchtet durch Wände|من يصيبه يتوهج عبر الجدران
+kit:Comes back, lightning in a storm|Revient, foudre pendant l'orage|Vuelve, y rayos en las tormentas|Kommt zurück, Blitze bei Gewitter|يعود إليك، ويصعق أثناء العاصفة
+kit:Throw it in water or rain to fly|Lancez-le dans l'eau ou sous la pluie pour voler|Lánzalo en agua o lluvia para volar|Wirf ihn im Wasser oder Regen, um zu fliegen|ارمِه في الماء أو المطر لتطير
+kit:Hurts who hits you|Blesse ceux qui vous frappent|Hiere a quien te golpea|Verletzt, wer dich schlägt|يؤذي من يضربك
+kit:Walk on water, soft landings|Marcher sur l'eau, atterrir en douceur|Camina sobre el agua, cae suave|Über Wasser gehen, sanft landen|امشِ على الماء واهبط بلطف
+kit:Stay under water for ages|Rester très longtemps sous l'eau|Aguanta siglos bajo el agua|Ewig unter Wasser bleiben|ابقَ تحت الماء طويلًا
+kit:Digs at once, piles of ore|Creuse d'un coup, des tas de minerai|Pica al instante, montones de mineral|Gräbt sofort, haufenweise Erz|يحفر فورًا، وأكوام من الخام
+kit:Chops at once|Coupe d'un coup|Corta al instante|Fällt sofort|يقطع فورًا
+kit:Digs at once|Creuse d'un coup|Cava al instante|Gräbt sofort|يحفر فورًا
+kit:Keeps the block as it is|Garde le bloc tel quel|Conserva el bloque tal cual|Lässt den Block, wie er ist|يُبقي الكتلة كما هي
+kit:Mostly treasure|Surtout des trésors|Sobre todo tesoros|Meistens Schätze|كنوز في الغالب
+kit:Cuts wool and leaves at once|Coupe laine et feuilles d'un coup|Corta lana y hojas al instante|Schneidet Wolle und Laub sofort|يقص الصوف والأوراق فورًا
+kit:Protects like armor|Protège comme une armure|Protege como una armadura|Schützt wie eine Rüstung|يحمي مثل الدرع
+kit:30 minutes|30 minutes|30 minutos|30 Minuten|30 دقيقة
+kit:Level 255 for 30 minutes|Niveau 255 pendant 30 minutes|Nivel 255 durante 30 minutos|Stufe 255 für 30 Minuten|المستوى 255 لمدة 30 دقيقة
+kit:10 good effects for an hour|10 bons effets pendant une heure|10 efectos buenos durante una hora|10 gute Effekte für eine Stunde|10 تأثيرات مفيدة لمدة ساعة
+kit:5 minutes|5 minutes|5 minutos|5 Minuten|5 دقائق
+kit:Floats them up for 30 seconds|Les fait flotter 30 secondes|Los hace flotar 30 segundos|Lässt sie 30 Sekunden schweben|يرفعهم في الهواء 30 ثانية
+kit:Floats you up for 30 seconds|Vous fait flotter 30 secondes|Te hace flotar 30 segundos|Lässt dich 30 Sekunden schweben|يرفعك في الهواء 30 ثانية
+kit:Heals zombies and skeletons|Soigne les zombies et les squelettes|Cura a zombis y esqueletos|Heilt Zombies und Skelette|يشفي الزومبي والهياكل العظمية
+kit:Floats them up, then they fall|Les fait flotter, puis ils tombent|Los hace flotar y luego caen|Lässt sie schweben, dann fallen sie|يرفعهم ثم يسقطون
+kit:They cannot see|Ils ne voient plus rien|No pueden ver|Sie können nichts sehen|لا يستطيعون الرؤية
+kit:Level 10, kills in seconds|Niveau 10, tue en quelques secondes|Nivel 10, mata en segundos|Stufe 10, tötet in Sekunden|المستوى 10، يقتل في ثوانٍ
+kit:Invisible and fast for an hour|Invisible et rapide pendant une heure|Invisible y rápido durante una hora|Eine Stunde unsichtbar und schnell|خفي وسريع لمدة ساعة
+kit:Jump high, fall slowly, 30 minutes|Sauter haut, tomber lentement, 30 minutes|Salta alto, cae lento, 30 minutos|Hoch springen, langsam fallen, 30 Minuten|اقفز عاليًا واسقط ببطء، 30 دقيقة
+kit:Heals everyone near it|Soigne tout le monde autour|Cura a todos los que estén cerca|Heilt alle in der Nähe|يشفي كل من بقربه
+kit:They cannot walk for a minute|Ils ne peuvent plus marcher pendant une minute|No pueden andar durante un minuto|Sie können eine Minute nicht gehen|لا يستطيعون المشي لمدة دقيقة
+kit:Hold it: hearts, speed and damage|En main : cœurs, vitesse et dégâts|En la mano: corazones, velocidad y daño|In der Hand: Herzen, Tempo und Schaden|عند حمله: قلوب وسرعة وضرر
+kit:Hold it: 50 more hearts and armor|En main : 50 cœurs de plus et de l'armure|En la mano: 50 corazones más y armadura|In der Hand: 50 Herzen mehr und Rüstung|عند حمله: 50 قلبًا إضافيًا ودرع
+kit:Hold it: 100 more hearts|En main : 100 cœurs de plus|En la mano: 100 corazones más|In der Hand: 100 Herzen mehr|عند حمله: 100 قلب إضافي
+kit:Hold it: 4 times as fast|En main : 4 fois plus rapide|En la mano: 4 veces más rápido|In der Hand: 4-mal so schnell|عند حمله: أسرع 4 مرات
+kit:Hold it: 100 more damage|En main : 100 dégâts de plus|En la mano: 100 de daño más|In der Hand: 100 mehr Schaden|عند حمله: 100 ضرر إضافي
+kit:Hold it: nothing pushes you|En main : rien ne vous repousse|En la mano: nada te empuja|In der Hand: nichts stößt dich weg|عند حمله: لا شيء يدفعك
+kit:Main hand: 5 times as fast|Main principale : 5 fois plus rapide|Mano principal: 5 veces más rápido|Haupthand: 5-mal so schnell|اليد الرئيسية: أسرع 5 مرات
+kit:200 more damage|200 dégâts de plus|200 de daño más|200 mehr Schaden|200 ضرر إضافي
+kit:Wear it: 50 more hearts|Porté : 50 cœurs de plus|Puesta: 50 corazones más|Angezogen: 50 Herzen mehr|عند ارتدائه: 50 قلبًا إضافيًا
+kit:Wear it: nothing pushes you|Porté : rien ne vous repousse|Puesto: nada te empuja|Angezogen: nichts stößt dich weg|عند ارتدائه: لا شيء يدفعك
+kit:Wear them: 50 damage, 20 hearts|Portées : 50 dégâts, 20 cœurs|Puestas: 50 de daño, 20 corazones|Angezogen: 50 Schaden, 20 Herzen|عند ارتدائه: 50 ضررًا و 20 قلبًا
+kit:Wear them: 3 times as fast|Portées : 3 fois plus rapide|Puestas: 3 veces más rápido|Angezogen: 3-mal so schnell|عند ارتدائه: أسرع 3 مرات
+kit:No wait between hits|Pas d'attente entre les coups|Sin espera entre golpes|Keine Pause zwischen Schlägen|لا انتظار بين الضربات
+kit:Hold it: better loot from chests|En main : meilleur butin dans les coffres|En la mano: mejor botín en los cofres|In der Hand: bessere Beute aus Truhen|عند حمله: غنائم أفضل من الصناديق
+kit:Runs a command with redstone|Exécute une commande avec de la redstone|Ejecuta un comando con redstone|Führt mit Redstone einen Befehl aus|ينفذ أمرًا بالريدستون
+kit:Runs its command all the time|Exécute sa commande en permanence|Ejecuta su comando todo el tiempo|Führt seinen Befehl ständig aus|ينفذ أمره طوال الوقت
+kit:Runs after the block before it|S'exécute après le bloc d'avant|Se ejecuta tras el bloque anterior|Läuft nach dem Block davor|يعمل بعد الكتلة التي قبله
+kit:Put it down like any block|Se pose comme n'importe quel bloc|Se coloca como cualquier bloque|Lässt sich wie jeder Block setzen|يوضع مثل أي كتلة
+kit:Nobody can break it|Personne ne peut le casser|Nadie puede romperlo|Niemand kann ihn abbauen|لا أحد يستطيع كسره
+kit:An invisible wall|Un mur invisible|Una pared invisible|Eine unsichtbare Wand|جدار غير مرئي
+kit:Copies buildings|Copie des constructions|Copia construcciones|Kopiert Bauwerke|ينسخ المباني
+kit:12 in a ring make an End portal|12 en anneau forment un portail de l'End|12 en círculo forman un portal del End|12 im Ring ergeben ein Endportal|12 منها في حلقة تصنع بوابة الاند
+kit:A command block on rails|Un bloc de commande sur rails|Un bloque de comandos sobre raíles|Ein Befehlsblock auf Schienen|كتلة أوامر على السكة
+kit:One iron golem each|Un golem de fer chacun|Un gólem de hierro cada uno|Je ein Eisengolem|رجل حديدي لكل منها

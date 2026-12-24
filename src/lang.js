@@ -35,20 +35,25 @@
   // The same for a text with elements in it: a list for UI.h.
   const parts = (key, ...args) => cut(key).map(p => (typeof p === 'number' ? (typeof args[p] === 'object' ? args[p] : alone(args[p])) : p)).filter(p => p !== '');
   // A text about a number of things. The number itself is its first %s, unless other is given in its place.
-  const form = (key, n) => { const kind = key + '.' + plural.select(+n); return has(kind) != null ? kind : key + '.other'; };
+  const form = (key, n) => { const kind = key + '.' + plural.select(+String(n).replace(/,/g, '')); return has(kind) != null ? kind : key + '.other'; };
   const tn = (key, n, ...args) => t(form(key, n), n, ...args);
   // The two together: a text with elements in it, in the form for this many. The number is only in it when it is one of the elements.
   const partsN = (key, n, ...args) => parts(form(key, n), ...args);
   // One of the game's names, or what it is made of, from the English one.
   const name = text => names[now.code]?.[text] ?? text;
 
+  // A name or a line on an item that this site made, such as those of the ready kits. In the save it is English, on the page it reads like the rest.
+  const own = text => names[now.code]?.['kit:' + text] ?? (/^(Generator: |[\d.]+ items per second)/.test(text) ? said(text) : text);
+
   // src/ speaks English, because it also runs without a page. What it says is found again here among the texts that start with "said.".
   const escape = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // What is filled in may be a name as well, written small, and with a number before it.
+  const word = s => { const [, n, rest] = /^(\d+ )?([^]*)$/.exec(s), big = rest.charAt(0).toUpperCase() + rest.slice(1); return (n || '') + (names[now.code]?.[rest] ?? names[now.code]?.[big] ?? rest); };
   function said(message) {
     const text = String(message ?? '');
     if (now.code === BASE) return text;
     errors ||= Object.entries(texts[BASE] || {}).filter(([k]) => k.startsWith('said.')).map(([k, v]) => [k, new RegExp('^' + v.split('%s').map(s => escape(s.replace(/%%/g, '%'))).join('([^]*?)') + '$'), v.length]).sort((a, b) => b[2] - a[2]);
-    for (const [key, what] of errors) { const m = what.exec(text); if (m) return t(key, ...m.slice(1).map(name)); }
+    for (const [key, what] of errors) { const m = what.exec(text); if (m) return t(key, ...m.slice(1).map(word)); }
     return text;
   }
 
@@ -79,7 +84,7 @@
 
   PSE.t = t; PSE.tn = tn;
   PSE.lang = {
-    list: LIST, put, set, name, said, parts, partsN, first, apply, texts, names,
+    list: LIST, put, set, name, own, said, parts, partsN, first, apply, texts, names,
     putNames: (code, list) => { names[code] = { ...names[code], ...list }; },
     get now() { return now; },
     // For dates. The digits stay the ones of the game.

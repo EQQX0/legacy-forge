@@ -17,7 +17,7 @@
   UI.mob = id => UI.nm(UI.short(id));
   // The name of something in a picker. A kit someone made is called what they called it.
   UI.shown = b => (b.kit ? UI.kitName(b.kit) : UI.nm(b.name));
-  UI.kitName = kit => (kit.ready && kit.name === kit.id ? UI.nm(kit.name) : kit.name);
+  UI.kitName = kit => (kit.ready ? PSE.lang.own(kit.name) : kit.name);
   UI.blockName = id => { const name = PSE.blockInfo.name(id); return /^Block \d+$/.test(name) ? UI.t('kit.block_n', id) : UI.nm(name); };
   // Names in a row, and how many more there are.
   UI.list = (names, most = Infinity) => { const all = names.slice(0, most).join(UI.t('gui.comma')); return names.length > most ? UI.tn('gui.and_more', names.length - most, all) : all; };
@@ -117,7 +117,9 @@
   let widths;
   UI.pixel = async (el, scale, color) => {
     const text = el.textContent;
-    if (!text || !/^[\x20-\x7e]+$/.test(text)) return;
+    if (!text) return;
+    // The picture only has plain letters. The rest is written in the same font at the same size, so a title looks alike in every language.
+    if (!/^[\x20-\x7e]+$/.test(text)) { el.classList.add('pixel'); Object.assign(el.style, { fontSize: 8 * scale + 'px', color }); return; }
     await fontReady;
     const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
     if (!widths) {

@@ -25,17 +25,17 @@
     const name = h('input', { value: kit.name, maxLength: 40, className: 'lo-name' });
     name.onchange = () => setTimeout(() => { if (name.value.trim()) return keep({ name: name.value.trim() }, UI.t('loadouts.name_saved')); name.value = kit.name; UI.toast(UI.t('pages.type_a_name_first'), 'bad'); });
     const drop = async () => {
-      const [title, text, yes] = kit.ready ? [UI.t('loadouts.put_back_question', UI.nm(kit.id)), UI.t('loadouts.your_changes_to_this_kit_are'), UI.t('loadouts.put_it_back')] : [UI.t('gui.delete_question', UI.kitName(kit)), UI.t('loadouts.this_cannot_be_undone_chests_and'), UI.t('loadouts.delete_kit')];
+      const [title, text, yes] = kit.ready ? [UI.t('loadouts.put_back_question', PSE.lang.own(kit.id)), UI.t('loadouts.your_changes_to_this_kit_are'), UI.t('loadouts.put_it_back')] : [UI.t('gui.delete_question', UI.kitName(kit)), UI.t('loadouts.this_cannot_be_undone_chests_and'), UI.t('loadouts.delete_kit')];
       if (!await UI.confirm(title, text, yes)) return;
       if (!K.remove(kit.id)) return UI.toast(UI.t('gui.your_browser_would_not_save_it'), 'bad');
-      UI.toast(kit.ready ? UI.t('loadouts.is_back', UI.nm(kit.id)) : UI.t('gui.deleted', UI.kitName(kit)), 'ok');
+      UI.toast(kit.ready ? UI.t('loadouts.is_back', PSE.lang.own(kit.id)) : UI.t('gui.deleted', UI.kitName(kit)), 'ok');
       UI.render();
     };
 
     return h('div', {},
       h('h1', {}, UI.t('nav.loadouts')),
       h('div', { className: 'split' },
-        h('div', {}, list, h('button', { type: 'button', onclick: add }, 'New kit')),
+        h('div', {}, list, h('button', { type: 'button', onclick: add }, UI.t('loadouts.new_kit'))),
         h('div', { className: 'card lo' },
           UI.field(UI.t('gui.name'), name),
           UI.inventory(kit.items, (items, label) => keep({ items }, label), { slots: 27 }),

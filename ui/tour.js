@@ -34,6 +34,8 @@
     h('div', { className: 'tour-top' }, count, h('button', { type: 'button', className: 'tour-x', 'aria-label': UI.t('tour.leave_the_tutorial'), onclick: () => UI.practice.close() }, '\u00d7')),
     h('div', { 'aria-live': 'polite' }, title, text), h('div', { className: 'row' }, back, next));
   document.body.append(ring, card);
+  // What it says is looked up again by follow(), these are only written once.
+  addEventListener('language', () => { back.textContent = UI.t('gui.back'); next.textContent = UI.t('tour.next'); card.setAttribute('aria-label', UI.t('gui.tutorial')); card.querySelector('.tour-x').setAttribute('aria-label', UI.t('tour.leave_the_tutorial')); shown = ''; });
 
   const here = () => location.hash.slice(1) || 'start';
   // On another page than the step's own, the step is to go there.

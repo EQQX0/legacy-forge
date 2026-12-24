@@ -117,7 +117,7 @@
           h('div', { className: 'row p-head' }, h('h1', {}, S.showOld ? label(n) : name)),
           // What they carry on the left, everything about them on the right; one column when narrow.
           h('div', { className: 'p-cols' }, h('div', {},
-          h('h2', {}, 'Inventory'), inv,
+          h('h2', {}, UI.t('pages.inventory')), inv,
           h('h2', {}, UI.t('pages.ender_chest')), end), h('div', {},
           h('h2', {}, UI.t('pages.teleport')),
           h('div', { className: 'wm-xyz' }, UI.field('X', x), UI.field('Y', y), UI.field('Z', z)),

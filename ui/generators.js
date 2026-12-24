@@ -63,7 +63,7 @@
       const a = -Math.PI / 4, hx = c + Math.cos(a) * s.range * px, hy = c + Math.sin(a) * s.range * px;
       fg.fillStyle = '#fff'; fg.beginPath(); fg.arc(hx, hy, 17, 0, Math.PI * 2); fg.fill(); fg.strokeStyle = '#000'; fg.lineWidth = 2; fg.stroke();
       stamp(fg, pic('mob/player', 0, () => draw(performance.now())), hx, hy, 24);
-      fg.font = '16px "Legacy Pixel", sans-serif'; fg.textBaseline = 'middle'; fg.fillStyle = '#000';
+      fg.font = '16px "Legacy Pixel", "Unifont Arabic", sans-serif'; fg.textBaseline = 'middle'; fg.fillStyle = '#000';
       const label = UI.tn('gui.blocks', s.range), lw = fg.measureText(label).width;
       const lx = Math.min(SIZE - lw - 14, Math.max(6, hx - lw / 2)), ly = hy > 40 ? hy + 30 : hy + 40;
       fg.fillStyle = '#100010'; fg.fillRect(lx - 4, ly - 12, lw + 8, 24); fg.fillStyle = '#fff'; fg.fillText(label, lx, ly);

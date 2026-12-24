@@ -83,7 +83,7 @@
     }
     out.push(`${i++}. Unzip what the bot gave you for both saves onto a USB stick (exFAT or FAT32), so they share one PS4 folder.`, '',
       `${i}. On the PS4: Settings > Application Saved Data Management > Saved Data on USB Storage Device > Copy to System Storage. Copy both.`, '');
-    return out;
+    return PSE.lang ? out.map(PSE.lang.said) : out;
   }
   // The .1 half once more as a save with room for all its files, for when the one from the game is full. half: { name, title, sys } as the zip
   // said it, sfo: its param.sfo or nothing, files: every block file. Gives { name, mb, folders, files }, or null when too little is known to make one.
