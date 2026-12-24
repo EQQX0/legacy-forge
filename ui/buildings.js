@@ -784,6 +784,8 @@
         M.tall = gate.tall;
         return true;
       }, back);
+      // Enter then saves straight away, and does not press the height.
+      d.querySelector('.wm-xyz input').focus();
     };
     // Holograms: was is the one there now, or null for a new one at pos.
     const setHologram = (was, now) => {
