@@ -29,12 +29,12 @@ const READY = [...Object.keys(KITS), 'Modded', 'Generators'];
 test('the ready loadouts are the five PvP kits, the modded one and the generators', () => {
   assert.deepEqual(K.list().map(k => k.name), READY);
 });
-for (const [name, items] of Object.entries(KITS)) test(`${name} is one chest for one dirt, with the whole kit inside`, () => {
+for (const [name, items] of Object.entries(KITS)) test(`${name} is one shulker box for one dirt, with the whole kit inside`, () => {
   const trades = sold([{ buy: { id: 'minecraft:dirt', count: 1 }, sell: K.chest(named(name)) }]);
   assert.equal(trades.length, 1);
   const [{ buy, buy2, sell }] = trades;
   assert.deepEqual([buy.id, buy.count, buy2], ['minecraft:dirt', 1, null]);
-  assert.deepEqual([sell.id, sell.count, sell.name], ['minecraft:chest', 1, name]);
+  assert.deepEqual([sell.id, sell.count, sell.name], [`minecraft:${named(name).color}_shulker_box`, 1, name]);
   assert.deepEqual(sell.inside.map(line), items);
   for (const i of sell.inside.filter(i => i.potion.length)) assert.equal(i.tint, { 1: 0x7cafc6, 5: 0x932423 }[i.potion[0].id], 'the bottle has its color');
   assert.ok(sell.inside.length <= 27, 'fits in a chest');
@@ -85,16 +85,17 @@ test('the item picker offers each kit that has something in it, as a full chest'
 test('new players cannot start with a kit: the game rules do not keep what is in a chest', () => {
   require('../src/gamerules.js');
   const { skipped } = PSE.gamerules.write([{ ...apple, slot: 0 }, { ...K.chest(named('Gapple')), slot: 1 }], [0, 64, 0]);
-  assert.deepEqual(skipped, ['minecraft:chest']);
+  assert.deepEqual(skipped, ['minecraft:yellow_shulker_box']);
 });
 test('a loadout comes in a shulker box when that is chosen, and in a chest again after', () => withStorage(() => {
   const { id } = named('Gapple');
+  K.setBox(id, false);
   assert.deepEqual([named('Gapple').box, named('Gapple').canBox], [false, true]);
   assert.ok(K.setBox(id, true));
   const kit = named('Gapple'), back = PSE.players.itemFromTag(PSE.players.itemToTag(K.chest(kit)));
-  assert.deepEqual([back.id, back.count, back.name, back.inside.length], ['minecraft:undyed_shulker_box', 1, 'Gapple', 9]);
+  assert.deepEqual([back.id, back.count, back.name, back.inside.length], ['minecraft:yellow_shulker_box', 1, 'Gapple', 9]);
   assert.equal(kit.changed, false, 'the kit itself is as it came');
-  assert.deepEqual(K.picks().map(p => p.id.slice(10)), K.list().map(k => (k.id === id ? 'undyed_shulker_box' : 'chest')));
+  assert.deepEqual(K.picks().map(p => p.id.slice(10)), K.list().map(k => (k.box ? k.color + '_shulker_box' : 'chest')));
   K.save(id, { name: 'Mine', items: [apple] });
   assert.equal(K.list().find(k => k.id === id).box, true, 'kept when the kit changes');
   K.setBox(id, false);
@@ -119,5 +120,33 @@ test('a new loadout does not take over the box of a deleted one', () => withStor
   assert.equal(named('Gapple').box, true, 'putting a ready kit back is about what is in it');
 }));
 test('what the browser kept is checked before it is used', () => withStorage(() => {
-  for (const bad of ['{', '5', 'null', '{"a":1}']) { localStorage.setItem('legacy-forge-kit-boxes', bad); assert.equal(named('Gapple').box, false, bad); }
+  for (const bad of ['{', '5', 'null', '{"a":1}', '{"Gapple":7}', '{"Gapple":{"on":true,"color":"plaid"}}', '{"Gapple":{"on":true,"color":"toString"}}']) { localStorage.setItem('legacy-forge-kit-boxes', bad); assert.deepEqual([named('Gapple').box, named('Gapple').color], [true, 'yellow'], bad); }
+}));
+test('the five PvP kits come in a shulker box of their own color, the rest in a chest', () => withStorage(() => {
+  assert.deepEqual(K.list().map(k => [k.name, K.chest(k).id.slice(10)]), [
+    ['Arabic UHC', 'red_shulker_box'], ['Classic PvP', 'purple_shulker_box'], ['Gapple', 'yellow_shulker_box'], ['Build UHC', 'green_shulker_box'], ['Pot PvP', 'blue_shulker_box'],
+    ['Modded', 'chest'], ['Generators', 'chest'],
+  ]);
+  K.save(K.add('Own'), { name: 'Own', items: [apple] });
+  assert.equal(K.chest(named('Own')).id, 'minecraft:chest');
+}));
+test('the color of a loadout can be changed, and is kept while it is a chest', () => withStorage(() => {
+  const { id } = named('Gapple');
+  assert.ok(K.setColor(id, 'black'));
+  assert.equal(K.chest(named('Gapple')).id, 'minecraft:black_shulker_box');
+  K.setBox(id, false);
+  assert.equal(K.chest(named('Gapple')).id, 'minecraft:chest');
+  K.setBox(id, true);
+  assert.equal(K.chest(named('Gapple')).id, 'minecraft:black_shulker_box');
+}));
+test('every color is a shulker box the game has', () => {
+  for (const f of ['../data/catalog', '../data/textures', '../data/blocktex', '../src/variants', '../src/mesh', '../src/items', '../ui/blocks', '../src/itemlist']) require(f + '.js');
+  assert.equal(K.COLORS.length, 17);
+  for (const c of K.COLORS) assert.ok(PSE.itemList.find(`minecraft:${c}_shulker_box`, 0), c);
+});
+test('what was chosen before there were colors still counts', () => withStorage(() => {
+  const own = K.add('Own');
+  localStorage.setItem('legacy-forge-kit-boxes', JSON.stringify(['Gapple', own]));
+  assert.deepEqual([named('Gapple').color, named('Gapple').box], ['yellow', true]);
+  assert.deepEqual([named('Own').color, named('Own').box], ['undyed', true]);
 }));

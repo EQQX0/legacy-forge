@@ -235,6 +235,13 @@ div.wm-lid{flex:1 1 260px;max-width:420px}
 .lo .grid{margin:14px 0}
 .lo .check{margin-top:10px}
 .lo .check:has(input:disabled){opacity:.45}
+.lo-colors{display:flex;flex-wrap:wrap;gap:6px}
+.lo-colors label{position:relative;width:44px;height:44px;padding:4px;background:var(--slot);box-shadow:inset 2px 2px 0 #373737,inset -2px -2px 0 var(--hi);cursor:pointer}
+.lo-colors label:hover{background:#a8a8a8}
+.lo-colors input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.lo-colors img,.lo-colors canvas{display:block;width:100%;height:100%;object-fit:contain;image-rendering:pixelated}
+.lo-colors label:has(:checked){outline:3px solid #fff;outline-offset:-1px;background:#c6c6c6}
+.lo-colors label:has(:focus-visible){outline:3px solid #ffdf3d}
 .locked{display:inline-block;margin-left:8px;padding:2px 8px;background:#3c8527;color:#fff;font-size:13px;vertical-align:middle}
 .maps-lock{margin:12px 0 16px}
 .wm-panel h3{font-size:15px;margin:14px 0 6px}
