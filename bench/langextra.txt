@@ -27,7 +27,7 @@ Other|Autres|Otros|Andere|أخرى
 Sandstone (top on every side)|Grès (dessus de tous les côtés)|Arenisca (cara superior en todos los lados)|Sandstein (Oberseite auf allen Seiten)|حجر رملي (الوجه العلوي من كل الجهات)
 Red sandstone (top on every side)|Grès rouge (dessus de tous les côtés)|Arenisca roja (cara superior en todos los lados)|Roter Sandstein (Oberseite auf allen Seiten)|حجر رملي أحمر (الوجه العلوي من كل الجهات)
 Old oak slab|Ancienne dalle en chêne|Losa de roble antigua|Alte Eichenholzstufe|بلاطة بلوط قديمة
-Double old oak slab|Ancienne dalle en chêne (double)|Losa de roble antigua (doble)|Alte Eichenholzstufe (doppelt)|بلاطة بلوط قديمة (مزدوج)
+Double old oak slab|Ancienne dalle en chêne (double)|Losa de roble antigua (doble)|Alte Eichenholzstufe (doppelt)|بلاطة بلوط قديمة (مزدوجة)
 Bed|Lit|Cama|Bett|سرير
 Head|Tête|Cabeza|Kopf|رأس
 Standing banner|Bannière sur pied|Estandarte de pie|Stehendes Banner|راية قائمة
@@ -163,15 +163,15 @@ east|est|este|Osten|الشرق
 west|ouest|oeste|Westen|الغرب
 up|haut|arriba|oben|الأعلى
 down|bas|abajo|unten|الأسفل
-tnt|TNT|TNT|TNT|تي إن تي
+tnt|TNT|Dinamita activada|TNT|تي إن تي
 kit:Arabic UHC|UHC arabe|UHC árabe|Arabisches UHC|UHC عربي
 kit:Classic PvP|PvP classique|PvP clásico|Klassisches PvP|PvP كلاسيكي
 kit:Gapple|Pommes dorées|Manzanas doradas|Goldäpfel|تفاح ذهبي
 kit:Build UHC|UHC construction|UHC de construcción|Bau-UHC|UHC البناء
 kit:Pot PvP|PvP aux potions|PvP con pociones|Trank-PvP|PvP الجرعات
-kit:Modded|Modifié|Modificado|Gemoddet|معدّل
+kit:Modded|Moddé|Con mods|Gemoddet|معدّل
 kit:Generators|Générateurs|Generadores|Generatoren|مولّدات
-kit:Speed 2|Rapidité 2|Velocidad 2|Geschwindigkeit 2|السرعة 2
+kit:Speed 2|Rapidité 2|Velocidad 2|Schnelligkeit 2|السرعة 2
 kit:Strength|Force|Fuerza|Stärke|القوة
 kit:Gear|Équipement|Equipo|Ausrüstung|العتاد
 kit:Sword Sharpness 1000|Épée Tranchant 1000|Espada Filo 1000|Schwert Schärfe 1000|سيف حدة 1000
@@ -228,11 +228,11 @@ kit:Iron golem spawner|Générateur de golem de fer|Generador de gólems de hier
 kit:Snow golem spawner|Générateur de golem de neige|Generador de gólems de nieve|Schneegolem-Spawner|مولد رجل الثلج
 kit:Elder guardian spawner|Générateur de grand gardien|Generador de guardianes ancianos|Großwächter-Spawner|مولد الحارس الأقدم
 kit:Evoker spawner|Générateur d'évocateur|Generador de evocadores|Magier-Spawner|مولد المستدعي
-kit:Vindicator spawner|Générateur de vindicateur|Generador de vindicadores|Diener-Spawner|مولد المنتقم
+kit:Vindicator spawner|Générateur de vindicateur|Generador de vindicadores|Diener-Spawner|مولد المحاسب
 kit:Vex spawner|Générateur de vex|Generador de vex|Plagegeist-Spawner|مولد المغيظ
 kit:Shulker spawner|Générateur de shulker|Generador de shulkers|Shulker-Spawner|مولد الشلكر
 kit:Ghast spawner|Générateur de ghast|Generador de ghasts|Ghast-Spawner|مولد الشبح
-kit:Wither skeleton spawner|Générateur de wither squelette|Generador de esqueletos wither|Witherskelett-Spawner|مولد الهيكل الذابل
+kit:Wither skeleton spawner|Générateur de wither squelette|Generador de esqueletos del Wither|Wither-Skelett-Spawner|مولد الهيكل الذابل
 kit:Witch spawner|Générateur de sorcière|Generador de brujas|Hexen-Spawner|مولد الساحرة
 kit:Enderman spawner|Générateur d'enderman|Generador de endermans|Enderman-Spawner|مولد اندرمان
 kit:Creeper spawner|Générateur de creeper|Generador de creepers|Creeper-Spawner|مولد كريبر
@@ -251,7 +251,7 @@ kit:Arrows push players far away|Les flèches repoussent les joueurs très loin|
 kit:Who it hits glows through walls|Qui est touché brille à travers les murs|A quien da brilla a través de las paredes|Wer getroffen wird, leuchtet durch Wände|من يصيبه يتوهج عبر الجدران
 kit:Comes back, lightning in a storm|Revient, foudre pendant l'orage|Vuelve, y rayos en las tormentas|Kommt zurück, Blitze bei Gewitter|يعود إليك، ويصعق أثناء العاصفة
 kit:Throw it in water or rain to fly|Lancez-le dans l'eau ou sous la pluie pour voler|Lánzalo en agua o lluvia para volar|Wirf ihn im Wasser oder Regen, um zu fliegen|ارمِه في الماء أو المطر لتطير
-kit:Hurts who hits you|Blesse ceux qui vous frappent|Hiere a quien te golpea|Verletzt, wer dich schlägt|يؤذي من يضربك
+kit:Hurts who hits you|Blesse ceux qui vous frappent|Hiere a quien te golpea|Verletzt jeden, der dich schlägt|يؤذي من يضربك
 kit:Walk on water, soft landings|Marcher sur l'eau, atterrir en douceur|Camina sobre el agua, cae suave|Über Wasser gehen, sanft landen|امشِ على الماء واهبط بلطف
 kit:Stay under water for ages|Rester très longtemps sous l'eau|Aguanta siglos bajo el agua|Ewig unter Wasser bleiben|ابقَ تحت الماء طويلًا
 kit:Digs at once, piles of ore|Creuse d'un coup, des tas de minerai|Pica al instante, montones de mineral|Gräbt sofort, haufenweise Erz|يحفر فورًا، وأكوام من الخام
@@ -283,7 +283,7 @@ kit:Hold it: 100 more damage|En main : 100 dégâts de plus|En la mano: 100 de d
 kit:Hold it: nothing pushes you|En main : rien ne vous repousse|En la mano: nada te empuja|In der Hand: nichts stößt dich weg|عند حمله: لا شيء يدفعك
 kit:Main hand: 5 times as fast|Main principale : 5 fois plus rapide|Mano principal: 5 veces más rápido|Haupthand: 5-mal so schnell|اليد الرئيسية: أسرع 5 مرات
 kit:200 more damage|200 dégâts de plus|200 de daño más|200 mehr Schaden|200 ضرر إضافي
-kit:Wear it: 50 more hearts|Porté : 50 cœurs de plus|Puesta: 50 corazones más|Angezogen: 50 Herzen mehr|عند ارتدائه: 50 قلبًا إضافيًا
+kit:Wear it: 50 more hearts|Portée : 50 cœurs de plus|Puesta: 50 corazones más|Angezogen: 50 Herzen mehr|عند ارتدائه: 50 قلبًا إضافيًا
 kit:Wear it: nothing pushes you|Porté : rien ne vous repousse|Puesto: nada te empuja|Angezogen: nichts stößt dich weg|عند ارتدائه: لا شيء يدفعك
 kit:Wear them: 50 damage, 20 hearts|Portées : 50 dégâts, 20 cœurs|Puestas: 50 de daño, 20 corazones|Angezogen: 50 Schaden, 20 Herzen|عند ارتدائه: 50 ضررًا و 20 قلبًا
 kit:Wear them: 3 times as fast|Portées : 3 fois plus rapide|Puestas: 3 veces más rápido|Angezogen: 3-mal so schnell|عند ارتدائه: أسرع 3 مرات
@@ -299,3 +299,11 @@ kit:Copies buildings|Copie des constructions|Copia construcciones|Kopiert Bauwer
 kit:12 in a ring make an End portal|12 en anneau forment un portail de l'End|12 en círculo forman un portal del End|12 im Ring ergeben ein Endportal|12 منها في حلقة تصنع بوابة الاند
 kit:A command block on rails|Un bloc de commande sur rails|Un bloque de comandos sobre raíles|Ein Befehlsblock auf Schienen|كتلة أوامر على السكة
 kit:One iron golem each|Un golem de fer chacun|Un gólem de hierro cada uno|Je ein Eisengolem|رجل حديدي لكل منها
+Speed|Rapidité|Velocidad|Schnelligkeit|السرعة
+Unlit redstone torch|Torche de redstone (éteinte)|Antorcha de redstone (apagada)|Redstone-Fackel (aus)|شعلة الريدستون (مطفأة)
+Lit redstone ore|Minerai de redstone (allumé)|Mena de redstone (encendida)|Redstone-Erz (an)|خام الريدستون (مشتعل)
+Lit redstone lamp|Lampe à redstone (allumée)|Lámpara de redstone (encendida)|Redstone-Lampe (an)|مصباح الريدستون (مشتعل)
+Stained glass|Verre coloré|Cristal tintado|Gefärbtes Glas|زجاج ملون
+Stained glass pane|Vitre colorée|Panel de cristal tintado|Gefärbte Glasscheibe|لوح زجاج ملون
+Monster egg|Bloc infesté|Bloque infestado|Befallener Block|كتلة مسكونة
+Dead coral fan|Gorgone morte|Gorgonia muerta|Abgestorbener Korallenfächer|مروحة مرجان ميتة

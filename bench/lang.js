@@ -28,7 +28,7 @@ async function walk(c, url, code, width) {
   await p.until('globalThis.PSE?.ui?.practice && document.querySelector(".primary")');
   await p.call('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
   if (marks) await p.run(`(async () => { const L = PSE.lang, t = {}; for (const k in L.texts.en_us) t[k] = '⟦' + L.texts.en_us[k] + '⟧';
-    L.texts.fr_fr = t; L.names.fr_fr = new Proxy({}, { get: (_, k) => (typeof k === 'string' ? '⟦' + k + '⟧' : undefined), has: () => true }); await L.set('fr_fr'); })()`);
+    await L.set('fr_fr'); const real = L.names.fr_fr; L.texts.fr_fr = t; L.names.fr_fr = new Proxy({}, { get: (_, k) => (k in real ? '⟦' + k + '⟧' : undefined), has: (_, k) => k in real }); await L.set('fr_fr'); })()`);
   else await p.run(`PSE.lang.set('${code}')`);
   let n = 0;
   const look = async (name, clip = true) => {
@@ -104,7 +104,15 @@ async function tutorial(c, url, code) {
     await press(`document.querySelector('dialog[open] button.primary')`); await sleep(1900);
     if (await p.run(`document.querySelector('.tour').hidden`)) found.push(`${code} tutorial: gone after the blocks are chosen`);
     await press(`document.querySelector('.w3-full')`); await sleep(1200);
+    // The help with the keys on the screen, and the menu with all of them.
+    const keys = await p.run(`document.querySelector('.w3-stage').textContent`), all = await p.run(T('world3d.tab_all_settings_space_fly_up'));
+    if (!keys.includes(all.trim())) found.push(`${code} full screen: the help with the keys is not there`);
+    if (/=>|undefined|\[object/.test(keys)) found.push(`${code} full screen: there is code in the text`);
     await says('placing', `PSE.t('tour.press_for_teleport', PSE.ui.hotbar().findIndex(b => b.id === 209) + 1)`);
+    // Another language, picked with the 3D view up, is on it at once.
+    await p.run('document.exitFullscreen()'); await sleep(500);
+    const other = code === 'fr_fr' ? 'de_de' : 'fr_fr'; await p.run(`PSE.lang.set('${other}')`); await sleep(900);
+    if (!(await p.run(`document.querySelector('#view .w3-full').textContent === PSE.t('world3d.full_screen')`))) found.push(`${code} to ${other}: the 3D view keeps the old language`);
   } catch (e) { found.push(`${code} tutorial stopped: ${e.message.slice(0, 200)}`); }
   return [...found, ...new Set(p.errors.map(e => `${code} tutorial console: ${e.split('\n')[0]}`))];
 }

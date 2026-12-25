@@ -65,7 +65,7 @@
       const q = (S.query = box.value).trim().toLowerCase();
       let shown = 0;
       for (const r of rows) {
-        const byName = !q || r.name.includes(q) || (q === 'mod' && r.mod), hit = byName ? null : r.items.find(i => i.text.toLowerCase().includes(q) || i.id.includes(q) || i.id.replace(/_/g, ' ').includes(q));
+        const byName = !q || r.name.includes(q) || (r.mod && (q === 'mod' || q === UI.t('pages.mod').toLowerCase())), hit = byName ? null : r.items.find(i => i.text.toLowerCase().includes(q) || i.id.includes(q) || i.id.replace(/_/g, ' ').includes(q));
         r.b.hidden = !byName && !hit;
         r.has.hidden = !hit;
         r.has.textContent = hit ? UI.t(hit.place, hit.text) : '';
@@ -382,7 +382,7 @@
           download(PSE.zip.make(files), 'My-edited-save.zip');
           UI.screen('success', UI.t('pages.your_save_is_ready'), { text: 'My-edited-save.zip', actions: [[UI.t('pages.put_it_on_my_ps4'), () => document.getElementById('toPS4')?.scrollIntoView({ block: 'center' })], [UI.t('pages.back_to_editing')], ['HTOS Discord', () => open('https://discord.com/invite/htos', '_blank', 'noopener,noreferrer')]] });
         }
-      } catch (e) { UI.screen('error', UI.t('pages.the_download_could_not_be_made'), { text: UI.said(e.message), actions: [['OK']] }); }
+      } catch (e) { UI.screen('error', UI.t('pages.the_download_could_not_be_made'), { text: UI.said(e.message), actions: [[UI.t('gui.ok')]] }); }
       lock(false);
     } }, UI.t('pages.download_my_edited_save_zip'));
     // The same files, put in the person's own Google Drive as folders the bot can open from a link.
@@ -405,7 +405,7 @@
         UI.screen.close();
         UI.render();
         UI.toast(UI.t('pages.uploaded_to_google_drive'), 'ok');
-      } catch (e) { UI.screen('error', UI.t('pages.the_upload_did_not_work'), { text: UI.said(e.message), actions: [['OK']] }); }
+      } catch (e) { UI.screen('error', UI.t('pages.the_upload_did_not_work'), { text: UI.said(e.message), actions: [[UI.t('gui.ok')]] }); }
       lock(false);
     } }, UI.t('pages.upload_to_google_drive'));
     buttons.push(go, up);

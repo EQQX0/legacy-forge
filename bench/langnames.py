@@ -27,9 +27,12 @@ NOW = {'villager golem': 'Iron Golem', 'snowman': 'Snow Golem', 'evocation illag
        'Dead shrub': 'Dead Bush', 'Snow layer': 'Snow', 'Redstone': 'Redstone Dust', 'Repeater': 'Redstone Repeater', 'Comparator': 'Redstone Comparator', 'Daylight sensor': 'Daylight Detector', 'Clownfish': 'Tropical Fish',
        'Iron pressure plate': 'Heavy Weighted Pressure Plate', 'Gold pressure plate': 'Light Weighted Pressure Plate', 'Leather helmet': 'Leather Cap', 'Leather chestplate': 'Leather Tunic', 'Leather leggings': 'Leather Pants',
        'Turtle helmet': 'Turtle Shell', 'Dragon breath': "Dragon's Breath", 'Glistering melon': 'Glistering Melon Slice', 'Rabbit foot': "Rabbit's Foot", 'Barrier (invisible)': 'Barrier', 'Bamboo sapling': 'Bamboo Shoot',
-       'Powered repeater': 'Redstone Repeater', 'Powered comparator': 'Redstone Comparator', 'Unlit redstone torch': 'Redstone Torch', 'Lit furnace': 'Furnace', 'Lit redstone ore': 'Redstone Ore', 'Lit redstone lamp': 'Redstone Lamp', 'Double tallgrass': 'Tall Grass'}
+       'Powered repeater': 'Redstone Repeater', 'Powered comparator': 'Redstone Comparator', 'Unlit redstone torch': 'Redstone Torch', 'Lit furnace': 'Furnace', 'Lit redstone ore': 'Redstone Ore', 'Lit redstone lamp': 'Redstone Lamp', 'Double tallgrass': 'Tall Grass',
+       'Hardened clay': 'Terracotta', 'Wooden pressure plate': 'Oak Pressure Plate', 'Wooden button': 'Oak Button', 'Standing sign': 'Oak Sign', 'xp orb': 'Experience Orb', 'egg': 'Thrown Egg', 'ender pearl': 'Thrown Ender Pearl', 'eye of ender signal': 'Eye of Ender', 'xp bottle': "Thrown Bottle o' Enchanting",
+       'fireworks rocket': 'Firework Rocket', 'evocation fangs': 'Evoker Fangs', 'commandblock minecart': 'Minecart with Command Block', 'chest minecart': 'Minecart with Chest', 'furnace minecart': 'Minecart with Furnace', 'tnt minecart': 'Minecart with TNT',
+       'hopper minecart': 'Minecart with Hopper', 'spawner minecart': 'Minecart with Monster Spawner', 'tnt': 'Primed TNT'}
 # Names made of one of the game's and a word of our own: how they end in English, and in fr, es, de and ar.
-ENDS = {'(long)': ['(longue)', '(larga)', '(lang)', '(طويل)'], 'II': ['II'] * 4, '(double)': ['(double)', '(doble)', '(doppelt)', '(مزدوج)'], '(on)': ['(actif)', '(activo)', '(an)', '(مفعّل)'], '(off)': ['(éteint)', '(apagado)', '(aus)', '(مطفأ)'],
+ENDS = {'(long)': ['(longue)', '(larga)', '(lang)', '(مدة طويلة)'], 'II': ['II'] * 4, '(double)': ['(double)', '(doble)', '(doppelt)', '(مزدوجة)'], '(on)': ['(actif)', '(activo)', '(an)', '(مفعّل)'], '(off)': ['(éteint)', '(apagado)', '(aus)', '(مطفأ)'],
         '(powered)': ['(alimenté)', '(alimentado)', '(aktiv)', '(مفعّل)'], '(lit)': ['(allumé)', '(encendido)', '(an)', '(مشتعل)']}
 STATE = {'Powered repeater': '(powered)', 'Powered comparator': '(powered)', 'Unlit redstone torch': '(off)', 'Lit furnace': '(lit)', 'Lit redstone ore': '(lit)', 'Lit redstone lamp': '(lit)'}
 

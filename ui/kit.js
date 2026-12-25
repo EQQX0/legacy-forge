@@ -14,7 +14,7 @@
   // Texts by their key, see src/lang.js. nm: one of the game's names, from the English one. said: what src/ says in English.
   UI.t = PSE.t; UI.tn = PSE.tn; UI.parts = PSE.lang.parts; UI.partsN = PSE.lang.partsN; UI.nm = PSE.lang.name; UI.said = PSE.lang.said;
   UI.named = list => list.map(o => ({ ...o, name: UI.nm(o.name) }));
-  UI.mob = id => UI.nm(UI.short(id));
+  UI.mob = id => { const words = UI.short(id), known = UI.nm(words); return known === words ? UI.thing(id) : known; };
   // The name of something in a picker. A kit someone made is called what they called it.
   UI.shown = b => (b.kit ? UI.kitName(b.kit) : UI.nm(b.name));
   UI.kitName = kit => (kit.ready ? PSE.lang.own(kit.name) : kit.name);

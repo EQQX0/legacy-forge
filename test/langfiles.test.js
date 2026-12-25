@@ -32,6 +32,11 @@ test('every language has the same names', () => {
   const names = c => Object.keys(L.names[c]).sort();
   for (const c of OTHERS) assert.deepEqual(names(c), names('fr_fr'), c);
 });
+test('every name of the game the site can show has its translation', () => {
+  const shown = JSON.parse(require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'bench/langnames.js')], { encoding: 'utf8' }));
+  assert.ok('tnt minecart' in shown && 'Piston head' in shown);
+  for (const c of OTHERS) assert.deepEqual(Object.keys(shown).filter(n => !(n in L.names[c])), [], c);
+});
 test('the code only asks for texts there are, and there are none it does not ask for', () => {
   const code = [...list('src'), ...list('ui')].filter(f => f !== 'src/lang.js').map(read).join('\n') + ['index.html', '404.html', 'privacy.html', 'terms.html'].map(read).join('\n');
   const said = new Set([...code.matchAll(/['"`]([a-z0-9_]+\.[a-z0-9_]+)['"`]/g)].map(m => m[1])), groups = new Set(Object.keys(EN).map(k => k.split('.')[0]));

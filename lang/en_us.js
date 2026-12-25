@@ -462,6 +462,7 @@ PSE.lang.put('en_us', {
   'gui.time': 'Time',
   'gui.world_opened': 'World opened',
   'gui.language_not_loaded': 'That language could not be loaded',
+  'gui.ok': 'OK',
 
   'javacut.area_blocks': '%s blocks',
   'javacut.count.one': '%s block.',
@@ -1177,4 +1178,6 @@ PSE.lang.put('en_us', {
   'world3d.shortcuts': 'Shortcuts',
   'world3d.your_browser_has_3d_turned_off': 'Your browser has 3D turned off, so this view cannot open. Try Chrome or Edge.',
   'world3d.loading_nearby_blocks': 'Loading nearby blocks',
+  'world3d.keys_wasd': 'W, A, S, D',
+  'world3d.keys_qe': 'Q, E',
 });

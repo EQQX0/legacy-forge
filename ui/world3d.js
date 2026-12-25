@@ -100,7 +100,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
   const RINGS = [0, 1, 2].flatMap(axis => Array.from({ length: 64 }, (_, i) => [i, i + 1]).flat().flatMap(i => { const a = i / 32 * Math.PI, v = [.5 + Math.cos(a) / 2, .5 + Math.sin(a) / 2]; v.splice(axis, 0, .5); return v; }));
   const START = { yaw: .7, pitch: .65, dist: 150 };
   const SHORTCUTS = () => [['F', UI.t('world3d.go_to_the_box')], [UI.t('world3d.arrows'), UI.t('world3d.move_the_box')], [UI.t('world3d.page_up_page_down'), UI.t('world3d.move_the_box_up_down')], ['R', UI.t('world3d.turn')], [UI.t('world3d.enter'), UI.t('world3d.fill_or_place')], [UI.t('world3d.backspace'), UI.t('world3d.clear_box')], ['X', UI.t('world3d.remove_the_corners')], [UI.t('world3d.ctrl_z'), UI.t('gui.undo')], [UI.t('world3d.ctrl_y'), UI.t('gui.redo')],
-    ['Q, E', UI.t('world3d.camera_down_up')], [UI.t('world3d.shift_arrows'), UI.t('world3d.move_the_camera')], ['W, A, S, D', UI.t('world3d.turn_the_camera')], ['+, −', UI.t('gui.zoom')]];
+    [UI.t('world3d.keys_qe'), UI.t('world3d.camera_down_up')], [UI.t('world3d.shift_arrows'), UI.t('world3d.move_the_camera')], [UI.t('world3d.keys_wasd'), UI.t('world3d.turn_the_camera')], ['+, −', UI.t('gui.zoom')]];
   // The keys that do the same whatever is being worked on.
   const KEYS = () => '\n' + UI.t('world3d.tab_all_settings_space_fly_up');
   const svg = (tag, attrs) => { const el = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); return el; };
@@ -167,7 +167,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     };
     // A view stays up when blocks change and only rebuilds the chunks that did.
     if (live && live.owner === owner && live.dim === dim && live.key !== key) live.refresh(key, world, opts.cam);
-    if (live && live.owner === owner && live.key === key) {
+    if (live && live.owner === owner && live.key === key && live.lang === PSE.lang.now.code) {
       if (opts.edit) { live.edit = opts.edit; live.bar(); }
       turn(live.cam); live.wake();
       // Taken out of the page it would stop filling the screen, so a page made meanwhile gets it only once it is left.
@@ -396,7 +396,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       // A slot that is being dragged has to stay, or the drag ends there.
       if (!tools || !full() || UI.sorting()) return;
       tools.replaceChildren(...live.edit.bar(regrab));
-      keyText.textContent = (live.edit.keys || '') + KEYS;
+      keyText.textContent = (live.edit.keys || '') + KEYS();
       if (live.edit.panel && live.edit.panel.parentNode !== side) side.replaceChildren(live.edit.modes, live.edit.panel);
       if (live.edit.options && live.edit.options.parentNode !== extras) extras.replaceChildren(live.edit.options);
       // The button that was in use may be gone, and the keys have to go on working.
@@ -1119,7 +1119,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       else if (e.code === 'KeyE') { e.preventDefault(); inventory(); }
       else if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); grab(); }
     }, { signal: off.signal });
-    live = { owner, dim, key, cam, el, stage, bar,
+    live = { owner, dim, key, lang: PSE.lang.now.code, cam, el, stage, bar,
       enter, tuned() { for (const box of boxes) box.value = distance; lastScan.at = 0; paint(); }, edit: opts.edit || null, refresh, wake() { el.wake(); }, drop() {
         dead = true; off.abort(); clearTimeout(lookTimer); clearTimeout(resting); clearTimeout(ghost.timer); laying.drop(); document.removeEventListener('pointerlockchange', relock); document.removeEventListener('fullscreenchange', unscreened); chunks?.drop(); clearTimeout(scanTimer); clearTimeout(tileTimer); clearInterval(sweeper); land.drop();
         res.dispose(); ovl.dispose(); ghost.set?.dispose();

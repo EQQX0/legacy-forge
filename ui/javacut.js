@@ -24,7 +24,7 @@
       UI.screen.close('loading');
       return made;
     } catch (e) {
-      if (e.cancelled) UI.screen.close(); else UI.screen('error', failed, { text: UI.said(e.message), actions: [['OK']] });
+      if (e.cancelled) UI.screen.close(); else UI.screen('error', failed, { text: UI.said(e.message), actions: [[UI.t('gui.ok')]] });
       return null;
     } finally { busy = false; }
   }
@@ -78,7 +78,7 @@
     const { c, bytes } = made, name = fileName() + '.schematic';
     if (!c.count) return UI.toast(UI.t('javacut.there_are_no_blocks_in_that'), 'bad');
     UI.download(bytes, name);
-    UI.screen('success', UI.t('javacut.building_exported'), { actions: [['OK']], text: `${name}. ${UI.tn('javacut.count', c.count)}${c.unknown.length ? ' ' + UI.t('buildings.became_stone', UI.list(c.unknown.map(UI.thing), 8)) : ''}` });
+    UI.screen('success', UI.t('javacut.building_exported'), { actions: [[UI.t('gui.ok')]], text: `${name}. ${UI.tn('javacut.count', c.count)}${c.unknown.length ? ' ' + UI.t('buildings.became_stone', UI.list(c.unknown.map(UI.thing), 8)) : ''}` });
   }
   async function bring() {
     const size = P.box[1].map((n, i) => n - P.box[0][i] + 1), all = size[0] * size[1] * size[2];

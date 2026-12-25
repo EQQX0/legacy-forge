@@ -9,7 +9,7 @@
   // What is still missing before one can be placed: [what to say, where].
   const ready = x => (S.map.tool !== 'edit' ? [UI.t('tour.click_edit_blocks'), button(UI.t('gui.edit_blocks'))] : !stage() ? [UI.t('tour.click_3d_view'), button(UI.t('gui.3d_view'))] : held(x) < 0 && !document.fullscreenElement ? [UI.t(x === 'holo' ? 'tour.choose_hologram' : 'tour.choose_teleport'), $('#view .b-pick')] : [UI.t('tour.click_full_screen'), wide()]);
   const placing = x => () => (!document.fullscreenElement ? ready(x)[0] : S.map.tool === 'edit' ? key(x) : UI.t('tour.press_esc_to_leave_full_screen'));
-  const wide = () => $('#view .w3-stage .w3-full');
+  const wide = () => $('#view .w3-full');
   // page: where it happens. full: goes on in full screen. at: what to use there. now: something that is another value once it is done. Without it there is only something to see.
   const STEPS = () => [
     { page: 'players', name: UI.t('nav.players'), title: UI.t('tour.give_yourself_an_item'), text: UI.t('tour.click_an_empty_slot_and_choose'), at: () => $('#view .slot[data-empty]'), now: edits },

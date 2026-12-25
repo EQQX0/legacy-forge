@@ -34,7 +34,7 @@
   async function load(list) {
     const files = [...list];
     if (!files.length) return;
-    const failed = text => UI.screen('error', UI.t('app.could_not_open_that_file'), { text, actions: [['OK']] });
+    const failed = text => UI.screen('error', UI.t('app.could_not_open_that_file'), { text, actions: [[UI.t('gui.ok')]] });
     if (files.length > 1 || !/\.zip$/i.test(files[0].name)) return failed(UI.t('app.this_site_opens_one_zip_the'));
     // The world this tab had can still be on its way back, and it may have come back while the file was being picked.
     await back;
@@ -120,7 +120,7 @@
       kept = work ? state() : null; lost = false;
       UI.screen.close('loading');
     } catch { UI.screen.close('loading'); return failed(async () => found); }
-    if (left) UI.screen('error', zip ? UI.t('app.your_world_is_back_without_your') : UI.t('app.some_changes_are_gone'), { text: UI.t('app.an_older_version_of_this_site'), actions: [['OK']] });
+    if (left) UI.screen('error', zip ? UI.t('app.your_world_is_back_without_your') : UI.t('app.some_changes_are_gone'), { text: UI.t('app.an_older_version_of_this_site'), actions: [[UI.t('gui.ok')]] });
     else UI.toast(UI.t('app.your_world_is_back_where_you'), 'ok');
   }
   // The other worlds this browser still has, on the Start page.
@@ -162,7 +162,7 @@
         S.practice = true; kept = owner = null; lost = false;
         UI.screen.close('loading');
         UI.tour.start();
-      } catch (e) { UI.screen('error', UI.t('app.the_tutorial_could_not_start'), { text: UI.said(e.message), actions: [['OK']] }); }
+      } catch (e) { UI.screen('error', UI.t('app.the_tutorial_could_not_start'), { text: UI.said(e.message), actions: [[UI.t('gui.ok')]] }); }
     },
     close(done) {
       UI.tour.stop();

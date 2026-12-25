@@ -286,7 +286,7 @@ PSE.lang.put('ar_sa', {
   'buildings.export_building': 'تصدير المبنى',
   'buildings.building_to_move': 'المبنى المراد نقله',
   'buildings.move': 'نقل',
-  'buildings.cut_building': 'قص المبنى',
+  'buildings.cut_building': 'مبنى مقصوص',
   'buildings.cut': 'قص',
   'buildings.shape': 'الشكل',
   'buildings.thickness': 'السماكة',
@@ -606,6 +606,7 @@ PSE.lang.put('ar_sa', {
   'gui.time': 'الوقت',
   'gui.world_opened': 'تم فتح العالم',
   'gui.language_not_loaded': 'تعذّر تحميل هذه اللغة',
+  'gui.ok': 'موافق',
 
   'javacut.area_blocks': '%s كتلة',
   'javacut.count.one': 'كتلة واحدة.',
@@ -1417,4 +1418,6 @@ PSE.lang.put('ar_sa', {
   'world3d.shortcuts': 'الاختصارات',
   'world3d.your_browser_has_3d_turned_off': 'العرض ثلاثي الأبعاد معطّل في متصفحك، لذلك لا يمكن فتح هذا العرض. جرّب Chrome أو Edge.',
   'world3d.loading_nearby_blocks': 'جارِ تحميل الكتل القريبة',
+  'world3d.keys_wasd': 'W, A, S, D',
+  'world3d.keys_qe': 'Q, E',
 });
