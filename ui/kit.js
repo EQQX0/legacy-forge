@@ -557,20 +557,47 @@
   addEventListener('scroll', hideTip, true);
   addEventListener('hashchange', hideTip);
   // The slot being dragged. Items move or swap inside their grid, or go to another grid of the same group.
-  // With Shift held, the free slots of the grid they are dropped on are filled with copies.
+  // With Shift held, every free slot the mouse goes over gets a copy at once. All of them are saved as one step when the mouse button is let go,
+  // because drawing the page again would end the drag.
   // group: { save(changes, label) }, shared by the grids of a page. changes is [key, items] for each grid that changed, saved as one step.
   let drag = null;
+  // A slot's button, to what puts a copy of the dragged item in it.
+  const paints = new WeakMap();
+  // The mouse can jump over slots, so the whole way from where it was is walked.
+  document.addEventListener('dragover', e => {
+    if (!drag) return;
+    const [x, y] = (e.shiftKey && drag.last) || [e.clientX, e.clientY], dx = e.clientX - x, dy = e.clientY - y, steps = Math.ceil(Math.hypot(dx, dy) / 8) || 1;
+    drag.last = e.shiftKey && [e.clientX, e.clientY];
+    if (e.shiftKey) for (let i = 1; i <= steps; i++) paints.get(document.elementFromPoint(x + dx * i / steps, y + dy * i / steps)?.closest('.slot'))?.();
+  });
+  const endDrag = () => {
+    const d = drag; drag = null;
+    if (!d?.filled.size) return;
+    const done = [...d.filled].map(([grid, slots]) => ({ grid, ...PSE.slots.fill(d.from, grid.items, slots) }));
+    const label = UI.tn('kit.added_items', done.reduce((n, r) => n + r.count, 0));
+    if (d.group) d.group.save(done.map(r => [r.grid.key, r.to]), label); else done[0].grid.onChange(done[0].to, label);
+  };
   UI.inventory = (items, onChange, { ender = false, slots = 0, group = null, key = '' } = {}) => {
-    const cells = new Map(), clear = () => cells.forEach(b => b.classList.remove('over'));
+    const grid = { items, onChange, key };
     const fits = () => drag && (drag.items === items || (group && drag.group === group));
     const range = (a, n) => Array.from({ length: n }, (_, i) => a + i);
     // The slots that take anything, in the order they are shown.
     const places = ender || slots ? range(0, slots || 27) : [...range(9, 27), ...range(0, 9)];
+    const show = (b, it) => {
+      const wear = PSE.variants.wear(it);
+      b.classList.toggle('ench', !!it.ench?.length);
+      b.append(UI.icon(it.id, it.damage, it)); if (it.count > 1) b.append(h('span', { className: 'n' }, String(it.count)));
+      if (!wear) return;
+      const fill = h('i', {}), part = wear.left / wear.max;
+      fill.style.width = part * 100 + '%';
+      fill.style.background = `hsl(${Math.round(part * 120)} 100% 50%)`;
+      b.append(h('span', { className: 'wear', 'aria-hidden': 'true' }, fill));
+    };
     const cell = (slot, hint) => {
       const it = items.find(i => i.slot === slot);
       const wear = it && PSE.variants.wear(it);
       const label = it ? (PSE.lang.own(UI.plain(it.name) || '') || UI.itemName(it.id, it.damage, it)) + (it.count > 1 ? ', ' + it.count : '') + (wear ? UI.t('gui.comma') + UI.t('kit.uses_left', wear.left, wear.max) : '') : hint ? UI.t('kit.empty_place', hint) : UI.t('kit.empty_slot', slot + 1);
-      const b = h('button', { type: 'button', className: 'slot' + (it?.ench?.length ? ' ench' : ''), title: it ? '' : label, 'aria-label': label, ...(!it && !hint && { 'data-empty': '' }),
+      const b = h('button', { type: 'button', className: 'slot', title: it ? '' : label, 'aria-label': label, ...(!it && !hint && { 'data-empty': '' }),
         onclick: async () => {
           hideTip();
           // Several items can be chosen for the free slots: this one first, then the ones after it.
@@ -590,26 +617,26 @@
           onChange(r.remove ? rest : [...rest, r], r.remove ? UI.t('kit.removed', UI.itemName(it.id, it.damage, it)) : UI.t(it ? 'kit.edited' : 'gui.added', UI.itemName(r.id, r.damage, r)));
         } });
       // Drop on an empty slot to move the item there, or on a full one to swap the two.
-      const home = () => drag.items === items && drag.slot === slot;
+      // Once a slot was filled in this drag, letting go does not move the item as well.
+      const drops = e => fits() && !e.shiftKey && !drag.filled.size && !(drag.items === items && drag.slot === slot);
       b.ondragover = e => {
-        if (!fits()) return;
-        clear();
-        if (home() && !e.shiftKey) return;
+        b.classList.toggle('over', !!drops(e));
+        if (!fits() || (!e.shiftKey && !drops(e))) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = e.shiftKey ? 'copy' : 'move';
-        (e.shiftKey ? PSE.slots.free(items, places) : [slot]).forEach(s => cells.get(s).classList.add('over'));
       };
-      b.ondragleave = clear;
+      b.ondragleave = () => b.classList.remove('over');
+      if (!it && places.includes(slot)) paints.set(b, () => {
+        if (!fits() || drag.filled.get(grid)?.includes(slot)) return;
+        drag.filled.set(grid, [...(drag.filled.get(grid) || []), slot]);
+        b.removeAttribute('data-empty');
+        show(b, drag.from);
+      });
       b.ondrop = e => {
-        clear();
-        if (!fits() || (home() && !e.shiftKey)) return;
-        e.preventDefault();
-        const d = drag, from = d.items.find(i => i.slot === d.slot), name = x => UI.itemName(x.id, x.damage, x);
-        if (!from) return;
-        if (e.shiftKey) {
-          const { to, count } = PSE.slots.fill(from, items, places);
-          return count ? onChange(to, UI.tn('kit.added_items', count)) : UI.toast(UI.t('pages.no_free_slot', name(from)), 'bad');
-        }
+        b.classList.remove('over');
+        if (fits()) e.preventDefault();
+        if (!drops(e)) return;
+        const d = drag, { from } = d, name = x => UI.itemName(x.id, x.damage, x);
         const r = PSE.slots.move(d.items, d.slot, items, slot), label = it ? UI.t('kit.swapped_and', name(from), name(it)) : UI.t('kit.moved', name(from));
         if (d.items === items) onChange(r.to, label); else group.save([[d.key, r.from], [key, r.to]], label);
       };
@@ -617,20 +644,13 @@
         b.draggable = true;
         // Right-click deletes the item. Undo brings it back.
         b.oncontextmenu = e => { e.preventDefault(); hideTip(); onChange(items.filter(i => i !== it), UI.t('kit.removed', UI.itemName(it.id, it.damage, it))); };
-        b.ondragstart = e => { hideTip(); drag = { items, slot, group, key }; e.dataTransfer.effectAllowed = 'copyMove'; e.dataTransfer.setData('text/plain', String(slot)); };
-        b.ondragend = () => { drag = null; };
+        b.ondragstart = e => { hideTip(); drag = { items, slot, group, key, from: it, filled: new Map() }; e.dataTransfer.effectAllowed = 'copyMove'; e.dataTransfer.setData('text/plain', String(slot)); };
+        b.ondragend = endDrag;
         b.onpointerenter = b.onfocus = () => showTip(b, it);
         b.onpointerleave = b.onblur = hideTip;
-        b.append(UI.icon(it.id, it.damage, it)); if (it.count > 1) b.append(h('span', { className: 'n' }, String(it.count)));
-        if (wear) {
-          const fill = h('i', {}), part = wear.left / wear.max;
-          fill.style.width = part * 100 + '%';
-          fill.style.background = `hsl(${Math.round(part * 120)} 100% 50%)`;
-          b.append(h('span', { className: 'wear', 'aria-hidden': 'true' }, fill));
-        }
+        show(b, it);
       }
       else if (hint) b.append(h('span', { className: 'hint' }, hint));
-      cells.set(slot, b);
       return b;
     };
     if (ender || slots) return h('div', { className: 'grid' }, range(0, slots || 27).map(s => cell(s)));

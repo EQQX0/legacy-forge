@@ -10,10 +10,9 @@
       to: [...to.filter(i => i !== there), { ...it, slot }],
     };
   };
-  const free = (list, places) => places.filter(s => !list.some(i => i.slot === s));
   const fill = (it, to, places) => {
-    const empty = free(to, places);
+    const empty = places.filter(s => !to.some(i => i.slot === s));
     return { to: [...to, ...empty.map(slot => ({ ...structuredClone(it), slot }))], count: empty.length };
   };
-  PSE.slots = { move, fill, free };
+  PSE.slots = { move, fill };
 })();
