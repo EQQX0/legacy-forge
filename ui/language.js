@@ -17,5 +17,4 @@
   }
   button.onclick = () => { draw(); d.showModal(); chosen().focus(); };
   addEventListener('language', () => UI.render());
-  lang.apply();
 })();

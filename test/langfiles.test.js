@@ -109,3 +109,10 @@ test('from right to left, .zip and /encrypt keep their dot and slash in front', 
   assert.match(PSE.t('pages.in_your_bot_thread_run_encrypt', '0', '0'), /\u2066\/encrypt\u2069/);
   await L.set('en_us');
 });
+
+test('the page is put in the language before the other scripts load', () => {
+  const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'index.html'), 'utf8');
+  const at = html.indexOf('PSE.lang.apply()');
+  assert.ok(at > html.lastIndexOf('data-t'), 'after the last text of the page');
+  assert.ok(at < html.indexOf('<script src="src/nbt.js">'), 'before the first of the other scripts');
+});
