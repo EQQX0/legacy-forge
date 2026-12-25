@@ -556,9 +556,13 @@
   UI.itemTip = (el, get) => { tipOn(el, () => { const it = get(); if (it) showTip(el, it); }); return el; };
   addEventListener('scroll', hideTip, true);
   addEventListener('hashchange', hideTip);
-  // The slot being dragged. Items move or swap inside the grid they came from.
+  // The slot being dragged. Items move or swap inside their grid, or go to another grid of the same group.
+  // With Shift held, the free slots of the grid they are dropped on are filled with copies.
+  // group: { save(changes, label) }, shared by the grids of a page. changes is [key, items] for each grid that changed, saved as one step.
   let drag = null;
-  UI.inventory = (items, onChange, { ender = false, slots = 0 } = {}) => {
+  UI.inventory = (items, onChange, { ender = false, slots = 0, group = null, key = '' } = {}) => {
+    const cells = new Map(), clear = () => cells.forEach(b => b.classList.remove('over'));
+    const fits = () => drag && (drag.items === items || (group && drag.group === group));
     const range = (a, n) => Array.from({ length: n }, (_, i) => a + i);
     // The slots that take anything, in the order they are shown.
     const places = ender || slots ? range(0, slots || 27) : [...range(9, 27), ...range(0, 9)];
@@ -586,21 +590,34 @@
           onChange(r.remove ? rest : [...rest, r], r.remove ? UI.t('kit.removed', UI.itemName(it.id, it.damage, it)) : UI.t(it ? 'kit.edited' : 'gui.added', UI.itemName(r.id, r.damage, r)));
         } });
       // Drop on an empty slot to move the item there, or on a full one to swap the two.
-      b.ondragover = e => { if (drag?.items === items && drag.slot !== slot) { e.preventDefault(); b.classList.add('over'); } };
-      b.ondragleave = () => b.classList.remove('over');
-      b.ondrop = e => {
-        b.classList.remove('over');
-        if (drag?.items !== items || drag.slot === slot) return;
+      const home = () => drag.items === items && drag.slot === slot;
+      b.ondragover = e => {
+        if (!fits()) return;
+        clear();
+        if (home() && !e.shiftKey) return;
         e.preventDefault();
-        const from = items.find(i => i.slot === drag.slot), name = x => UI.itemName(x.id, x.damage, x);
+        e.dataTransfer.dropEffect = e.shiftKey ? 'copy' : 'move';
+        (e.shiftKey ? PSE.slots.free(items, places) : [slot]).forEach(s => cells.get(s).classList.add('over'));
+      };
+      b.ondragleave = clear;
+      b.ondrop = e => {
+        clear();
+        if (!fits() || (home() && !e.shiftKey)) return;
+        e.preventDefault();
+        const d = drag, from = d.items.find(i => i.slot === d.slot), name = x => UI.itemName(x.id, x.damage, x);
         if (!from) return;
-        onChange(items.map(i => (i === from ? { ...i, slot } : i === it ? { ...i, slot: drag.slot } : i)), it ? UI.t('kit.swapped_and', name(from), name(it)) : UI.t('kit.moved', name(from)));
+        if (e.shiftKey) {
+          const { to, count } = PSE.slots.fill(from, items, places);
+          return count ? onChange(to, UI.tn('kit.added_items', count)) : UI.toast(UI.t('pages.no_free_slot', name(from)), 'bad');
+        }
+        const r = PSE.slots.move(d.items, d.slot, items, slot), label = it ? UI.t('kit.swapped_and', name(from), name(it)) : UI.t('kit.moved', name(from));
+        if (d.items === items) onChange(r.to, label); else group.save([[d.key, r.from], [key, r.to]], label);
       };
       if (it) {
         b.draggable = true;
         // Right-click deletes the item. Undo brings it back.
         b.oncontextmenu = e => { e.preventDefault(); hideTip(); onChange(items.filter(i => i !== it), UI.t('kit.removed', UI.itemName(it.id, it.damage, it))); };
-        b.ondragstart = e => { hideTip(); drag = { items, slot }; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(slot)); };
+        b.ondragstart = e => { hideTip(); drag = { items, slot, group, key }; e.dataTransfer.effectAllowed = 'copyMove'; e.dataTransfer.setData('text/plain', String(slot)); };
         b.ondragend = () => { drag = null; };
         b.onpointerenter = b.onfocus = () => showTip(b, it);
         b.onpointerleave = b.onblur = hideTip;
@@ -613,6 +630,7 @@
         }
       }
       else if (hint) b.append(h('span', { className: 'hint' }, hint));
+      cells.set(slot, b);
       return b;
     };
     if (ender || slots) return h('div', { className: 'grid' }, range(0, slots || 27).map(s => cell(s)));

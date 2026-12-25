@@ -100,9 +100,8 @@
     auto(saveFx, fx);
     auto(() => edit(UI.t('pages.moved_to', name, `${+x.value} ${+y.value} ${+z.value}`), a => a.set(n, P.setPos(a.get(n), [+x.value, +y.value, +z.value])), 'pos:' + n), x, y, z);
     auto(() => edit(UI.tn('pages.hearts_level', +hp.value, name, xp.value = Math.round(+xp.value)), a => a.set(n, P.setStats(a.get(n), { health: hp.value * 2, maxHealth: hp.value * 2, xp: +xp.value })), 'stats:' + n), hp, xp);
-    const items = key => next => edit(`${name}: ${next.label}`, a => a.set(n, P.setItems(a.get(n), key, next.items)));
-    const inv = UI.inventory(p.items, (list, label) => items('Inventory')({ items: list, label }));
-    const end = UI.inventory(p.ender, (list, label) => items('EnderItems')({ items: list, label }), { ender: true });
+    const group = { save: (changes, label) => edit(`${name}: ${label}`, a => a.set(n, changes.reduce((b, [key, list]) => P.setItems(b, key, list), a.get(n)))) };
+    const [inv, end] = [['Inventory', p.items], ['EnderItems', p.ender]].map(([key, list]) => UI.inventory(list, (next, label) => group.save([[key, next]], label), { ender: key === 'EnderItems', group, key }));
     const clearAll = async () => {
       if (!await UI.confirm(UI.t('pages.clear_all_players'), UI.tn('pages.clear_all_text', last.size), UI.t('pages.clear_everyone'))) return;
       edit(UI.tn('pages.cleared_all', last.size), a => files.forEach(f => a.remove(f)));
