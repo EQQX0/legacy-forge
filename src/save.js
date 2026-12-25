@@ -116,10 +116,11 @@
     const first = saved.history.map(h => h.before.get('level.dat')).find(Boolean);
     return seed(await level(bytes)) === seed(first ? first.body || first : await level(saved.now));
   }
-  // The picture of the load menu with the settings that were changed here (the LF tags), or null when it has them already.
-  function picture(thumb, L) {
-    const menu = Object.fromEntries(['Difficulty', 'GameType', 'WorldSize'].filter(k => L['LF' + k] != null).map(k => [k, L['LF' + k]]));
-    const out = thumb && Object.keys(menu).length ? PSE.thumb.write(thumb, menu) : null;
+  // The picture of the load menu as it goes out, or null when it is still the one of the save. chosen: another picture for it, or null.
+  // The settings that were changed here (the LF tags) are written into it.
+  function picture(thumb, L, chosen = null) {
+    const menu = Object.fromEntries(['Difficulty', 'GameType', 'WorldSize'].filter(k => L['LF' + k] != null).map(k => [k, L['LF' + k]])), from = chosen || thumb;
+    const out = from && Object.keys(menu).length && PSE.thumb.write(from, menu) || chosen;
     return out && !equal(out, thumb) ? out : null;
   }
   PSE.save = { open, resume: open, belongs, picture };

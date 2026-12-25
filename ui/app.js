@@ -24,7 +24,7 @@
     if (S.practice) fresh();
     S.practice = false;
     S.session = session; S.blocks = top; together();
-    S.sfo = found.sfo; S.half = found.half; S.thumb = found.thumb; S.worldName = saved?.worldName ?? null;
+    S.sfo = found.sfo; S.half = found.half; S.thumb = found.thumb; S.worldName = saved?.worldName ?? null; S.picture = saved?.picture ?? null;
     if (saved?.loot?.length) UI.loot().put(saved.loot);
     S.file = null; Object.assign(S.map, { dim: 0, sel: null, view: null, box: null });
     UI.render();
@@ -62,11 +62,15 @@
     if (!lost) UI.toast(UI.t('app.your_browser_will_not_keep_your'), 'bad');
     lost = true; tried = performance.now();
   }
+  // A number for each picture that was chosen for the save.
+  const pictures = new WeakMap();
+  let drawn = 0;
+  const pictureNo = () => (S.picture ? pictures.get(S.picture) || (pictures.set(S.picture, ++drawn), drawn) : 0);
   // Tells one state of the work from another.
   function state() {
     if (S.session !== session) { session = S.session; stamp++; }
     const c = S.session.changes();
-    return [stamp, c.length, c.at(-1)?.label, S.session.edits(), S.blocks?.world.stamp(), S.worldName, JSON.stringify(UI.loot().get(), (k, v) => typeof v === 'bigint' ? String(v) : v)].join('|');
+    return [stamp, c.length, c.at(-1)?.label, S.session.edits(), S.blocks?.world.stamp(), S.worldName, pictureNo(), JSON.stringify(UI.loot().get(), (k, v) => typeof v === 'bigint' ? String(v) : v)].join('|');
   }
   async function write() {
     if (owner?.session !== S.session) return;
@@ -74,7 +78,7 @@
     if (now === kept) return;
     try {
       // All of it is taken at once: another world may be opened while the save is being packed.
-      const { id } = owner, bases = PSE.layers.bases(S.blocks), rest = { blocks: PSE.layers.dump(S.blocks), worldName: S.worldName, loot: UI.loot().get() };
+      const { id } = owner, bases = PSE.layers.bases(S.blocks), rest = { blocks: PSE.layers.dump(S.blocks), worldName: S.worldName, picture: S.picture, loot: UI.loot().get() };
       await UI.keep.work(id, { session: await S.session.dump(), ...rest }, bases, title());
       if (id !== owner?.id) return;
       kept = now;
@@ -169,7 +173,7 @@
       if (!S.practice) return;
       S.practice = false;
       UI.drop3d();
-      S.session = null; S.blocks = null; S.sfo = []; S.half = S.thumb = null; S.worldName = null; kept = owner = null;
+      S.session = null; S.blocks = null; S.sfo = []; S.half = S.thumb = null; S.worldName = S.picture = null; kept = owner = null;
       fresh();
       history.replaceState(null, '', location.pathname);
       UI.render(); window.scrollTo(0, 0);
@@ -178,11 +182,11 @@
   };
   document.getElementById('close').onclick = async () => {
     if (S.practice) return UI.practice.close();
-    const unsaved = S.session.changes().length || S.blocks?.world.edits() || S.worldName != null;
+    const unsaved = S.session.changes().length || S.blocks?.world.edits() || S.worldName != null || S.picture;
     if (unsaved && !await UI.confirm(UI.t('app.close_this_world'), UI.t('app.your_changes_are_deleted_from_this'), UI.t('app.close_it'))) return;
     lost = true;
     UI.drop3d();
-    S.session = null; S.blocks = null; S.sfo = []; S.half = S.thumb = null; S.worldName = null; kept = owner = null;
+    S.session = null; S.blocks = null; S.sfo = []; S.half = S.thumb = null; S.worldName = S.picture = null; kept = owner = null;
     await UI.keep.close().catch(() => {});
     lost = false;
     history.replaceState(null, '', location.pathname);
@@ -432,7 +436,7 @@
   // Asks only while there are changes that are not on disk yet, and goes on writing them meanwhile.
   addEventListener('beforeunload', e => {
     if (S.practice) return;
-    if (!S.session?.changes().length && !S.blocks?.world.edits() && S.worldName == null) return;
+    if (!S.session?.changes().length && !S.blocks?.world.edits() && S.worldName == null && !S.picture) return;
     keepWork();
     if (lost || state() !== kept) e.preventDefault();
   });

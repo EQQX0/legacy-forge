@@ -84,3 +84,20 @@ test('the green block is where the item appears and the red ball is the spawner\
   assert.deepEqual(r.drop, f.SpawnData.v.Pos.v.map(n => Math.floor(n.v)));
   assert.deepEqual([r.center, r.range], [[10.5, 14.5, 20.5], f.RequiredPlayerRange.v]);
 });
+
+test('a moved generator keeps its settings, and one undo puts it back', async () => {
+  const w = await T.open(files()), from = [5, 14, 7], to = [40, 60, 9], s = { ...G.DEFAULTS(), items: [diamonds(3)], drop: [1, 0, 2] };
+  w.spawner(0, from, G.fields(s, from));
+  const old = w.spawnerAt(0, ...from);
+  assert.equal(w.moveSpawner(0, from, to, G.fields(s, to)), true);
+  assert.deepEqual([w.get(0, ...from).id, w.spawnerAt(0, ...from), w.get(0, ...to).id], [0, null, 52]);
+  assert.deepEqual(G.read(w.spawnerAt(0, ...to), to).drop, [1, 0, 2]);
+  w.undo();
+  assert.deepEqual([w.get(0, ...from).id, w.get(0, ...to).id, w.spawnerAt(0, ...to)], [52, 0, null]);
+  assert.deepEqual(w.spawnerAt(0, ...from), old);
+  // Not into another block, and then nothing at all changes.
+  const n = w.edits();
+  w.fill(0, to, to, 1, 0);
+  assert.equal(w.moveSpawner(0, from, to, G.fields(s, to)), false);
+  assert.deepEqual([w.get(0, ...from).id, w.edits()], [52, n + 1]);
+});

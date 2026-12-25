@@ -32,3 +32,26 @@ test('the picture only goes along with an export when its settings change', () =
   assert.equal(picture(thumb, { Difficulty: 3 }), null, 'nothing was changed here');
   assert.equal(picture(null, { LFDifficulty: 3 }), null);
 });
+test('a new save picture is 64 x 64 like the one of the game, and keeps the settings and the seed of the old one', async () => {
+  const old = png('bf95c6ac'), rgba = Uint8Array.from({ length: 64 * 64 * 4 }, (_, i) => (i % 4 === 3 ? 255 : (i * 7) & 255)), out = await T.draw(rgba, old);
+  assert.deepEqual(T.read(out), T.read(old));
+  const d = new DataView(out.buffer), chunks = [];
+  for (let p = 8; p < out.length; p += 12 + d.getUint32(p)) {
+    const body = out.subarray(p + 4, p + 8 + d.getUint32(p));
+    assert.equal(d.getUint32(p + 8 + d.getUint32(p)), zlib.crc32(body));
+    chunks.push([Buffer.from(body.subarray(0, 4)).toString(), body.subarray(4)]);
+  }
+  assert.deepEqual(chunks.map(c => c[0]), ['IHDR', 'IDAT', 'tEXt', 'IEND']);
+  assert.deepEqual([...chunks[0][1]], [0, 0, 0, 64, 0, 0, 0, 64, 8, 2, 0, 0, 0]);
+  assert.match(Buffer.from(chunks[2][1]).toString('latin1'), /^4J_SEED\0-42\0/);
+  const rows = zlib.inflateSync(chunks[1][1]);
+  assert.equal(rows.length, 64 * 193);
+  for (const [x, y] of [[0, 0], [63, 0], [5, 9], [63, 63]]) assert.deepEqual([...rows.subarray(y * 193 + 1 + x * 3, y * 193 + 4 + x * 3)], [...rgba.subarray((y * 64 + x) * 4, (y * 64 + x) * 4 + 3)]);
+});
+test('a chosen picture goes along with an export, with the settings that were changed', async () => {
+  require('../src/save.js');
+  const { picture } = globalThis.PSE.save, old = png('bf95c6ac'), mine = await T.draw(new Uint8Array(64 * 64 * 4), old);
+  assert.equal(picture(old, {}, mine), mine);
+  assert.equal(T.read(picture(old, { LFDifficulty: 3 }, mine)).Difficulty, 3);
+  assert.equal(picture(old, {}, null), null);
+});

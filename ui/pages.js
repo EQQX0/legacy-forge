@@ -331,6 +331,52 @@
     if (packed?.w !== w || packed.key !== key) { const p = packed = { w, key, files: w.export() }; p.files.catch(() => { if (packed === p) packed = null; }); }
     return packed.files;
   }
+  // The name of the save, on the World and the Export page. Nothing when the zip has no name file. changed is called before the page is made again.
+  function nameBox(changed = () => {}) {
+    const sfo = S.sfo || [], main = sfo.find(f => f.slot === '0');
+    let was = null;
+    try { was = main && PSE.sfo.name(main.bytes); } catch { /* an unreadable name file just hides the box */ }
+    if (was == null) return null;
+    const box = h('input', { value: S.worldName ?? was, maxLength: 100 });
+    box.onchange = () => {
+      const to = box.value.trim();
+      if (!to) return UI.toast(UI.t('pages.type_a_name_first'), 'bad');
+      try { sfo.forEach(f => PSE.sfo.rename(f.bytes, to)); } catch (e) { return UI.toast(UI.said(e), 'bad'); }
+      S.worldName = to === was ? null : to;
+      UI.toast(S.worldName == null ? UI.t('pages.the_name_stays', was) : UI.t('pages.it_will_be_called_after_you', to), 'ok');
+      changed();
+      // A click on Download comes right after this: the page is made again once the mouse is up, so that the click still counts.
+      const later = () => (document.querySelector('button:active') ? setTimeout(later, 50) : box.isConnected && UI.render());
+      setTimeout(later);
+    };
+    return [h('h2', {}, UI.t('pages.world_name')),
+      h('div', { className: 'row' }, UI.field(UI.t('pages.name_shown_on_your_ps4'), box),
+        S.worldName != null ? h('button', { type: 'button', onclick: () => { S.worldName = null; UI.toast(UI.t('pages.the_name_stays', was), 'ok'); UI.render(); } }, UI.t('pages.keep', was)) : null)];
+  }
+  // The picture of the save in the game's load menu. Nothing when the zip has none.
+  function pictureBox() {
+    if (!S.thumb) return null;
+    const cv = h('canvas', { width: 64, height: 64, className: 'save-pic', role: 'img', 'aria-label': UI.t('pages.save_picture') }), g = cv.getContext('2d', { willReadFrequently: true });
+    createImageBitmap(new Blob([S.picture || S.thumb], { type: 'image/png' })).then(b => g.drawImage(b, 0, 0, 64, 64), () => {});
+    const input = h('input', { type: 'file', accept: 'image/*', hidden: true });
+    input.onchange = async () => {
+      const f = input.files[0], session = S.session;
+      if (!f) return;
+      let bmp;
+      try { bmp = await createImageBitmap(f); } catch { return UI.toast(UI.t('gui.that_file_is_not_a_picture'), 'bad'); }
+      // Its middle, as a square. What is see-through becomes black.
+      const side = Math.min(bmp.width, bmp.height);
+      g.fillStyle = '#000'; g.fillRect(0, 0, 64, 64); g.imageSmoothingQuality = 'high';
+      g.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 64, 64);
+      const made = await PSE.thumb.draw(g.getImageData(0, 0, 64, 64).data, S.thumb);
+      // Another save may have been opened meanwhile.
+      if (S.session !== session) return;
+      S.picture = made; UI.toast(UI.t('pages.save_picture_changed'), 'ok'); UI.render();
+    };
+    return [h('h2', {}, UI.t('pages.save_picture')), cv, input,
+      h('button', { type: 'button', onclick: () => input.click() }, UI.t('buildings.choose_a_picture')),
+      S.picture ? h('button', { type: 'button', onclick: () => { S.picture = null; UI.toast(UI.t('pages.old_picture_kept'), 'ok'); UI.render(); } }, UI.t('pages.keep_old_picture')) : null];
+  }
   function exportPage() {
     const s = S.session, ch = s.changes(), w = S.blocks?.world, half = !!ch.length || !!s.repairs().length;
     const sfo = S.sfo || [], main = sfo.find(f => f.slot === '0');
@@ -338,7 +384,7 @@
     try { was = main && PSE.sfo.name(main.bytes); } catch { /* an unreadable name file just hides the box */ }
     let renamed = was != null && S.worldName != null;
     const blocks = !!w?.edits();
-    const picture = half || blocks || renamed ? PSE.save.picture(S.thumb, W.readLevel(s.archive.get('level.dat'))) : null;
+    const picture = half || blocks || renamed || S.picture ? PSE.save.picture(S.thumb, W.readLevel(s.archive.get('level.dat')), S.picture) : null;
     let zero = half || renamed || !!picture, one = blocks || (renamed && sfo.some(f => f.slot === '1'));
     const tooBig = (slot, used) => PSE.sfo.over(slot, used, sfo.find(f => f.slot === String(slot))?.bytes);
     const heavy = h('p', { className: 'note', role: 'status', hidden: true });
@@ -414,25 +460,7 @@
       lock(false);
     } }, UI.t('pages.upload_to_google_drive'));
     buttons.push(go, up); follow();
-    let rename = null;
-    if (was != null) {
-      const box = h('input', { value: S.worldName ?? was, maxLength: 100 });
-      const set = () => {
-        const to = box.value.trim();
-        if (!to) return UI.toast(UI.t('pages.type_a_name_first'), 'bad');
-        try { sfo.forEach(f => PSE.sfo.rename(f.bytes, to)); } catch (e) { return UI.toast(UI.said(e), 'bad'); }
-        S.worldName = to === was ? null : to;
-        UI.toast(S.worldName == null ? UI.t('pages.the_name_stays', was) : UI.t('pages.it_will_be_called_after_you', to), 'ok');
-        renamed = S.worldName != null; zero = half || renamed || !!picture; one = blocks || (renamed && sfo.some(f => f.slot === '1')); lock(false);
-        // A click on Download comes right after this: the page is made again once the mouse is up, so that the click still counts.
-        const later = () => (document.querySelector('button:active') ? setTimeout(later, 50) : box.isConnected && UI.render());
-        setTimeout(later);
-      };
-      box.onchange = set;
-      rename = [h('h2', {}, UI.t('pages.world_name')),
-        h('div', { className: 'row' }, UI.field(UI.t('pages.name_shown_on_your_ps4'), box), 
-          renamed ? h('button', { type: 'button', onclick: () => { S.worldName = null; UI.toast(UI.t('pages.the_name_stays', was), 'ok'); UI.render(); } }, UI.t('pages.keep', was)) : null)];
-    }
+    const rename = nameBox(() => { renamed = S.worldName != null; zero = half || renamed || !!picture; one = blocks || (renamed && sfo.some(f => f.slot === '1')); lock(false); });
     // The name has to be exactly this one, or the PS4 takes the two halves for two saves.
     const copied = name => h('span', { className: 'copied' }, h('code', {}, name), h('button', { type: 'button', 'aria-label': `${UI.t('villager.copy')} ${name}`,
       onclick: () => navigator.clipboard.writeText(name).then(() => UI.toast(UI.t('pages.name_copied'), 'ok'), () => UI.toast(UI.t('pages.copy_it_by_hand'), 'bad')) }, UI.t('villager.copy')));
@@ -511,8 +539,6 @@
       auto(() => el.value !== '' && set(UI.t('pages.spawn', label), { [key]: Math.round(Number(el.value)) }), el);
       return UI.field(label, el);
     });
-    // The seed is shown and never written: changing it would break the join between old and new ground.
-    const seed = h('input', { value: L.RandomSeed ?? '', readOnly: true });
     const card = (title, ...body) => h('div', { className: 'card' }, h('h2', {}, title), ...body);
     // Older saves carry no size, and there is nothing to offer them.
     const bigger = W.sizes.filter(s => s.chunks >= L.XZSize), wide = s => `${UI.nm(s.name)} (${s.chunks * 16} × ${s.chunks * 16})`;
@@ -523,15 +549,15 @@
       if (!await UI.confirm(UI.t('pages.make_this_world', UI.nm(to.name)), UI.t('pages.the_game_cannot_make_it_smaller'), UI.t('pages.make_it_bigger'))) return UI.render();
       edit(UI.t('pages.world_size_set', UI.nm(to.name)), a => a.set('level.dat', W.grow(a.get('level.dat'), to.id)));
     }, size);
+    const name = nameBox(), pictured = pictureBox();
     return h('div', {},
       h('h1', {}, UI.t('nav.world')),
       h('div', { className: 'world-cards' },
+        name && h('div', { className: 'card save-name' }, name), pictured && h('div', { className: 'card' }, pictured),
         card(UI.t('pages.game'), pick('GameType', UI.t('pages.game_mode'), [UI.t('pages.survival'), UI.t('pages.creative'), UI.t('pages.adventure')]), pick('Difficulty', UI.t('pages.difficulty'), [UI.t('pages.peaceful'), UI.t('pages.easy'), UI.t('pages.difficulty_normal'), UI.t('pages.hard')])),
         card(UI.t('gui.weather_and_time'), UI.field(UI.t('pages.weather_2'), weather), UI.field(UI.t('gui.time'), time)),
         card(UI.t('gui.spawn_point'), h('div', { className: 'row' }, spawn)),
-        card(UI.t('pages.seed'), Object.assign(seed, { ariaLabel: UI.t('pages.seed') })),
-        size && card(UI.t('pages.world_size'), Object.assign(size, { ariaLabel: UI.t('pages.world_size') })),
-        UI.chunkCard(L)));
+        size && card(UI.t('pages.world_size'), Object.assign(size, { ariaLabel: UI.t('pages.world_size') }))));
   }
 
   // The name of a page is the key of its text.

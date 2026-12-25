@@ -164,6 +164,10 @@
 
   // Shown inside the Map page, which hands over its row of tools and the dimension it is looking at.
   let shared = {};
+  // The one block the page is all about, and nothing else, until it is saved or left: a teleport block (gate), a generator (gen) or a hologram (holo).
+  // step says what the next click on the world is for: 'add' puts it there, 'send' is where a teleport block sends to, 'move' takes it there. Without a step its controls are open.
+  // gate: { gate }, as readGate gives it. gen: { pos, gen, saved }. holo: { was, now }, with was null until it is in the world.
+  let focus = null, greeted = null;
   // The blocks in the hotbar, for the tutorial: gives them, or puts these there.
   UI.hotbar = mix => { if (mix) { M.mix = mix; M.slot = 0; } return M.mix; };
   // The buildings in hand, for the tutorial too.
@@ -188,6 +192,10 @@
     const dims = src ? DIMS.filter(d => src.count(d.id)) : [];
     if (dims.length && !dims.some(d => d.id === T.dim)) T.dim = dims[0].id;
     const pic = src ? UI.mapPicture(T.dim) : null;
+    // The world as it was when the controls were opened: once it is another one, they may be about something that is gone.
+    const stamp = () => [T.dim, world.stamp(), S.session.edits()].join('|');
+    const focusOn = f => (focus = Object.assign(f, { world, stamp: stamp() }));
+    if (focus && (!editing || focus.world !== world || focus.stamp !== stamp())) focus = null;
     // The same place as the players' map: both look through one view.
     const spawn = T.dim === 0 ? PSE.world.readLevel(S.session.archive.get('level.dat')) : null;
     const v = (shared.view ||= spawn ? { x: spawn.SpawnX, z: spawn.SpawnZ, s: 4 } : { x: pic ? pic.x + pic.cv.width / 2 : 0, z: pic ? pic.z + pic.cv.height / 2 : 0, s: 3 });
@@ -229,7 +237,8 @@
       g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
       if (UI.mapDetail(pic, g, v, stage.width, stage.height, v.s * dots) && !again) again = requestAnimationFrame(() => { again = 0; if (stage.isConnected) draw(); });
       g.restore();
-      const box = importing
+      if (editing) things(g, sx, sz, wide, high);
+      const box = focus ? null : importing
         ? (M.s && M.at && [M.at[0], M.at[2], M.s.w, M.s.l])
         : (T.box && [Math.min(T.box[0], T.box[2]), Math.min(T.box[1], T.box[3]), Math.abs(T.box[2] - T.box[0]) + 1, Math.abs(T.box[3] - T.box[1]) + 1]);
       if (!box) return;
@@ -246,6 +255,55 @@
       g.strokeStyle = '#ffc81e'; g.lineWidth = 2;
       g.fillRect(sx(box[0]), sz(box[1]), box[2] * v.s, box[3] * v.s);
       g.strokeRect(sx(box[0]), sz(box[1]), box[2] * v.s, box[3] * v.s);
+    };
+    // The teleport blocks, generators and holograms of this world, for the map. Text above a teleport block belongs to that block.
+    let stood = {};
+    const standing = () => {
+      const key = stamp();
+      if (stood.key !== key) {
+        const gates = [...new Map(world.gateways(T.dim).map(({ pos }) => { const g = world.gate(T.dim, ...pos); return [g.pos.join(), { kind: 'gate', pos: g.pos, name: () => UI.nm('Teleport block') }]; })).values()];
+        const above = new Set(gates.length ? UI.gateTag.inside(T.dim, [-3e7, 0, -3e7], [3e7, 255, 3e7]).map(g => g.at.join()) : []);
+        stood = { key, list: [...gates, ...world.spawners(T.dim).map(({ pos, tile }) => { const gen = GN.read(tile, pos); return gen && { kind: 'gen', pos, name: () => UI.shown(UI.namedBlock({ id: 52, data: 0, gen })) }; }).filter(Boolean),
+          ...UI.holograms.list(T.dim).filter(x => !above.has(x.pos.join())).map(x => ({ kind: 'holo', pos: x.pos, holo: x, name: () => UI.plain(x.name) }))] };
+      }
+      return stood.list;
+    };
+    const middleOf = ({ kind, pos }) => (kind === 'holo' ? [pos[0], pos[2]] : [pos[0] + .5, pos[2] + .5]);
+    // The block or text under the pointer on the map. Of two in one place, the highest.
+    const thingUnder = e => {
+      const [x, z] = aimed(e), far = q => { const [a, b] = middleOf(q); return Math.max(Math.abs(a - x), Math.abs(b - z)) * v.s; }, near = standing().filter(q => far(q) <= Math.max(10, v.s / 2));
+      return near.sort((a, b) => Math.round(far(a) - far(b)) || b.pos[1] - a.pos[1])[0] || null;
+    };
+    // Where the pointer is, for showing what the next click does.
+    let pointer = null;
+    const things = (g, sx, sz, wide, high) => {
+      const sign = (kind, x, z, on) => {
+        const r = Math.max(8, Math.min(16, v.s / 2));
+        g.lineWidth = 2; g.strokeStyle = '#000';
+        g.beginPath();
+        if (kind === 'gen') { g.moveTo(x, z - r); g.lineTo(x + r, z); g.lineTo(x, z + r); g.lineTo(x - r, z); g.closePath(); } else g.rect(x - r, z - r, r * 2, r * 2);
+        g.fillStyle = { gate: '#a546ff', gen: '#3fe0d0', holo: '#fff' }[kind]; g.fill(); g.stroke();
+        g.fillStyle = '#000';
+        if (kind === 'gate') g.fillRect(x - r / 2, z - r / 2, r, r);
+        if (kind === 'holo') { g.fillRect(x - r / 2, z - r / 2, r, r / 4); g.fillRect(x - r / 8, z - r / 2, r / 4, r); }
+        if (on) { g.strokeStyle = '#ffc81e'; g.lineWidth = 3; g.strokeRect(x - r - 4, z - r - 4, r * 2 + 8, r * 2 + 8); }
+      };
+      const goal = (x, z) => { const r = Math.max(5, v.s / 2); g.lineWidth = 2; g.strokeStyle = '#000'; g.fillStyle = '#5bff5b'; g.fillRect(x - r, z - r, r * 2, r * 2); g.strokeRect(x - r, z - r, r * 2, r * 2); };
+      const f = focus, next = f?.step && pointer && [pointer[0] + .5, pointer[1] + .5], own = f && f.step !== 'add' && middleOf({ kind: f.kind, pos: spotOf(f) }), at = f && (f.step === 'add' || f.step === 'move' ? next : own);
+      for (const q of standing()) {
+        const [x, z] = middleOf(q), a = sx(x), b = sz(z);
+        if (a > -20 && b > -20 && a < wide + 20 && b < high + 20 && !(own && q.kind === f.kind && x === own[0] && z === own[1])) sign(q.kind, a, b);
+      }
+      if (own && f.step === 'move') { g.globalAlpha = .4; sign(f.kind, sx(own[0]), sz(own[1])); g.globalAlpha = 1; }
+      if (!at) return;
+      const [x, z] = [sx(at[0]), sz(at[1])];
+      if (f.kind === 'gen') { const { center, range, drop } = GN.reach(f.gen, [Math.floor(at[0]), 0, Math.floor(at[1])]); g.strokeStyle = '#ff5555'; g.lineWidth = 2; g.beginPath(); g.arc(sx(center[0]), sz(center[2]), range * v.s, 0, 7); g.stroke(); goal(sx(drop[0] + .5), sz(drop[2] + .5)); }
+      const to = f.kind === 'gate' && (f.step === 'send' ? next : f.step !== 'add' && f.gate.to.every(n => n != null) && [f.gate.to[0] + .5, f.gate.to[2] + .5]);
+      if (to) {
+        g.beginPath(); g.moveTo(x, z); g.lineTo(sx(to[0]), sz(to[1])); g.strokeStyle = '#000'; g.lineWidth = 4; g.stroke(); g.strokeStyle = '#5bff5b'; g.lineWidth = 2; g.stroke();
+        goal(sx(to[0]), sz(to[1]));
+      }
+      sign(f.kind, x, z, true);
     };
     // The middle of the building, and an arrow out of the side it faces.
     const marks = (g, [x, z, w, l], { side }, sx, sz) => {
@@ -322,7 +380,7 @@
     stage.oncontextmenu = e => e.preventDefault();
     stage.onpointerdown = e => {
       stage.setPointerCapture(e.pointerId);
-      const select = !importing && e.button === 0;
+      const select = !importing && !focus && e.button === 0;
       drag = { x: e.clientX, y: e.clientY, vx: v.x, vz: v.z, moved: false, select, button: e.button };
       if (e.button === 0 && onBuild(e)) Object.assign(drag, { build: M.at, from: blockAt(e) });
       if (!select) return;
@@ -331,7 +389,8 @@
       if (!drag.anchor) { const p = blockAt(e); T.box = [...p, ...p]; T.y = null; draw(); }
     };
     stage.onpointermove = e => {
-      if (!drag) { stage.style.cursor = onBuild(e) ? 'move' : ''; return; }
+      if (editing && focus?.step) { pointer = blockAt(e); if (!drag) draw(); }
+      if (!drag) { const q = editing && !focus && thingUnder(e); stage.title = q ? q.name() : ''; stage.style.cursor = q ? 'pointer' : focus && !focus.step ? 'grab' : onBuild(e) ? 'move' : ''; return; }
       if (drag.select) { T.box = [...(drag.anchor || T.box.slice(0, 2)), ...blockAt(e)]; return draw(); }
       const dx = e.clientX - drag.x, dz = e.clientY - drag.y;
       if (!drag.moved && Math.hypot(dx, dz) < 5) return;
@@ -340,9 +399,14 @@
       v.x = drag.vx - dx / v.s; v.z = drag.vz - dz / v.s; draw();
     };
     stage.onpointercancel = drop;
+    stage.onpointerleave = () => { if (pointer) { pointer = null; draw(); } };
     stage.onpointerup = e => {
       const d = drag; drag = null;
       if (!d) return;
+      // A click, not a drag: on one of the marks it opens its controls, and with a step open it is what that step waits for.
+      const still = Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5, q = editing && !focus && still && d.button !== 1 && thingUnder(e);
+      if (q) { if (d.select) [T.box, T.y] = d.was; focusOn(q.holo ? textAt(q.holo) : thingAt(q.pos)); return refresh(); }
+      if (editing && focus) { if (focus.step && still && d.button !== 1) onTop(...blockAt(e)); return; }
       if (d.select) {
         // A corner that was pulled keeps the heights the box had.
         if (!d.anchor) heights();
@@ -354,7 +418,7 @@
     stage.addEventListener('keydown', e => {
       if (e.key !== 'Enter') return;
       const x = Math.floor(v.x), z = Math.floor(v.z);
-      if (importing) { if (M.s) putAt(x, z); } else { T.box = [x, z, x, z]; heights(); refresh(); }
+      if (editing && focus) { if (focus.step) onTop(x, z); } else if (importing) { if (M.s) putAt(x, z); } else { T.box = [x, z, x, z]; heights(); refresh(); }
     });
 
     const xyz = (value, set) => ['X', 'Y', 'Z'].map((t, k) => {
@@ -471,6 +535,7 @@
     let cut = null;
     function exportPanel() {
       cut = null;
+      if (editing && focus) return focusPanel();
       const out = [h('h2', {}, editing ? UI.t('gui.edit_blocks') : UI.t('gui.export_a_build'))];
       if (editing && (!T.box || !T.y)) return [...out, h('p', {}, in3d ? UI.t('buildings.left_click_one_corner_and_right') : UI.t('buildings.hold_left_click_on_the_map')), ...editTools()];
       if (!T.box || !T.y) return [...out, h('p', {}, UI.t('buildings.hold_left_click_on_the_map_2')), h('p', { className: 'dim' }, UI.t('buildings.right_click_and_drag_to_move'))];
@@ -619,7 +684,8 @@
         after(UI.tn('buildings.' + key, n));
       };
       // Alike things sit together, and every button is at the bottom.
-      return [shape, blocks, making, pattern, edges,
+      const placers = group(h('h3', {}, UI.t('buildings.place')), h('div', { className: 'b-placers' }, [['gate', UI.nm('Teleport block')], ['gen', UI.t('buildings.generator')], ['holo', UI.nm('Hologram')]].map(([kind, name]) => button(name, () => add(kind)))));
+      return [placers, shape, blocks, making, pattern, edges,
         cut && group(h('h3', {}, UI.t('buildings.replace')), search, h('div', { className: 'b-ticks', role: 'group', 'aria-label': UI.t('buildings.replace') }, ticks.map(t => t.row))),
         h('div', { className: cut ? 'b-actions ready' : 'b-actions' },
           M.mix.length && !solids().length ? button(UI.t('buildings.place_it_in_3d'), () => { if (!in3d) UI.solidMap(spot3()); UI.go3d(); }, { className: 'primary b-go' })
@@ -633,7 +699,7 @@
     const corners = () => T.box && T.y && [[Math.min(T.box[0], T.box[2]), T.y[0], Math.min(T.box[1], T.box[3])], [Math.max(T.box[0], T.box[2]), T.y[1], Math.max(T.box[1], T.box[3])]];
     // The box whose shape is shown before it is filled, if there is one.
     function previewed() {
-      const c = editing && solids().length && corners();
+      const c = editing && !focus && solids().length && corners();
       if (!c || c[0].some((n, i) => n > c[1][i]) || c[1].reduce((t, n, i) => t * (n - c[0][i] + 1), 1) > MAX) return null;
       return c;
     }
@@ -647,8 +713,10 @@
     let above = null;
     // on: what is pointed at. A teleport block in hand shows where it would go, before anything else that is being shaped.
     const ghost = (on, placing) => {
-      const gate = editing && placing && on && !picking && !tuning && M.mix[M.slot]?.id === 209 && blockThere(...on.at).id !== 209 && on.at.map((n, i) => n + on.face[i]);
-      if (gate && gate[1] >= 0 && gate[1] <= 255) { const s = GATES[tallAt(gate)]; return { s, at: gate, clear: true, strong: true, marks: Array.from({ length: s.h }, (_, i) => [gate[0], gate[1] + i, gate[2]]) }; }
+      const wanted = focus ? focus.kind === 'gate' && (focus.step === 'add' || focus.step === 'move') : placing && M.mix[M.slot]?.id === 209 && on && blockThere(...on.at).id !== 209;
+      const gate = editing && on && wanted && beside(on);
+      if (gate && gate[1] >= 0 && gate[1] <= 255) { const s = GATES[focus?.gate?.tall || tallAt(gate)]; return { s, at: gate, clear: true, strong: true, marks: Array.from({ length: s.h }, (_, i) => [gate[0], gate[1] + i, gate[2]]) }; }
+      if (focus) return null;
       if (importing) return M.s && M.at ? { s: M.s, at: M.at, clear: M.clear, strong: true } : null;
       const c = shown && corners();
       return c ? { s: shown.s, at: c[1].every((n, i) => n - c[0][i] === shown.size[i]) ? c[0] : shown.at, clear: M.clear } : null;
@@ -663,13 +731,18 @@
     };
     // In 3D a click picks the same thing as on the flat map: the corners of a box, or where a building goes.
     const pick3 = (hit, button) => {
+      if (editing) {
+        if (focus) { if (focus.step && !UI.full3d()) put(beside(hit)); return; }
+        const f = !UI.full3d() && thingAt(hit.at);
+        if (f) { focusOn(f); return refresh(); }
+      }
       if (!importing) return choose(hit.at, button);
       if (!M.s) return UI.toast(UI.t('buildings.choose_a_building_file_first'), 'bad');
       M.at = middle(hit.at.map((n, i) => n + hit.face[i])); reveal(); UI.render();
     };
     // The 3D view turns to a building too big to be in the picture from where the camera is. In full screen you fly there yourself.
     const reveal = () => { if (in3d && !UI.full3d() && Math.max(M.s.w, M.s.h, M.s.l) > 32) shared.look3 = spot3(); };
-    const footprint = () => importing ? (M.s && M.at ? [M.at, [M.at[0] + M.s.w - 1, M.at[1] + M.s.h - 1, M.at[2] + M.s.l - 1]] : null) : corners();
+    const footprint = () => focus ? null : importing ? (M.s && M.at ? [M.at, [M.at[0] + M.s.w - 1, M.at[1] + M.s.h - 1, M.at[2] + M.s.l - 1]] : null) : corners();
     // The box, or the building being placed, was dragged in 3D. The rest of the page follows once it is let go.
     const dragBox = (lo, hi, end) => {
       if (importing) { M.at = [...lo]; if (end) UI.render(); return; }
@@ -684,7 +757,7 @@
     // Whether the last thing done, or the last thing undone, is a hologram.
     const mine = () => paired(pairs, null, S.session.lastEdit()) && S.session.lastEdit() >= world.lastEdit();
     const mineBack = () => paired(unpaired, null, S.session.lastUndo()) && (!world.redos() || S.session.lastUndo() > world.lastUndo());
-    const undoLast = () => { picking = null;
+    const undoLast = () => { focus = null;
       if (mine()) { const label = S.session.undo(); unpaired.push([null, S.session.lastUndo()]); return after(UI.t('gui.undid', UI.step(label))); }
       if (!world.edits()) return UI.toast(UI.t('gui.nothing_to_undo'), 'info');
       const two = paired(pairs, world.lastEdit(), S.session.lastEdit()), last = M.last?.time === world.lastEdit() && !M.box && !M.at && M.last;
@@ -693,7 +766,7 @@
       if (two) { S.session.undo(); unpaired.push([world.lastUndo(), S.session.lastUndo()]); }
       after(UI.t('gui.undid_the_last_block_change'));
     };
-    const redoLast = () => { picking = null;
+    const redoLast = () => { focus = null;
       if (mineBack()) { const label = S.session.redo(); pairs.push([null, S.session.lastEdit()]); return after(UI.t('gui.redid', UI.step(label))); }
       if (!world.redos()) return UI.toast(UI.t('gui.nothing_to_redo'), 'info');
       const two = paired(unpaired, world.lastUndo(), S.session.lastUndo()), again = M.last?.undone && M.last.undone === world.lastUndo();
@@ -714,7 +787,7 @@
     const hotbar = back => {
       const mix = M.mix, slots = slotCount(), c = corners(), held = mix[M.slot];
       const open = async from => { await UI.chooseBlocks(wholeMix(), from); back(); };
-      return [h('p', { className: 'w3-now', role: 'status' }, picking ? UI.t('buildings.click_where_it_sends_players') : (held ? UI.shown(UI.namedBlock(listed(held))) : UI.t('pages.empty_map')) + '   ' + SHAPES().find(([id]) => id === M.shape)[1] + (c ? '  ' + c[1].map((n, i) => n - c[0][i] + 1).join(' x ') : '')),
+      return [h('p', { className: 'w3-now', role: 'status' }, focus?.step ? waits() : (held ? UI.shown(UI.namedBlock(listed(held))) : UI.t('pages.empty_map')) + '   ' + SHAPES().find(([id]) => id === M.shape)[1] + (c ? '  ' + c[1].map((n, i) => n - c[0][i] + 1).join(' x ') : '')),
         h('div', { className: 'w3-hotbar' }, Array.from({ length: slots }, (_, i) => {
           const x = mix[i], b = x && UI.namedBlock(listed(x)), name = b && UI.shown(b);
           const el = h('button', { type: 'button', className: UI.slotClass(x), 'aria-current': String(i === M.slot), 'aria-label': x ? UI.t('buildings.block_n_is', i + 1, name) + (lone(x) ? '' : UI.t('gui.comma') + x.pct + '%') : UI.t('buildings.block_n_empty', i + 1), onclick: () => { M.slot = i; open(b); } },
@@ -786,37 +859,140 @@
       UI.gateTag.set(T.dim, p, tall, text, was);
       pairs.push([world.lastEdit(), S.session.lastEdit()]);
     };
-    // The block whose settings are open, and the teleport block waiting for a click on where it sends.
-    let tuning = null, picking = null;
+    const beside = hit => hit.at.map((n, i) => n + hit.face[i]);
     // How far X, Y and Z go in this world.
     const limit = k => (k === 1 ? [0, 255] : PSE.world.span(PSE.world.readLevel(S.session.archive.get('level.dat')), T.dim));
-    // A window at the side with the settings of one block. title and fields are asked again when "again" is called; save says whether it may close.
-    const settings = (title, fields, save, back, what = title) => {
+    const titled = f => (f.kind === 'gen' ? UI.shown(UI.namedBlock({ id: 52, data: 0, gen: f.gen })) : UI.nm(f.kind === 'gate' ? 'Teleport block' : 'Hologram'));
+    const spotOf = f => (f.kind === 'gate' ? f.gate.pos : f.kind === 'gen' ? f.pos : f.now.pos);
+    const waits = () => UI.t(focus.step === 'send' ? 'buildings.click_where_it_sends_players' : 'buildings.click_where_it_goes');
+    // What stands at a spot, or floats there, as something to focus on.
+    const thingAt = at => {
+      const { id } = blockThere(...at), tile = id === 52 && world.spawnerAt(T.dim, ...at), gen = tile && GN.read(tile, at);
+      return gen ? { kind: 'gen', pos: at, gen, saved: gen } : id === 209 ? { kind: 'gate', gate: readGate(at) } : null;
+    };
+    const textAt = x => ({ kind: 'holo', was: x, now: { pos: [...x.pos], name: x.name.replace(/^(?!§[0-9a-f])/i, '§f') } });
+    const look = () => { draw(); show3(); };
+    const place = (pos, step, changed) => ['X', 'Y', 'Z'].map((t, k) => {
+      const i = h('input', { type: 'number', step, required: true, min: limit(k)[0], max: limit(k)[1], value: pos[k] ?? '' });
+      i.oninput = () => { changed(k, i.value === '' ? null : step === 1 ? Math.round(+i.value) : +i.value); look(); };
+      return UI.field(t, i);
+    });
+    // The controls of each kind. again draws them anew, wait starts a step.
+    const FIELDS = {
+      gen: (f, again) => generatorFields(() => f.gen, (s, late) => { f.gen = s; if (!late) again(); look(); }),
+      gate: ({ gate }, again, wait) => {
+        const note = h('input', { placeholder: UI.t('buildings.shown_above_the_block'), maxLength: 60, value: gate.note });
+        note.oninput = () => { gate.note = note.value; };
+        const height = h('div', { className: 'b-switch', role: 'group', 'aria-label': UI.t('gui.height') }, [[1, UI.t('buildings.1_block')], [2, UI.t('buildings.2_blocks')]].map(([n, text]) =>
+          h('button', { type: 'button', 'aria-pressed': String(gate.tall === n), onclick: () => { gate.tall = n; again('.b-switch [aria-pressed=true]'); look(); } }, text)));
+        return [h('h3', {}, UI.t('buildings.sends_players_to')), h('div', { className: 'wm-xyz' }, place(gate.to, 1, (k, n) => { gate.to[k] = n; })),
+          h('button', { type: 'button', onclick: () => wait('send') }, UI.t('buildings.pick_in_the_world')),
+          h('h3', {}, UI.t('gui.height')), height, UI.gateTag.can(T.dim) && UI.field(UI.t('buildings.comment_optional'), note)];
+      },
+      holo: ({ now }) => {
+        const words = h('input', { required: true, maxLength: 60, placeholder: UI.t('gui.text_to_show'), value: now.name.slice(2) }), color = UI.select(UI.holograms.COLORS, now.name.slice(0, 2).toLowerCase());
+        words.oninput = color.onchange = () => { now.name = color.value + words.value.trim(); look(); };
+        return [UI.field(UI.t('gui.text'), words), UI.field(UI.t('gui.color'), color), h('div', { className: 'wm-xyz' }, place(now.pos, 'any', (k, n) => { if (n != null) now.pos[k] = n; }))];
+      },
+    };
+    // Saves what the controls say. False when it could not be done, after saying why.
+    const saveIt = f => {
+      if (f.kind === 'gate') return saveGate(f.gate);
+      if (f.kind === 'gen') return JSON.stringify(f.gen) === JSON.stringify(f.saved) || byHand(f.pos, () => world.spawner(T.dim, f.pos, GN.fields(f.gen, f.pos)));
+      return (f.was && textAt(f.was).now.name === f.now.name && f.now.pos.every((n, i) => n === f.was.pos[i])) || setHologram(f.was, { ...f.now });
+    };
+    const removeIt = f => {
+      if (f.kind === 'holo') return setHologram(f.was, null);
+      const { pos } = f.kind === 'gate' ? f.gate : f, tall = f.kind === 'gate' ? f.gate.saved.tall : 1;
+      if (!byHand(pos, () => world.fill(T.dim, pos, [pos[0], pos[1] + tall - 1, pos[2]], 0, 0))) return false;
+      if (f.kind === 'gate') comment(pos, tall, '');
+      return true;
+    };
+    // Fills root with the controls of f. close is called with what to say once they are done with, or with nothing when a step takes over.
+    const controls = (f, root, close) => {
+      const wait = step => { f.step = step; close(); }, leave = said => { focus = null; close(said); };
+      // Enter saves, as the button does. Leaving the box first keeps its number inside the world.
+      root.onkeydown = e => {
+        if (e.key !== 'Enter' || e.isComposing || e.target.localName !== 'input') return;
+        e.preventDefault(); e.target.blur(); root.querySelector('.primary').click();
+        if (root.isConnected && focus === f) e.target.focus();
+      };
+      const button = (text, onclick, className = '') => h('button', { type: 'button', className, onclick }, text);
+      const again = to => {
+        root.setAttribute('aria-label', titled(f));
+        root.replaceChildren(h('h2', {}, titled(f)), ...FIELDS[f.kind](f, again, wait).filter(Boolean),
+          h('div', { className: 'row' }, button(UI.t('buildings.save'), () => {
+            if (![...root.querySelectorAll('input')].every(i => i.reportValidity())) return;
+            // Only spaces are no text either.
+            if (f.kind === 'holo' && !f.now.name.slice(2)) { const i = root.querySelector('input'); i.value = ''; i.reportValidity(); return; }
+            if (saveIt(f)) leave(UI.t('buildings.saved', titled(f)));
+          }, 'primary'), button(UI.t('gui.cancel'), () => leave(''))),
+          h('div', { className: 'row' }, button(UI.t('buildings.move'), () => wait('move')),
+            (f.kind !== 'holo' || f.was) && button(UI.t('gui.delete_2'), () => { if (removeIt(f)) leave(UI.t('kit.removed', titled(f))); }, 'danger')));
+        if (to) root.querySelector(to)?.focus();
+        if (root.open) UI.toast.stay();
+      };
+      again();
+    };
+    // In full screen the controls are a window over the view, which gets the mouse back afterwards. Else they are the panel, which follows by itself. Gives whether a window was opened.
+    const show = back => {
+      const f = focus;
+      if (!UI.full3d()) return false;
       const d = h('dialog', { className: 'b-gen' });
       let said = '';
-      // Enter saves, as the button does. Leaving the box first keeps its number inside the world.
-      d.onkeydown = e => {
-        if (e.key !== 'Enter' || e.isComposing || e.target.localName !== 'input') return;
-        e.preventDefault(); e.target.blur(); d.querySelector('.primary').click();
-        if (d.open && !d.contains(document.activeElement)) e.target.focus();
-      };
-      const again = () => {
-        d.setAttribute('aria-label', title());
-        d.replaceChildren(h('h2', {}, title()), ...fields(again).filter(Boolean),
-          h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', onclick: () => {
-            if ([...d.querySelectorAll('input')].every(i => i.reportValidity()) && save()) { said = UI.t('buildings.saved', what()); d.close(); }
-          } }, UI.t('buildings.save')), h('button', { type: 'button', onclick: () => d.close() }, UI.t('gui.cancel'))));
-        if (d.open) UI.toast.stay();
-      };
-      d.onclose = () => { tuning = null; d.remove(); after(said); back(); };
-      again(); document.body.append(d); d.showModal(); show3();
-      return d;
+      f.window = true;
+      controls(f, d, text => { said = text || ''; d.close(); });
+      d.onclose = () => { f.window = false; if (focus === f && !f.step) focus = null; d.remove(); after(said); back?.(); };
+      document.body.append(d); d.showModal(); d.querySelector('input:not([type=search])')?.focus(); show3();
+      return true;
     };
-    const openGenerator = (at, was, back) => {
-      tuning = { pos: at, gen: was };
-      settings(() => UI.shown(UI.namedBlock({ id: 52, data: 0, gen: tuning.gen })), again => generatorFields(() => tuning.gen, (s, late) => { tuning.gen = s; if (!late) again(); show3(); }),
-        () => JSON.stringify(tuning.gen) === JSON.stringify(was) || byHand(at, () => world.spawner(T.dim, at, GN.fields(tuning.gen, at))), back);
+    // Leaves a step, back to the controls, or the controls themselves.
+    const stepBack = () => { if (focus.step && focus.step !== 'add') focus.step = null; else focus = null; refresh(); };
+    function focusPanel() {
+      const f = focus;
+      if (f.window) return [h('h2', {}, titled(f))];
+      if (f.step) return [h('h2', {}, titled(f)), h('p', { className: 'note', role: 'status' }, waits()), h('div', { className: 'row' }, h('button', { type: 'button', onclick: stepBack }, UI.t('gui.cancel')))];
+      const root = h('div', { className: 'b-focus', role: 'group' });
+      controls(f, root, said => { if (said) after(said); else refresh(); });
+      return [root];
+    }
+    // The next click puts one of these in the world. A generator is the one in hand, or else the first of them.
+    const add = kind => {
+      if (kind === 'holo' && !UI.holograms.can(T.dim)) return UI.toast(UI.t('buildings.your_save_has_no_file_for'), 'bad');
+      focusOn({ kind, step: 'add', gen: kind === 'gen' ? GN.clean((M.mix[M.slot]?.gen ? M.mix[M.slot] : M.mix.find(x => x.gen))?.gen || GN.DEFAULTS()) : null });
+      refresh();
     };
+    // Does what the step waits for, at a place in the world. Gives true when a window was opened, and null when the click is done with.
+    const put = (to, back) => {
+      const f = focus, text = [to[0] + .5, to[1], to[2] + .5], done = (next, said) => { focusOn(next); after(said); return show(back) || null; };
+      if (to[1] < 0 || to[1] > 255) { UI.toast(UI.t('buildings.that_is_outside_the_world'), 'bad'); return null; }
+      if (f.step === 'send') {
+        f.gate.to = to; f.step = null;
+        return saveGate(f.gate) ? done({ kind: 'gate', gate: readGate(f.gate.pos) }, UI.t('buildings.saved', titled(f))) : done(f);
+      }
+      if (f.step === 'move') {
+        if (f.kind === 'holo') {
+          f.now.pos = text; f.step = null;
+          return f.was && f.now.name.slice(2) && setHologram(f.was, { ...f.now }) ? done(textAt({ ...f.now }), UI.t('buildings.saved', titled(f))) : done(f);
+        }
+        if (f.kind === 'gen') return byHand(to, () => world.moveSpawner(T.dim, f.pos, to, GN.fields(f.gen, to))) ? done({ kind: 'gen', pos: to, gen: f.gen, saved: f.gen }, UI.t('buildings.saved', titled(f))) : null;
+        const { pos, tall } = f.gate, up = [to[0], to[1] + 1, to[2]];
+        if (tall === 2 && (up[1] > 255 || (blockThere(...up).id && !(up[0] === pos[0] && up[2] === pos[2] && up[1] >= pos[1] && up[1] <= pos[1] + 1)))) { UI.toast(UI.t('buildings.there_is_no_room_above_it'), 'bad'); return null; }
+        if (!saveGate(f.gate) || !byHand(to, () => world.moveTeleport(T.dim, pos, to))) return null;
+        if (UI.gateTag.carry(T.dim, T.dim, [[{ pos, tall }, to]])) pairs.push([world.lastEdit(), S.session.lastEdit()]);
+        return done({ kind: 'gate', gate: readGate(to) }, UI.t('buildings.saved', titled(f)));
+      }
+      if (f.kind === 'holo') return done({ kind: 'holo', was: null, now: { pos: text, name: '§f' } });
+      if (f.kind === 'gen') return byHand(to, () => world.spawner(T.dim, to, GN.fields(f.gen, to))) ? done({ kind: 'gen', pos: to, gen: f.gen, saved: f.gen }) : null;
+      // Text that floats there already becomes its comment, so it is not lost unseen.
+      const tall = tallAt(to), note = UI.gateTag.text(T.dim, to, 1);
+      if (!byHand(to, () => world.teleport(T.dim, to, to, tall))) return null;
+      comment(to, tall, note, 1);
+      focusOn({ kind: 'gate', gate: readGate(to), step: 'send' }); after();
+      return null;
+    };
+    // The same from the map: on top of what stands there.
+    const onTop = (x, z) => { const t = topAt(x, z); if (t < 0) UI.toast(UI.t('buildings.that_spot_is_outside_your_saved'), 'bad'); else put([x, t + 1, z]); };
     // The whole teleport block at a spot. One the game made may not say where it sends, and one that sends to itself was not told yet.
     const gateAt = at => { const g = world.gate(T.dim, ...at) || { pos: at, tall: 1, to: at }; return UI.gateTag.sends(g) ? g : { ...g, to: [null, null, null] }; };
     // Two blocks tall only where there is room for it.
@@ -832,90 +1008,40 @@
       M.tall = gate.tall;
       return true;
     };
-    const openTeleport = (gate, back) => {
-      tuning = { pos: gate.pos, gate };
-      const d = settings(() => UI.t('buildings.change_teleport_block'), again => {
-        const xyz = ['X', 'Y', 'Z'].map((t, k) => {
-          const i = h('input', { type: 'number', step: 1, required: true, min: limit(k)[0], max: limit(k)[1], value: gate.to[k] ?? '' });
-          i.oninput = () => { gate.to[k] = i.value === '' ? null : Math.round(+i.value); show3(); };
-          return UI.field(t, i);
-        });
-        const note = h('input', { placeholder: UI.t('buildings.shown_above_the_block'), maxLength: 60, value: gate.note });
-        note.oninput = () => { gate.note = note.value; };
-        const height = h('div', { className: 'b-switch', role: 'group', 'aria-label': UI.t('gui.height') }, [[1, UI.t('buildings.1_block')], [2, UI.t('buildings.2_blocks')]].map(([n, text]) =>
-          h('button', { type: 'button', 'aria-pressed': String(gate.tall === n), onclick: () => { gate.tall = n; again(); d.querySelector('.b-switch [aria-pressed=true]').focus(); show3(); } }, text)));
-        return [h('h3', {}, UI.t('gui.height')), height,
-          UI.gateTag.can(T.dim) && UI.field(UI.t('buildings.comment_optional'), note),
-          h('h3', {}, UI.t('buildings.sends_players_to')), h('div', { className: 'wm-xyz' }, xyz),
-          h('button', { type: 'button', onclick: () => { picking = gate; d.close(); } }, UI.t('buildings.pick_in_the_world'))];
-      }, () => saveGate(gate), back, () => UI.nm('Teleport block'));
-      // Enter then saves straight away, and does not press the height.
-      d.querySelector('.wm-xyz input').focus();
-    };
     // Holograms: was is the one there now, or null for a new one at pos.
     const setHologram = (was, now) => {
       try { UI.holograms.set(T.dim, was, now); } catch (e) { UI.toast(UI.said(e), 'bad'); return false; }
       pairs.push([null, S.session.lastEdit()]);
       return true;
     };
-    const openHologram = (was, pos, back) => {
-      const code = /^§[0-9a-f]/i.test(was?.name || '') ? was.name.slice(0, 2).toLowerCase() : '§f', now = { pos: [...(was?.pos || pos)] };
-      const words = h('input', { required: true, maxLength: 60, placeholder: UI.t('gui.text_to_show'), value: was ? (was.name.startsWith(code) ? was.name.slice(2) : was.name) : '' });
-      const color = UI.select(UI.holograms.COLORS, code);
-      const read = () => { now.name = color.value + words.value.trim(); show3(); };
-      words.oninput = color.onchange = read;
-      const xyz = ['X', 'Y', 'Z'].map((t, k) => {
-        const i = h('input', { type: 'number', step: 'any', required: true, min: limit(k)[0], max: limit(k)[1], value: now.pos[k] });
-        i.oninput = () => { if (i.value !== '') { now.pos[k] = +i.value; show3(); } };
-        return UI.field(t, i);
-      });
-      now.name = color.value + words.value; tuning = { holo: true, was, now };
-      settings(() => UI.nm('Hologram'), () => [UI.field(UI.t('gui.text'), words), UI.field(UI.t('gui.color'), color), h('div', { className: 'wm-xyz' }, xyz)], () => {
-        if (!words.value.trim()) { words.value = ''; words.reportValidity(); return false; }
-        if (was && was.name.replace(/^(?!§)/, '§f') === now.name && now.pos.every((n, i) => n === was.pos[i])) return true;
-        return setHologram(was, { pos: now.pos, name: now.name });
-      }, back);
-    };
     // What floats in the world, with the one whose settings are open as it would be.
     const names = () => {
       if (!editing) return [];
       const list = UI.holograms.list(T.dim);
-      return tuning?.holo ? [...list.filter(x => x !== tuning.was), tuning.now] : list;
+      const f = focus?.kind === 'holo' && focus.now && focus;
+      return f ? [...list.filter(x => !f.was || x.name !== f.was.name || x.pos.some((n, i) => n !== f.was.pos[i])), f.now] : list;
     };
     // A click on a hologram: left takes it away, right opens its settings. Gives true when a window was opened, and null when the click is meant for what is behind it.
     const onName = (x, button, back) => {
-      if (picking) return null;
-      if (button === 2) { openHologram(x, null, back); return true; }
+      if (focus?.step) return null;
+      if (button === 2) { focusOn(textAt(x)); return show(back); }
       if (setHologram(x, null)) after(UI.t('buildings.hologram_removed'));
       return false;
     };
-    // Right click on a generator or a teleport block opens its settings, as a chest opens in the game. The marks follow them until they are saved.
-    // A new teleport block is placed at once, and the next click says where it sends. Gives true when a window was opened, and null when the click is done with.
+    // Right click on a generator or a teleport block opens its controls, as a chest opens in the game. The marks follow them until they are saved.
+    // With one of them in hand it is placed, and the page is about that one from then on. Gives true when a window was opened, and null when the click is done with.
     const open = (hit, button, back) => {
-      const at = hit.at, beside = at.map((n, i) => n + hit.face[i]);
-      if (picking) {
-        if (beside[1] < 0 || beside[1] > 255) { UI.toast(UI.t('buildings.that_is_outside_the_world'), 'bad'); return null; }
-        const gate = picking; picking = null; gate.to = beside;
-        if (!saveGate(gate)) { openTeleport(gate, back); return true; }
-        after(UI.t('buildings.saved', UI.nm('Teleport block')));
-        return null;
-      }
+      if (focus?.step) return put(beside(hit), back);
+      focus = null;
       if (button !== 2) return false;
-      const { id } = blockThere(...at), tile = id === 52 && world.spawnerAt(T.dim, ...at), gen = tile && GN.read(tile, at);
-      if (gen) { openGenerator(at, gen, back); return true; }
-      if (id === 209) { openTeleport(readGate(at), back); return true; }
-      if (M.mix[M.slot]?.holo) {
-        if (!UI.holograms.can(T.dim)) { UI.toast(UI.t('buildings.your_save_has_no_file_for'), 'bad'); return false; }
-        openHologram(null, [beside[0] + .5, beside[1], beside[2] + .5], back);
-        return true;
-      }
-      if (M.mix[M.slot]?.id !== 209 || beside[1] < 0 || beside[1] > 255) return false;
-      // Text that floats there already becomes its comment, so it is not lost unseen.
-      const tall = tallAt(beside), note = UI.gateTag.text(T.dim, beside, 1);
-      if (!byHand(beside, () => world.teleport(T.dim, beside, beside, tall))) return null;
-      comment(beside, tall, note, 1);
-      picking = readGate(beside); after();
-      return null;
+      const f = thingAt(hit.at), held = M.mix[M.slot], kind = held?.holo ? 'holo' : held?.gen ? 'gen' : held?.id === 209 ? 'gate' : null;
+      if (f) { focusOn(f); return show(back); }
+      if (!kind) return false;
+      add(kind);
+      const opened = focus ? put(beside(hit), back) : null;
+      // One that could not be placed is still in hand, for the next click.
+      if (focus?.step === 'add') { focus = null; refresh(); }
+      return opened;
     };
     // One block at a time, as in the game: left breaks the block pointed at, right puts the one in hand against it.
     const hit = (at, button) => {
@@ -926,12 +1052,13 @@
       if (two && (two[1].at[1] > 255 || blockThere(...two[1].at).id)) return UI.toast(UI.t('buildings.there_is_no_room_for_the'), 'bad');
       // A teleport block goes as a whole, with its comment.
       const gate = !place && blockThere(...p).id === 209 && gateAt(p);
-      if (!byHand(p, () => gate ? world.fill(T.dim, gate.pos, [p[0], gate.pos[1] + gate.tall - 1, p[2]], 0, 0) : place && held.gen ? world.spawner(T.dim, p, GN.fields(held.gen, p)) : two ? both(held.id, two, held.kind) : place && held.kind != null ? withKind(held, p, at) : world.fill(T.dim, p, place ? p : PSE.placing.other(p, blockThere) || p, place ? PSE.placing.hung(held.id, at.face) : 0, place ? PSE.placing.data(PSE.placing.hung(held.id, at.face), held.data ?? 0, at.face, at.look, at.high) : 0))) return;
+      if (!byHand(p, () => gate ? world.fill(T.dim, gate.pos, [p[0], gate.pos[1] + gate.tall - 1, p[2]], 0, 0) : two ? both(held.id, two, held.kind) : place && held.kind != null ? withKind(held, p, at) : world.fill(T.dim, p, place ? p : PSE.placing.other(p, blockThere) || p, place ? PSE.placing.hung(held.id, at.face) : 0, place ? PSE.placing.data(PSE.placing.hung(held.id, at.face), held.data ?? 0, at.face, at.look, at.high) : 0))) return;
       if (gate) comment(gate.pos, gate.tall, '');
       after();
     };
     // A quarter turn: of the building, of a shape that can lie down, or else of the box around its middle.
     const turn = () => {
+      if (focus) return;
       if (importing) { turnBuild(1); return refresh(); }
       if (editing && M.shape === 'cylinder') { const ways = ['y', 'x', 'z']; M.dir = ways[(ways.indexOf(M.dir) + 1) % ways.length]; return refresh(); }
       // Rounded one way going and the other way back, so turning again and again does not creep.
@@ -944,10 +1071,9 @@
       if (!editing) return [];
       // Where a teleport block sends is marked green like a drop, as tall as the player who arrives, and has nothing red.
       const sends = to => (to?.every(n => n != null) ? [{ drop: to, center: to, range: 0, tall: 2 }] : []);
-      // While its spot is picked, the preview follows the mouse.
-      if (picking) return on ? sends(on.at.map((n, i) => n + on.face[i])) : [];
-      if (tuning?.holo) return [];
-      if (tuning) return tuning.gate ? sends(tuning.gate.to) : [GN.reach(tuning.gen, tuning.pos)];
+      // While a click is waited for, the preview follows the mouse.
+      if (focus?.step) { const to = on && beside(on); return !to || (focus.kind === 'gate' && focus.step !== 'send') ? [] : focus.kind === 'gen' ? [GN.reach(focus.gen, to)] : sends(to); }
+      if (focus) return focus.kind === 'holo' ? [] : focus.kind === 'gate' ? sends(focus.gate.to) : [GN.reach(focus.gen, focus.pos)];
       if (on && blockThere(...on.at).id === 209) return sends(gateAt(on.at).to);
       const key = T.dim + '|' + world.stamp(), gen = M.mix[M.slot]?.gen;
       if (known.key !== key) known = { key, list: world.spawners(T.dim).map(({ pos, tile }) => { const s = GN.read(tile, pos); return s && GN.reach(s, pos); }).filter(Boolean) };
@@ -965,10 +1091,12 @@
     const press = what => { const b = panel.querySelector(what); if (b?.disabled) UI.toast(UI.t(importing ? 'buildings.nothing_to_place_there' : 'buildings.pick_two_corners_first'), 'info'); else b?.click(); };
     const view3 = () => UI.view3(T.dim, { options, box: clicked, area: footprint, gates: () => (editing ? world.gateways(T.dim).map(g => g.pos) : []), pick: pick3, sides: !importing, drag: dragBox, undo: undoLast, redo: redoLast, reset: () => { if (footprint()) { unplace(); refresh(); } }, high: () => highUp(true), go: () => press('.b-go'), turn, zones, names, onName, ghost,
       bar: editing ? hotbar : importing ? buildBar : () => [h('p', { className: 'w3-now' }, label)], modes: UI.mapModes(M.mode), panel, keys: KEYS[M.mode].map(k => UI.t(k)).join('\n'), ...(editing ? { clear: () => press('.b-clear'), sample, hold, open, hit } : importing ? { hit: pick3, hold: holdBuild, stock: () => panel.querySelector('input[type=file]').click(), clear: () => { M.at = null; refresh(); } } : { hit: pick3 }),
-      escape: back => { if (!picking) return false; const gate = picking; picking = null; openTeleport(gate, back); return true; },
-      left: () => { picking = null; if (panel.parentNode !== wm) wm.append(panel); } });
+      // A click on text in the window opens its controls. While a click is waited for, what is behind the text is meant.
+      get choose() { return editing && !focus && !UI.full3d() ? x => { focusOn(textAt(x)); refresh(); } : undefined; },
+      escape: back => { if (!focus) return false; stepBack(); return focus ? show(back) : null; },
+      left: () => { if (panel.parentNode !== wm) wm.append(panel); } });
     // Where the 3D view opens: at what is being worked on, or where the flat map was.
-    const spot3 = () => { const f = footprint(); if (!f) return [v.x, Math.max(0, topAt(Math.floor(v.x), Math.floor(v.z))) + 1, v.z, 60]; const [a, b] = f; return [...a.map((n, i) => (n + b[i] + 1) / 2), Math.max(50, ...b.map((n, i) => (n - a[i] + 1) * 2))]; };
+    const spot3 = () => { const at = focus && focus.step !== 'add' && spotOf(focus), f = at ? [at, at] : footprint(); if (!f) return [v.x, Math.max(0, topAt(Math.floor(v.x), Math.floor(v.z))) + 1, v.z, 60]; const [a, b] = f; return [...a.map((n, i) => (n + b[i] + 1) / 2), Math.max(50, ...b.map((n, i) => (n - a[i] + 1) * 2))]; };
     // A building that was just added shows at once, in the middle of what is on the screen. One that is moved starts where it is.
     if (importing && M.fresh && M.s && !M.at) {
       const p = in3d && UI.place3d() || [v.x, v.z], x = Math.floor(p[0]), z = Math.floor(p[1]), t = topAt(x, z);
@@ -986,11 +1114,17 @@
       // The panel is made again, so the control that was in use gets the keyboard back.
       if (had) [...panel.querySelectorAll('button,input,select')].find(el => nameOf(el) === had)?.focus({ preventScroll: true });
       // The blue and red marks stay on the blocks that were clicked.
-      const c = corners(), [a, b] = (PSE.handles.spans(T.ends, c) ? T.ends : c) || [];
+      const c = focus ? null : corners(), [a, b] = (PSE.handles.spans(T.ends, c) ? T.ends : c) || [];
       Object.assign(clicked, { from: a || null, to: b || null });
       showBlocks(in3d ? null : importing ? M.s : cut);
       draw(); show3();
+      // What just came into focus gets the keyboard: its first box, or the world for the click it waits for.
+      const now = focus && !UI.full3d() ? [focus.kind, focus.step].join() + spotKey() : null;
+      if (now && now !== greeted) setTimeout(() => (focus && !focus.step ? panel.querySelector('.b-focus input:not([type=search])') : in3d ? holder.querySelector('canvas') : stage)?.focus({ preventScroll: true }));
+      greeted = now;
     }
+    const spotKey = () => (focus.step === 'add' ? '' : spotOf(focus).join());
+    wm.addEventListener('keydown', e => { if (e.key === 'Escape' && focus && !UI.full3d() && !e.defaultPrevented) { e.preventDefault(); stepBack(); } });
     refresh();
     wm.append(
         h('div', {},

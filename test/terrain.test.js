@@ -249,6 +249,21 @@ test('a moved teleport block keeps its destination, and one undo puts it back', 
   assert.deepEqual(w.gateways(0), [{ pos: [5, 14, 7], to: [100, 20, -60] }]);
   assert.equal(w.get(0, 9, 15, 2).id, 0);
 });
+test('a tall teleport block moves as a whole, also onto its own upper half, and one that sends nowhere yet still does', async () => {
+  const w = await T.open(files()), n = w.edits();
+  w.teleport(0, [5, 200, 7], [100, 20, -60], 2);
+  assert.equal(w.moveTeleport(0, [5, 200, 7], [5, 201, 7]), true);
+  assert.deepEqual([200, 201, 202].map(y => w.get(0, 5, y, 7).id), [0, 209, 209]);
+  assert.deepEqual(w.gate(0, 5, 202, 7), { pos: [5, 201, 7], tall: 2, to: [100, 20, -60] });
+  w.undo();
+  assert.deepEqual([w.gate(0, 5, 201, 7).pos, w.edits()], [[5, 200, 7], n + 1]);
+  w.fill(0, [9, 201, 7], [9, 201, 7], 1, 0);
+  assert.equal(w.moveTeleport(0, [5, 200, 7], [9, 200, 7]), false, 'its upper half has no room there');
+  assert.deepEqual([w.gate(0, 5, 200, 7).tall, w.edits()], [2, n + 2]);
+  w.teleport(0, [3, 200, 3], [3, 200, 3]);
+  w.moveTeleport(0, [3, 200, 3], [4, 210, 4]);
+  assert.deepEqual(w.gate(0, 4, 210, 4).to, [4, 210, 4]);
+});
 test('a teleport block is not moved into another block', async () => {
   const w = await T.open(files());
   w.teleport(0, [5, 14, 7], [1, 2, 3]);

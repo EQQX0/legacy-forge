@@ -1189,13 +1189,26 @@
         }
         return out;
       },
-      // Puts a teleport block somewhere else, still sending to the same place. One undo step.
+      // Puts a teleport block somewhere else, as tall as it was and still sending to the same place. One undo step.
       moveTeleport(dim, from, to) {
-        const dest = this.destination(dim, ...from);
-        if (!dest || this.get(dim, ...to).id || !this.teleport(dim, to, dest)) return false;
-        this.fill(dim, from, from, 0, 0);
-        const [a, b] = history.splice(-2);
-        record([...a, ...b.filter(([k]) => !a.some(([j]) => j === k))]);
+        const g = this.gate(dim, ...from);
+        if (!g) return false;
+        // One that sends to itself was not told where yet, and stays that way.
+        const dest = g.to.every((n, i) => n === g.pos[i]) ? to : g.to;
+        return this.rehome(dim, g.pos, g.tall, to, () => this.teleport(dim, to, dest, g.tall));
+      },
+      // Puts a spawner somewhere else, with these fields. One undo step.
+      moveSpawner(dim, from, to, fields) {
+        return !!this.spawnerAt(dim, ...from) && this.rehome(dim, from, 1, to, () => this.spawner(dim, to, fields));
+      },
+      // Takes a block of this height away and lets put() build it at "to", when there is room for it. If it does not work, nothing changes.
+      rehome(dim, from, tall, to, put) {
+        if (to[1] < 0 || to[1] + tall > 256) return false;
+        for (let y = to[1]; y < to[1] + tall; y++) if (this.get(dim, to[0], y, to[2]).id && !(to[0] === from[0] && to[2] === from[2] && y >= from[1] && y < from[1] + tall)) return false;
+        const depth = history.length, back = () => { while (history.length > depth) this.undo(); undone.length = 0; };
+        this.fill(dim, from, [from[0], from[1] + tall - 1, from[2]], 0, 0);
+        try { if (!put()) { back(); return false; } } catch (e) { back(); throw e; }
+        asOne(depth);
         return true;
       },
       containers(dim) {

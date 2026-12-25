@@ -49,5 +49,25 @@
     d.setUint32(at + 8 + text.length, crc32(out.subarray(at + 4, at + 8 + text.length))); out.set(b.subarray(at), at + 12 + text.length);
     return out;
   }
-  PSE.thumb = { read, write, fresh };
+  // A picture out of 64 x 64 dots (red, green, blue, see-through), as the game makes them, with the texts of the old one: they hold the settings and the seed.
+  async function draw(rgba, old) {
+    const S = 64, rows = new Uint8Array(S * (S * 3 + 1)), sizes = new Uint8Array(13), d = new DataView(sizes.buffer), parts = [Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10)];
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) for (let k = 0; k < 3; k++) rows[y * (S * 3 + 1) + 1 + x * 3 + k] = rgba[(y * S + x) * 4 + k];
+    d.setUint32(0, S); d.setUint32(4, S); sizes.set([8, 2], 8);
+    const add = (type, data) => {
+      const c = new Uint8Array(data.length + 12), v = new DataView(c.buffer);
+      v.setUint32(0, data.length); c.set(Uint8Array.from(type, q => q.charCodeAt(0)), 4); c.set(data, 8); v.setUint32(data.length + 8, crc32(c.subarray(4, data.length + 8)));
+      parts.push(c);
+    };
+    add('IHDR', sizes);
+    add('IDAT', new Uint8Array(await new Response(new Blob([rows]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer()));
+    const o = new DataView(old.buffer, old.byteOffset, old.byteLength);
+    for (let p = 8; p + 12 <= old.length; p += 12 + o.getUint32(p)) if (String.fromCharCode(...old.subarray(p + 4, p + 8)) === 'tEXt') parts.push(old.subarray(p, p + 12 + o.getUint32(p)));
+    add('IEND', new Uint8Array(0));
+    const out = new Uint8Array(parts.reduce((n, c) => n + c.length, 0));
+    let at = 0;
+    for (const c of parts) { out.set(c, at); at += c.length; }
+    return out;
+  }
+  PSE.thumb = { read, write, fresh, draw };
 })();
