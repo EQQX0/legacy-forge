@@ -591,7 +591,7 @@
         const count = key === 'all' ? '' : num(found.get(key) || 0);
         return { key, name, box, row: h('label', { className: 'check' }, box, key === 'all' ? null : UI.blockTile(key), h('span', {}, name), h('span', { className: 'dim b-count' }, count)) };
       });
-      search.oninput = () => { const q = search.value.trim().toLowerCase(); for (const t of ticks) t.row.hidden = !t.name.toLowerCase().includes(q) && !english.get(t.key)?.includes(q) && !t.key.includes(q); };
+      search.oninput = () => { const q = PSE.fold(search.value.trim()); for (const t of ticks) t.row.hidden = !PSE.fold(t.name).includes(q) && !english.get(t.key)?.includes(q) && !t.key.includes(q); };
       const kinds = () => chosen.size ? [...chosen].map(k => { const [id, data] = k.split(':').map(Number); return { id, data: k.includes(':') ? data : null, mask: B.mask(id) }; }) : { id: null };
       const run = async (key, id, only) => {
         if (id == null && !solids().length) return UI.toast(UI.t('buildings.these_are_placed_one_at_a'), 'bad');

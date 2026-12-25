@@ -64,7 +64,8 @@
   const remembered = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
   // What was picked here before, or else the first language of the browser that there is.
   const first = (picked, wanted = []) => known(picked)?.code || wanted.map(w => LIST.find(l => l.tag === String(w).toLowerCase().split('-')[0])?.code).find(Boolean) || BASE;
-  const files = code => (code === BASE ? [] : [`lang/${code}.js`, `lang/names/${code}.js`]);
+  // The files of a language that are not here yet.
+  const files = code => (code === BASE ? [] : [texts[code] ? null : `lang/${code}.js`, names[code] ? null : `lang/names/${code}.js`].filter(Boolean));
 
   // What is written in the page itself: data-t is its text, data-t-title and data-t-label its tooltip and its name for screen readers.
   function apply() {
@@ -77,8 +78,12 @@
   const kids = new WeakMap();
   const load = src => new Promise((done, fail) => { const s = page.createElement('script'); s.src = src; s.onload = done; s.onerror = () => { s.remove(); fail(new Error(src)); }; page.head.append(s); });
   // Another language, at once. The page is drawn again by whoever listens for "language".
+  // When another one is picked while the files of this one still load, the last pick counts.
+  let latest = 0;
   async function set(code) {
-    if (page && !texts[code]) await Promise.all(files(code).map(load));
+    const mine = ++latest;
+    if (page) try { await Promise.all(files(code).map(load)); } catch (e) { if (mine === latest) throw e; }
+    if (mine !== latest) return;
     use(code);
     if (!page) return;
     try { localStorage.setItem(KEY, code); } catch { /* it is only not remembered */ }
@@ -86,9 +91,12 @@
     dispatchEvent(new Event('language'));
   }
 
+  // A file name from a save or a computer. Between two marks, so that the line it starts keeps its own direction.
+  const file = text => (now.rtl ? `\u2066${text}\u2069` : text);
+
   PSE.t = t; PSE.tn = tn;
   PSE.lang = {
-    list: LIST, put, set, name, own, said, parts, partsN, first, apply, texts, names,
+    list: LIST, put, set, name, own, said, file, parts, partsN, first, apply, texts, names,
     putNames: (code, list) => { names[code] = { ...names[code], ...list }; },
     get now() { return now; },
     // For dates. The digits stay the ones of the game.

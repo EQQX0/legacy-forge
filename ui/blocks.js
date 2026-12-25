@@ -154,14 +154,15 @@
   // Stained terracotta is duller than the dye it is named for.
   const clay = '#d2b2a1 #a25426 #96586d #716d8a #ba8523 #687635 #a24e4f #3a2a24 #876b62 #575b5b #764656 #4a3c5b #4d3324 #4c532a #8f3d2f #251710'.split(' ');
   const colorOf = (id, data) => (id === 159 ? clay[data] : [35, 95, 160, 171, 251, 252].includes(id) ? dyes[data][1] : colors[id]);
-  // What someone typed, as one of the options: the whole name, or else a part of just one name.
-  function find(options, text) {
-    const q = text.trim().toLowerCase();
+  // A text to search in or for: capitals and accents do not matter.
+  PSE.fold = text => String(text).toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/œ/g, 'oe').replace(/ß/g, 'ss');
+  // What someone typed, as one of the options: the whole name, or else a part of just one name. The name that is shown goes before the English one.
+  function find(options, text, shown = o => o.name) {
+    const q = PSE.fold(text.trim()), ways = [shown, o => o.name];
     if (!q) return null;
-    const exact = options.find(o => o.name.toLowerCase() === q);
-    if (exact) return exact;
-    const some = options.filter(o => o.name.toLowerCase().includes(q));
-    return some.length === 1 ? some[0] : null;
+    for (const name of ways) { const exact = options.find(o => PSE.fold(name(o)) === q); if (exact) return exact; }
+    for (const name of ways) { const some = options.filter(o => PSE.fold(name(o)).includes(q)); if (some.length === 1) return some[0]; }
+    return null;
   }
   // The same as three numbers, for blocks the 3D view has no texture for. Plain grey-brown when the block has no color.
   const rgb = {};

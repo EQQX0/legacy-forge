@@ -10,11 +10,18 @@
       h('div', { className: 'foot' }, h('button', { type: 'button', className: 'primary', onclick: () => d.close() }, UI.t('gui.done')))));
   }
   const chosen = () => d.querySelector('[aria-pressed=true]');
+  let wanted = null;
   async function pick(code) {
-    if (code === lang.now.code) return;
-    try { await lang.set(code); } catch { return UI.toast(UI.t('gui.language_not_loaded'), 'bad'); }
+    if (code === (wanted || lang.now.code)) return;
+    wanted = code;
+    try { await lang.set(code); } catch { return UI.toast(UI.t('gui.language_not_loaded'), 'bad'); } finally { if (wanted === code) wanted = null; }
     draw(); chosen().focus();
   }
   button.onclick = () => { draw(); d.showModal(); chosen().focus(); };
-  addEventListener('language', () => UI.render());
+  // A form that is being filled in says how to open it again.
+  addEventListener('language', () => {
+    const again = [...document.querySelectorAll('.card')].map(c => c.draft?.());
+    UI.render();
+    for (const open of again) open?.();
+  });
 })();

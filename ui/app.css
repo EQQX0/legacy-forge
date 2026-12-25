@@ -115,7 +115,7 @@ dialog::backdrop{background:#000b}
 .swatches{display:flex;gap:4px;flex-wrap:wrap}
 .swatches button{min-height:30px;width:30px;padding:0}
 .lines{display:grid;gap:8px}
-.line{display:grid;grid-template-columns:1fr 92px 120px 44px;gap:6px}
+.line{display:grid;grid-template-columns:minmax(0,1fr) 62px 110px 44px;gap:6px}
 .line.two{grid-template-columns:1fr 44px}
 .line.two .slide{grid-column:1/-1;grid-row:2}
 .line.two button{grid-column:2;grid-row:1}
@@ -574,7 +574,7 @@ body.alone main{width:min(760px,calc(100% - 32px))}
 body.alone.wide main{width:calc(100% - 32px);max-width:none}
 body.alone .brand span{display:inline}
 .j-go{margin-top:12px}
-.j-go label.f{flex:0 1 150px}
+.j-go label.f{flex:0 1 192px}
 .j-size{margin:0;font-weight:700}
 @media(max-width:1500px){body:not(.home) nav a[href="#start"]{display:none}body:not(.home) nav a img{width:20px;height:20px}body:not(.home) .brand img{width:40px;height:40px}}
 

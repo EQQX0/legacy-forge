@@ -135,8 +135,8 @@
       return el;
     };
     function list() {
-      const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
-      const shown = words.length ? [...first, ...all].filter(b => words.every(w => b.name.toLowerCase().includes(w) || UI.shown(b).toLowerCase().includes(w) || b.say?.includes(w))) : [...(tab === 0 ? first : []), ...all.filter(b => tabOf(b) === tab)];
+      const words = PSE.fold(search.value).split(/\s+/).filter(Boolean);
+      const shown = words.length ? [...first, ...all].filter(b => words.every(w => PSE.fold(b.name).includes(w) || PSE.fold(UI.shown(b)).includes(w) || b.say?.includes(w))) : [...(tab === 0 ? first : []), ...all.filter(b => tabOf(b) === tab)];
       heads.forEach((b, i) => b.setAttribute('aria-pressed', String(!words.length && i === tab)));
       title.textContent = words.length ? UI.t('blockpick.search') : tabs[tab].text;
       if (!words.length) opened(tab);
@@ -150,7 +150,7 @@
     }
     search.oninput = list;
     search.onkeydown = e => {
-      if (e.key === 'Enter') { e.preventDefault(); if (search.value.trim()) { const can = [...first, ...all].filter(b => !off(b)), hit = B.find(can, search.value) || B.find(can.map(b => ({ name: UI.shown(b), b })), search.value)?.b; if (hit) press(hit); else grid.querySelector('button:not([aria-disabled=true])')?.click(); } }
+      if (e.key === 'Enter') { e.preventDefault(); if (search.value.trim()) { const can = [...first, ...all].filter(b => !off(b)), hit = B.find(can, search.value, UI.shown); if (hit) press(hit); else grid.querySelector('button:not([aria-disabled=true])')?.click(); } }
       if (e.key === 'ArrowDown') { e.preventDefault(); grid.querySelector('button[tabindex="0"]')?.focus(); }
     };
     // The arrow keys walk over the slots.

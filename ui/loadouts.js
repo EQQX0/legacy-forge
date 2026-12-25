@@ -14,7 +14,7 @@
     const list = h('div', { className: 'list' }, kits.map(k => h('button', { type: 'button', ...(k === kit ? { 'aria-current': 'true' } : {}), onclick: () => { open = k.id; UI.render(); } },
       h('span', { className: 'who' }, UI.kitName(k)), UI.icon(k.icon.id, k.icon.damage))));
     const add = () => {
-      const id = K.add('New kit');
+      const id = K.add(UI.t('loadouts.new_kit'));
       if (!id) return UI.toast(UI.t('gui.your_browser_would_not_save_it'), 'bad');
       open = id;
       UI.render();
@@ -22,8 +22,8 @@
       name?.focus(); name?.select();
       UI.toast(UI.t('loadouts.kit_added'), 'ok');
     };
-    const name = h('input', { value: kit.name, maxLength: 40, className: 'lo-name' });
-    name.onchange = () => setTimeout(() => { if (name.value.trim()) return keep({ name: name.value.trim() }, UI.t('loadouts.name_saved')); name.value = kit.name; UI.toast(UI.t('pages.type_a_name_first'), 'bad'); });
+    const name = h('input', { value: UI.kitName(kit), maxLength: 40, className: 'lo-name' });
+    name.onchange = () => setTimeout(() => { if (name.value.trim()) return keep({ name: name.value.trim() }, UI.t('loadouts.name_saved')); name.value = UI.kitName(kit); UI.toast(UI.t('pages.type_a_name_first'), 'bad'); });
     const drop = async () => {
       const [title, text, yes] = kit.ready ? [UI.t('loadouts.put_back_question', PSE.lang.own(kit.id)), UI.t('loadouts.your_changes_to_this_kit_are'), UI.t('loadouts.put_it_back')] : [UI.t('gui.delete_question', UI.kitName(kit)), UI.t('loadouts.this_cannot_be_undone_chests_and'), UI.t('loadouts.delete_kit')];
       if (!await UI.confirm(title, text, yes)) return;

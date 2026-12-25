@@ -270,8 +270,8 @@
         else if (k === 'End') { e.preventDefault(); light(1e9); }
         else if (k === 'Tab') close();
         else if (k.length === 1 && !e.ctrlKey && !e.metaKey) {
-          const from = [...sel.options].findIndex((o, i) => i > hot && o.textContent.toLowerCase().startsWith(k.toLowerCase()));
-          const any = from >= 0 ? from : [...sel.options].findIndex(o => o.textContent.toLowerCase().startsWith(k.toLowerCase()));
+          const from = [...sel.options].findIndex((o, i) => i > hot && PSE.fold(o.textContent).startsWith(PSE.fold(k)));
+          const any = from >= 0 ? from : [...sel.options].findIndex(o => PSE.fold(o.textContent).startsWith(PSE.fold(k)));
           if (any >= 0) light(any);
         }
         return;

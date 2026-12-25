@@ -107,8 +107,8 @@
         r = await A.convert(src, to, { ...opts, shell: to !== 'ps4' || src.kind === 'ps4' ? null : picked.game === 'other' ? picked.shell : PSE.ps4save.blank(picked.game) });
         UI.download(r.bytes, r.name);
         UI.screen('success', UI.t('convert.world_ready', r.title), to === 'ps4'
-          ? { text: `${r.name}. ${summary(r)} ${r.saves ? UI.t('convert.steps_txt_in_the_zip_says') : UI.t('convert.encrypt_it_over_one_of_your')}`, actions: [[UI.t('gui.ok')], ['HTOS Discord', () => open('https://discord.com/invite/htos', '_blank', 'noopener,noreferrer')]] }
-          : { text: `${r.name}. ${summary(r)}`, actions: [[UI.t('gui.ok')]] });
+          ? { text: `${PSE.lang.file(r.name)}. ${summary(r)} ${r.saves ? UI.t('convert.steps_txt_in_the_zip_says') : UI.t('convert.encrypt_it_over_one_of_your')}`, actions: [[UI.t('gui.ok')], ['HTOS Discord', () => open('https://discord.com/invite/htos', '_blank', 'noopener,noreferrer')]] }
+          : { text: `${PSE.lang.file(r.name)}. ${summary(r)}`, actions: [[UI.t('gui.ok')]] });
       }
       picked.unknown = [...r.unknown].sort((a, b) => b[1] - a[1]); picked.lost = [...r.lost].sort((a, b) => b[1] - a[1]);
     } catch (e) {

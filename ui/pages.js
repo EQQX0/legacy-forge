@@ -57,15 +57,15 @@
       const b = h('button', { type: 'button', ...(f === current ? { 'aria-current': 'true' } : {}), onclick: () => { S.file = f; UI.render(); } },
         h('span', { className: 'who' }, S.showOld ? label(f) : who(f), has), f === files[0] && who(f) === host ? h('span', { className: 'mod host' }, UI.t('pages.host')) : null, r.priv.moderator ? h('span', { className: 'mod' }, UI.t('pages.mod')) : null, h('span', { title: UI.t('pages.items_in_inventory'), role: 'img', 'aria-label': UI.tn('gui.items', r.items.length) }, String(r.items.length)));
       const where = (list, place) => list.map(i => ({ place, text: (UI.plain(i.name) ? UI.plain(i.name) + ', ' : '') + UI.itemName(i.id, i.damage, i), id: UI.short(i.id) }));
-      return { b, has, name: (S.showOld ? label(f) : who(f)).toLowerCase(), mod: r.priv.moderator, items: [...where(r.items, 'pages.has_item'), ...where(r.ender, 'pages.has_in_ender_chest')] };
+      return { b, has, name: PSE.fold(S.showOld ? label(f) : who(f)), mod: r.priv.moderator, items: [...where(r.items, 'pages.has_item'), ...where(r.ender, 'pages.has_in_ender_chest')] };
     });
     const none = h('p', { hidden: true }, UI.t('pages.no_player_or_item_with_that'));
     const box = h('input', { type: 'search', value: S.query || '', placeholder: UI.t('pages.player_or_item_name'), 'aria-label': UI.t('pages.search_players_by_name_or_by') });
     const run = () => {
-      const q = (S.query = box.value).trim().toLowerCase();
+      const q = PSE.fold((S.query = box.value).trim());
       let shown = 0;
       for (const r of rows) {
-        const byName = !q || r.name.includes(q) || (r.mod && (q === 'mod' || q === UI.t('pages.mod').toLowerCase())), hit = byName ? null : r.items.find(i => i.text.toLowerCase().includes(q) || i.id.includes(q) || i.id.replace(/_/g, ' ').includes(q));
+        const byName = !q || r.name.includes(q) || (r.mod && (q === 'mod' || q === PSE.fold(UI.t('pages.mod')))), hit = byName ? null : r.items.find(i => PSE.fold(i.text).includes(q) || i.id.includes(q) || i.id.replace(/_/g, ' ').includes(q));
         r.b.hidden = !byName && !hit;
         r.has.hidden = !hit;
         r.has.textContent = hit ? UI.t(hit.place, hit.text) : '';
@@ -178,10 +178,11 @@
   }
 
   const mapName = n => UI.t('pages.map_n', parseInt(n.match(/\d+/)));
+  const cardOf = n => document.querySelector(`.maps .card[data-map="${parseInt(n.match(/\d+/))}"]`);
   // Lines a picture up on a map before it is painted: the canvas shows the map's own colours while you move it.
-  function pictureEditor(card, n, bmp) {
-    const o = { fit: 'whole', zoom: 1, dx: 0, dy: 0 }, bgs = { none: null, black: '#000', white: '#fff' };
-    let bg = 'none', px;
+  function pictureEditor(card, n, bmp, was) {
+    const o = { fit: 'whole', zoom: 1, dx: 0, dy: 0, ...was?.o }, bgs = { none: null, black: '#000', white: '#fff' };
+    let bg = was?.bg || 'none', px;
     const cv = h('canvas', { className: 'map map-edit', width: 128, height: 128, tabIndex: 0, role: 'img', 'aria-label': UI.t('pages.preview_of_the_map_drag_or') });
     cv.onkeydown = e => {
       const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
@@ -211,10 +212,10 @@
         fits.forEach(b => { const on = b.textContent === text; b.className = on ? 'primary' : ''; b.setAttribute('aria-pressed', String(on)); });
         paint();
       } }, text));
-    const zoom = h('input', { type: 'range', min: .25, max: 6, step: .05, value: 1 });
+    const zoom = h('input', { type: 'range', min: .25, max: 6, step: .05, value: o.zoom });
     zoom.oninput = () => { const k = +zoom.value / o.zoom; o.zoom = +zoom.value; o.dx *= k; o.dy *= k; paint(); };
     const back = h('select', {}, Object.keys(bgs).map(k => h('option', { value: k }, UI.t('pages.around_' + k))));
-    back.onchange = () => { bg = back.value; paint(); };
+    back.value = bg; back.onchange = () => { bg = back.value; paint(); };
     const title = mapName(n);
     card.classList.add('map-editing');
     card.replaceChildren(cv, h('h2', {}, title), h('p', { className: 'dim' }, UI.t('pages.drag_the_picture_to_move_it')),
@@ -222,16 +223,17 @@
       h('div', { className: 'row' },
         h('button', { type: 'button', className: 'primary', onclick: () => edit(UI.t('pages.new_picture_on', title), a => a.set(n, W.setMapPixels(a.get(n), px)), 'picture:' + n) }, UI.t('pages.put_it_on_the_map')),
         h('button', { type: 'button', onclick: () => UI.render() }, UI.t('gui.cancel'))));
+    card.draft = () => () => pictureEditor(cardOf(n), n, bmp, { o, bg });
     paint();
     card.scrollIntoView({ block: 'nearest' });
   }
 
   // Pick who gets a map. One person can have two files in a save, so people are listed by name and every file of theirs gets it.
-  function mapGiver(card, n) {
+  function mapGiver(card, n, was) {
     const num = parseInt(n.match(/\d+/)), title = mapName(n), people = new Map();
     for (const f of playerFiles()) (people.get(who(f)) || people.set(who(f), []).get(who(f))).push(f);
     const rows = [...people].map(([name, files]) => {
-      const has = files.every(f => P.hasMap(A().get(f), num)), box = h('input', { type: 'checkbox', checked: has, disabled: has });
+      const has = files.every(f => P.hasMap(A().get(f), num)), box = h('input', { type: 'checkbox', checked: has || !!was?.names.includes(name), disabled: has });
       return { name, files, has, box, el: h('label', { className: 'check' }, box, h('span', {}, name, name === host ? h('span', { className: 'mod host' }, UI.t('pages.host')) : null, has ? h('small', {}, ' ' + UI.t('pages.has_it')) : null)) };
     });
     const picked = () => rows.filter(r => r.box.checked && !r.has);
@@ -251,12 +253,14 @@
       if (full.length) UI.toast(UI.t('pages.no_free_slot', UI.list(full, 5)), 'bad');
     };
     const search = h('input', { type: 'search', placeholder: UI.t('pages.player_name'), 'aria-label': UI.t('pages.search_players_by_name') });
-    search.oninput = () => { const q = search.value.trim().toLowerCase(); rows.forEach(r => { r.el.hidden = !!q && !r.name.toLowerCase().includes(q); }); };
+    search.oninput = () => { const q = PSE.fold(search.value.trim()); rows.forEach(r => { r.el.hidden = !!q && !PSE.fold(r.name).includes(q); }); };
     const all = on => () => { rows.forEach(r => { if (!r.has && !r.el.hidden) r.box.checked = on; }); count(); };
     const c = h('canvas', { className: 'map', width: 128, height: 128 });
     c.getContext('2d').putImageData(new ImageData(W.mapToRgba(A().get(n)), 128, 128), 0, 0);
     const list = h('div', { className: 'map-people' }, rows.map(r => r.el));
     list.onchange = count;
+    if (was) { search.value = was.search; search.oninput(); }
+    card.draft = () => { const now = { names: picked().map(r => r.name), search: search.value }; return () => mapGiver(cardOf(n), n, now); };
     card.classList.add('map-editing');
     card.replaceChildren(c, h('h2', {}, UI.t('pages.give_to', title)), search,
       h('div', { className: 'row' }, h('button', { type: 'button', onclick: all(true) }, UI.t('pages.tick_all')), h('button', { type: 'button', onclick: all(false) }, UI.t('pages.untick_all'))),

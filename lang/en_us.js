@@ -506,7 +506,7 @@ PSE.lang.put('en_us', {
   'kit.added_items.other': 'Added %s items',
   'kit.removed': 'Removed %s',
   'kit.edited': 'Edited %s',
-  'kit.hearts': '%s hearts',
+  'kit.hearts': 'Hearts: %s',
   'kit.map_n': 'Map %s',
   'kit.block_n': 'Block %s',
   'kit.converted_a_world': 'Converted a world',

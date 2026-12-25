@@ -305,9 +305,9 @@
   };
 
   // Health, size and gear for a mob that is about to be added. Returns the form and a reader for its values.
-  function mobExtras() {
+  function mobExtras(worn) {
     const num = (placeholder, min, max) => h('input', { type: 'number', min, max, placeholder });
-    const health = num(UI.t('pages.difficulty_normal'), .5, 512), size = num(UI.t('pages.difficulty_normal'), 0, 16), row = h('div', {}), gear = {}, slots = h('div', {});
+    const health = num(UI.t('pages.difficulty_normal'), .5, 512), size = num(UI.t('pages.difficulty_normal'), 0, 16), row = h('div', {}), gear = { ...worn }, slots = h('div', {});
     const paint = () => slots.replaceChildren(gearSlots(() => gear, (k, item) => { gear[k] = item; paint(); }));
     paint();
     const sizeField = UI.field(UI.t('gui.size'), size);
@@ -474,7 +474,9 @@
     new ResizeObserver(textured).observe(stage);
     const zoom = k => { UI.mapZoom(stage, v, k); draw(); };
 
-    let spot = null;
+    // What was being filled in when the language changed.
+    let back = M.back, spot = back?.spot || null;
+    M.back = null;
     const pin = h('span', { className: 'wm-pin', hidden: true });
     world.append(pin);
     if (d.id === 0) {
@@ -485,6 +487,7 @@
     const panel = h('div', { className: 'card wm-panel' }), below = h('div', {});
     const num = (value, name, up = name === 'Y') => h('input', { type: 'number', step: 'any', ...(up ? { min: 0, max: 320 } : { min: first, max: last }), value: round(value), 'aria-label': name });
     const show = () => {
+      panel.draft = null;
       for (const b of world.querySelectorAll('.wm-mark')) b.classList.toggle('on', b.dataset.key === M.sel);
       const t = all.find(t => t.key === M.sel);
       pin.hidden = !spot || !!t;
@@ -513,7 +516,7 @@
         const type = UI.select(PSE.catalog.mobs.map(m => ({ id: m, name: UI.mob(m) })), 'minecraft:villager');
         type.setAttribute('aria-label', UI.t('map.mob'));
         const x = num(spot[0], 'X'), y = num(spot[2] ?? L.SpawnY, 'Y'), z = num(spot[1], 'Z'), name = h('input', { maxLength: 100, placeholder: UI.t('map.optional') });
-        const more = mobExtras();
+        const more = mobExtras(back?.gear);
         const baby = h('input', { type: 'checkbox', role: 'switch' }), babyField = h('label', { className: 'check' }, baby, UI.t('map.baby'));
         type.onchange = () => {
           babyField.hidden = !E.canBaby(type.value);
@@ -536,6 +539,9 @@
             a.set(d.file, E.write(c));
           });
         };
+        const fields = [type, x, y, z, name, baby, words, color, height, ...more.form.querySelectorAll('input')];
+        if (back) { fields.forEach((f, i) => { [f.value, f.checked] = back.fields[i]; }); type.onchange(); back = null; }
+        panel.draft = () => { M.back = { spot, gear: more.read().gear, fields: fields.map(f => [f.value, f.checked]) }; };
         const HOLOGRAMS = true;
         panel.replaceChildren(
           ...(HOLOGRAMS ? [h('h2', {}, UI.t('map.hologram')),
