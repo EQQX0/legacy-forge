@@ -1162,7 +1162,7 @@ PSE.lang.put('en_us', {
   'villager.save_these_trades_as': 'Save these trades as',
   'villager.save_shop': 'Save shop',
 
-  'world3d.fly_keys': 'W A S D to move   Mouse to look   Space up   Shift down   Arrows ↑ ↓ speed: %s   H to hide keys   Esc to leave',
+  'world3d.fly_keys': 'W A S D to move   Mouse to look   Space up   Shift down   Arrows ↑ ↓ speed: %s   Esc to leave',
   'world3d.above_ground.one': '%s above the ground',
   'world3d.above_ground.other': '%s above the ground',
   'world3d.clear_box': 'Clear',
@@ -1182,7 +1182,8 @@ PSE.lang.put('en_us', {
   'world3d.shift_arrows': 'Shift+Arrows',
   'world3d.move_the_camera': 'Move the camera',
   'world3d.turn_the_camera': 'Turn the camera',
-  'world3d.tab_all_settings_space_fly_up': 'Tab: all settings   H: hide keys   Space: fly up   Shift: fly down   Ctrl+W or W twice: sprint   Ctrl+Z: undo   Ctrl+Y: redo   Esc: leave',
+  'world3d.tab_all_settings_space_fly_up': 'Tab: all settings   Space: fly up   Shift: fly down   Ctrl+W or W twice: sprint   Ctrl+Z: undo   Ctrl+Y: redo   Esc: leave',
+  'world3d.h_hide_keys': 'H: hide keys',
   'world3d.h_show_keys': 'H: show keys',
   'world3d.auto': 'Auto',
   'world3d.your_world_in_3d_drag_or': 'Your world in 3D. Drag or W A S D to turn, right drag or arrow keys to move, scroll or plus and minus to zoom.',

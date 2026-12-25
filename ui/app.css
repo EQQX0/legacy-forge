@@ -321,11 +321,12 @@ div.wm-lid{flex:1 1 260px;max-width:420px}
 .w3-help[open]>summary::after{content:'-'}
 .w3-help dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:0 0 8px}
 .w3-help dd{margin:0}
-.w3-keys{display:none}
+.w3-keys,.w3-hkey{display:none}
 .w3-stage:fullscreen .w3-canvas{height:100%;min-height:0;border:0;cursor:crosshair}
 .w3-stage:fullscreen .w3-foot{position:absolute;left:0;right:0;bottom:16px;display:grid;justify-items:center;gap:10px;pointer-events:none}
-.w3-stage:fullscreen .w3-keys{display:block;margin:0;padding:8px 14px;background:rgba(0,0,0,.65);color:#fff;white-space:pre-wrap;max-width:min(94vw,100%);text-align:center}
+.w3-stage:fullscreen .w3-keys{display:block;margin:0;padding:8px 14px;background:rgba(0,0,0,.65);color:#fff;white-space:pre-wrap;max-width:min(100vw - 420px,100%);text-align:center}
 .w3-stage.quiet:fullscreen .w3-keys{display:none}
+.w3-stage:fullscreen .w3-hkey{display:block;position:absolute;z-index:3;left:16px;bottom:16px;margin:0;padding:8px 14px;background:rgba(0,0,0,.65);color:#fff;pointer-events:none}
 .w3-menu .card>.check{margin-top:10px}
 .w3-stage:fullscreen #toast{inset:20px auto auto 50%}
 .w3-stage:fullscreen .w3-canvas:focus-visible{outline:0}
@@ -342,7 +343,7 @@ div.wm-lid{flex:1 1 260px;max-width:420px}
 .w3-side .b-builds{display:none}
 .w3-pct{position:absolute;right:4px;bottom:3px;color:#fff;font-size:12px;text-shadow:1px 1px 0 #000,-1px 0 0 #000,0 -1px 0 #000}
 .w3-menu,.w3-side{display:none}
-.w3-stage:fullscreen .w3-menu{position:absolute;z-index:2;left:16px;top:16px;width:290px;max-height:calc(100% - 32px);overflow:hidden auto;display:grid;gap:8px}
+.w3-stage:fullscreen .w3-menu{position:absolute;z-index:2;left:16px;top:16px;width:290px;max-height:calc(100% - 88px);overflow:hidden auto;display:grid;gap:8px}
 .w3-options,.w3-options form{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .w3-options form{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:end}
 .w3-options form input{width:100%;min-width:0}
@@ -445,7 +446,30 @@ dialog.b-gen .row{margin-top:16px}
 .b-focus h2{margin-top:0}
 .b-focus>.row{margin-top:16px}
 .b-focus .row+.row{margin-top:8px}
-.b-placers{display:grid;gap:8px}
+.b-placers{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.b-placers button{display:flex;flex-direction:column;gap:4px;padding:8px 4px;text-align:center;font-size:14px;min-width:0;overflow-wrap:anywhere}
+.b-placers button>:first-child{width:32px;height:32px;flex:none;image-rendering:pixelated}
+.b-stage{position:relative}
+.b-pins{position:absolute;inset:2px;overflow:hidden;pointer-events:none}
+.b-pins>span{position:absolute;left:0;top:0;width:0;height:0}
+.b-pins i{position:absolute;width:var(--size);height:var(--size);left:calc(var(--size)/-2);top:calc(var(--size)/-2);box-sizing:border-box;padding:2px;display:grid;background:#1a1a1ae6;border:3px solid var(--ink);box-shadow:0 0 0 2px #000,0 3px 6px #000a}
+.b-pins i>*{width:100%;height:100%;min-width:0;min-height:0;grid-area:1/1;image-rendering:pixelated}
+:is(.b-pins,.b-placers) .bp-gen>*{width:100%;height:100%;image-rendering:pixelated}
+:is(.b-pins,.b-placers) .bp-gen>:last-child{width:62%;height:62%;place-self:end}
+.b-pins b{position:absolute;top:calc(var(--size)/2 + 6px);left:0;transform:translateX(-50%);white-space:pre;font-weight:400;font-size:14px;line-height:1.2;padding:2px 6px;background:#000c;color:#fff}
+.b-pins b:empty{display:none}
+.b-pins .gate{--ink:rgb(204,77,255)}
+.b-pins .gen{--ink:rgb(38,242,217)}
+.b-pins .holo{--ink:#fff}
+.b-pins .goal{--ink:#5bff5b}
+.b-pins .bad{--ink:#ff5555}
+.b-pins .dim{opacity:.55}
+.b-pins .on{z-index:2}
+.b-pins .on i{outline:2px solid #fff;outline-offset:2px}
+.b-pins .chosen,.b-pins .ghost{z-index:3}
+.b-pins .chosen i{outline:3px solid #ffc81e;outline-offset:2px}
+.b-pins .ghost i{opacity:.8}
+.w3-names>.ghost{opacity:.75;outline:2px dashed #fff}
 .b-gives .slot{width:100%;height:auto;aspect-ratio:1}
 .b-gives .grid{grid-template-columns:repeat(6,minmax(0,1fr));width:100%;margin-bottom:8px}
 .bp-gen{display:grid;width:100%;height:100%}

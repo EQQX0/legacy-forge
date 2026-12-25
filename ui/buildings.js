@@ -94,6 +94,10 @@
   let owner = null;
   // A teleport block on its own, one and two blocks tall, for the preview.
   const GATES = Object.fromEntries([1, 2].map(h => [h, { w: 1, h, l: 1, blocks: new Uint16Array(h).fill(209), data: new Uint8Array(h), tiles: [], entities: [] }]));
+  const SPAWNER = { w: 1, h: 1, l: 1, blocks: new Uint16Array(1).fill(52), data: new Uint8Array(1), tiles: [], entities: [] };
+  // The color of each kind, on the map and in 3D.
+  const INK = { gate: [.8, .3, 1], gen: [.15, .95, .85], holo: [1, 1, 1] }, css = kind => `rgb(${INK[kind].map(n => Math.round(n * 255)).join()})`;
+  const kindIn = x => (x?.holo ? 'holo' : x?.gen ? 'gen' : x?.id === 209 ? 'gate' : null);
   const MAX = PSE.schematic.MAX;
   const counted = new WeakMap();
   function counts(s) {
@@ -261,9 +265,9 @@
     const standing = () => {
       const key = stamp();
       if (stood.key !== key) {
-        const gates = [...new Map(world.gateways(T.dim).map(({ pos }) => { const g = world.gate(T.dim, ...pos); return [g.pos.join(), { kind: 'gate', pos: g.pos, name: () => UI.nm('Teleport block') }]; })).values()];
+        const gates = [...new Map(world.gateways(T.dim).map(({ pos }) => { const g = world.gate(T.dim, ...pos); return [g.pos.join(), { kind: 'gate', pos: g.pos, tall: g.tall, name: () => UI.gateTag.text(T.dim, g.pos, g.tall) || UI.nm('Teleport block') }]; })).values()];
         const above = new Set(gates.length ? UI.gateTag.inside(T.dim, [-3e7, 0, -3e7], [3e7, 255, 3e7]).map(g => g.at.join()) : []);
-        stood = { key, list: [...gates, ...world.spawners(T.dim).map(({ pos, tile }) => { const gen = GN.read(tile, pos); return gen && { kind: 'gen', pos, name: () => UI.shown(UI.namedBlock({ id: 52, data: 0, gen })) }; }).filter(Boolean),
+        stood = { key, list: [...gates, ...world.spawners(T.dim).map(({ pos, tile }) => { const gen = GN.read(tile, pos); return gen && { kind: 'gen', pos, tall: 1, gen, name: () => UI.shown(UI.namedBlock({ id: 52, data: 0, gen })) }; }).filter(Boolean),
           ...UI.holograms.list(T.dim).filter(x => !above.has(x.pos.join())).map(x => ({ kind: 'holo', pos: x.pos, holo: x, name: () => UI.plain(x.name) }))] };
       }
       return stood.list;
@@ -274,36 +278,63 @@
       const [x, z] = aimed(e), far = q => { const [a, b] = middleOf(q); return Math.max(Math.abs(a - x), Math.abs(b - z)) * v.s; }, near = standing().filter(q => far(q) <= Math.max(10, v.s / 2));
       return near.sort((a, b) => Math.round(far(a) - far(b)) || b.pos[1] - a.pos[1])[0] || null;
     };
-    // Where the pointer is, for showing what the next click does.
-    let pointer = null;
+    // Where the pointer is, for showing what the next click does, and the mark it is on.
+    let pointer = null, touched = null;
+    // The marks lie over the map as little pictures: the block or item itself in a frame of its color, with its name when it is pointed at or worked on.
+    const pins = h('div', { className: 'b-pins', 'aria-hidden': 'true' }), pinned = new Map();
     const things = (g, sx, sz, wide, high) => {
-      const sign = (kind, x, z, on) => {
-        const r = Math.max(8, Math.min(16, v.s / 2));
-        g.lineWidth = 2; g.strokeStyle = '#000';
-        g.beginPath();
-        if (kind === 'gen') { g.moveTo(x, z - r); g.lineTo(x + r, z); g.lineTo(x, z + r); g.lineTo(x - r, z); g.closePath(); } else g.rect(x - r, z - r, r * 2, r * 2);
-        g.fillStyle = { gate: '#a546ff', gen: '#3fe0d0', holo: '#fff' }[kind]; g.fill(); g.stroke();
-        g.fillStyle = '#000';
-        if (kind === 'gate') g.fillRect(x - r / 2, z - r / 2, r, r);
-        if (kind === 'holo') { g.fillRect(x - r / 2, z - r / 2, r, r / 4); g.fillRect(x - r / 8, z - r / 2, r / 4, r); }
-        if (on) { g.strokeStyle = '#ffc81e'; g.lineWidth = 3; g.strokeRect(x - r - 4, z - r - 4, r * 2 + 8, r * 2 + 8); }
+      const used = new Set(), size = Math.round(Math.max(28, Math.min(44, v.s + 8)));
+      const pin = (key, kind, x, z, { icon, text = '', state = '' }) => {
+        if (x < -60 || z < -60 || x > wide + 60 || z > high + 60) return;
+        let el = pinned.get(key);
+        if (!el) { pinned.set(key, el = h('span', {}, h('i', {}, icon()), h('b', {}))); pins.append(el); }
+        el.className = [kind, state].join(' '); el.style.setProperty('--size', size + 'px'); el.style.transform = `translate(${x}px,${z}px)`;
+        if (el.said !== text) { el.said = text; el.lastChild.replaceChildren(...(text ? UI.colored(text) : [])); }
+        used.add(key);
       };
-      const goal = (x, z) => { const r = Math.max(5, v.s / 2); g.lineWidth = 2; g.strokeStyle = '#000'; g.fillStyle = '#5bff5b'; g.fillRect(x - r, z - r, r * 2, r * 2); g.strokeRect(x - r, z - r, r * 2, r * 2); };
-      const f = focus, next = f?.step && pointer && [pointer[0] + .5, pointer[1] + .5], own = f && f.step !== 'add' && middleOf({ kind: f.kind, pos: spotOf(f) }), at = f && (f.step === 'add' || f.step === 'move' ? next : own);
+      // The block it stands on, once a block is big enough to see.
+      const cell = (x, z, color) => { if (v.s < 5) return; const a = sx(Math.floor(x)), b = sz(Math.floor(z)); g.globalAlpha = .35; g.fillStyle = color; g.fillRect(a, b, v.s, v.s); g.globalAlpha = 1; g.lineWidth = 4; g.strokeStyle = '#000'; g.strokeRect(a, b, v.s, v.s); g.lineWidth = 2; g.strokeStyle = color; g.strokeRect(a, b, v.s, v.s); };
+      const pic = (kind, gen) => () => UI.blockIcon(UI.namedBlock(kind === 'holo' ? { holo: true } : kind === 'gen' ? { id: 52, data: 0, gen } : { id: 209, data: 0 }));
+      const f = focus, own = f && f.step !== 'add' && spotOf(f), moving = f?.step === 'add' || f?.step === 'move';
+      const top = f?.step && pointer ? topAt(...pointer) : -1, next = f?.step && pointer && { x: pointer[0] + .5, z: pointer[1] + .5, bad: top < 0 || top > 254, text: top < 0 || top > 254 ? '' : `${pointer[0]} ${top + 1} ${pointer[1]}` };
       for (const q of standing()) {
-        const [x, z] = middleOf(q), a = sx(x), b = sz(z);
-        if (a > -20 && b > -20 && a < wide + 20 && b < high + 20 && !(own && q.kind === f.kind && x === own[0] && z === own[1])) sign(q.kind, a, b);
+        if (own && q.kind === f.kind && q.pos.every((n, i) => n === (f.kind === 'holo' && f.was ? f.was.pos : own)[i])) continue;
+        const [x, z] = middleOf(q), on = touched === q, key = [q.kind, q.pos, q.gen && JSON.stringify(q.gen.items[0]), q.holo?.name].join();
+        cell(x, z, css(q.kind));
+        // Text is there to be read, so it shows once there is room for it.
+        pin(key, q.kind, sx(x), sz(z), { icon: pic(q.kind, q.gen), text: on || (q.kind === 'holo' && v.s >= 4 && !f) ? (q.kind === 'holo' ? q.holo.name : q.name()) : '', state: on ? 'on' : f ? 'dim' : '' });
       }
-      if (own && f.step === 'move') { g.globalAlpha = .4; sign(f.kind, sx(own[0]), sz(own[1])); g.globalAlpha = 1; }
-      if (!at) return;
-      const [x, z] = [sx(at[0]), sz(at[1])];
-      if (f.kind === 'gen') { const { center, range, drop } = GN.reach(f.gen, [Math.floor(at[0]), 0, Math.floor(at[1])]); g.strokeStyle = '#ff5555'; g.lineWidth = 2; g.beginPath(); g.arc(sx(center[0]), sz(center[2]), range * v.s, 0, 7); g.stroke(); goal(sx(drop[0] + .5), sz(drop[2] + .5)); }
-      const to = f.kind === 'gate' && (f.step === 'send' ? next : f.step !== 'add' && f.gate.to.every(n => n != null) && [f.gate.to[0] + .5, f.gate.to[2] + .5]);
-      if (to) {
-        g.beginPath(); g.moveTo(x, z); g.lineTo(sx(to[0]), sz(to[1])); g.strokeStyle = '#000'; g.lineWidth = 4; g.stroke(); g.strokeStyle = '#5bff5b'; g.lineWidth = 2; g.stroke();
-        goal(sx(to[0]), sz(to[1]));
+      const line = (from, to) => {
+        const [a, b, c, d] = [sx(from[0]), sz(from[1]), sx(to[0]), sz(to[1])], long = Math.hypot(c - a, d - b), way = Math.atan2(d - b, c - a);
+        if (long < size) return;
+        g.lineCap = 'round';
+        for (const [ink, w] of [['#000', 6], ['#5bff5b', 3]]) {
+          g.strokeStyle = ink; g.lineWidth = w; g.setLineDash([8, 8]); g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.stroke(); g.setLineDash([]);
+          // An arrow head halfway says which way it goes.
+          const m = [(a + c) / 2, (b + d) / 2]; g.beginPath();
+          for (const k of [-1, 1]) { g.moveTo(m[0] + Math.cos(way) * 6, m[1] + Math.sin(way) * 6); g.lineTo(m[0] + Math.cos(way + k * 2.5) * 10, m[1] + Math.sin(way + k * 2.5) * 10); }
+          g.stroke();
+        }
+      };
+      const range = (gen, x, z) => {
+        const { center, range, drop } = GN.reach(gen, [Math.floor(x), 0, Math.floor(z)]);
+        g.beginPath(); g.arc(sx(center[0]), sz(center[2]), range * v.s, 0, 7); g.fillStyle = 'rgba(255,60,60,.18)'; g.fill();
+        for (const [ink, w] of [['#000', 5], ['#ff5555', 3]]) { g.strokeStyle = ink; g.lineWidth = w; g.stroke(); }
+        cell(drop[0], drop[2], '#5bff5b');
+      };
+      if (f) {
+        const at = moving ? next : own && { x: middleOf({ kind: f.kind, pos: own })[0], z: middleOf({ kind: f.kind, pos: own })[1] }, icon = pic(f.kind, f.gen), id = [f.kind, f.gen && JSON.stringify(f.gen.items[0])].join();
+        if (own && f.step === 'move') { const [x, z] = middleOf({ kind: f.kind, pos: own }); pin('was ' + id, f.kind, sx(x), sz(z), { icon, state: 'dim' }); if (next) line([x, z], [next.x, next.z]); }
+        if (at) {
+          if (f.kind === 'gen') range(f.gen, at.x, at.z);
+          const goal = f.kind === 'gate' && (f.step === 'send' ? next : !moving && f.gate.to.every(n => n != null) && UI.gateTag.sends(f.gate) && { x: f.gate.to[0] + .5, z: f.gate.to[2] + .5, text: f.gate.to.join(' ') });
+          if (goal) { line([at.x, at.z], [goal.x, goal.z]); cell(goal.x, goal.z, goal.bad ? '#ff5555' : '#5bff5b'); pin('goal', goal.bad ? 'bad' : 'goal', sx(goal.x), sz(goal.z), { icon: () => UI.icon('ender_pearl'), text: goal.text || '', state: f.step ? 'ghost' : '' }); }
+          cell(at.x, at.z, at.bad ? '#ff5555' : '#ffc81e');
+          const words = f.kind === 'holo' && f.now?.name.slice(2) ? f.now.name : '';
+          pin('own ' + id, at.bad ? 'bad' : f.kind, sx(at.x), sz(at.z), { icon, text: moving ? at.text : words || titled(f), state: moving ? 'ghost' : 'chosen' });
+        }
       }
-      sign(f.kind, x, z, true);
+      for (const [key, el] of pinned) if (!used.has(key)) { el.remove(); pinned.delete(key); }
     };
     // The middle of the building, and an arrow out of the side it faces.
     const marks = (g, [x, z, w, l], { side }, sx, sz) => {
@@ -390,7 +421,7 @@
     };
     stage.onpointermove = e => {
       if (editing && focus?.step) { pointer = blockAt(e); if (!drag) draw(); }
-      if (!drag) { const q = editing && !focus && thingUnder(e); stage.title = q ? q.name() : ''; stage.style.cursor = q ? 'pointer' : focus && !focus.step ? 'grab' : onBuild(e) ? 'move' : ''; return; }
+      if (!drag) { const q = editing && !focus && thingUnder(e) || null; if (q !== touched) { touched = q; draw(); } stage.style.cursor = q ? 'pointer' : focus && !focus.step ? 'grab' : onBuild(e) ? 'move' : ''; return; }
       if (drag.select) { T.box = [...(drag.anchor || T.box.slice(0, 2)), ...blockAt(e)]; return draw(); }
       const dx = e.clientX - drag.x, dz = e.clientY - drag.y;
       if (!drag.moved && Math.hypot(dx, dz) < 5) return;
@@ -399,7 +430,7 @@
       v.x = drag.vx - dx / v.s; v.z = drag.vz - dz / v.s; draw();
     };
     stage.onpointercancel = drop;
-    stage.onpointerleave = () => { if (pointer) { pointer = null; draw(); } };
+    stage.onpointerleave = () => { if (pointer || touched) { pointer = touched = null; draw(); } };
     stage.onpointerup = e => {
       const d = drag; drag = null;
       if (!d) return;
@@ -407,6 +438,7 @@
       const still = Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5, q = editing && !focus && still && d.button !== 1 && thingUnder(e);
       if (q) { if (d.select) [T.box, T.y] = d.was; focusOn(q.holo ? textAt(q.holo) : thingAt(q.pos)); return refresh(); }
       if (editing && focus) { if (focus.step && still && d.button !== 1) onTop(...blockAt(e)); return; }
+      if (d.select && still && quick()) { [T.box, T.y] = d.was; add(...quick()); return onTop(...blockAt(e)); }
       if (d.select) {
         // A corner that was pulled keeps the heights the box had.
         if (!d.anchor) heights();
@@ -584,11 +616,14 @@
     const kindOf = (id, data) => { const k = B.kind(id, data), x = B.list.find(o => o.id === id && (k == null || B.kind(id, o.data) === k)); return x ? { id: x.id, data: x.data } : null; };
     // The whole mix, for the window that chooses its blocks. New ones get an even share and the others make room for them.
     const wholeMix = () => ({ blocks: M.mix.map(x => ({ ...listed(x), pct: x.pct })), set: list => {
+      const like = x => kindIn(x) + JSON.stringify(x.gen?.items), had = new Set(M.mix.map(like)), added = list.filter(x => kindIn(x) && !had.has(like(x)));
       const blocks = list.filter(x => !lone(x)), fresh = blocks.filter(x => !x.pct), rest = blocks.filter(x => x.pct), each = Math.max(1, Math.floor(100 / blocks.length));
       for (const x of list) if (lone(x)) x.pct = 0;
       for (const x of fresh) x.pct = each;
       if (rest.length) even(rest, 100 - fresh.length * each); else even(fresh);
       M.mix = list; refresh();
+      // The one that was just chosen is in hand at once: the next click on the world puts it there.
+      if (added.length === 1 && !UI.full3d()) { M.slot = list.indexOf(added[0]); add(kindIn(added[0])); }
     } });
     // Builds a shape in the box out of a mix of blocks, or replaces or clears what is there in that shape. Without a box yet, everything can be set but nothing done.
     function editTools(a, b) {
@@ -684,11 +719,12 @@
         after(UI.tn('buildings.' + key, n));
       };
       // Alike things sit together, and every button is at the bottom.
-      const placers = group(h('h3', {}, UI.t('buildings.place')), h('div', { className: 'b-placers' }, [['gate', UI.nm('Teleport block')], ['gen', UI.t('buildings.generator')], ['holo', UI.nm('Hologram')]].map(([kind, name]) => button(name, () => add(kind)))));
+      const placers = group(h('h3', {}, UI.t('buildings.place')), h('div', { className: 'b-placers' }, [['gate', UI.nm('Teleport block')], ['gen', UI.t('buildings.generator')], ['holo', UI.nm('Hologram')]]
+        .map(([kind, name]) => h('button', { type: 'button', onclick: () => add(kind) }, UI.blockIcon(UI.namedBlock(kind === 'holo' ? { holo: true } : kind === 'gen' ? { id: 52, data: 0, gen: genInHand() } : { id: 209, data: 0 })), h('span', {}, name)))));
       return [placers, shape, blocks, making, pattern, edges,
         cut && group(h('h3', {}, UI.t('buildings.replace')), search, h('div', { className: 'b-ticks', role: 'group', 'aria-label': UI.t('buildings.replace') }, ticks.map(t => t.row))),
         h('div', { className: cut ? 'b-actions ready' : 'b-actions' },
-          M.mix.length && !solids().length ? button(UI.t('buildings.place_it_in_3d'), () => { if (!in3d) UI.solidMap(spot3()); UI.go3d(); }, { className: 'primary b-go' })
+          quick() ? button(UI.t('buildings.place'), () => add(...quick()), { className: 'primary b-go' }) : M.mix.length && !solids().length ? button(UI.t('buildings.place_it_in_3d'), () => { if (!in3d) UI.solidMap(spot3()); UI.go3d(); }, { className: 'primary b-go' })
             : button(UI.t('buildings.fill'), () => run('filled_n', null), { className: 'primary b-go', disabled: !cut, title: UI.t('buildings.enter_in_the_3d_view') }),
           button(UI.t('buildings.replace'), () => run('replaced_n', null, kinds()), { disabled: !cut }),
           button(UI.t('gui.undo'), undoLast, { disabled: !world.edits() && !mine(), title: UI.t('buildings.ctrl_z_in_the_3d_view') }),
@@ -712,10 +748,12 @@
     // The building that is being placed, seen from above.
     let above = null;
     // on: what is pointed at. A teleport block in hand shows where it would go, before anything else that is being shaped.
+    const framed = (kind, [x, y, z], tall = 1, ink = INK[kind]) => ({ at: [x, y + (tall - 1) / 2, z], size: [1, tall, 1], ink });
+    // The kind that a click would put on the side pointed at, if any. In full screen that is the one in hand.
+    const previewing = (on, placing) => (!editing || !on ? null : focus ? (focus.step === 'add' || focus.step === 'move' ? focus.kind : null) : placing && !standing().some(q => q.kind !== 'holo' && q.pos[0] === on.at[0] && q.pos[2] === on.at[2] && on.at[1] >= q.pos[1] && on.at[1] < q.pos[1] + q.tall) ? kindIn(M.mix[M.slot]) : null);
     const ghost = (on, placing) => {
-      const wanted = focus ? focus.kind === 'gate' && (focus.step === 'add' || focus.step === 'move') : placing && M.mix[M.slot]?.id === 209 && on && blockThere(...on.at).id !== 209;
-      const gate = editing && on && wanted && beside(on);
-      if (gate && gate[1] >= 0 && gate[1] <= 255) { const s = GATES[focus?.gate?.tall || tallAt(gate)]; return { s, at: gate, clear: true, strong: true, marks: Array.from({ length: s.h }, (_, i) => [gate[0], gate[1] + i, gate[2]]) }; }
+      const kind = previewing(on, placing), at = kind && beside(on);
+      if (kind && kind !== 'holo' && at[1] >= 0 && at[1] <= 255) { const s = kind === 'gen' ? SPAWNER : GATES[focus?.gate?.tall || tallAt(at)]; return { s, at, clear: true, strong: true, marks: [framed(kind, at, s.h)] }; }
       if (focus) return null;
       if (importing) return M.s && M.at ? { s: M.s, at: M.at, clear: M.clear, strong: true } : null;
       const c = shown && corners();
@@ -735,6 +773,7 @@
         if (focus) { if (focus.step && !UI.full3d()) put(beside(hit)); return; }
         const f = !UI.full3d() && thingAt(hit.at);
         if (f) { focusOn(f); return refresh(); }
+        if (!UI.full3d() && quick()) { add(...quick()); if (focus) put(beside(hit)); return; }
       }
       if (!importing) return choose(hit.at, button);
       if (!M.s) return UI.toast(UI.t('buildings.choose_a_building_file_first'), 'bad');
@@ -830,7 +869,7 @@
     const holdBuild = (to, by) => { const n = M.builds.length, i = by ? (M.build + by + n) % (n || 1) : to; if (n && i < n && i !== M.build) { useBuild(i); refresh(); } };
     const slotCount = () => Math.max(9, Math.min(18, M.mix.length + 1));
     // The wheel goes round the hotbar, and a number goes to its slot.
-    const hold = (to, by) => { const was = M.mix[M.slot]?.gen; M.slot = by ? (M.slot + by + slotCount()) % slotCount() : to; if (was !== M.mix[M.slot]?.gen) refresh(); };
+    const hold = (to, by) => { if (focus?.step === 'add') { focus = null; refresh(); } const was = M.mix[M.slot]?.gen; M.slot = by ? (M.slot + by + slotCount()) % slotCount() : to; if (was !== M.mix[M.slot]?.gen) refresh(); };
     // Two halves are put down as a building of two blocks, so one undo takes both. A bed has its color saved beside each half: 14 is red.
     const both = (id, two, color = 14) => {
       const lo = two[0].at.map((n, i) => Math.min(n, two[1].at[i])), [w, h, l] = lo.map((n, i) => Math.max(two[0].at[i], two[1].at[i]) - n + 1), N = PSE.nbt;
@@ -956,10 +995,13 @@
       controls(f, root, said => { if (said) after(said); else refresh(); });
       return [root];
     }
+    const genInHand = () => GN.clean((M.mix[M.slot]?.gen ? M.mix[M.slot] : M.mix.find(x => x.gen))?.gen || GN.DEFAULTS());
+    // With nothing chosen to fill with but these, a click on the world places the one in hand: [its kind], or null.
+    const quick = () => { const kind = editing && !solids().length && (kindIn(M.mix[M.slot]) || M.mix.map(kindIn).find(Boolean)); return kind ? [kind] : null; };
     // The next click puts one of these in the world. A generator is the one in hand, or else the first of them.
     const add = kind => {
       if (kind === 'holo' && !UI.holograms.can(T.dim)) return UI.toast(UI.t('buildings.your_save_has_no_file_for'), 'bad');
-      focusOn({ kind, step: 'add', gen: kind === 'gen' ? GN.clean((M.mix[M.slot]?.gen ? M.mix[M.slot] : M.mix.find(x => x.gen))?.gen || GN.DEFAULTS()) : null });
+      focusOn({ kind, step: 'add', gen: kind === 'gen' ? genInHand() : null });
       refresh();
     };
     // Does what the step waits for, at a place in the world. Gives true when a window was opened, and null when the click is done with.
@@ -1015,11 +1057,12 @@
       return true;
     };
     // What floats in the world, with the one whose settings are open as it would be.
-    const names = () => {
+    const names = (on, placing) => {
       if (!editing) return [];
-      const list = UI.holograms.list(T.dim);
+      const list = [...UI.holograms.list(T.dim)];
+      if (previewing(on, placing) === 'holo') { const [x, y, z] = beside(on); list.push({ pos: [x + .5, y, z + .5], name: focus?.now?.name.slice(2) ? focus.now.name : '§f' + UI.nm('Hologram'), ghost: true }); }
       const f = focus?.kind === 'holo' && focus.now && focus;
-      return f ? [...list.filter(x => !f.was || x.name !== f.was.name || x.pos.some((n, i) => n !== f.was.pos[i])), f.now] : list;
+      return f ? [...list.filter(x => !f.was || x.name !== f.was.name || x.pos.some((n, i) => n !== f.was.pos[i])), { ...f.now, chosen: true }] : list;
     };
     // A click on a hologram: left takes it away, right opens its settings. Gives true when a window was opened, and null when the click is meant for what is behind it.
     const onName = (x, button, back) => {
@@ -1034,7 +1077,7 @@
       if (focus?.step) return put(beside(hit), back);
       focus = null;
       if (button !== 2) return false;
-      const f = thingAt(hit.at), held = M.mix[M.slot], kind = held?.holo ? 'holo' : held?.gen ? 'gen' : held?.id === 209 ? 'gate' : null;
+      const f = thingAt(hit.at), held = M.mix[M.slot], kind = kindIn(held);
       if (f) { focusOn(f); return show(back); }
       if (!kind) return false;
       add(kind);
@@ -1070,11 +1113,11 @@
     const zones = (on, placing, eye) => {
       if (!editing) return [];
       // Where a teleport block sends is marked green like a drop, as tall as the player who arrives, and has nothing red.
-      const sends = to => (to?.every(n => n != null) ? [{ drop: to, center: to, range: 0, tall: 2 }] : []);
+      const sends = (to, from) => (to?.every(n => n != null) ? [{ drop: to, center: to, range: 0, tall: 2, from }] : []);
       // While a click is waited for, the preview follows the mouse.
-      if (focus?.step) { const to = on && beside(on); return !to || (focus.kind === 'gate' && focus.step !== 'send') ? [] : focus.kind === 'gen' ? [GN.reach(focus.gen, to)] : sends(to); }
-      if (focus) return focus.kind === 'holo' ? [] : focus.kind === 'gate' ? sends(focus.gate.to) : [GN.reach(focus.gen, focus.pos)];
-      if (on && blockThere(...on.at).id === 209) return sends(gateAt(on.at).to);
+      if (focus?.step) { const to = on && beside(on); return !to || (focus.kind === 'gate' && focus.step !== 'send') ? [] : focus.kind === 'gen' ? [GN.reach(focus.gen, to)] : focus.kind === 'gate' ? sends(to, focus.gate.pos) : []; }
+      if (focus) return focus.kind === 'holo' ? [] : focus.kind === 'gate' ? sends(focus.gate.to, focus.gate.pos) : [GN.reach(focus.gen, focus.pos)];
+      if (on && blockThere(...on.at).id === 209) { const g = gateAt(on.at); return sends(g.to, g.pos); }
       const key = T.dim + '|' + world.stamp(), gen = M.mix[M.slot]?.gen;
       if (known.key !== key) known = { key, list: world.spawners(T.dim).map(({ pos, tile }) => { const s = GN.read(tile, pos); return s && GN.reach(s, pos); }).filter(Boolean) };
       if (!gen) return on ? known.list.filter(g => g.pos.every((n, i) => n === on.at[i])) : [];
@@ -1089,7 +1132,7 @@
     const options = in3d && UI.mapOptions(T.dim, worlds());
     // Enter and Backspace press the button of the panel, and say why when it cannot be pressed.
     const press = what => { const b = panel.querySelector(what); if (b?.disabled) UI.toast(UI.t(importing ? 'buildings.nothing_to_place_there' : 'buildings.pick_two_corners_first'), 'info'); else b?.click(); };
-    const view3 = () => UI.view3(T.dim, { options, box: clicked, area: footprint, gates: () => (editing ? world.gateways(T.dim).map(g => g.pos) : []), pick: pick3, sides: !importing, drag: dragBox, undo: undoLast, redo: redoLast, reset: () => { if (footprint()) { unplace(); refresh(); } }, high: () => highUp(true), go: () => press('.b-go'), turn, zones, names, onName, ghost,
+    const view3 = () => UI.view3(T.dim, { options, box: clicked, area: footprint, gates: () => (editing ? standing().filter(q => q.kind !== 'holo').map(q => framed(q.kind, q.pos, q.tall)) : []), chosen: () => (focus && focus.step !== 'add' && focus.kind !== 'holo' ? framed(focus.kind, spotOf(focus), focus.gate?.tall, [1, .8, .1]) : null), pick: pick3, sides: !importing, drag: dragBox, undo: undoLast, redo: redoLast, reset: () => { if (footprint()) { unplace(); refresh(); } }, high: () => highUp(true), go: () => press('.b-go'), turn, zones, names, onName, ghost,
       bar: editing ? hotbar : importing ? buildBar : () => [h('p', { className: 'w3-now' }, label)], modes: UI.mapModes(M.mode), panel, keys: KEYS[M.mode].map(k => UI.t(k)).join('\n'), ...(editing ? { clear: () => press('.b-clear'), sample, hold, open, hit } : importing ? { hit: pick3, hold: holdBuild, stock: () => panel.querySelector('input[type=file]').click(), clear: () => { M.at = null; refresh(); } } : { hit: pick3 }),
       // A click on text in the window opens its controls. While a click is waited for, what is behind the text is meant.
       get choose() { return editing && !focus && !UI.full3d() ? x => { focusOn(textAt(x)); refresh(); } : undefined; },
@@ -1128,7 +1171,7 @@
     refresh();
     wm.append(
         h('div', {},
-          in3d ? holder : stage,
+          in3d ? holder : h('div', { className: 'b-stage' }, stage, pins),
           in3d ? null : h('div', { className: 'row wm-zoom' },
             h('button', { type: 'button', 'aria-label': UI.t('gui.zoom_in'), onclick: () => zoom(1.5) }, '+'),
               h('button', { type: 'button', 'aria-label': UI.t('gui.zoom_out'), onclick: () => zoom(1 / 1.5) }, '−'),

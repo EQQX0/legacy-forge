@@ -1157,7 +1157,9 @@
         const out = [];
         for (const k of chunks.values()) {
           if (k.dim !== dim) continue;
-          for (const t of tilesIn(k.raw) || []) if (t.v.id?.v === 'minecraft:mob_spawner') out.push({ pos: [t.v.x.v, t.v.y.v, t.v.z.v], tile: t.v });
+          // Read again only for the chunks that changed.
+          if (k.spawnersOf !== k.raw) { k.spawnersOf = k.raw; k.spawners = (tilesIn(k.raw) || []).filter(t => t.v.id?.v === 'minecraft:mob_spawner').map(t => ({ pos: [t.v.x.v, t.v.y.v, t.v.z.v], tile: t.v })); }
+          out.push(...k.spawners);
         }
         return out;
       },

@@ -1162,7 +1162,7 @@ PSE.lang.put('de_de', {
   'villager.save_these_trades_as': 'Diese Angebote speichern als',
   'villager.save_shop': 'Laden speichern',
 
-  'world3d.fly_keys': 'W A S D zum Bewegen   Maus zum Umsehen   Leertaste hoch   Umschalt runter   Pfeile ↑ ↓ Tempo: %s   H Tasten ausblenden   Esc zum Verlassen',
+  'world3d.fly_keys': 'W A S D zum Bewegen   Maus zum Umsehen   Leertaste hoch   Umschalt runter   Pfeile ↑ ↓ Tempo: %s   Esc zum Verlassen',
   'world3d.above_ground.one': '%s über dem Boden',
   'world3d.above_ground.other': '%s über dem Boden',
   'world3d.clear_box': 'Leeren',
@@ -1182,7 +1182,8 @@ PSE.lang.put('de_de', {
   'world3d.shift_arrows': 'Umschalt+Pfeile',
   'world3d.move_the_camera': 'Kamera bewegen',
   'world3d.turn_the_camera': 'Kamera drehen',
-  'world3d.tab_all_settings_space_fly_up': 'Tab: alle Einstellungen   H: Tasten ausblenden   Leertaste: hoch   Umschalt: runter   Strg+W oder zweimal W: sprinten   Strg+Z: rückgängig   Strg+Y: wiederholen   Esc: verlassen',
+  'world3d.tab_all_settings_space_fly_up': 'Tab: alle Einstellungen   Leertaste: hoch   Umschalt: runter   Strg+W oder zweimal W: sprinten   Strg+Z: rückgängig   Strg+Y: wiederholen   Esc: verlassen',
+  'world3d.h_hide_keys': 'H: Tasten ausblenden',
   'world3d.h_show_keys': 'H: Tasten einblenden',
   'world3d.auto': 'Auto',
   'world3d.your_world_in_3d_drag_or': 'Deine Welt in 3D. Ziehen oder W A S D zum Drehen, mit rechts ziehen oder Pfeiltasten zum Bewegen, Mausrad oder Plus und Minus zum Zoomen.',

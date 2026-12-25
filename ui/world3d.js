@@ -119,7 +119,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
   // Epic starts out with all of the world, and has a distance of its own, so going back from it brings back the one from before.
   let level = pace.QUALITY.findIndex(q => q.id === read('view3d-quality')), quality, distance, spare = 1, spareAt = -1e9;
   // The keys written over the full screen, shown until they are hidden.
-  let hints = read('view3d-keys') !== 'off';
+  let hints = read('view3d-keys') === 'on';
   const distanceKey = () => (quality.whole ? 'view3d-distance-epic' : 'view3d-distance');
   function useQuality(i) {
     level = i; quality = pace.QUALITY[i];
@@ -216,14 +216,14 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     const tools = opts.edit?.bar ? h('div', { className: 'w3-tools', role: 'group', 'aria-label': UI.t('world3d.tools') }) : null;
     // Full screen has everything there is to build with: what to do with the view, the panel of the page, and the blocks in use.
     const button = (text, onclick) => h('button', { type: 'button', onclick }, text);
-    const keyText = h('p', { className: 'w3-keys' }), hinted = h('input', { type: 'checkbox', role: 'switch', onchange: () => showKeys(hinted.checked) });
-    const hint = on => { hints = on; hinted.checked = on; stage.classList.toggle('quiet', !on); };
-    const showKeys = on => { hint(on); save('view3d-keys', on ? 'on' : 'off'); if (!on) UI.toast(UI.t('world3d.h_show_keys'), 'info'); };
+    const keyTag = h('p', { className: 'w3-hkey' }), keyText = h('p', { className: 'w3-keys' }), hinted = h('input', { type: 'checkbox', role: 'switch', onchange: () => showKeys(hinted.checked) });
+    const hint = on => { hints = on; hinted.checked = on; keyTag.textContent = UI.t(on ? 'world3d.h_hide_keys' : 'world3d.h_show_keys'); stage.classList.toggle('quiet', !on); };
+    const showKeys = on => { hint(on); save('view3d-keys', on ? 'on' : 'off'); };
     const extras = tools && h('div', {}), side = tools && h('div', { className: 'w3-side' }), menu = tools && h('div', { className: 'w3-menu' },
       button(UI.t('world3d.continue'), () => grab()), h('div', { className: 'card' }, tuning(), h('label', { className: 'check' }, hinted, UI.t('world3d.shortcuts'))), extras);
     const stage = kept || h('div', { className: 'w3-stage' }), off = new AbortController();
     for (const old of kept ? [...stage.children] : []) if (old.id !== 'toast') old.remove();
-    stage.prepend(...[cv, h('i', { className: 'w3-cross', 'aria-hidden': 'true' }), menu, side, h('div', { className: 'w3-foot' }, tools, tools
+    stage.prepend(...[cv, h('i', { className: 'w3-cross', 'aria-hidden': 'true' }), menu, side, keyTag, h('div', { className: 'w3-foot' }, tools, tools
       ? keyText
       : h('p', { className: 'w3-keys' }, UI.parts('world3d.fly_keys', speedText)))].filter(Boolean));
     hint(hints);
@@ -382,7 +382,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       if (hover && (!cam.fly || aiming())) { cube(hover.at, [0, 0, 0], 1.008); cube(hover.at, [1, 1, 1], 1.03); }
       gl.enable(gl.DEPTH_TEST);
       // A generator: red rings around where it works, and the block its items drop in filled in green, through walls as well.
-      for (const z of zones) { gl.uniform3fv(L('at'), z.center.map(n => n - .5)); gl.uniform3fv(L('ink'), [1, .15, .15]); gl.uniform3fv(L('grow'), [z.range * 2, z.range * 2, z.range * 2]); gl.drawArrays(gl.LINES, (CUBE.length + SIDES.length) / 3, RINGS.length / 3); }
+      for (const z of zones) { gl.uniform3fv(L('at'), z.center.map(n => n - .5)); gl.uniform3fv(L('ink'), [1, .15, .15]); for (const more of z.range ? [0, .03, .06] : []) { gl.uniform3fv(L('grow'), [0, 1, 2].map(() => (z.range + more) * 2)); gl.drawArrays(gl.LINES, (CUBE.length + SIDES.length) / 3, RINGS.length / 3); } }
       gl.disable(gl.DEPTH_TEST);
       for (const z of zones) {
         const size = [1, z.tall || 1, 1], at = [z.drop[0], z.drop[1] + (size[1] - 1) / 2, z.drop[2]];
@@ -396,7 +396,23 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       gl.disable(gl.DEPTH_TEST);
       // Looking for them goes through the whole world, so it is done once for each change and not for every frame.
       if (gated.edit !== edit || gated.key !== live.key) gated = { edit, key: live.key, list: edit.gates() };
-      for (const p of [...gated.list, ...edit.ghost?.(hover, aiming())?.marks || []]) for (const grow of [1.12, 1.16]) cube(p, [.8, .3, 1], grow);
+      // A frame around a whole block of its kind, thick enough to find from far off. What is worked on, or about to be placed, is filled in as well.
+      const frame = (q, fill) => {
+        for (const grow of [1.05, 1.08, 1.11, 1.14]) cube(q.at, q.ink, grow, q.size);
+        if (!fill) return;
+        gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.uniform1f(L('clear'), .78);
+        gl.drawArrays(gl.TRIANGLES, CUBE.length / 3, SIDES.length / 3);
+        gl.uniform1f(L('clear'), 0); gl.disable(gl.BLEND);
+      };
+      for (const q of gated.list) frame(q);
+      for (const q of edit.ghost?.(hover, aiming())?.marks || []) frame(q, true);
+      const chosen = edit.chosen?.();
+      if (chosen) frame(chosen, true);
+      // Dots from a teleport block to where it sends.
+      for (const { from, drop } of zones) if (from) {
+        const way = drop.map((n, i) => n - from[i]), n = Math.min(48, Math.floor(Math.hypot(...way) / 1.5));
+        for (let k = 1; k < n; k++) for (const grow of [.12, .2]) cube(from.map((p, i) => p + way[i] * k / n), [.1, 1, .2], grow);
+      }
       const area = edit.area?.();
       if (area) {
         const [lo, hi] = area, size = hi.map((n, i) => n - lo[i] + 1);
@@ -446,17 +462,17 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       if (!floating) return;
       const w = cv.clientWidth, ht = cv.clientHeight, zoom = Math.hypot(view[1], view[5], view[9]) * ht / 2, used = new Set();
       labels = [];
-      for (const x of live?.edit?.names?.() || []) {
+      for (const x of live?.edit?.names?.(hover, aiming()) || []) {
         const at = [x.pos[0], x.pos[1] + 1.1, x.pos[2]], far = Math.hypot(...at.map((n, i) => n - eye[i])), p = far < Math.max(x.far || 64, cam.fly ? 0 : cam.dist * 1.5) && spot(at, w, ht);
         if (!p || p[0] < -400 || p[0] > w + 400 || p[1] < -50 || p[1] > ht + 50) continue;
         const key = x.name + '|' + x.pos.join();
         let el = tags.get(key);
         if (!el) { tags.set(key, el = h('span', {}, x.icon ? UI.icon(x.icon) : null, UI.colored(x.name))); floating.append(el); }
-        el.classList.toggle('chosen', !!x.chosen);
+        el.classList.toggle('chosen', !!x.chosen); el.classList.toggle('ghost', !!x.ghost);
         // The name of a player or mob is a label and stays small up close. A hologram grows as it does in the game.
         const size = Math.round(Math.max(x.icon ? 12 : 9, Math.min(x.icon ? 24 : 120, zoom * .25 / far)));
         if (el.size !== size) el.style.fontSize = (el.size = size) + 'px'; el.style.transform = `translate(-50%,-50%) translate(${p[0]}px,${p[1]}px)`; el.style.zIndex = String(1000 - Math.round(far));
-        used.add(key); labels.push({ x, el, far, spot: p, size });
+        used.add(key); if (!x.ghost) labels.push({ x, el, far, spot: p, size });
       }
       for (const [key, el] of tags) if (!used.has(key)) { el.remove(); tags.delete(key); }
       const on = aiming() && named();

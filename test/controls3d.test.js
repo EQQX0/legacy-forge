@@ -159,14 +159,17 @@ test('after choosing another world in full screen and leaving, the 3D view opens
   assert.ok(PSE.ui.world3d(world, -1, [0, 60, 0], { key }).children.includes(stage), 'the picture is on the page again');
 });
 
-test('H hides the keys written over full screen, and shows them again, only there', async () => {
+test('the keys written over full screen are hidden until H shows them, and what H does always stands there', async () => {
   const { stage, cv } = await view(), kept = [], quiet = [], set = localStorage.setItem;
+  const all = el => [el, ...(el.children || []).flatMap(all)], tag = all(stage).find(el => el.className === 'w3-hkey');
+  assert.ok(tag, 'the label is there');
+  assert.equal(tag.textContent, 'H: show keys');
   localStorage.setItem = (k, v) => { if (k === 'view3d-keys') kept.push(v); };
   stage.classList.toggle = (name, on) => { if (name === 'quiet') quiet.push(on); };
   key(cv, 'KeyH', 'h'); assert.deepEqual(quiet, []);
   document.fullscreenElement = stage; stage.heard.fullscreenchange();
-  key(cv, 'KeyH', 'h'); assert.deepEqual([quiet, kept, toasts], [[true], ['off'], ['H: show keys']]);
-  key(cv, 'KeyH', 'h'); assert.deepEqual([quiet, kept], [[true, false], ['off', 'on']]);
+  key(cv, 'KeyH', 'h'); assert.deepEqual([quiet, kept, tag.textContent], [[false], ['on'], 'H: hide keys']);
+  key(cv, 'KeyH', 'h'); assert.deepEqual([quiet, kept, tag.textContent, toasts], [[false, true], ['on', 'off'], 'H: show keys', []]);
   localStorage.setItem = set;
   document.fullscreenElement = null; stage.heard.fullscreenchange();
 });

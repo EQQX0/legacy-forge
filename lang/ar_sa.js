@@ -1398,7 +1398,7 @@ PSE.lang.put('ar_sa', {
   'villager.save_these_trades_as': 'حفظ هذه الصفقات باسم',
   'villager.save_shop': 'حفظ المتجر',
 
-  'world3d.fly_keys': 'W A S D للحركة   الفأرة للنظر   Space للصعود   Shift للنزول   السهمان ↑ ↓ السرعة: %s   H لإخفاء المفاتيح   Esc للمغادرة',
+  'world3d.fly_keys': 'W A S D للحركة   الفأرة للنظر   Space للصعود   Shift للنزول   السهمان ↑ ↓ السرعة: %s   Esc للمغادرة',
   'world3d.above_ground.one': '%s فوق الأرض',
   'world3d.above_ground.zero': '%s فوق الأرض',
   'world3d.above_ground.two': '%s فوق الأرض',
@@ -1422,7 +1422,8 @@ PSE.lang.put('ar_sa', {
   'world3d.shift_arrows': 'Shift+الأسهم',
   'world3d.move_the_camera': 'تحريك الكاميرا',
   'world3d.turn_the_camera': 'تدوير الكاميرا',
-  'world3d.tab_all_settings_space_fly_up': 'Tab: كل الإعدادات   H: إخفاء المفاتيح   Space: الصعود   Shift: النزول   Ctrl+W أو W مرتين: الركض   Ctrl+Z: تراجع   Ctrl+Y: إعادة   Esc: مغادرة',
+  'world3d.tab_all_settings_space_fly_up': 'Tab: كل الإعدادات   Space: الصعود   Shift: النزول   Ctrl+W أو W مرتين: الركض   Ctrl+Z: تراجع   Ctrl+Y: إعادة   Esc: مغادرة',
+  'world3d.h_hide_keys': 'H: إخفاء المفاتيح',
   'world3d.h_show_keys': 'H: إظهار المفاتيح',
   'world3d.auto': 'تلقائي',
   'world3d.your_world_in_3d_drag_or': 'عالمك بالأبعاد الثلاثية. اسحب أو استخدم W A S D للدوران، واسحب بالزر الأيمن أو استخدم الأسهم للتحرك، والعجلة أو زائد وناقص للتقريب.',
