@@ -10,7 +10,7 @@
   const findHost = () => P.guessHost(A().names().map(n => [n, A().time(n)]));
   const playerFiles = () => (host = findHost(), P.hostFirst(A().names().filter(isPlayer).sort((a, b) => (b[0] === 'P') - (a[0] === 'P') || who(a).localeCompare(who(b))), host, f => A().time(f)));
   const edit = (label, fn, key, same) => {
-    try { S.session.edit(label, fn, key, same); UI.toast(label, 'ok'); } catch (e) { UI.toast(UI.t('pages.did_not_work', UI.said(e.message)), 'bad'); }
+    try { S.session.edit(label, fn, key, same); UI.toast(label, 'ok'); } catch (e) { UI.toast(UI.t('pages.did_not_work', UI.said(e)), 'bad'); }
     UI.render();
   };
   // The loot in the grid belongs to the open save.
@@ -233,7 +233,8 @@
     const num = parseInt(n.match(/\d+/)), title = mapName(n), people = new Map();
     for (const f of playerFiles()) (people.get(who(f)) || people.set(who(f), []).get(who(f))).push(f);
     const rows = [...people].map(([name, files]) => {
-      const has = files.every(f => P.hasMap(A().get(f), num)), box = h('input', { type: 'checkbox', checked: has || !!was?.names.includes(name), disabled: has });
+      const has = files.every(f => P.hasMap(A().get(f), num)), box = h('input', { type: 'checkbox', checked: has, disabled: has });
+      if (was?.names.includes(name)) box.checked = true;
       return { name, files, has, box, el: h('label', { className: 'check' }, box, h('span', {}, name, name === host ? h('span', { className: 'mod host' }, UI.t('pages.host')) : null, has ? h('small', {}, ' ' + UI.t('pages.has_it')) : null)) };
     });
     const picked = () => rows.filter(r => r.box.checked && !r.has);
@@ -272,7 +273,7 @@
 
   function newMap() {
     let id;
-    try { S.session.edit(UI.t('gui.new_map'), a => { id = W.newMap(a); }); UI.render(); } catch (e) { return UI.toast(UI.said(e.message), 'bad'); }
+    try { S.session.edit(UI.t('gui.new_map'), a => { id = W.newMap(a); }); UI.render(); } catch (e) { return UI.toast(UI.said(e), 'bad'); }
     if (id === undefined) return;
     const card = document.querySelector(`.maps .card[data-map="${id}"]`);
     card?.scrollIntoView({ block: 'center' });
@@ -386,7 +387,7 @@
           download(PSE.zip.make(files), 'My-edited-save.zip');
           UI.screen('success', UI.t('pages.your_save_is_ready'), { text: 'My-edited-save.zip', actions: [[UI.t('pages.put_it_on_my_ps4'), () => document.getElementById('toPS4')?.scrollIntoView({ block: 'center' })], [UI.t('pages.back_to_editing')], ['HTOS Discord', () => open('https://discord.com/invite/htos', '_blank', 'noopener,noreferrer')]] });
         }
-      } catch (e) { UI.screen('error', UI.t('pages.the_download_could_not_be_made'), { text: UI.said(e.message), actions: [[UI.t('gui.ok')]] }); }
+      } catch (e) { UI.screen('error', UI.t('pages.the_download_could_not_be_made'), { text: UI.said(e), actions: [[UI.t('gui.ok')]] }); }
       lock(false);
     } }, UI.t('pages.download_my_edited_save_zip'));
     // The same files, put in the person's own Google Drive as folders the bot can open from a link.
@@ -409,7 +410,7 @@
         UI.screen.close();
         UI.render();
         UI.toast(UI.t('pages.uploaded_to_google_drive'), 'ok');
-      } catch (e) { UI.screen('error', UI.t('pages.the_upload_did_not_work'), { text: UI.said(e.message), actions: [[UI.t('gui.ok')]] }); }
+      } catch (e) { UI.screen('error', UI.t('pages.the_upload_did_not_work'), { text: UI.said(e), actions: [[UI.t('gui.ok')]] }); }
       lock(false);
     } }, UI.t('pages.upload_to_google_drive'));
     buttons.push(go, up);
@@ -422,7 +423,7 @@
       const set = () => {
         const to = box.value.trim();
         if (!to) return UI.toast(UI.t('pages.type_a_name_first'), 'bad');
-        try { sfo.forEach(f => PSE.sfo.rename(f.bytes, to)); } catch (e) { return UI.toast(UI.said(e.message), 'bad'); }
+        try { sfo.forEach(f => PSE.sfo.rename(f.bytes, to)); } catch (e) { return UI.toast(UI.said(e), 'bad'); }
         S.worldName = to === was ? null : to;
         UI.toast(S.worldName == null ? UI.t('pages.the_name_stays', was) : UI.t('pages.it_will_be_called_after_you', to), 'ok');
         renamed = S.worldName != null; zero = half || renamed || !!picture; one = blocks || (renamed && sfo.some(f => f.slot === '1')); lock(false);

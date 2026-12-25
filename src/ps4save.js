@@ -91,6 +91,8 @@
     if (!half) return null;
     const known = ['CUSA00265', 'CUSA00744'].includes(half.title), sys = new Map((half.sys || []).map(f => [f.name, f.bytes]));
     if (!sys.has('keystone')) { if (!known) return null; for (const [n, b] of blank(half.title).halves[1]) if (n !== 'param.sfo' && !sys.has(n)) sys.set(n, b); }
+    // A file that came empty may have got blocks since. The world's own files come first in the list.
+    files = [...new Map([...files].reverse().map(f => [f.name, f])).values()].reverse();
     const mb = room(files), root = `new .1 save/`, folders = [];
     let b = sfo || S().blank(half.title);
     if (!sfo) b = S().set(b, 'SUBTITLE', called(b, name || '', ' - World Data 1'));

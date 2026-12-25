@@ -36,7 +36,7 @@
       picked.unknown = null;
       picked.note = src;
       UI.toast(UI.t('gui.world_opened'), 'ok');
-    } catch (e) { if (!part && !picked.src) picked.note = ''; UI.toast(UI.said(e.message) || UI.t('convert.that_could_not_be_read'), 'bad'); }
+    } catch (e) { if (!part && !picked.src) picked.note = ''; UI.toast(UI.said(e) || UI.t('convert.that_could_not_be_read'), 'bad'); }
     UI.render();
   }
   // Every file under a dropped folder, each with its path, as the folder picker would have listed them.
@@ -112,7 +112,7 @@
       }
       picked.unknown = [...r.unknown].sort((a, b) => b[1] - a[1]); picked.lost = [...r.lost].sort((a, b) => b[1] - a[1]);
     } catch (e) {
-      if (e.cancelled) UI.screen.close(); else UI.screen('error', UI.t('convert.the_conversion_did_not_work'), { text: UI.said(e.message), actions: [[UI.t('gui.ok')]] });
+      if (e.cancelled) UI.screen.close(); else UI.screen('error', UI.t('convert.the_conversion_did_not_work'), { text: UI.said(e), actions: [[UI.t('gui.ok')]] });
     }
     busy = false;
     UI.render();

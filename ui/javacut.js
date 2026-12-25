@@ -24,7 +24,7 @@
       UI.screen.close('loading');
       return made;
     } catch (e) {
-      if (e.cancelled) UI.screen.close(); else UI.screen('error', failed, { text: UI.said(e.message), actions: [[UI.t('gui.ok')]] });
+      if (e.cancelled) UI.screen.close(); else UI.screen('error', failed, { text: UI.said(e), actions: [[UI.t('gui.ok')]] });
       return null;
     } finally { busy = false; }
   }

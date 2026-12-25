@@ -12,7 +12,9 @@
   }
   UI.h = h;
   // Texts by their key, see src/lang.js. nm: one of the game's names, from the English one. said: what src/ says in English.
-  UI.t = PSE.t; UI.tn = PSE.tn; UI.parts = PSE.lang.parts; UI.partsN = PSE.lang.partsN; UI.nm = PSE.lang.name; UI.said = PSE.lang.said;
+  UI.t = PSE.t; UI.tn = PSE.tn; UI.parts = PSE.lang.parts; UI.partsN = PSE.lang.partsN; UI.nm = PSE.lang.name;
+  // What went wrong. The browser's own errors about a file are in English, so those are said here.
+  UI.said = e => (e instanceof DOMException && /^Not(Readable|Found)Error$/.test(e.name) ? UI.t('gui.file_not_readable') : PSE.lang.said(e?.message ?? e));
   UI.named = list => list.map(o => ({ ...o, name: UI.nm(o.name) }));
   UI.mob = id => { const words = UI.short(id), known = UI.nm(words); return known === words ? UI.thing(id) : known; };
   // The name of something in a picker. A kit someone made is called what they called it.
@@ -164,6 +166,13 @@
   // The number in a box when someone starts to change it.
   const typed = new WeakMap();
   document.addEventListener('focusin', e => { if (e.target.type === 'number' && e.target.value !== '') typed.set(e.target, e.target.value); });
+  // A decimal comma, for a browser whose own language has a point: it would leave the comma out, and 8,5 would be 85.
+  const comma = new Intl.NumberFormat(navigator.language).format(1.5)[1] === ',';
+  document.addEventListener('beforeinput', e => {
+    if (e.target.type !== 'number' || !(e.data === '٫' || e.data === ',' && !comma)) return;
+    e.preventDefault();
+    document.execCommand('insertText', false, comma ? ',' : '.');
+  });
   // A number typed past its box's min or max snaps to the nearest safe value, before anything reads it.
   document.addEventListener('change', e => {
     const i = e.target;

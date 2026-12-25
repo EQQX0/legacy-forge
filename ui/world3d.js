@@ -1058,7 +1058,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       if (back && live.edit[back]) { e.preventDefault(); settle(); return act(live.edit[back]); }
       if (live.edit?.clear && !held && plain && !e.repeat && e.key === 'Backspace') { e.preventDefault(); settle(); return act(live.edit.clear); }
       if (live.edit?.reset && !held && plain && !e.repeat && e.code === 'KeyX') { e.preventDefault(); clearTimeout(resting); resting = 0; return act(live.edit.reset); }
-      if (live.edit?.go && !live.edit.drag && plain && !e.repeat && e.key === 'Enter') { e.preventDefault(); return act(live.edit.go); }
+      if (live.edit?.go && !held && !area && plain && !e.repeat && e.key === 'Enter') { e.preventDefault(); return act(live.edit.go); }
       if (live.edit?.drag && !held) {
         if (plain && !cam.fly && area && e.code === 'KeyF') return frame();
         // In full screen R is a corner, so there turning is on the key beside it.
@@ -1106,6 +1106,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     new ResizeObserver(paint).observe(cv);
     el.wake = () => { paint(); lastScan.at = 0; scanTimer || (scanTimer = setTimeout(scan, 0)); };
     // The same keys while the keyboard is in the panel or the hotbar.
+    if (tools) stage.tabIndex = -1; // so that a click beside the buttons of the panel leaves the keyboard here
     if (tools) stage.addEventListener('keydown', e => {
       if (e.target === cv || e.defaultPrevented) return;
       const step = !e.target.matches('input:not([type=checkbox])') && stepOf(e);

@@ -34,3 +34,8 @@ test('the files of the half are the changed ones and the rest as they came', asy
   assert.equal(all.length, s.blocks.length); assert.ok(out.length && out.length < all.length);
   for (const f of all) assert.deepEqual(f.bytes, (out.find(o => o.name === f.name) || s.blocks.find(o => o.name === f.name)).bytes);
 });
+test('a file is in there once: the one of the world goes before an empty one that came with the save', () => {
+  const big = PSE.ps4save.bigger({ name: 'CUSA00744-261223232514.1', title: 'CUSA00744', sys: [] }, null, [...FILES, { name: FILES[0].name, bytes: new Uint8Array(0) }], 'My world');
+  const same = big.files.filter(f => f.name.endsWith('/' + FILES[0].name));
+  assert.equal(same.length, 1); assert.deepEqual(same[0].bytes, FILES[0].bytes);
+});

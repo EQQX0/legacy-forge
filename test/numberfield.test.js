@@ -22,3 +22,14 @@ test('a number past the end still becomes the nearest one', () => {
   assert.equal(type(i, '9999'), true); assert.equal(+i.value, 431); assert.match(toasts.at(-1), /431/);
   assert.equal(type(i, ''), false); assert.equal(+i.value, 431);
 });
+test('a decimal comma is a decimal point where the browser does not know it', () => {
+  const put = [], press = (data, lang, kind = 'number') => {
+    let kept = true; part2(lang, put);
+    on2.beforeinput({ target: { type: kind }, data, preventDefault: () => { kept = false; } }); return kept;
+  };
+  const on2 = {}, part2 = (lang, out) => new Function('document', 'UI', 'navigator', part)({ addEventListener: (t, fn) => { on2[t] = fn; }, execCommand: (_, __, text) => out.push(text) }, {}, { language: lang });
+  assert.equal(press(',', 'en-US'), false); assert.equal(press('٫', 'ar-EG'), false);
+  assert.deepEqual(put.splice(0), ['.', '.']);
+  assert.equal(press(',', 'de-DE'), true); assert.equal(press('5', 'en-US'), true); assert.equal(press(null, 'en-US'), true); assert.equal(press(',', 'en-US', 'text'), true);
+  assert.deepEqual(put, []);
+});

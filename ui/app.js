@@ -51,7 +51,7 @@
       if (backupOnOpen) UI.download(zip, files[0].name);
       UI.screen.close('loading');
       UI.toast((world ? UI.t('app.save_opened_with_your_real_map') : UI.t('app.save_opened_no_map_that_zip')) + (backupOnOpen ? ' ' + UI.t('app.backup_downloaded') : ''), 'ok');
-    } catch (e) { failed(UI.said(e.message)); }
+    } catch (e) { failed(UI.said(e)); }
   }
   // The name the world has on the PS4, when the save says it.
   const title = () => { try { return S.worldName ?? PSE.sfo.name(S.sfo.find(f => f.slot === '0').bytes); } catch { return undefined; } };
@@ -162,7 +162,7 @@
         S.practice = true; kept = owner = null; lost = false;
         UI.screen.close('loading');
         UI.tour.start();
-      } catch (e) { UI.screen('error', UI.t('app.the_tutorial_could_not_start'), { text: UI.said(e.message), actions: [[UI.t('gui.ok')]] }); }
+      } catch (e) { UI.screen('error', UI.t('app.the_tutorial_could_not_start'), { text: UI.said(e), actions: [[UI.t('gui.ok')]] }); }
     },
     close(done) {
       UI.tour.stop();
