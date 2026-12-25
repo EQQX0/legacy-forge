@@ -241,7 +241,8 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     // What the holograms say, written over the picture where they float.
     const floating = tools ? h('div', { className: 'w3-names', 'aria-hidden': 'true' }) : null;
     if (floating) stage.append(floating);
-    const gl = cv.getContext('webgl2', { antialias: quality.smooth, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+    // Edges are not smoothed at any quality: that costs a slow graphics card more than the size of the picture does.
+    const gl = cv.getContext('webgl2', { antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
     if (!gl) { el.replaceChildren(h('p', { className: 'note' }, UI.t('world3d.your_browser_has_3d_turned_off'))); return el; }
     const program = (vs, fs) => {
       const p = gl.createProgram();
