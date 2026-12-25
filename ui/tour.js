@@ -17,7 +17,7 @@
     { page: 'map', name: UI.t('nav.map'), title: UI.t('tour.see_it_in_3d'), text: UI.t('tour.click_3d_view'), at: () => button(UI.t('gui.3d_view')) || stage(), now: () => !!stage(), done: () => !!stage() },
     { page: 'map', name: UI.t('nav.map'), title: UI.t('tour.look_around'), text: UI.t('tour.hold_the_mouse_on_the_world'), at: () => stage() || button(UI.t('gui.3d_view')), now: () => dragged },
     { page: 'map', name: UI.t('nav.map'), title: UI.t('tour.teleports_and_holograms'), text: UI.t('tour.click_the_block_in_the_last'), at: () => $('#view .b-pick') || button(UI.t('gui.edit_blocks')), now: () => held(209) >= 0 && held('holo') >= 0, done: () => held(209) >= 0 && held('holo') >= 0 },
-    { page: 'map', name: UI.t('nav.map'), full: true, title: UI.t('tour.place_a_teleport_block'), text: placing(209), at: () => ready(209)[1], now: () => S.blocks.world.gateways(0).length },
+    { page: 'map', name: UI.t('nav.map'), full: true, title: UI.t('tour.place_a_teleport_block'), text: placing(209), at: () => ready(209)[1], now: () => S.blocks.world.gateways(0).filter(g => UI.gateTag.sends(S.blocks.world.gate(0, ...g.pos))).length },
     { page: 'map', name: UI.t('nav.map'), full: true, title: UI.t('tour.place_a_hologram'), text: placing('holo'), at: () => ready('holo')[1], now: () => UI.holograms.list(0).length },
     { page: 'generators', name: UI.t('nav.generators'), title: UI.t('tour.endless_diamonds'), text: UI.t('tour.give_yourself_a_generator_it_drops'), at: () => button(UI.t('gui.give_generator')), now: edits },
     { page: 'loot', name: UI.t('nav.loot'), title: UI.t('tour.a_gift_for_new_players'), text: UI.t('tour.put_an_item_in_everyone_who'), at: () => $('#view .slot[data-empty]'), now: edits },

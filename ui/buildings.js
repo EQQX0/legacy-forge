@@ -92,6 +92,8 @@
     redo(w, s) { if (!w?.redos() || !isPair(unpaired, w.lastUndo(), s.lastUndo())) return false; w.redo(); s.redo(); pairs.push([w.lastEdit(), s.lastEdit()]); return true; },
   };
   let owner = null;
+  // A teleport block on its own, one and two blocks tall, for the preview.
+  const GATES = Object.fromEntries([1, 2].map(h => [h, { w: 1, h, l: 1, blocks: new Uint16Array(h).fill(209), data: new Uint8Array(h), tiles: [], entities: [] }]));
   const MAX = PSE.schematic.MAX;
   const counted = new WeakMap();
   function counts(s) {
@@ -643,7 +645,10 @@
     let shown = null;
     // The building that is being placed, seen from above.
     let above = null;
-    const ghost = () => {
+    // on: what is pointed at. A teleport block in hand shows where it would go, before anything else that is being shaped.
+    const ghost = (on, placing) => {
+      const gate = editing && placing && on && !picking && !tuning && M.mix[M.slot]?.id === 209 && blockThere(...on.at).id !== 209 && on.at.map((n, i) => n + on.face[i]);
+      if (gate && gate[1] >= 0 && gate[1] <= 255) { const s = GATES[tallAt(gate)]; return { s, at: gate, clear: true, strong: true, marks: Array.from({ length: s.h }, (_, i) => [gate[0], gate[1] + i, gate[2]]) }; }
       if (importing) return M.s && M.at ? { s: M.s, at: M.at, clear: M.clear, strong: true } : null;
       const c = shown && corners();
       return c ? { s: shown.s, at: c[1].every((n, i) => n - c[0][i] === shown.size[i]) ? c[0] : shown.at, clear: M.clear } : null;
@@ -679,7 +684,7 @@
     // Whether the last thing done, or the last thing undone, is a hologram.
     const mine = () => paired(pairs, null, S.session.lastEdit()) && S.session.lastEdit() >= world.lastEdit();
     const mineBack = () => paired(unpaired, null, S.session.lastUndo()) && (!world.redos() || S.session.lastUndo() > world.lastUndo());
-    const undoLast = () => {
+    const undoLast = () => { picking = null;
       if (mine()) { const label = S.session.undo(); unpaired.push([null, S.session.lastUndo()]); return after(UI.t('gui.undid', UI.step(label))); }
       if (!world.edits()) return UI.toast(UI.t('gui.nothing_to_undo'), 'info');
       const two = paired(pairs, world.lastEdit(), S.session.lastEdit()), last = M.last?.time === world.lastEdit() && !M.box && !M.at && M.last;
@@ -688,7 +693,7 @@
       if (two) { S.session.undo(); unpaired.push([world.lastUndo(), S.session.lastUndo()]); }
       after(UI.t('gui.undid_the_last_block_change'));
     };
-    const redoLast = () => {
+    const redoLast = () => { picking = null;
       if (mineBack()) { const label = S.session.redo(); pairs.push([null, S.session.lastEdit()]); return after(UI.t('gui.redid', UI.step(label))); }
       if (!world.redos()) return UI.toast(UI.t('gui.nothing_to_redo'), 'info');
       const two = paired(unpaired, world.lastUndo(), S.session.lastUndo()), again = M.last?.undone && M.last.undone === world.lastUndo();
@@ -812,12 +817,24 @@
       settings(() => UI.shown(UI.namedBlock({ id: 52, data: 0, gen: tuning.gen })), again => generatorFields(() => tuning.gen, (s, late) => { tuning.gen = s; if (!late) again(); show3(); }),
         () => JSON.stringify(tuning.gen) === JSON.stringify(was) || byHand(at, () => world.spawner(T.dim, at, GN.fields(tuning.gen, at))), back);
     };
-    // The whole teleport block at a spot. One the game made may not say where it sends.
-    const gateAt = at => world.gate(T.dim, ...at) || { pos: at, tall: 1, to: [null, null, null] };
-    // gate is { pos, tall, to, note, fresh }: its lowest block, how tall it is, where it sends, its comment, and whether it still has to be placed.
+    // The whole teleport block at a spot. One the game made may not say where it sends, and one that sends to itself was not told yet.
+    const gateAt = at => { const g = world.gate(T.dim, ...at) || { pos: at, tall: 1, to: at }; return UI.gateTag.sends(g) ? g : { ...g, to: [null, null, null] }; };
+    // Two blocks tall only where there is room for it.
+    const tallAt = p => (M.tall === 2 && p[1] < 255 && !blockThere(p[0], p[1] + 1, p[2]).id ? 2 : 1);
+    // gate is { pos, tall, to, note }: its lowest block, how tall it is, where it sends and its comment. saved is how the world has it.
+    const readGate = at => { const g = gateAt(at), note = UI.gateTag.text(T.dim, g.pos, g.tall); return { ...g, note, saved: { to: [...g.to], tall: g.tall, note } }; };
+    const saveGate = gate => {
+      const text = gate.note.trim(), { saved } = gate, was = saved.tall, up = [gate.pos[0], gate.pos[1] + 1, gate.pos[2]];
+      if (gate.tall === was && text === saved.note && gate.to.every((n, i) => n === saved.to[i])) return true;
+      if (gate.tall > was && (up[1] > 255 || blockThere(...up).id)) { UI.toast(UI.t('buildings.there_is_no_room_above_it'), 'bad'); return false; }
+      if (!byHand(gate.pos, () => world.teleport(T.dim, gate.pos, gate.to, gate.tall))) return false;
+      comment(gate.pos, gate.tall, text, was);
+      M.tall = gate.tall;
+      return true;
+    };
     const openTeleport = (gate, back) => {
-      gate.saved ||= { to: [...gate.to], tall: gate.tall, note: gate.note }; tuning = { pos: gate.pos, gate };
-      const d = settings(() => gate.fresh ? UI.t('buildings.new_teleport_block') : UI.t('buildings.change_teleport_block'), again => {
+      tuning = { pos: gate.pos, gate };
+      const d = settings(() => UI.t('buildings.change_teleport_block'), again => {
         const xyz = ['X', 'Y', 'Z'].map((t, k) => {
           const i = h('input', { type: 'number', step: 1, required: true, min: limit(k)[0], max: limit(k)[1], value: gate.to[k] ?? '' });
           i.oninput = () => { gate.to[k] = i.value === '' ? null : Math.round(+i.value); show3(); };
@@ -831,15 +848,7 @@
           UI.gateTag.can(T.dim) && UI.field(UI.t('buildings.comment_optional'), note),
           h('h3', {}, UI.t('buildings.sends_players_to')), h('div', { className: 'wm-xyz' }, xyz),
           h('button', { type: 'button', onclick: () => { picking = gate; d.close(); } }, UI.t('buildings.pick_in_the_world'))];
-      }, () => {
-        const text = gate.note.trim(), { saved } = gate, was = gate.fresh ? 1 : saved.tall, up = [gate.pos[0], gate.pos[1] + 1, gate.pos[2]];
-        if (!gate.fresh && gate.tall === was && text === saved.note && gate.to.every((n, i) => n === saved.to[i])) return true;
-        if (gate.tall > was && (up[1] > 255 || blockThere(...up).id)) { UI.toast(UI.t('buildings.there_is_no_room_above_it'), 'bad'); return false; }
-        if (!byHand(gate.pos, () => world.teleport(T.dim, gate.pos, gate.to, gate.tall))) return false;
-        comment(gate.pos, gate.tall, text, was);
-        M.tall = gate.tall;
-        return true;
-      }, back, () => UI.nm('Teleport block'));
+      }, () => saveGate(gate), back, () => UI.nm('Teleport block'));
       // Enter then saves straight away, and does not press the height.
       d.querySelector('.wm-xyz input').focus();
     };
@@ -881,14 +890,20 @@
       return false;
     };
     // Right click on a generator or a teleport block opens its settings, as a chest opens in the game. The marks follow them until they are saved.
-    // A new teleport block asks where it sends before it is placed. Gives true when a window was opened.
+    // A new teleport block is placed at once, and the next click says where it sends. Gives true when a window was opened, and null when the click is done with.
     const open = (hit, button, back) => {
       const at = hit.at, beside = at.map((n, i) => n + hit.face[i]);
-      if (picking) { const gate = picking; picking = null; gate.to = beside; openTeleport(gate, back); return true; }
+      if (picking) {
+        if (beside[1] < 0 || beside[1] > 255) { UI.toast(UI.t('buildings.that_is_outside_the_world'), 'bad'); return null; }
+        const gate = picking; picking = null; gate.to = beside;
+        if (!saveGate(gate)) { openTeleport(gate, back); return true; }
+        after(UI.t('buildings.saved', UI.nm('Teleport block')));
+        return null;
+      }
       if (button !== 2) return false;
       const { id } = blockThere(...at), tile = id === 52 && world.spawnerAt(T.dim, ...at), gen = tile && GN.read(tile, at);
       if (gen) { openGenerator(at, gen, back); return true; }
-      if (id === 209) { const gate = gateAt(at); openTeleport({ ...gate, note: UI.gateTag.text(T.dim, gate.pos, gate.tall) }, back); return true; }
+      if (id === 209) { openTeleport(readGate(at), back); return true; }
       if (M.mix[M.slot]?.holo) {
         if (!UI.holograms.can(T.dim)) { UI.toast(UI.t('buildings.your_save_has_no_file_for'), 'bad'); return false; }
         openHologram(null, [beside[0] + .5, beside[1], beside[2] + .5], back);
@@ -896,8 +911,11 @@
       }
       if (M.mix[M.slot]?.id !== 209 || beside[1] < 0 || beside[1] > 255) return false;
       // Text that floats there already becomes its comment, so it is not lost unseen.
-      openTeleport({ pos: beside, tall: M.tall, to: [null, null, null], note: UI.gateTag.text(T.dim, beside, 1), fresh: true }, back);
-      return true;
+      const tall = tallAt(beside), note = UI.gateTag.text(T.dim, beside, 1);
+      if (!byHand(beside, () => world.teleport(T.dim, beside, beside, tall))) return null;
+      comment(beside, tall, note, 1);
+      picking = readGate(beside); after();
+      return null;
     };
     // One block at a time, as in the game: left breaks the block pointed at, right puts the one in hand against it.
     const hit = (at, button) => {
@@ -930,7 +948,7 @@
       if (picking) return on ? sends(on.at.map((n, i) => n + on.face[i])) : [];
       if (tuning?.holo) return [];
       if (tuning) return tuning.gate ? sends(tuning.gate.to) : [GN.reach(tuning.gen, tuning.pos)];
-      if (on && blockThere(...on.at).id === 209) return sends(world.destination(T.dim, ...on.at));
+      if (on && blockThere(...on.at).id === 209) return sends(gateAt(on.at).to);
       const key = T.dim + '|' + world.stamp(), gen = M.mix[M.slot]?.gen;
       if (known.key !== key) known = { key, list: world.spawners(T.dim).map(({ pos, tile }) => { const s = GN.read(tile, pos); return s && GN.reach(s, pos); }).filter(Boolean) };
       if (!gen) return on ? known.list.filter(g => g.pos.every((n, i) => n === on.at[i])) : [];

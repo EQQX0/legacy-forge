@@ -396,7 +396,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       gl.disable(gl.DEPTH_TEST);
       // Looking for them goes through the whole world, so it is done once for each change and not for every frame.
       if (gated.edit !== edit || gated.key !== live.key) gated = { edit, key: live.key, list: edit.gates() };
-      for (const p of gated.list) for (const grow of [1.12, 1.16]) cube(p, [.8, .3, 1], grow);
+      for (const p of [...gated.list, ...edit.ghost?.(hover, aiming())?.marks || []]) for (const grow of [1.12, 1.16]) cube(p, [.8, .3, 1], grow);
       const area = edit.area?.();
       if (area) {
         const [lo, hi] = area, size = hi.map((n, i) => n - lo[i] + 1);
@@ -627,7 +627,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     const ghost = { s: null, at: null, key: '', set: null, timer: 0, drawn: false }, ghostView = new Array(16), ghostEye = [0, 0, 0];
     function drawGhost(mist) {
       let far = mist.to;
-      const now = live?.edit?.ghost?.() || null;
+      const now = live?.edit?.ghost?.(hover, aiming()) || null;
       ghost.drawn = !!now;
       if (!now) { if (ghost.s) { clearTimeout(ghost.timer); laying.start([]); ghost.s = null; ghost.key = ''; clearGhost(); } return; }
       const { s, at } = now, key = at + '|' + live.key;
@@ -1007,7 +1007,8 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
         const hit = tools && (e.button === 0 || e.button === 2) && aim(null);
         const tag = e.button !== 1 && named();
         if (tag) { settle(); const opened = live.edit.onName?.(tag.x, e.button, regrab); if (opened) { resume = true; document.exitPointerLock(); } if (opened !== null) return; }
-        if (hit) { settle(); if (live.edit.open?.(hit, e.button, regrab)) { resume = true; document.exitPointerLock(); return; } }
+        // True: a window was opened. Null: the click is done with, and is not for the block that was hit.
+        if (hit) { settle(); const opened = live.edit.open?.(hit, e.button, regrab); if (opened) { resume = true; document.exitPointerLock(); } if (opened || opened === null) return; }
         if (hit) { settle(); act(() => live.edit.hit(met(hit), e.button)); }
         return;
       }

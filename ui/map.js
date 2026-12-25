@@ -261,6 +261,8 @@
   UI.gateTag = {
     can: dim => A().has(DIMS.find(d => d.id === dim).file),
     text: (dim, p, tall) => gateTagText(DIMS.find(d => d.id === dim), p, tall),
+    // Whether this teleport block, as world.gate gives it, was told where it sends. Until then it sends to itself.
+    sends: g => g.to.some((n, i) => n !== g.pos[i]),
     set: (dim, p, tall, text, was) => gateTag(DIMS.find(d => d.id === dim), p, tall, text, was),
     // Of the teleport blocks in a box: [{ pos, tall, name, at }], those with a comment, which floats at "at".
     inside(dim, lo, hi) {
