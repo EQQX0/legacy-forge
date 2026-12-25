@@ -334,7 +334,7 @@ div.wm-lid{flex:1 1 260px;max-width:420px}
 .w3-side .wm-panel{margin:0;overflow-y:auto;min-height:0;flex:0 1 auto;align-content:start}
 .w3-side .b-actions{position:sticky;bottom:-16px;z-index:2;margin-bottom:-16px;padding-bottom:16px;background:var(--gui-in)}
 .w3-stage.aiming .w3-menu,.w3-stage.aiming .w3-side{display:none}
-.w3-stage:fullscreen:not(.aiming) .w3-foot{right:372px;left:322px}
+.w3-stage:fullscreen:not(.aiming) .w3-foot{right:400px;left:322px}
 .w3-foot{z-index:1}
 .w3-stage:focus{outline:0}
 .w3-cross{display:none;position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px;pointer-events:none}
