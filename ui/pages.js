@@ -143,14 +143,20 @@
     const syncNew = list => {
       const has = A().has(R.FILE), mine = has && R.ours(A().get(R.FILE));
       if (has && !mine) return list.length ? UI.toast(UI.t('pages.this_world_has_its_own_game'), 'bad') : null;
-      const L = PSE.world.readLevel(A().get('level.dat')), { bytes, skipped, plain } = R.write(list, [L.SpawnX, L.SpawnY, L.SpawnZ]);
-      if (skipped.length === list.length) { if (mine) edit(UI.t('pages.new_players_start_with_nothing_again'), a => a.remove(R.FILE)); }
-      else edit(UI.t('pages.new_players_start_with_the_loot'), a => mine ? a.set(R.FILE, bytes) : a.add(R.FILE, bytes, 'level.dat'));
+      const L = PSE.world.readLevel(A().get('level.dat'));
+      let boxed = [], skipped = [], plain = [];
+      if (list.length || mine) edit(UI.t(list.length ? 'pages.new_players_start_with_the_loot' : 'pages.new_players_start_with_nothing_again'), a => { ({ boxed, skipped, plain } = PSE.tickets.write(a, list, [L.SpawnX, L.SpawnY, L.SpawnZ], { on: byVillager(), world: S.blocks?.world, name: UI.t('nav.loot') })); });
       // Last, because an edit shows a message of its own.
       const say = ids => UI.list([...new Set(ids.map(id => UI.itemName(id)))]);
       const lost = [skipped.length && UI.t('pages.new_players_cannot_get', say(skipped)), plain.length && UI.t('pages.without_name_or_powers_for_new', say(plain))].filter(Boolean);
       if (lost.length) UI.toast(lost.join('. '), 'bad');
+      else if (boxed.length) UI.toast(UI.t('pages.the_villager_at_spawn_has', say(boxed.map(i => i.id))), 'ok');
     };
+    const byVillager = () => { try { return localStorage.getItem('loot-villager') !== 'off'; } catch { return true; } };
+    const villager = h('input', { type: 'checkbox', role: 'switch', checked: byVillager(), onchange: () => {
+      try { localStorage.setItem('loot-villager', villager.checked ? 'on' : 'off'); } catch { /* it holds until the page is closed */ }
+      if (loot.length) { syncNew(loot); UI.loot().put(loot); UI.render(); } else UI.toast(UI.t(villager.checked ? 'pages.villager_on' : 'pages.villager_off'), 'ok');
+    } });
     const loot = UI.loot().get();
     const grid = UI.inventory(loot, list => { syncNew(list); UI.loot().put(list); UI.render(); });
     const mode = UI.select([{ id: 'add', name: UI.t('pages.keep_their_items_replace_these_slots') }, { id: 'replace', name: UI.t('pages.empty_their_inventory') }], S.lootMode);
@@ -171,7 +177,7 @@
       h('h1', {}, UI.t('nav.loot')),
       h('datalist', { id: 'items' }, PSE.catalog.items.map(v => h('option', { value: v }))),
       h('h2', {}, UI.t('pages.for_new_players')),
-      h('div', { className: 'card' }, grid),
+      h('div', { className: 'card' }, grid, h('label', { className: 'check' }, villager, UI.t('pages.villager_with_full_items'))),
       h('h2', {}, UI.t('pages.for_players_who_already_joined')),
       h('div', { className: 'row' }, UI.field(UI.t('pages.how'), mode), h('button', { type: 'button', onclick: giveAll }, UI.tn('pages.give_to_all', people))));
   }
@@ -509,8 +515,8 @@
       edit(UI.t('pages.world', label), a => {
         a.set('level.dat', W.setLevel(a.get('level.dat'), patch));
         // The spawn loot says where new players start, so it moves along.
-        const G = PSE.gamerules, to = W.readLevel(a.get('level.dat'));
-        if (['SpawnX', 'SpawnY', 'SpawnZ'].some(k => k in patch) && a.has(G.FILE) && G.ours(a.get(G.FILE))) a.set(G.FILE, G.respawn(a.get(G.FILE), [to.SpawnX, to.SpawnY, to.SpawnZ]));
+        const to = W.readLevel(a.get('level.dat'));
+        if (['SpawnX', 'SpawnY', 'SpawnZ'].some(k => k in patch)) PSE.tickets.move(a, [to.SpawnX, to.SpawnY, to.SpawnZ], S.blocks?.world);
       });
       UI.loot().put(loot);
     };
