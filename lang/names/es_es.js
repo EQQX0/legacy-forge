@@ -1156,7 +1156,6 @@ PSE.lang.putNames('es_es', {
   'Red': 'Rojo',
   'Black': 'Negro',
   'Attack damage': 'Daño de ataque',
-  'Knockback resistance': 'Resistencia al empuje',
   'Armor': 'Armadura',
   'Sharpness': 'Filo',
   'Smite': 'Golpeo',
@@ -1604,4 +1603,5 @@ PSE.lang.putNames('es_es', {
   'Stained glass pane': 'Panel de cristal tintado',
   'Monster egg': 'Bloque infestado',
   'Dead coral fan': 'Gorgonia muerta',
+  'Knockback resistance': 'Resistencia al empuje',
 });

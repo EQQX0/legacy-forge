@@ -610,6 +610,7 @@ html:is(:lang(fr),:lang(es)) .slot .hint{font-size:9px}
 html:lang(ar) .slot .hint{font-size:16px;line-height:1}
 /* As in the game, Arabic runs from right to left inside its line and everything else stays where it is. Under 16px its letters fall apart. */
 html:lang(ar) body *{unicode-bidi:plaintext}
+html:lang(ar) footer .by{direction:rtl;unicode-bidi:isolate}
 html:lang(ar) body{text-align:left}
 html:lang(ar) :is(nav a,.list small,div.f,label.f,th,footer,.locked,.kept time,.vt-head,.wm-tip,.wm-mark span,.wm-panel h3,.item-tip,.item-tip .t-id,.jump button,.tour-count,.w3-pct,.wm-gear-cell,.mod){font-size:16px}
 html:lang(ar) body:not(.home) nav a{font-size:16px}

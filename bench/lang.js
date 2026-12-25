@@ -50,7 +50,7 @@ async function walk(c, url, code, width) {
   await p.run('PSE.ui.tour.stop()');
   await p.run(`location.hash = '#players'`); await sleep(400);
   await click(`document.querySelector('#view .slot[data-empty]')`); await look('items'); await shut();
-  await click(`document.querySelector('#view .slot:not([data-empty])')`); await p.run(`document.querySelectorAll('dialog summary').forEach(x => x.click())`); await sleep(200); await look('item'); await shut();
+  await click(`document.querySelector('#view .slot:not([data-empty]):not(:has(.hint))')`); await p.run(`document.querySelectorAll('dialog summary').forEach(x => x.click())`); await sleep(200); await look('item'); await shut();
   await p.run(`location.hash = '#loadouts'`); await sleep(400);
   for (let i = 0; i < 6; i++) { await click(`document.querySelectorAll('#view .list button')[${i}]`, 250); await look('kit' + i, i === 5); }
   await p.run(`location.hash = '#map'`); await sleep(700); await look('map');
@@ -109,6 +109,11 @@ async function tutorial(c, url, code) {
     if (!keys.includes(all.trim())) found.push(`${code} full screen: the help with the keys is not there`);
     if (/=>|undefined|\[object/.test(keys)) found.push(`${code} full screen: there is code in the text`);
     await says('placing', `PSE.t('tour.press_for_teleport', PSE.ui.hotbar().findIndex(b => b.id === 209) + 1)`);
+    // Tab: everything there is to set, over the view.
+    for (const type of ['keyDown', 'keyUp']) await p.call('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+    await p.run(`document.querySelectorAll('.w3-stage summary').forEach(x => x.parentNode.open || x.click())`); await sleep(500);
+    for (const x of await p.run(FITS.replace("document.querySelectorAll('", "document.querySelector('.w3-stage').querySelectorAll('"))) found.push(`${code} full screen: ${x}`);
+    fs.writeFileSync(path.join(OUT, `${code}-full.png`), Buffer.from((await p.call('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
     // Another language, picked with the 3D view up, is on it at once.
     await p.run('document.exitFullscreen()'); await sleep(500);
     const other = code === 'fr_fr' ? 'de_de' : 'fr_fr'; await p.run(`PSE.lang.set('${other}')`); await sleep(900);

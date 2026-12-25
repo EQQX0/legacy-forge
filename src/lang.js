@@ -19,8 +19,8 @@
   const alone = v => (now.rtl ? '\u2068' + v + '\u2069' : String(v));
   const LATIN_FIRST = /^[^\p{L}]*(?!\p{Script=Arabic})\p{L}/u;
   const turn = text => (now.rtl && (LATIN_FIRST.test(text) || /^[^\p{L}%]*%/u.test(text)) ? '\u200f' + text : text);
-  // .zip, /encrypt and Latin words in quotes stay the way they are written, dot and slash in front.
-  const latin = text => (now.rtl ? text.replace(/(?<=«)[\x20-\x7e]+(?=»)|(?<![\w%$])[./][\w%$./]*[\w$]/g, '\u2066$&\u2069') : text);
+  // .zip, /encrypt, 1-9 and Latin words in quotes stay the way they are written.
+  const latin = text => (now.rtl ? text.replace(/(?<=«)[\x20-\x7e]+(?=»)|(?<![\w%$])[./][\w%$./]*[\w$]|(?<![\w-])\d+-\d+(?![\w-])/g, '\u2066$&\u2069') : text);
   // The text cut at its places: strings, and the number of what goes in between.
   function cut(key) {
     const text = latin(turn(String(has(key) ?? key))), out = [];

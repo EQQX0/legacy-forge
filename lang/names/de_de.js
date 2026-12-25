@@ -1156,7 +1156,6 @@ PSE.lang.putNames('de_de', {
   'Red': 'Rot',
   'Black': 'Schwarz',
   'Attack damage': 'Angriffsschaden',
-  'Knockback resistance': 'Standfestigkeit',
   'Armor': 'Rüstung',
   'Sharpness': 'Schärfe',
   'Smite': 'Bann',
@@ -1604,4 +1603,5 @@ PSE.lang.putNames('de_de', {
   'Stained glass pane': 'Gefärbte Glasscheibe',
   'Monster egg': 'Befallener Block',
   'Dead coral fan': 'Abgestorbener Korallenfächer',
+  'Knockback resistance': 'Standfestigkeit',
 });

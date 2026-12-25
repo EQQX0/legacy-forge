@@ -1156,7 +1156,6 @@ PSE.lang.putNames('fr_fr', {
   'Red': 'Rouge',
   'Black': 'Noir',
   'Attack damage': 'Points d\'attaque',
-  'Knockback resistance': 'Résistance au recul',
   'Armor': 'Points d\'armure',
   'Sharpness': 'Tranchant',
   'Smite': 'Châtiment',
@@ -1604,4 +1603,5 @@ PSE.lang.putNames('fr_fr', {
   'Stained glass pane': 'Vitre colorée',
   'Monster egg': 'Bloc infesté',
   'Dead coral fan': 'Gorgone morte',
+  'Knockback resistance': 'Résistance au recul',
 });

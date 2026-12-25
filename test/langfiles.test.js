@@ -100,7 +100,7 @@ function letters(file) {
 test('the fonts have every letter that is used', () => {
   const has = new Set([...letters('ui/pixel.ttf'), ...letters('ui/unifont-ar.woff2')]), missing = new Set();
   assert.ok(has.has(0x41) && has.has(0xe9) && has.has(0x628));
-  for (const l of L.list) for (const v of [...Object.values(L.texts[l.code]), ...Object.values(L.names[l.code] || {}), l.name, l.region]) for (const ch of v) if (ch > ' ' && !has.has(ch.codePointAt(0))) missing.add(ch + ' U+' + ch.codePointAt(0).toString(16) + ' ' + l.code);
+  for (const l of L.list) for (const v of [...Object.values(L.texts[l.code]), ...Object.values(L.names[l.code] || {}), l.name, l.region]) for (const ch of v) if (ch > ' ' && !/[\u2066-\u2069]/.test(ch) && !has.has(ch.codePointAt(0))) missing.add(ch + ' U+' + ch.codePointAt(0).toString(16) + ' ' + l.code);
   assert.deepEqual([...missing], []);
 });
 test('from right to left, .zip and /encrypt keep their dot and slash in front', async () => {
