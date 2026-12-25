@@ -95,8 +95,6 @@
     [[10], /_(helmet|chestplate|leggings|boots)$|^elytra$/], [[34, 70, 71], /_(helmet|chestplate|leggings|boots|pickaxe|axe|shovel|sword|hoe)$|^(bow|fishing_rod|elytra|shield|shears|flint_and_steel|carrot_on_a_stick)$/]];
   const nameOf = id => { const s = String(id).replace('minecraft:', ''); return /^\d+$/.test(s) ? [...ids].find(([, n]) => n === +s)?.[0] || s : s; };
   const takes = it => (it.ench || []).every(e => FITS.some(([list, re]) => list.includes(+e.id) && re.test(nameOf(it.id))));
-  // Whether a new player gets this item just as it is.
-  const whole = it => (/^\d+$/.test(nameOf(it.id)) || ids.has(nameOf(it.id))) && extras(it).every(k => k === 'ench') && takes(it);
   // Gives back the items new players do not get (skipped), and the ones that arrive without their name or powers (plain).
   function write(items, spawn) {
     const skipped = [], plain = [], give = [];
@@ -180,10 +178,6 @@
         name: '', lore: [], ench: rules.map(e => ({ id: +e.params.enchantmentId, lvl: +e.params.enchantmentLevel })), unbreakable: false, potion: [], attrs: [], inside: [], spawns: '', brew: '', tint: null, mob: '',
       });
     }
-    return seat(list);
-  }
-  // Gives every item without a place one.
-  function seat(list) {
     // Older files name no slot for what is worn: it goes back where it is worn, or else to the first free place.
     const WORN = [[/_helmet$/, 103], [/_chestplate$|:elytra$/, 102], [/_leggings$/, 101], [/_boots$/, 100], [/:shield$/, -106]], taken = new Set(list.map(i => i.slot));
     for (const it of list) if (it.slot == null) {
@@ -198,14 +192,10 @@
   function grid(archive) {
     const seen = new Map();
     const file = () => { const b = archive.has(FILE) ? archive.get(FILE) : null; return b && ours(b) ? b : null; };
-    // What the villager at spawn has belongs to the loot, and the ticket for it does not.
-    const stock = b => (b && PSE.tickets && items(b).some(i => i.id === PSE.tickets.TICKET) ? PSE.tickets.stock(archive) : []);
-    const key = b => String(b) + JSON.stringify(stock(b), (k, v) => (typeof v === 'bigint' ? String(v) : v));
-    const together = b => { const list = items(b), more = stock(b); if (more.length) list.splice(list.findLastIndex(i => i.id === PSE.tickets.TICKET), 1); return seat([...list, ...structuredClone(more)]); };
     return {
-      get() { const b = file(), k = key(b); if (!seen.has(k)) seen.set(k, b ? together(b) : []); return seen.get(k); },
-      put(list) { seen.set(key(file()), list); },
+      get() { const b = file(), k = String(b); if (!seen.has(k)) seen.set(k, b ? items(b) : []); return seen.get(k); },
+      put(list) { seen.set(String(file()), list); },
     };
   }
-  PSE.gamerules = { ids, FILE, whole, write, read, ours, respawn, items, grid };
+  PSE.gamerules = { ids, FILE, write, read, ours, respawn, items, grid };
 })();

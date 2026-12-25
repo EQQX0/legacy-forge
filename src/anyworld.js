@@ -333,7 +333,6 @@
   // Everything beside the blocks that changes in a save after "into". Everyone keeps what they have and starts at the new spawn, the old world's mobs and frames go, and the new world's come.
   function arrive(a, r) {
     const N = PSE.nbt, G = PSE.gamerules, like = 'level.dat', put = (n, b) => (a.has(n) ? a.set(n, b) : a.add(n, b, like));
-    const villager = PSE.tickets?.hold(a);
     a.set('level.dat', settle(a.get('level.dat'), r));
     for (const n of a.names().filter(n => /^(players\/.+|[PN]_.+)\.dat$/.test(n))) {
       let moved;
@@ -353,7 +352,6 @@
     if (r.table) put(PSE.world.MAP_TABLE, r.table);
     // The spawn loot says where new players start.
     if (a.has(G.FILE) && G.ours(a.get(G.FILE))) a.set(G.FILE, G.respawn(a.get(G.FILE), r.spawn));
-    villager?.([r.spawn[0], r.feet, r.spawn[2]]);
   }
   // The level.dat of a save after "into": where people start, and what the game makes where the new world ends.
   const settle = (level, r) => PSE.players.patch(level, top => {

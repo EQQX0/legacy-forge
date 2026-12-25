@@ -90,6 +90,11 @@ test('an item that only loses its name or powers is given, and is reported', () 
   }
   assert.deepEqual(G().write(loot, SPAWN).plain, [], 'enchantments are kept, so nothing to report');
 });
+test('an enchantment the game leaves out of an item is reported', () => {
+  const lost = (id, e) => G().write([item({ id, ench: [{ id: e, lvl: 1 }] })], SPAWN).plain.length > 0;
+  for (const [id, e] of [['minecraft:diamond_sword', 16], ['283', 16], ['minecraft:golden_pickaxe', 32], ['minecraft:bow', 48], ['minecraft:diamond_boots', 2], ['minecraft:fishing_rod', 61], ['minecraft:elytra', 34]]) assert.equal(lost(id, e), false, id);
+  for (const [id, e] of [['minecraft:stained_glass', 71], ['minecraft:yellow_flower', 71], ['minecraft:stick', 16], ['minecraft:bow', 16], ['minecraft:diamond_boots', 5]]) assert.equal(lost(id, e), true, id);
+});
 test('the loot is read back out of the rules file, armor in its own slots', () => {
   const list = G().items(G().write([...loot, item({ slot: 102, id: 'minecraft:elytra' }), item({ slot: -106, id: 'minecraft:shield' })], SPAWN).bytes);
   assert.deepEqual(list.map(i => [i.slot, i.id, i.count, i.damage, i.ench]), [
