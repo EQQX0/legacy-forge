@@ -71,7 +71,7 @@
     const a = adler(b); o.push(a >>> 24, a >> 16 & 255, a >> 8 & 255, a & 255);
     return o;
   };
-  // The reverse, for streams made by store(). Anything compressed, such as a world's own file, gives null.
+  // The reverse, for streams made by store(). Anything compressed gives null.
   const unstore = z => {
     if (z[0] !== 0x78 || z[1] !== 0x01) return null;
     const o = []; let i = 2;
@@ -97,12 +97,15 @@
       const has = extras(it);
       if (id == null || has.some(k => NEEDS.includes(k))) { skipped.push(it.id); continue; }
       if (has.some(k => !KEPT.includes(k))) plain.push(it.id);
-      const params = { itemId: id, quantity: it.count || 1, auxValue: it.damage || 0, dataTag: 0, ...(it.slot >= 0 && it.slot < 36 ? { slot: it.slot } : {}) };
+      const slot = WORN_SLOTS[it.slot] ?? it.slot;
+      const params = { itemId: id, quantity: it.count || 1, auxValue: it.damage || 0, dataTag: 0, ...(slot >= 0 && slot <= 40 ? { slot } : {}) };
       give.push(rule('AddItem', params, (it.ench || []).map(e => rule('AddEnchantment', { enchantmentId: e.id, enchantmentLevel: e.lvl }))));
     }
     const tree = [rule('LevelRules', {}, [rule('UpdatePlayer', { ...at(spawn), yRot: 0 }, give)])];
     return { bytes: encode(tree), skipped, plain };
   }
+  // What is worn or in the off hand, as the game numbers the places of an inventory: 36 for the feet up to 39 for the head, then the off hand.
+  const WORN_SLOTS = { 100: 36, 101: 37, 102: 38, 103: 39, '-106': 40 }, GRID_SLOTS = Object.fromEntries(Object.entries(WORN_SLOTS).map(([grid, n]) => [n, +grid]));
   const at = spawn => ({ spawnX: spawn[0], spawnY: spawn[1], spawnZ: spawn[2] });
   function encode(tree) {
     const names = [], out = [];
@@ -125,11 +128,13 @@
     const be = n => [n >>> 24, n >> 16 & 255, n >> 8 & 255, n & 255];
     return Uint8Array.from([...head, ...be(z.length), ...be(content.length), ...z]);
   }
-  // Reads only the plain kind written here, and throws on anything else.
+  // Reads the kind written here, and what the PS4 makes of it when it saves the world. Throws on anything else.
   function read(b) {
     // The wrapped file: pull the rules out from behind the header and the string table.
     if (b[0] === 0 && b[1] === 1 && b[10] === 3) {
-      const n = (b[11] << 24 | b[12] << 16 | b[13] << 8 | b[14]) >>> 0, z = unstore(b.subarray(19, 19 + n));
+      const n = (b[11] << 24 | b[12] << 16 | b[13] << 8 | b[14]) >>> 0, size = (b[15] << 24 | b[16] << 16 | b[17] << 8 | b[18]) >>> 0, packed = b.subarray(19, 19 + n);
+      // The escape can make it longer than what it holds, but never more than twice as long.
+      const z = unstore(packed) || (size < 1 << 22 && PSE.inflate?.(packed, size * 2, true));
       if (!z) throw new Error('Not a plain rules file');
       const c = unescape(z), t = (c[0] << 24 | c[1] << 16 | c[2] << 8 | c[3]) >>> 0;
       return readInner(c.subarray(4 + t));
@@ -151,7 +156,8 @@
     });
     return list();
   }
-  const ours = b => { try { const t = read(b); return t.length === 1 && t[0].name === 'LevelRules' && t[0].rules.every(r => r.name === 'UpdatePlayer'); } catch { return false; } };
+  // MapOptions is what the PS4 adds to every world it saves.
+  const ours = b => { try { const t = read(b); return t.length > 0 && t.every(l => (l.name === 'MapOptions' && !l.rules.length) || (l.name === 'LevelRules' && l.rules.every(r => r.name === 'UpdatePlayer'))); } catch { return false; } };
   // The same loot, with new players starting somewhere else.
   const respawn = (bytes, spawn) => encode(read(bytes).map(l => ({ ...l, rules: l.rules.map(u => ({ ...u, params: { ...u.params, ...at(spawn) } })) })));
   const FILE = 'requiredGameRules.grf';
@@ -162,11 +168,11 @@
     for (const { params: p, rules } of read(bytes).flatMap(l => l.rules).flatMap(u => u.rules)) {
       if (p.itemId == null) continue;
       list.push({
-        slot: p.slot == null ? null : +p.slot, id: names.has(+p.itemId) ? 'minecraft:' + names.get(+p.itemId) : String(p.itemId), count: +(p.quantity || 1), damage: +(p.auxValue || 0),
+        slot: p.slot == null || p.slot < 0 ? null : GRID_SLOTS[p.slot] ?? +p.slot, id: names.has(+p.itemId) ? 'minecraft:' + names.get(+p.itemId) : String(p.itemId), count: +(p.quantity || 1), damage: +(p.auxValue || 0),
         name: '', lore: [], ench: rules.map(e => ({ id: +e.params.enchantmentId, lvl: +e.params.enchantmentLevel })), unbreakable: false, potion: [], attrs: [], inside: [], spawns: '', brew: '', tint: null, mob: '',
       });
     }
-    // What is worn has no slot in the rules: it goes back where it is worn, or else to the first free place.
+    // Older files name no slot for what is worn: it goes back where it is worn, or else to the first free place.
     const WORN = [[/_helmet$/, 103], [/_chestplate$|:elytra$/, 102], [/_leggings$/, 101], [/_boots$/, 100], [/:shield$/, -106]], taken = new Set(list.map(i => i.slot));
     for (const it of list) if (it.slot == null) {
       const free = s => s != null && !taken.has(s);

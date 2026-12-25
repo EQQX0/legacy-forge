@@ -1,6 +1,6 @@
 const test = require('node:test'), assert = require('node:assert');
 const h = require('./helpers');
-require('../src/gamerules.js');
+require('../src/inflate.js'); require('../src/gamerules.js');
 const G = () => PSE.gamerules, SPAWN = [41, 65, 107];
 // The game's run-length step after zlib: 255, n under 3 is n + 1 copies of 255, otherwise 255, n, v is n + 1 copies of v.
 const unrle = z => { const o = []; for (let i = 0; i < z.length;) { const v = z[i++]; if (v !== 255) { o.push(v); continue; } const n = z[i++]; if (n < 3) for (let k = 0; k <= n; k++) o.push(255); else { const c = z[i++]; for (let k = 0; k <= n; k++) o.push(c); } } return Buffer.from(o); };
@@ -20,8 +20,7 @@ test('writes the rule the tutorial world uses to give new players food', () => {
   assert.deepEqual(up.params, { spawnX: '41', spawnY: '65', spawnZ: '107', yRot: '0' });
   assert.deepEqual(up.rules[0], { name: 'AddItem', params: { itemId: '364', quantity: '3', auxValue: '0', dataTag: '0', slot: '10' }, rules: [] });
   assert.deepEqual(up.rules[1].rules, [{ name: 'AddEnchantment', params: { enchantmentId: '16', enchantmentLevel: '5' }, rules: [] }]);
-  // Armor has no slot a rule can name, so it goes to the first free one.
-  assert.deepEqual(up.rules[2].params, { itemId: '310', quantity: '1', auxValue: '2', dataTag: '0' });
+  assert.deepEqual(up.rules[2].params, { itemId: '310', quantity: '1', auxValue: '2', dataTag: '0', slot: '39' });
 });
 test('says which items it cannot give', () => {
   const { bytes, skipped } = G().write([{ slot: 0, id: 'minecraft:trident', count: 1 }], SPAWN);
@@ -123,4 +122,20 @@ test('the grid follows the save: loot already in it, undo and redo', async () =>
   s.redo(); s.redo(); assert.deepEqual(grid.get(), two);
   const again = G().grid(await PSE.archive.open(await a.pack()));
   assert.deepEqual(again.get().map(i => i.id), ['minecraft:diamond_sword', 'minecraft:bread']);
+});
+test('what is worn or in the off hand goes to its own slot, so it does not end up in the hand', () => {
+  const worn = [[103, 39], [102, 38], [101, 37], [100, 36], [-106, 40]], list = worn.map(([slot]) => ({ slot, id: 'minecraft:stained_glass', count: 1, damage: 0, ench: [] }));
+  const { bytes } = G().write(list, SPAWN);
+  assert.deepEqual(G().read(bytes)[0].rules[0].rules.map(r => +r.params.slot), worn.map(w => w[1]));
+  assert.deepEqual(G().items(bytes).map(i => i.slot), worn.map(w => w[0]), 'and comes back to the same place in the grid');
+});
+test('the loot is still ours after the PS4 wrote the file again in its own way', () => {
+  // From a real PS4 save: one white stained glass with an enchantment, given as loot here, then the world was played.
+  const bytes = new Uint8Array(Buffer.from(require('node:fs').readFileSync(__dirname + '/rules-from-ps4.txt', 'latin1'), 'base64'));
+  assert.equal(G().ours(bytes), true);
+  const [glass, ...rest] = G().items(bytes);
+  assert.equal(rest.length, 0);
+  assert.deepEqual([glass.id, glass.count, glass.ench], ['minecraft:stained_glass', 1, [{ id: 71, lvl: 1 }]]);
+  const moved = G().respawn(bytes, [1, 2, 3]);
+  assert.equal(G().items(moved).length, 1);
 });

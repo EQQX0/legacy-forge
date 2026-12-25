@@ -33,8 +33,8 @@
   lengths.fill(8, 0, 144); lengths.fill(9, 144, 256); lengths.fill(7, 256, 280); lengths.fill(8, 280, 288); table(lengths, 0, 288, fixedLit);
   lengths.fill(5, 0, 32); table(lengths, 0, 32, fixedDist);
 
-  // b: the packed bytes, size: how many come out.
-  function inflate(b, size) {
+  // b: the packed bytes, size: how many come out, or with atMost the most that may.
+  function inflate(b, size, atMost = false) {
     const end = b.length - 4;
     if (end < 3 || (b[0] & 15) !== 8 || b[0] >> 4 > 7 || (b[0] * 256 + b[1]) % 31 || b[1] & 32) return null;
     const out = new Uint8Array(size);
@@ -105,10 +105,10 @@
         if (far === 1) { out.fill(out[n - 1], n, n + len); n += len; } else if (far >= len && len > 32) { out.copyWithin(n, n - far, n - far + len); n += len; } else for (const to = n + len; n < to; n++) out[n] = out[n - far];
       }
     }
-    if (n !== size || p - (bits >> 3) !== end) return null;
+    if ((n !== size && !atMost) || p - (bits >> 3) !== end) return null;
     let s1 = 1, s2 = 0;
     for (let i = 0; i < n;) { const to = Math.min(n, i + 3800); for (; i < to; i++) { s1 += out[i]; s2 += s1; } s1 %= 65521; s2 %= 65521; }
-    return b[end] === s2 >> 8 && b[end + 1] === (s2 & 255) && b[end + 2] === s1 >> 8 && b[end + 3] === (s1 & 255) ? out : null;
+    return b[end] === s2 >> 8 && b[end + 1] === (s2 & 255) && b[end + 2] === s1 >> 8 && b[end + 3] === (s1 & 255) ? (atMost ? out.slice(0, n) : out) : null;
   }
   PSE.inflate = inflate;
 })();
