@@ -49,6 +49,8 @@
     d.setUint32(at + 8 + text.length, crc32(out.subarray(at + 4, at + 8 + text.length))); out.set(b.subarray(at), at + 12 + text.length);
     return out;
   }
+  // What the load menu will start from: a change made here (the LF tags), else the picture, else level.dat.
+  const starts = (b, L, key) => L['LF' + key] ?? (b && read(b)?.[key]) ?? L[key];
   // A picture out of 64 x 64 dots (red, green, blue, see-through), as the game makes them, with the texts of the old one: they hold the settings and the seed.
   async function draw(rgba, old) {
     const S = 64, rows = new Uint8Array(S * (S * 3 + 1)), sizes = new Uint8Array(13), d = new DataView(sizes.buffer), parts = [Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10)];
@@ -69,5 +71,5 @@
     for (const c of parts) { out.set(c, at); at += c.length; }
     return out;
   }
-  PSE.thumb = { read, write, fresh, draw };
+  PSE.thumb = { read, write, fresh, draw, starts };
 })();

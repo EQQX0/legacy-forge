@@ -45,6 +45,22 @@
     if (usesIsBaby(v.id?.v || '')) v.IsBaby = N.B(on ? 1 : 0);
     else if (on || v.Age) v.Age = N.I(on ? -2000000 : 0);
   }
+  // The Invisible flag is for armor stands. A giant needs the effect: then only its armor shows. Seen on a PS4 on 2026-12-25.
+  const isUnseen = e => Number(e.v.Id?.v) === 14;
+  function setUnseen(v, on) {
+    const rest = (v.ActiveEffects?.v || []).filter(e => !isUnseen(e));
+    if (on) rest.push(N.C({ Id: N.B(14), Amplifier: N.B(0), Duration: N.I(2000000000), Ambient: N.B(0), ShowParticles: N.B(0) }));
+    if (rest.length) v.ActiveEffects = N.List(10, rest); else delete v.ActiveEffects;
+  }
+  const canGiant = x => /^minecraft:(zombie|giant)$/.test(x);
+  // A giant is a mob of its own and no big zombie. What a mob has by nature goes, so that the game gives it that of the other one. Hearts set by hand stay.
+  function setGiant(v, on) {
+    if (!on) setUnseen(v, false);
+    const own = PSE.players.maxHealth(v), hp = v.Health, mine = own != null && own !== normalHealth(v.id.v);
+    v.id = N.Str(on ? 'minecraft:giant' : 'minecraft:zombie');
+    delete v.Attributes; delete v.Health; delete v.IsBaby;
+    if (mine) { PSE.players.setMaxHealth(v, own); if (hp) v.Health = hp; }
+  }
   const ARMOR = ['feet', 'legs', 'chest', 'head'], HANDS = ['hand', 'offhand'];
   function gear(ref) {
     const out = {}, get = (list, i) => { const c = list?.v[i]; return c?.v.id ? PSE.players.itemFromTag(c) : null; };
@@ -153,16 +169,21 @@
     o.maxHealth = most ?? (o.health == null || o.health <= normal ? normal : null);
     o.alive = most != null || normal != null || /(slime|magma_cube|horse|donkey|mule|llama)$/.test(v.id?.v || '');
     o.baby = usesIsBaby(v.id?.v || '') ? !!v.IsBaby?.v : (v.Age ? Number(v.Age.v) < 0 : false);
+    o.giant = v.id?.v === 'minecraft:giant';
+    if (o.giant) o.Invisible = (v.ActiveEffects?.v || []).some(isUnseen);
     return o;
   }
   function setOptions(ref, changes) {
     const v = ref.v;
     for (let [k, x] of Object.entries(changes)) {
-      if (FLAGS.includes(k)) { if (x || v[k]) v[k] = N.B(x ? 1 : 0); }
+      if (k === 'Invisible' && v.id?.v === 'minecraft:giant') setUnseen(v, x);
+      else if (FLAGS.includes(k)) { if (x || v[k]) v[k] = N.B(x ? 1 : 0); }
       else if (k === 'name') {
         if (x) { v.CustomName = N.Str(x); v.CustomNameVisible = N.B(1); } else { delete v.CustomName; delete v.CustomNameVisible; }
       } else if (k === 'baby') {
         setBaby(v, x);
+      } else if (k === 'giant') {
+        if (canGiant(v.id?.v || '')) setGiant(v, x);
       } else if (k === 'health' && x > 0) {
         x = PSE.limits.health(x);
         v.Health = N.F(x);
@@ -206,5 +227,5 @@
     ref: e, raw: e, id: e.v.id?.v || '?', name: e.v.CustomName?.v || '',
     pos: (e.v.Pos?.v || []).map(x => x.v), health: e.v.Health ? Number(e.v.Health.v) : null,
   })));
-  PSE.entities = { mend, normalHealth, holograms, setHologram, moveHolograms, comments, read, write, add, remove, move, list, options, setOptions, duplicate, villager, setVillager, gear, setGear, canBaby };
+  PSE.entities = { mend, normalHealth, holograms, setHologram, moveHolograms, comments, read, write, add, remove, move, list, options, setOptions, duplicate, villager, setVillager, gear, setGear, canBaby, canGiant };
 })();

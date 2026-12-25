@@ -769,6 +769,7 @@ PSE.lang.put('ar_sa', {
   'map.no_gravity': 'بلا جاذبية',
   'map.always_show_name': 'إظهار الاسم دائمًا',
   'map.baby': 'طفل',
+  'map.giant': 'عملاق',
   'map.changed': 'تم تغيير %s',
   'map.copied': 'تم نسخ %s',
   'map.make_a_copy': 'إنشاء نسخة',

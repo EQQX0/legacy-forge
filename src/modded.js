@@ -92,7 +92,7 @@
     item('spawn_egg', 64, { mob: 'minecraft:villager_golem', lore: ['One iron golem each'] }),
   ];
   // Spawners of bosses and of mobs that never come out of one in the game.
-  const SPAWNED = { ender_dragon: 'Ender dragon', wither: 'Wither', giant: 'Giant', villager_golem: 'Iron golem', snowman: 'Snow golem', elder_guardian: 'Elder guardian', evocation_illager: 'Evoker', vindication_illager: 'Vindicator', vex: 'Vex',
+  const SPAWNED = { ender_dragon: 'Ender dragon', wither: 'Wither', villager_golem: 'Iron golem', snowman: 'Snow golem', elder_guardian: 'Elder guardian', evocation_illager: 'Evoker', vindication_illager: 'Vindicator', vex: 'Vex',
     shulker: 'Shulker', ghast: 'Ghast', wither_skeleton: 'Wither skeleton', witch: 'Witch', enderman: 'Enderman', creeper: 'Creeper', slime: 'Slime', zombie_horse: 'Zombie horse', skeleton_horse: 'Skeleton horse' };
   const spawners = () => Object.entries(SPAWNED).map(([mob, name]) => item('mob_spawner', 64, { name: name + ' spawner', spawns: 'minecraft:' + mob }));
   // All the ready ones but two of little use: each takes 650 bytes.

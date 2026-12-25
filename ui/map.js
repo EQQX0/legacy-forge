@@ -215,7 +215,7 @@
   function entityOptions(d, t) {
     const o = t.opts, name = h('input', { value: o.name, maxLength: 100, placeholder: UI.t('map.no_name') }), half = o.health == null ? '' : String(Math.round(o.health * 50) / 100), hp = h('input', { type: 'number', min: .5, max: 512, step: 'any', value: half, placeholder: UI.t('pages.difficulty_normal') });
     const boxes = {};
-    const flags = [['Invulnerable', UI.t('map.cannot_be_hurt')], ['NoAI', UI.t('map.frozen_no_ai')], ['Silent', UI.t('map.silent')], ['NoGravity', UI.t('map.no_gravity')], ['CustomNameVisible', UI.t('map.always_show_name')], ['Invisible', UI.t('map.invisible')], ['Small', UI.t('map.small')], ['baby', UI.t('map.baby')]].filter(([k]) => (k !== 'baby' || E.canBaby(t.id)) && (k !== 'Small' || t.id === 'minecraft:armor_stand'))
+    const flags = [['Invulnerable', UI.t('map.cannot_be_hurt')], ['NoAI', UI.t('map.frozen_no_ai')], ['Silent', UI.t('map.silent')], ['NoGravity', UI.t('map.no_gravity')], ['CustomNameVisible', UI.t('map.always_show_name')], ['Invisible', UI.t('map.invisible')], ['Small', UI.t('map.small')], ['baby', UI.t('map.baby')], ['giant', UI.t('map.giant')]].filter(([k]) => (k !== 'baby' || E.canBaby(t.id)) && (k !== 'giant' || E.canGiant(t.id)) && (k !== 'Small' || t.id === 'minecraft:armor_stand'))
       .map(([k, text]) => h('label', { className: 'check' }, boxes[k] = h('input', { type: 'checkbox', role: 'switch', checked: o[k] }), text));
     const save = () => {
       const ch = {};
@@ -223,7 +223,7 @@
       if (hp.value !== '' && hp.value !== half) ch.health = hp.value * 2;
       for (const [k, b] of Object.entries(boxes)) if (b.checked !== o[k]) ch[k] = b.checked;
       if (!Object.keys(ch).length) return;
-      change(d, t, UI.t('map.changed', t.title), (c, ref) => E.setOptions(ref, ch));
+      change(d, t, UI.t('map.changed', t.title), (c, ref) => { E.setOptions(ref, ch); if ('giant' in ch) M.sel = `e${t.index}:${ref.v.id.v}`; });
     };
     for (const f of [name, hp, ...Object.values(boxes)]) f.onchange = () => setTimeout(save);
     return [UI.field(UI.t('gui.name'), name), ...(o.alive ? [heartsOf(o), UI.field(UI.t('gui.hearts'), hp)] : []), h('div', { className: 'wm-flags' }, flags),
@@ -520,10 +520,15 @@
         const x = num(spot[0], 'X'), y = num(spot[2] ?? L.SpawnY, 'Y'), z = num(spot[1], 'Z'), name = h('input', { maxLength: 100, placeholder: UI.t('map.optional') });
         const more = mobExtras(back?.gear);
         const baby = h('input', { type: 'checkbox', role: 'switch' }), babyField = h('label', { className: 'check' }, baby, UI.t('map.baby'));
-        type.onchange = () => {
-          babyField.hidden = !E.canBaby(type.value);
+        const giant = h('input', { type: 'checkbox', role: 'switch' }), giantField = h('label', { className: 'check' }, giant, UI.t('map.giant'));
+        const unseen = h('input', { type: 'checkbox', role: 'switch' }), unseenField = h('label', { className: 'check' }, unseen, UI.t('map.invisible'));
+        const mobId = () => (giant.checked && type.value === 'minecraft:zombie' ? 'minecraft:giant' : type.value);
+        type.onchange = giant.onchange = () => {
+          giantField.hidden = type.value !== 'minecraft:zombie';
+          unseenField.hidden = mobId() !== 'minecraft:giant';
+          babyField.hidden = !E.canBaby(mobId());
           more.sizeField.hidden = !/slime|magma_cube/.test(type.value);
-          more.setMob(type.value);
+          more.setMob(mobId());
         };
         type.onchange();
         const words = h('input', { placeholder: UI.t('gui.text_to_show'), maxLength: 60 });
@@ -541,7 +546,7 @@
             a.set(d.file, E.write(c));
           });
         };
-        const fields = [type, x, y, z, name, baby, words, color, height, ...more.form.querySelectorAll('input')];
+        const fields = [type, x, y, z, name, baby, giant, unseen, words, color, height, ...more.form.querySelectorAll('input')];
         if (back) { fields.forEach((f, i) => { [f.value, f.checked] = back.fields[i]; }); type.onchange(); back = null; }
         panel.draft = () => { M.back = { spot, gear: more.read().gear, fields: fields.map(f => [f.value, f.checked]) }; };
         const HOLOGRAMS = true;
@@ -550,15 +555,16 @@
             UI.field(UI.t('gui.text'), words), UI.field(UI.t('gui.color'), color), UI.field(UI.t('gui.height'), height),
             h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', disabled: !A().has(d.file), onclick: addTag }, UI.t('map.add_hologram')))] : []),
           h('h2', {}, UI.t('map.add_a_mob_here')),
-          L.Difficulty === 0 ? h('p', { className: 'note' }, UI.t('map.this_world_is_on_peaceful_so')) : '',
-          UI.field(UI.t('map.mob'), type), babyField, UI.field(UI.t('gui.name'), name),
+          PSE.thumb.starts(S.thumb, L, 'Difficulty') === 0 ? h('p', { className: 'note' }, UI.t('map.this_world_is_on_peaceful_so')) : '',
+          UI.field(UI.t('map.mob'), type), giantField, unseenField, babyField, UI.field(UI.t('gui.name'), name),
           h('div', { className: 'wm-xyz' }, UI.field('X', x), UI.field('Y', y), UI.field('Z', z)),
           more.form,
           h('div', { className: 'row' },
-            h('button', { type: 'button', className: 'primary', disabled: !A().has(d.file), onclick: () => edit(UI.t('map.added_mob_at', UI.mob(type.value), `${+x.value} ${+y.value} ${+z.value}`), a => {
+            h('button', { type: 'button', className: 'primary', disabled: !A().has(d.file), onclick: () => edit(UI.t('map.added_mob_at', UI.mob(mobId()), `${+x.value} ${+y.value} ${+z.value}`), a => {
               const c = E.read(a.get(d.file));
-              const ref = E.add(c, { id: type.value, pos: [+x.value, +y.value, +z.value], name: name.value, baby: baby.checked, ...more.read() });
-              M.sel = `e${E.list(c).findIndex(o => o.ref === ref)}:${type.value}`;
+              const ref = E.add(c, { id: mobId(), pos: [+x.value, +y.value, +z.value], name: name.value, baby: baby.checked, ...more.read() });
+              if (unseen.checked && mobId() === 'minecraft:giant') E.setOptions(ref, { Invisible: true });
+              M.sel = `e${E.list(c).findIndex(o => o.ref === ref)}:${mobId()}`;
               a.set(d.file, E.write(c));
             }) }, UI.t('map.add_mob')),
             h('button', { type: 'button', onclick: () => { spot = null; show(); } }, UI.t('gui.cancel'))));

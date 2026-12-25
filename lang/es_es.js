@@ -617,6 +617,7 @@ PSE.lang.put('es_es', {
   'map.no_gravity': 'Sin gravedad',
   'map.always_show_name': 'Mostrar siempre el nombre',
   'map.baby': 'Bebé',
+  'map.giant': 'Gigante',
   'map.changed': 'Cambiado: %s',
   'map.copied': 'Copiado: %s',
   'map.make_a_copy': 'Hacer una copia',

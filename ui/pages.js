@@ -521,9 +521,8 @@
       UI.loot().put(loot);
     };
     // The load menu starts from the save's picture, not from level.dat, so these two go to both. The LF tag marks the picture for rewriting at export.
-    const menu = S.thumb && PSE.thumb.read(S.thumb);
     const pick = (key, label, names) => {
-      const el = UI.select(names.map((name, id) => ({ id, name })), L['LF' + key] ?? menu?.[key] ?? L[key]);
+      const el = UI.select(names.map((name, id) => ({ id, name })), PSE.thumb.starts(S.thumb, L, key));
       auto(() => set(label, { [key]: Number(el.value), ['LF' + key]: Number(el.value) }), el);
       return UI.field(label, el);
     };

@@ -10,7 +10,7 @@ test('the Modded loadout is one chest with a named shulker box for each section,
   const all = reread(K.chest(kit())).inside;
   assert.deepEqual(all.map(c => [c.slot, c.id, c.name, c.inside.length]), [
     [0, 'minecraft:red_shulker_box', 'Gear', 25], [1, 'minecraft:purple_shulker_box', 'Potions and arrows', 15], [2, 'minecraft:yellow_shulker_box', 'Items with powers', 14],
-    [3, 'minecraft:orange_shulker_box', 'Command blocks', 11], [4, 'minecraft:black_shulker_box', 'Spawners', 18]]);
+    [3, 'minecraft:orange_shulker_box', 'Command blocks', 11], [4, 'minecraft:black_shulker_box', 'Spawners', 17]]);
   assert.equal(sections().Generators.inside.length, 22);
   for (const c of [...all, sections().Generators]) assert.deepEqual(c.inside.map(i => i.slot), [...c.inside.keys()], c.name + ': one item in each slot, in order');
 });
@@ -64,7 +64,7 @@ test('every spawner makes a mob the PS4 has, each once', () => {
   const mobs = sections().Spawners.inside.map(i => i.spawns);
   assert.ok(mobs.every(m => PSE.catalog.mobs.includes(m)), mobs.filter(m => !PSE.catalog.mobs.includes(m)).join());
   assert.equal(new Set(mobs).size, mobs.length);
-  for (const m of ['ender_dragon', 'wither', 'giant', 'villager_golem']) assert.ok(mobs.includes('minecraft:' + m), m);
+  for (const m of ['ender_dragon', 'wither', 'villager_golem']) assert.ok(mobs.includes('minecraft:' + m), m);
 });
 // What a generator gives, how often and from how near.
 const gives = i => [i.name, i.gen.items.map(x => [x.id, x.count, x.damage]), i.gen.perSecond, i.gen.range];
