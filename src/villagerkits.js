@@ -28,7 +28,7 @@
     ],
     'Classic PvP': [
       ...ARMOR.map(id => worn(id)), gear('diamond_sword'), gear('bow'),
-      item('spectral_arrow', 64), enchantedApples(),
+      item('arrow', 64), enchantedApples(),
     ],
     'Gapple': [
       ...ARMOR.map(id => worn(id, [0, 4])), gear('diamond_sword', [16, 5]),
