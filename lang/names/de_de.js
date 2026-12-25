@@ -1502,7 +1502,7 @@ PSE.lang.putNames('de_de', {
   'kit:Freeze bomb': 'Einfrierbombe',
   'kit:Items with powers': 'Gegenstände mit Kräften',
   'kit:Totem of Power': 'Totem der Macht',
-  'kit:Totem of the Tank': 'Totem des Panzers',
+  'kit:Totem of the Tank': 'Tank-Totem',
   'kit:Heart': 'Herz',
   'kit:Speed gem': 'Tempo-Edelstein',
   'kit:Strength gem': 'Stärke-Edelstein',

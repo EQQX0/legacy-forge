@@ -1305,7 +1305,7 @@ PSE.lang.putNames('fr_fr', {
   'Potion of wither': 'Potion de décomposition',
   'Splash potion of wither': 'Potion jetable de décomposition',
   'Lingering potion of wither': 'Potion persistante de décomposition',
-  'Zombie pigman spawn egg': 'Œuf d\'apparition de cochon zombie',
+  'Zombie pigman spawn egg': 'Oeuf d\'apparition de cochon zombie',
   'zombie pigman': 'Cochon zombie',
   'Lava block': 'Bloc de lave',
   'Water block': 'Bloc d\'eau',

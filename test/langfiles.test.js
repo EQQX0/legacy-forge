@@ -116,3 +116,13 @@ test('the page is put in the language before the other scripts load', () => {
   assert.ok(at > html.lastIndexOf('data-t'), 'after the last text of the page');
   assert.ok(at < html.indexOf('<script src="src/nbt.js">'), 'before the first of the other scripts');
 });
+test('potions of another kind and glass of another colour have another name', () => {
+  for (const [code, names] of Object.entries(L.names)) {
+    for (const n of Object.keys(names).filter(n => n.startsWith('Lingering '))) assert.notEqual(names[n], names[n.replace('Lingering ', 'Splash ')], `${code}: ${n}`);
+    for (const what of ['stained glass', 'stained glass pane', 'glazed terracotta', 'concrete', 'wool']) {
+      const all = Object.entries(names).filter(([n]) => n.replace(/^(Light )?\w+ /, '') === what).map(([, v]) => v);
+      assert.equal(new Set(all).size, all.length, `${code}: ${what}`);
+    }
+    for (const [n, v] of Object.entries(names)) assert.equal(v, v.trim(), `${code}: ${n}`);
+  }
+});

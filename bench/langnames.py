@@ -71,12 +71,26 @@ for name, kinds in names.items():
 extra = [l.rstrip('\n').split('|') for l in open(f'{root}/bench/langextra.txt', encoding='utf-8') if '|' in l and l[0] != '#']
 assert all(len(e) == 5 for e in extra), [e for e in extra if len(e) != 5]
 by_hand = {e[0]: e[1:] for e in extra}
+
+def right(code, name, s):
+    """Mistakes in the game's own Arabic file, put right."""
+    if code != 'ar_sa':
+        return s
+    s = {'Light blue stained glass pane': 'لوح زجاجي أزرق فاتح', 'Wither': 'الذبول', 'Levitation': 'الطفو', 'Cut sandstone': 'حجر رملي مقطع', 'Gray concrete': 'أسمنت رمادي'}.get(name, s.strip())
+    s = s.replace('حرعة', 'جرعة').replace('رشة سرعة', 'رشة جرعة').replace('فى الماء', 'في الماء')
+    if name.startswith('Lingering potion'):
+        s = s.replace('رشة جرعة', 'غاز جرعة')
+    if name.endswith(' glazed terracotta'):
+        s = s.replace(' ال', ' ')
+    return s
+
+
 quote = lambda s: "'" + s.replace('\\', '\\\\').replace("'", "\\'") + "'"
 for i, code in enumerate(('fr_fr', 'es_es', 'de_de', 'ar_sa')):
     there = game(code)
     with open(f'{root}/lang/names/{code}.js', 'w', encoding='utf-8', newline='\n') as f:
         f.write('// Names from the game\'s own language files, made by bench/langnames.py. The rest is from bench/langextra.txt.\nPSE.lang.putNames(\'%s\', {\n' % code)
-        f.writelines(f'  {quote(n)}: {quote(there[k][0].upper() + there[k][1:] + (" " + ENDS.get(end, [end] * 4)[i] if end else ""))},\n' for n, (k, end) in keys.items() if k in there and n not in by_hand)
+        f.writelines(f'  {quote(n)}: {quote(right(code, n, there[k][0].upper() + there[k][1:]) + (" " + ENDS.get(end, [end] * 4)[i] if end else ""))},\n' for n, (k, end) in keys.items() if k in there and n not in by_hand)
         f.writelines(f'  {quote(n)}: {quote(e[i])},\n' for n, e in by_hand.items())
         f.write('});\n')
 missing = {n: k for n, k in missing.items() if n not in by_hand}

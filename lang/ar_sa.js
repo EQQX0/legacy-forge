@@ -232,7 +232,7 @@ PSE.lang.put('ar_sa', {
   'buildings.keys_handles_move': 'اضغط باستمرار بالزر الأيسر على مقبض: نقل   الأسهم، Page Up، Page Down: نقل   T: تدوير',
   'buildings.keys_edit': 'E: الكتل   نقر أيسر: كسر   نقر أيمن: وضع   نقر أوسط: التقاط كتلة   العجلة، 1-9: تغيير الكتلة',
   'buildings.keys_box_edit': 'R: الزاوية الأولى   F: الزاوية الثانية   X: إزالة الزوايا   Enter: ملء   Backspace: تفريغ',
-  'buildings.keys_import': 'E: استيراد مبانٍ   نقر أيمن: ضعه هناك   العجلة، 1-9: تغيير المبنى   Enter: وضع   Backspace: تراجع',
+  'buildings.keys_import': 'E: استيراد مبانٍ   نقر أيمن: ضعه هناك   العجلة، 1-9: تغيير المبنى   Enter: وضع   Backspace: إزالة',
   'buildings.keys_box_export': 'R: الزاوية الأولى   F: الزاوية الثانية   X: إزالة الزوايا   Enter: تصدير',
   'buildings.box': 'مكعب',
   'buildings.sphere': 'كرة',

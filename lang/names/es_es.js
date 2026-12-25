@@ -1305,7 +1305,7 @@ PSE.lang.putNames('es_es', {
   'Potion of wither': 'Poción de descomposición',
   'Splash potion of wither': 'Poción arrojadiza de descomposición',
   'Lingering potion of wither': 'Poción persistente de descomposición',
-  'Zombie pigman spawn egg': 'Huevo generador de hombrecerdo zombi',
+  'Zombie pigman spawn egg': 'Generar hombrecerdo zombi',
   'zombie pigman': 'Hombrecerdo zombi',
   'Lava block': 'Bloque de lava',
   'Water block': 'Bloque de agua',

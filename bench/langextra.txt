@@ -9,7 +9,7 @@ Arrow of wither|Flèche de décomposition|Flecha de descomposición|Pfeil der Ve
 Potion of wither|Potion de décomposition|Poción de descomposición|Trank der Verdorrung|جرعة الذبول
 Splash potion of wither|Potion jetable de décomposition|Poción arrojadiza de descomposición|Wurftrank der Verdorrung|رشة جرعة الذبول
 Lingering potion of wither|Potion persistante de décomposition|Poción persistente de descomposición|Verweiltrank der Verdorrung|غاز جرعة الذبول
-Zombie pigman spawn egg|Œuf d'apparition de cochon zombie|Huevo generador de hombrecerdo zombi|Schweinezombie-Spawn-Ei|بيضة الخنزير الزومبي
+Zombie pigman spawn egg|Oeuf d'apparition de cochon zombie|Generar hombrecerdo zombi|Schweinezombie-Spawn-Ei|بيضة الخنزير الزومبي
 zombie pigman|Cochon zombie|Hombrecerdo zombi|Schweinezombie|خنزير زومبي
 Lava block|Bloc de lave|Bloque de lava|Lavablock|كتلة حمم
 Water block|Bloc d'eau|Bloque de agua|Wasserblock|كتلة ماء
@@ -194,10 +194,10 @@ kit:Potions and arrows|Potions et flèches|Pociones y flechas|Tränke und Pfeile
 kit:Everything potion|Potion de tout|Poción de todo|Alles-Trank|جرعة كل شيء
 kit:Nausea and Blindness (throw)|Nausée et Cécité (à lancer)|Náusea y Ceguera (arrojar)|Übelkeit und Blindheit (werfen)|غثيان وعمى (للرمي)
 kit:Nausea and Blindness (drink)|Nausée et Cécité (à boire)|Náusea y Ceguera (beber)|Übelkeit und Blindheit (trinken)|غثيان وعمى (للشرب)
-kit:Levitation (throw)|Lévitation (à lancer)|Levitación (arrojar)|Schwebekraft (werfen)|طوفان (للرمي)
-kit:Levitation (drink)|Lévitation (à boire)|Levitación (beber)|Schwebekraft (trinken)|طوفان (للشرب)
+kit:Levitation (throw)|Lévitation (à lancer)|Levitación (arrojar)|Schwebekraft (werfen)|طفو (للرمي)
+kit:Levitation (drink)|Lévitation (à boire)|Levitación (beber)|Schwebekraft (trinken)|طفو (للشرب)
 kit:Instant kill arrow|Flèche mortelle|Flecha letal|Sofort tödlicher Pfeil|سهم القتل الفوري
-kit:Levitation arrow|Flèche de lévitation|Flecha de levitación|Schwebepfeil|سهم الطوفان
+kit:Levitation arrow|Flèche de lévitation|Flecha de levitación|Schwebepfeil|سهم الطفو
 kit:Nausea and Blindness arrow|Flèche de nausée et cécité|Flecha de náusea y ceguera|Pfeil der Übelkeit und Blindheit|سهم الغثيان والعمى
 kit:Wither arrow|Flèche de décomposition|Flecha de descomposición|Verdorrungspfeil|سهم الذبول
 kit:Ghost potion|Potion de fantôme|Poción de fantasma|Geistertrank|جرعة الخفاء
@@ -206,7 +206,7 @@ kit:Full heal|Soin complet|Curación completa|Volle Heilung|شفاء كامل
 kit:Freeze bomb|Bombe de gel|Bomba de hielo|Einfrierbombe|قنبلة التجميد
 kit:Items with powers|Objets à pouvoirs|Objetos con poderes|Gegenstände mit Kräften|أغراض ذات قوى
 kit:Totem of Power|Totem de puissance|Tótem de poder|Totem der Macht|تميمة القوة
-kit:Totem of the Tank|Totem du tank|Tótem del tanque|Totem des Panzers|تميمة الدبابة
+kit:Totem of the Tank|Totem du tank|Tótem del tanque|Tank-Totem|تميمة الدبابة
 kit:Heart|Cœur|Corazón|Herz|قلب
 kit:Speed gem|Gemme de vitesse|Gema de velocidad|Tempo-Edelstein|جوهرة السرعة
 kit:Strength gem|Gemme de force|Gema de fuerza|Stärke-Edelstein|جوهرة القوة
