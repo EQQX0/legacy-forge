@@ -8,9 +8,10 @@ test('30 frames a second on every screen, with even steps', () => {
   for (const hz of [30, 60, 90, 120]) assert.ok(Math.abs(rate(hz) - 30) <= .5, hz + ' Hz gives ' + rate(hz));
   for (const hz of [50, 75, 100, 144, 165, 180, 240]) assert.ok(rate(hz) >= 25 && rate(hz) <= 38, hz + ' Hz gives ' + rate(hz));
 });
-test('the picture is 720p at most and keeps its shape', () => {
-  assert.deepEqual(P.size(2560, 1440), [1280, 720]); assert.deepEqual(P.size(3840, 2160), [1280, 720]);
-  assert.deepEqual(P.size(950, 634), [950, 634]); assert.deepEqual(P.size(3440, 1440), [1280, 536]); assert.deepEqual(P.size(1080, 1920), [405, 720]);
+test('the picture is 720p, but never less than three quarters of the screen, and keeps its shape', () => {
+  assert.deepEqual(P.size(1600, 900), [1280, 720]); assert.deepEqual(P.size(1920, 1080), [1440, 810]); assert.deepEqual(P.size(3840, 2160), [2880, 1620]);
+  assert.deepEqual(P.size(950, 634), [950, 634]); assert.deepEqual(P.size(3440, 1440), [2580, 1080]);
+  for (const q of P.QUALITY) for (const [w, h, r] of [[600, 400, 1], [1280, 720, 1.25], [1920, 1080, 1], [2560, 1440, 1.5], [3840, 2160, 2]]) { const [pw, ph] = P.size(w, h, q, r); assert.ok(pw >= w * r * .75 - 1 && ph >= h * r * .75 - 1 && pw <= w * r, `${q.id} ${w} at ${r}: ${pw}`); }
 });
 const feed = (g, ms, n) => { let changed = 0; for (let i = 0; i < n; i++) if (g.frame(ms)) changed++; return changed; };
 test('a slow computer gets a shorter distance, one step at a time, until it keeps up', () => {
@@ -43,8 +44,8 @@ test('five qualities, from performance to epic, with balanced as it always was',
   assert.equal(P.QUALITY[P.BALANCED].id, 'balanced'); assert.equal(P.QUALITY[2].budget, 128e6);
   for (let i = 1; i < 5; i++) for (const k of ['wide', 'high', 'fps', 'dots', 'budget', 'overview']) assert.ok(P.QUALITY[i][k] >= P.QUALITY[i - 1][k], i + ' ' + k);
   const [low, , mid, , epic] = P.QUALITY;
-  assert.deepEqual(P.size(1920, 1080, low), [640, 360]); assert.deepEqual(P.size(1920, 1080, mid, 2), [1280, 720]);
-  assert.deepEqual(P.size(1920, 1080, epic), [1920, 1080]); assert.deepEqual(P.size(1920, 1080, epic, 2), [2560, 1440]);
+  assert.deepEqual(P.size(1920, 1080, low), [1440, 810]); assert.deepEqual(P.size(1000, 600, low), [750, 450]); assert.deepEqual(P.size(1600, 900, mid), [1280, 720]);
+  assert.deepEqual(P.size(1920, 1080, epic), [1920, 1080]); assert.deepEqual(P.size(1920, 1080, epic, 2), [2880, 1620]);
   assert.deepEqual(P.size(900, 600, epic, 1.5), [1350, 900]);
 });
 test('at 60 a second a 60 Hz screen shows every frame and a 120 Hz one every second frame', () => {
@@ -67,4 +68,26 @@ test('a slowdown long after a step up does not make the way back longer', () => 
 });
 test('an even 40 ms, as 50 Hz screens show, still lets the distance come back', () => {
   const g = P.governor(2); feed(g, 40, 300); assert.equal(g.step, 1);
+});
+test('a slowdown that shows late, once the longer distance has loaded, is still tried less and less', () => {
+  const g = P.governor(3); let tries = 0, since = 0;
+  for (let i = 0; i < 54000; i++) { const was = g.step; since++; g.frame(g.step < 3 && since > 330 ? 70 : 16.7); if (g.step !== was) { if (g.step < was) tries++; since = 0; } }
+  assert.ok(tries >= 1 && tries <= 20, tries + ' tries');
+});
+// What draw() measures on a screen of hz where a frame keeps the card busy for busy milliseconds.
+const spent = (hz, fps, busy = 0) => {
+  const r = 1000 / hz; let last = 0, first = 0, t = 0;
+  for (;;) { t += t ? r : Math.max(r, 0); if (t > r && t < busy) continue; if (P.due(t, last, fps)) return P.spent(t - last, first, fps); first ||= t - last; }
+};
+test('waiting for the right refresh of the screen does not count as slow, and real slowness still does', () => {
+  for (const hz of [30, 40, 45, 48, 50, 59.94, 60, 75, 90, 100, 120, 144, 165, 240]) for (const fps of [30, 60]) {
+    const g = P.governor(2); feed(g, spent(hz, fps), 300); assert.equal(g.step, 1, `${hz} Hz at ${fps}: ${spent(hz, fps)} ms`);
+  }
+  for (const hz of [40, 48, 50, 60, 120]) { const g = P.governor(0); feed(g, spent(hz, 30, 75), 30); assert.ok(g.step > 0, hz + ' Hz'); }
+});
+test('after losing the graphics card only the high qualities do with less, and never with less than balanced', () => {
+  const [performance, , balanced, high, epic] = P.QUALITY;
+  for (const spare of [1, .5, .125]) for (const q of [performance, balanced]) assert.deepEqual(P.room(q, spare), { budget: q.budget, overview: q.overview });
+  assert.deepEqual(P.room(epic, .5), { budget: 768e6, overview: 80e6 });
+  assert.deepEqual(P.room(high, .125), { budget: balanced.budget, overview: balanced.overview });
 });

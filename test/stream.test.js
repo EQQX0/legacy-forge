@@ -16,6 +16,7 @@ function fakeGl() {
   gl.createVertexArray = () => { const v = { id: ++n, vao: true }; gl.live.add(v); gl.made++; return v; };
   gl.bufferData = (t, data) => { if (t === 1) gl.bytes += data.byteLength ?? data; };
   gl.bufferSubData = (t, at, data) => { assert.ok(data.byteLength % 64 === 0); };
+  gl.copyBufferSubData = () => { gl.copies = (gl.copies || 0) + 1; };
   gl.deleteBuffer = b => { assert.ok(gl.live.delete(b), 'deleted twice or never made'); gl.deleted++; };
   gl.deleteVertexArray = v => { assert.ok(gl.live.delete(v), 'deleted twice or never made'); gl.deleted++; };
   return gl;
@@ -291,4 +292,33 @@ test('meshes in a shared buffer never overlap, room that is given back is used a
   const big = shelf.put(new Uint8Array(64 * 70000), [0, 0]); assert.equal(big.page.faces, 70000); held.push(big); check();
   for (const m of held.splice(0)) shelf.drop(m);
   assert.equal(shelf.pages.length, 0); assert.equal(gl.live.size, 0);
+});
+
+test('half empty buffers are put together, a buffer at a time, and every mesh keeps its own bytes', () => {
+  const gl = fakeGl(), data = new Map(), bound = {};
+  Object.assign(gl, { COPY_READ_BUFFER: 7, COPY_WRITE_BUFFER: 8 });
+  const bind = gl.bindBuffer; gl.bindBuffer = (t, b) => { bind(t, b); bound[t] = b; };
+  gl.bufferData = (t, d) => { if (t === 1) data.set(bound[t], new Uint8Array(d.byteLength ?? d)); };
+  gl.bufferSubData = (t, at, d) => data.get(bound[t]).set(d, at);
+  gl.copyBufferSubData = (a, b, from, to, n) => { assert.notEqual(bound[a], bound[b]); data.get(bound[b]).set(data.get(bound[a]).subarray(from, from + n), to); };
+  const ledger = new S.Ledger(1e12), res = S.residency(gl, ledger);
+  let seed = 9; const r = n => (seed = Math.imul(seed, 48271) & 0x7fffffff) % n;
+  for (let i = 0; i < 600; i++) res.put('c' + i, 0, { bytes: new Uint8Array(64 * (500 + r(4000))).fill(i % 251 + 1), parts: [{ glass: false }], base: [(i % 2) * 2048, 0] }, box);
+  const full = res.pages();
+  for (let i = 0; i < 600; i++) if (r(10) < 7) res.drop('c' + i, 0);
+  let steps = 0; while (res.tidy()) assert.ok(++steps < 200, 'it never ends');
+  const need = res.list.reduce((n, m) => n + m.faces, 0) / 65536;
+  assert.ok(res.pages() < full && res.pages() <= need * 1.25 + 2, `${res.pages()} buffers for ${need.toFixed(1)}`);
+  for (const m of res.list) { const at = data.get(m.page.buf).subarray(m.first * 64, (m.first + m.faces) * 64); assert.deepEqual(m.page.base, [(+m.key.slice(1) % 2) * 2048, 0]); assert.ok(at.every(b => b === +m.key.slice(1) % 251 + 1), m.key); }
+  assert.equal(res.tidy(), false);
+  res.dispose(); assert.equal(gl.live.size, 0);
+});
+
+test('for the whole map near chunks stay in full, however little room flat blocks leave', () => {
+  const entries = grid(60), n = 3600, flat = 12e3, full = 45e3;
+  for (let s = .9; s < 1.2; s += .01) {
+    const c = { ...cfg, whole: true, queue: 1e9, budget: n * flat * s / cfg.evict };
+    const levels = S.plan(entries, [480, 40, 480], () => 2, () => true, c, () => false, { reach: 8000, avg0: full, avg1: flat }).levels, f = [...levels.values()].filter(l => l === 0).length;
+    assert.ok(f > 300, `${f} in full at ${s.toFixed(2)}`); assert.equal(levels.get('30,30'), 0);
+  }
 });

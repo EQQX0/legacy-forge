@@ -158,3 +158,15 @@ test('after choosing another world in full screen and leaving, the 3D view opens
   document.fullscreenElement = null; stage.heard.fullscreenchange();
   assert.ok(PSE.ui.world3d(world, -1, [0, 60, 0], { key }).children.includes(stage), 'the picture is on the page again');
 });
+
+test('H hides the keys written over full screen, and shows them again, only there', async () => {
+  const { stage, cv } = await view(), kept = [], quiet = [], set = localStorage.setItem;
+  localStorage.setItem = (k, v) => { if (k === 'view3d-keys') kept.push(v); };
+  stage.classList.toggle = (name, on) => { if (name === 'quiet') quiet.push(on); };
+  key(cv, 'KeyH', 'h'); assert.deepEqual(quiet, []);
+  document.fullscreenElement = stage; stage.heard.fullscreenchange();
+  key(cv, 'KeyH', 'h'); assert.deepEqual([quiet, kept, toasts], [[true], ['off'], ['H: show keys']]);
+  key(cv, 'KeyH', 'h'); assert.deepEqual([quiet, kept], [[true, false], ['off', 'on']]);
+  localStorage.setItem = set;
+  document.fullscreenElement = null; stage.heard.fullscreenchange();
+});

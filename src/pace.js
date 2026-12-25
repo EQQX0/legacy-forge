@@ -1,7 +1,7 @@
 // How far the 3D view shows the world and how often it draws, so that slower computers keep a steady picture. Nothing here draws.
 (() => {
   const PSE = (globalThis.PSE ||= {});
-  // From performance to epic. The picture is at most wide by high and fps times a second, so it costs the same on every screen. dots is how many
+  // From performance to epic. The picture is wide by high at most, as far as size() lets it be that small, and fps times a second. dots is how many
   // dots of the screen a point of the page may use. budget and overview are for src/stream.js. whole is the entire map in blocks.
   const FPS = 30, BALANCED = 2, QUALITY = [
     { id: 'performance', wide: 640, high: 360, fps: 30, dots: 1, budget: 64e6, overview: 40e6 },
@@ -10,12 +10,22 @@
     { id: 'high', wide: 1920, high: 1080, fps: 60, dots: 2, budget: 384e6, overview: 80e6 },
     { id: 'epic', wide: 2560, high: 1440, fps: 60, dots: 2, budget: 1536e6, overview: 160e6, whole: true },
   ];
-  // The size to draw at for a view of w by h on the page. A smaller view is drawn at its own size. ratio is the dots of the screen in a point.
-  const size = (w, h, q = QUALITY[BALANCED], ratio = 1) => { const k = Math.min(q.dots, Math.max(1, ratio), q.wide / w, q.high / h); return [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))]; };
+  // The size to draw at for a view of w by h on the page. A smaller view is drawn at its own size, and none at less than LEAST of the dots the
+  // screen has for it, each way. ratio is the dots of the screen in a point.
+  const LEAST = .75;
+  const size = (w, h, q = QUALITY[BALANCED], ratio = 1) => { const own = Math.max(1, ratio), k = Math.max(own * LEAST, Math.min(q.dots, own, q.wide / w, q.high / h)); return [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))]; };
   // The blocks Auto shows, farthest first.
   const STEPS = [1300, 1024, 768, 512, 384, 256, 192];
   // Whether to draw at this refresh of the screen. Frames are a whole number of refreshes apart, so movement stays even.
   const due = (now, last, fps = FPS) => now - last >= 1000 / fps * .78;
+  // The time a frame took, from the time between it and the one before. On some screens (40, 45 or 50 Hz) the refresh to draw at comes later than
+  // a 30th of a second, and that wait says nothing about the computer. first is how long after the last frame a refresh was let go by, or 0.
+  const spent = (between, first, fps = FPS) => (between && first ? between - Math.max(0, first * Math.ceil(1000 / fps * .78 / first - 1e-6) - 1000 / FPS) : between);
+  // What a quality may keep on the card. spare goes down when the browser lost the card: the high ones then do with less, but not less than balanced.
+  function room(q, spare = 1) {
+    const least = QUALITY[BALANCED], of = k => (q[k] <= least[k] ? q[k] : Math.max(least[k], q[k] * spare));
+    return { budget: of('budget'), overview: of('overview') };
+  }
   // It asks for 30 a second at every quality: on a screen that shows no more than that, 60 would never be reached.
   // Watches the time between frames and moves along STEPS. It looks at the middle one of a batch, so a pause for loading does not count.
   function governor(step = 0) {
@@ -30,8 +40,8 @@
       batch = []; since++;
       if (mid > 1000 / FPS * 1.35) {
         // A step up that turned out too much is not tried again for longer and longer.
-        // One that held for a while was not too much: something else is slow now.
-        if (risen) wait = since <= 10 ? Math.min(wait * 2, 320) : 10;
+        // One that held for long was not too much: something else is slow now. The land it added can take a while to load and only then be too much.
+        if (risen) wait = since <= 60 ? Math.min(wait * 2, 320) : 10;
         risen = false; good = 0;
         if (g.step >= STEPS.length - 1) return false;
         // Far too slow goes down faster.
@@ -54,5 +64,5 @@
     const clear = whole ? .9 : .6 - .4 * Math.max(0, Math.min(1, (reach - 256) / 1044)), far = fly ? reach : Math.max(reach, dist * 1.2);
     return { from: Math.round(dist + far * clear), to: dist + far, detail: dist + reach };
   }
-  PSE.pace = { STEPS, FPS, QUALITY, BALANCED, size, due, governor, fog };
+  PSE.pace = { STEPS, FPS, QUALITY, BALANCED, size, due, spent, room, governor, fog };
 })();

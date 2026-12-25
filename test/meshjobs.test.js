@@ -96,6 +96,21 @@ test('an edit while its chunk is being built throws that answer away', async () 
   f.finish(true);
   current(s);
 });
+test('an edit while another level of its chunk is being built still changes what is on screen', async () => {
+  const f = fakes(), world = await open(), shown = new Map();
+  let want = 0;
+  const v = J.view(f.pool, { world, dim: 0, sign, auto: false, focus: () => ({ x: 0, z: 0 }), keep: (e, l) => l === want, show: (c, value, i, l) => shown.set(l, value), remove: (c, l) => shown.delete(l) });
+  await settle();
+  const e = [...v.entries()][0];
+  v.want([{ e, level: 0 }]); f.finish();
+  assert.ok(shown.get(0));
+  // The budget asks for flat blocks, and while they are made the camera comes back and the chunk is edited.
+  want = 1; v.want([{ e, level: 1 }]); assert.ok(f.busy().length);
+  want = 0; world.fill(0, [e.x * 16 + 5, 50, e.z * 16 + 5], [e.x * 16 + 6, 52, e.z * 16 + 6], 41, 0);
+  v.refresh(world); f.finish();
+  assert.ok(Buffer.from(shown.get(0).split.bytes).equals(Buffer.from(J.run(J.snapshot(world, 0, e.c, sign)).split.bytes)), 'the old blocks are still shown');
+  v.drop();
+});
 test('edits are caught even when the view was not told about them', async () => {
   const f = fakes(), world = await open(), s = screen(f.pool, world);
   await settle();

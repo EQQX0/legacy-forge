@@ -434,10 +434,13 @@
         h('div', { className: 'row' }, UI.field(UI.t('pages.name_shown_on_your_ps4'), box), 
           renamed ? h('button', { type: 'button', onclick: () => { S.worldName = null; UI.toast(UI.t('pages.the_name_stays', was), 'ok'); UI.render(); } }, UI.t('pages.keep', was)) : null)];
     }
+    // The name has to be exactly this one, or the PS4 takes the two halves for two saves.
+    const copied = name => h('span', { className: 'copied' }, h('code', {}, name), h('button', { type: 'button', 'aria-label': `${UI.t('villager.copy')} ${name}`,
+      onclick: () => navigator.clipboard.writeText(name).then(() => UI.toast(UI.t('pages.name_copied'), 'ok'), () => UI.toast(UI.t('pages.copy_it_by_hand'), 'bad')) }, UI.t('villager.copy')));
     const part = (steps, slot, what) => {
       if (slot === 1 && grown) {
         const [first, ...more] = grown.folders;
-        steps.push(h('li', {}, UI.parts('pages.run_createsave', h('code', {}, grown.name), h('code', {}, String(grown.mb)))),
+        steps.push(h('li', {}, UI.parts('pages.run_createsave', copied(grown.name), h('code', {}, String(grown.mb)))),
           h('li', {}, UI.t('pages.send_sce_sys')), h('li', {}, UI.t('pages.send_new_files', first)),
           ...more.map(d => h('li', {}, UI.t('pages.send_more_files', d))));
         return;

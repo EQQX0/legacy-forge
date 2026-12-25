@@ -189,8 +189,10 @@
     }
     // Asks again for a chunk whose answer was of no use, or was for another level than the camera has come to want meanwhile.
     function retry(e, level) {
-      const next = e.again ?? level;
+      const next = e.again ?? level, sig = signed(e.c);
       e.again = null;
+      // What is on screen of it may be of before an edit that came while the other level was being built.
+      for (const l of [0, 1]) if (l !== next && e.res[l] && (sig == null || e.have[l] !== sig)) push(e, l);
       if (auto || e.res[next]) push(e, next); else if (keep(e, next)) queue.push({ e, level: next });
     }
     function note(c) {
@@ -268,7 +270,7 @@
         const item = list.pop(), { e, level } = item;
         if (list === urgent) e.urgent[level] = false;
         // Its answer is on the way and will be checked when it comes.
-        if (e.flight) { if (!auto && level !== e.flight.level) e.again = level; continue; }
+        if (e.flight) { if (!auto) e.again = level === e.flight.level ? null : level; continue; }
         let sig = signed(e.c);
         // Blocks changed since the heights were read, so a copy could cut off what is new.
         if (sig !== e.seen) { reread(); sig = signed(e.c); }

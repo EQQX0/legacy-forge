@@ -212,7 +212,8 @@
     r.style.setProperty('--gaps', max - min);
     r.oninput = () => { say(); move?.(+r.value); };
     r.onchange = () => pick?.(+r.value);
-    el.set = n => { r.value = n; say(); };
+    // Not out of the hand that is dragging it.
+    el.set = n => { if (r.matches?.(':active')) return; r.value = n; say(); };
     el.set(min);
     return el;
   };
