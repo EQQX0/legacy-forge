@@ -85,6 +85,29 @@ async function edits(c, url, code) {
     for (const [n, b] of bytes) out[n] = [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 24);
     return out; })()`);
 }
+// The part of the tutorial in the 3D view: choose a teleport block and a hologram, then place them in full screen.
+async function tutorial(c, url, code) {
+  const p = await c.open(url), found = [], T = k => `PSE.t('${k}')`, card = () => p.run(`document.querySelector('.tour').hidden ? '' : document.querySelector('.tour p').textContent`);
+  await p.until('globalThis.PSE?.ui?.practice && document.querySelector(".primary")');
+  await p.run(`PSE.lang.set('${code}')`);
+  const press = async e => { const at = await p.run(`(() => { const e = ${e}; if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); if (!at) throw new Error('nothing at ' + e.slice(0, 120)); for (const type of ['mousePressed', 'mouseReleased']) await p.call('Input.dispatchMouseEvent', { type, x: at[0], y: at[1], button: 'left', clickCount: 1 }); await sleep(400); };
+  const named = k => `[...document.querySelectorAll('button')].find(b => b.checkVisibility() && b.textContent.trim() === ${k})`, next = `document.querySelector('.tour .row .primary')`;
+  const says = async (what, want) => { const got = await card(); if (got !== await p.run(want)) found.push(`${code} tutorial, ${what}: ${got}`); };
+  try {
+    await p.run('PSE.ui.practice.open()'); await p.until(`!document.querySelector('.tour').hidden`);
+    for (let k = 0; k < 4 && !(await p.run(`document.querySelector('.tour-count').textContent`)).startsWith('2'); k++) { await sleep(400); await press(next); }
+    await p.run(`location.hash = '#map'; 1`); await sleep(700);
+    await press(named(T('gui.edit_blocks'))); await sleep(1700); await press(named(T('gui.3d_view'))); await sleep(2600);
+    await press(next); await says('choosing', T('tour.click_the_block_in_the_last'));
+    await press(`document.querySelector('.b-pick')`); await press(`[...document.querySelectorAll('dialog[open] .bp-tabs button')].at(-1)`);
+    for (const n of ['Teleport block', 'Hologram']) await press(`[...document.querySelectorAll('dialog[open] .slot')].find(b => b.getAttribute('aria-label') === PSE.lang.name('${n}'))`);
+    await press(`document.querySelector('dialog[open] button.primary')`); await sleep(1900);
+    if (await p.run(`document.querySelector('.tour').hidden`)) found.push(`${code} tutorial: gone after the blocks are chosen`);
+    await press(`document.querySelector('.w3-full')`); await sleep(1200);
+    await says('placing', `PSE.t('tour.press_for_teleport', PSE.ui.hotbar().findIndex(b => b.id === 209) + 1)`);
+  } catch (e) { found.push(`${code} tutorial stopped: ${e.message.slice(0, 200)}`); }
+  return [...found, ...new Set(p.errors.map(e => `${code} tutorial console: ${e.split('\n')[0]}`))];
+}
 // The three pages beside the site itself, in every language: all of their text is there, in that language.
 async function others(c, url) {
   const found = [], english = {};
@@ -104,10 +127,10 @@ async function others(c, url) {
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const args = process.argv.slice(2), widths = (args.find(a => a.startsWith('width='))?.slice(6) || '1280').split(',').map(Number), codes = args.filter(a => !a.includes('='));
-  const all = codes.length ? codes : ['marks', 'saves', 'pages', 'en_us', 'fr_fr', 'es_es', 'de_de', 'ar_sa'], s = await serve();
+  const all = codes.length ? codes : ['marks', 'saves', 'pages', 'en_us', 'fr_fr', 'es_es', 'de_de', 'ar_sa', ...['en_us', 'fr_fr', 'es_es', 'de_de', 'ar_sa'].map(c => 'tutorial:' + c)], s = await serve();
   // A browser each, a few at a time, because the picked language is remembered.
-  const jobs = all.flatMap(code => (code === 'marks' || code === 'saves' || code === 'pages' ? [1280] : widths).map(w => [code, w])), found = [];
-  const work = async () => { for (let j; (j = jobs.shift());) { const c = await launch(); try { if (j[0] === 'pages') found.push(...await others(c, s.url)); else if (j[0] !== 'saves') found.push(...await walk(c, s.url, ...j));
+  const jobs = all.flatMap(code => (!/^.._..$/.test(code) ? [1280] : widths).map(w => [code, w])), found = [];
+  const work = async () => { for (let j; (j = jobs.shift());) { const c = await launch(); try { if (j[0].startsWith('tutorial:')) found.push(...await tutorial(c, s.url, j[0].slice(9))); else if (j[0] === 'pages') found.push(...await others(c, s.url)); else if (j[0] !== 'saves') found.push(...await walk(c, s.url, ...j));
     else { const a = await edits(c, s.url, 'en_us'), b = await edits(c, s.url, 'ar_sa'); console.log('saves', JSON.stringify(a)); if (JSON.stringify(a) !== JSON.stringify(b)) found.push('the same edits give another save in Arabic: ' + JSON.stringify(b)); } } catch (e) { found.push(`${j[0]} stopped: ${e.message}`); } finally { await c.close(); } } };
   await Promise.all([work(), work(), work(), work(), work()]);
   s.close();
