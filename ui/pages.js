@@ -310,8 +310,6 @@
       h('div', { className: 'maps' }, cards));
   }
 
-  // The folder links from the last upload to Google Drive.
-  const drive = { links: null };
   function download(bytes, name) {
     const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
     h('a', { href: url, download: name }).click();
@@ -375,7 +373,10 @@
       return files;
     };
     const buttons = [];
-    const lock = on => buttons.forEach(b => { b.disabled = on || (!zero && !one); });
+    let locked = false;
+    // One upload at a time: the next one waits until the folders of the last are deleted or their time is up.
+    const follow = () => { up.disabled = locked || (!zero && !one) || UI.drive.up(); up.textContent = UI.t(!UI.drive.up() && UI.drive.again() ? 'drive.upload_again' : 'pages.upload_to_google_drive'); };
+    const lock = on => { locked = on; buttons.forEach(b => { b.disabled = on || (!zero && !one); }); follow(); };
     const go = h('button', { type: 'button', className: 'primary', disabled: !zero && !one, onclick: async () => {
       lock(true);
       try {
@@ -396,7 +397,7 @@
       try {
         // Google's window only opens straight after the click, so signing in comes before the slow work.
         UI.screen('loading', UI.t('pages.signing_in_to_google'), { text: UI.t('pages.allow_it_in_the_google_window') });
-        const token = await PSE.drive.signIn();
+        const token = await UI.drive.signIn();
         UI.screen('loading', UI.t('pages.saving_world'));
         await UI.screen.painted();
         const files = await collect();
@@ -406,17 +407,14 @@
         const groups = [...new Set(files.map(folder))].map(d => ({ name: titles[d] || 'Legacy Forge ' + d.replace('/', ' '), files: files.filter(f => folder(f) === d).map(f => ({ name: f.name.split('/').pop(), bytes: f.bytes })) }));
         const say = (n, total) => UI.screen('loading', UI.t('pages.uploading_to_google_drive'), { text: `${n} / ${total}` });
         say(0, files.length);
-        drive.links = await PSE.drive.send(token, groups, say);
+        UI.drive.add(await PSE.drive.send(token, groups, say));
         UI.screen.close();
         UI.render();
         UI.toast(UI.t('pages.uploaded_to_google_drive'), 'ok');
       } catch (e) { UI.screen('error', UI.t('pages.the_upload_did_not_work'), { text: UI.said(e), actions: [[UI.t('gui.ok')]] }); }
       lock(false);
     } }, UI.t('pages.upload_to_google_drive'));
-    buttons.push(go, up);
-    const links = drive.links && h('div', { className: 'drive' }, drive.links.map(l => h('div', { className: 'row' },
-      UI.field(`${l.name} (${l.count})`, h('input', { readOnly: true, value: l.link, onfocus: e => e.target.select() })),
-      h('button', { type: 'button', onclick: () => navigator.clipboard.writeText(l.link).then(() => UI.toast(UI.t('pages.link_copied'), 'ok'), () => UI.toast(UI.t('pages.copy_it_by_hand'), 'bad')) }, UI.t('villager.copy')))));
+    buttons.push(go, up); follow();
     let rename = null;
     if (was != null) {
       const box = h('input', { value: S.worldName ?? was, maxLength: 100 });
@@ -469,7 +467,7 @@
       heavy,
       h('div', { className: 'row pair' }, go, up),
       h('p', { className: 'dim' }, UI.t('pages.anyone_with_the_google_drive_link')),
-      links,
+      UI.drive.box(follow),
       h('h2', { id: 'toPS4' }, UI.t('pages.then_put_it_on_your_ps4')),
       ways);
   }

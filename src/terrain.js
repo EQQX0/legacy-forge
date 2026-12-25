@@ -260,20 +260,33 @@
     out.set(heights, at);
     return out;
   }
+  // Big jobs are generators that stop now and then. This one runs a job to its end in one go.
+  const atOnce = job => { for (;;) { const r = job.next(); if (r.done) return r.value; } };
+  // And this one lets the page draw and answer in between. A page nobody sees gets few turns, so there it goes on without them.
+  async function inTurns(job) {
+    for (let from = performance.now(); ;) {
+      const r = job.next();
+      if (r.done) return r.value;
+      if (performance.now() - from < 40 || globalThis.document?.hidden) continue;
+      await new Promise(go => setTimeout(go, 0));
+      from = performance.now();
+    }
+  }
   // How many chunks are lit anew at once, and the size of the squares a bigger area is lit in, in chunks.
   const LIT = 400, PART = 16;
   const BESIDE = [[-1, 0], [1, 0], [0, -1], [0, 1]];
   // next: [[chunk, its new bytes], ...], by x and then z. chunkAt gives a chunk by its place. Gives the same list with the light worked out again, and with
   // the chunks beside them whose light this changes. Outside the overworld the game keeps no sky light of its own, so there it stays as it is.
   // all: the new bytes of every chunk of the job, when next is one part of it.
-  function relit(next, chunkAt, all = null) {
+  const relit = (...job) => atOnce(relighting(...job));
+  function* relighting(next, chunkAt, all = null) {
     const L = PSE.legacychunk;
     if (!L) return next;
     // A big area goes in parts, each lit with what is around it, so that the light of only one part is held at a time.
     if (!all && next.length > LIT) {
       const parts = new Map(), out = new Map(next), whole = new Map(next);
       for (const e of next) { const key = e[0].dim + ',' + (e[0].x >> 4) + ',' + (e[0].z >> 4); if (!parts.has(key)) parts.set(key, []); parts.get(key).push(e); }
-      for (const part of parts.values()) for (const [k, raw] of relit(part, chunkAt, whole)) out.set(k, raw);
+      for (const part of parts.values()) for (const [k, raw] of yield* relighting(part, chunkAt, whole)) out.set(k, raw);
       return [...out];
     }
     const fresh = all || new Map(next), alone = new Map(), same = new Set();
@@ -288,13 +301,14 @@
     };
     // Gives the light of these chunks as it is with rawOf's bytes. Light goes 14 blocks at most, so it all happens inside them and the chunks around them.
     // There it flows over the borders until nothing changes any more.
-    const lighting = rawOf => list => {
+    const lighting = rawOf => function* (list) {
       const all = new Map(), id = (dim, x, z) => dim + ',' + x + ',' + z;
       for (const k of list) for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) {
         const key = id(k.dim, k.x + i, k.z + j);
         if (all.has(key)) continue;
         const c = i || j ? chunkAt(k.dim, k.x + i, k.z + j) : k, raw = c && rawOf(c), me = raw ? self(raw) : null;
         all.set(key, me && { ...me, dim: k.dim, x: k.x + i, z: k.z + j });
+        yield;
       }
       let turn = new Set([...all.values()].filter(Boolean));
       for (const c of turn) c.around = BESIDE.map(([i, j]) => all.get(id(c.dim, c.x + i, c.z + j)) || null);
@@ -306,13 +320,14 @@
           if (light === c.light && sky === c.sky) continue;
           c.light = light; c.sky = sky;
           for (const n of c.around) if (n) later.add(n);
+          yield;
         }
         turn = later;
       }
       return new Map(list.map(k => [k, all.get(id(k.dim, k.x, k.z))]));
     };
-    const now = lighting(k => fresh.get(k) || k.raw), before = lighting(k => k.raw), lights = now(next.map(([k]) => k));
-    const out = next.map(([k, raw]) => {
+    const now = lighting(k => fresh.get(k) || k.raw), before = lighting(k => k.raw), lights = yield* now(next.map(([k]) => k)), out = [];
+    const litOne = ([k, raw]) => {
       // Stone that became wood changes nothing for the light, and then the game's own stays. In a big job that is not looked for: it takes time.
       if (!all && next.length <= 64) {
         const a = self(k.raw)?.shape, b = self(raw)?.shape;
@@ -320,18 +335,19 @@
       }
       const lit = lights.get(k);
       return [k, lit ? withLight(raw, k.dim ? null : lit.sky, lit.light, lit.heights) : raw]; // a light list that cannot be read is left as it was
-    });
+    };
+    for (const e of next) { out.push(litOne(e)); yield; }
     // From the edge of what changed outwards, for as long as the light at a border is another than before.
     // One that was edited without a change to its own light can still get another from beside it.
     const done = n => fresh.has(n) && !same.has(n), seen = new Set([...fresh.keys()].filter(done));
     const border = (a, b, s) => { for (let y = 0; y < 65536; y += 256) for (let i = 0; i < 16; i++) { const o = y + (s < 2 ? i * 16 + s * 15 : (s - 2) * 240 + i); if (a.light[o] !== b.light[o] || a.sky[o] !== b.sky[o]) return true; } return false; };
     const spread = (k, a, b) => BESIDE.map(([i, j], s) => { const n = chunkAt(k.dim, k.x + i, k.z + j); return n?.raw && !seen.has(n) && border(a, b, s) ? n : null; }).filter(Boolean);
     const rim = next.map(([k]) => k).filter(k => !same.has(k) && BESIDE.some(([i, j]) => { const n = chunkAt(k.dim, k.x + i, k.z + j); return n && !done(n); }));
-    const was = before(rim);
+    const was = yield* before(rim);
     let edge = new Set();
     for (const k of rim) { const a = was.get(k), b = lights.get(k); if (a && b) for (const n of spread(k, a, b)) edge.add(n); }
     while (edge.size) {
-      const list = [...edge], old = before(list), is = now(list);
+      const list = [...edge], old = yield* before(list), is = yield* now(list);
       for (const k of list) seen.add(k);
       edge = new Set();
       for (const k of list) {
@@ -343,6 +359,7 @@
         const lit = [k, withLight(raw, k.dim ? null : sky, light, null)], at = same.has(k) ? out.findIndex(o => o[0] === k) : -1;
         if (at < 0) out.push(lit); else out[at] = lit;
         for (const n of spread(k, a, b)) edge.add(n);
+        yield;
       }
     }
     return out;
@@ -572,8 +589,8 @@
     const gridFrom = (raw, key) => { const base = section(raw, key >> 6); return base < 0 ? { blocks: new Uint16Array(64), liquid: null } : readGrid(raw, base, key & 63); };
     // Goes through a box chunk by chunk: fn(cx, cz, grids), where grids(each) calls each(key, x0, x1, y0, y1, z0, z1) for every part of 4 by 4 by 4
     // blocks the box reaches in that chunk, with the ends that are inside the box.
-    const eachChunk = (lo, hi, fn) => {
-      for (let cx = lo[0] >> 4; cx <= hi[0] >> 4; cx++) for (let cz = lo[2] >> 4; cz <= hi[2] >> 4; cz++) fn(cx, cz, each => {
+    const eachChunk = function* (lo, hi, fn) {
+      for (let cx = lo[0] >> 4; cx <= hi[0] >> 4; cx++) for (let cz = lo[2] >> 4; cz <= hi[2] >> 4; cz++, yield) fn(cx, cz, each => {
         const xa = Math.max(lo[0], cx * 16), xb = Math.min(hi[0], cx * 16 + 15), za = Math.max(lo[2], cz * 16), zb = Math.min(hi[2], cz * 16 + 15);
         for (let gy = Math.max(0, lo[1]) >> 2; gy <= hi[1] >> 2; gy++) for (let gx = xa >> 2; gx <= xb >> 2; gx++) for (let gz = za >> 2; gz <= zb >> 2; gz++) {
           each((gy >> 2) * 64 + (gx & 3) * 16 + (gz & 3) * 4 + (gy & 3), Math.max(xa, gx * 4), Math.min(xb, gx * 4 + 3), Math.max(0, lo[1], gy * 4), Math.min(hi[1], gy * 4 + 3), Math.max(za, gz * 4), Math.min(zb, gz * 4 + 3));
@@ -714,9 +731,12 @@
         for (let q = y; q > 40; q--) if (open[q] * 3 >= n) return q;
         return y;
       },
+      // The same as this[what](...job), but the page can draw and answer while it runs. what: fill, paste or move.
+      gently(what, ...job) { return inTurns(this[{ fill: 'filling', paste: 'pasting', move: 'moving' }[what]](...job)); },
       // With only = { id, data? }, just the blocks of that kind change. "part" is a side of the box, or something from
       // shapes.build that fits it: then only its cells change, and an id of null takes each block from there.
-      fill(dim, a, b, id, data, only, part) {
+      fill(...job) { return atOnce(this.filling(...job)); },
+      *filling(dim, a, b, id, data, only, part) {
         const lo = a.map((v, i) => Math.min(v, b[i])), hi = a.map((v, i) => Math.max(v, b[i]));
         lo[1] = Math.max(0, lo[1]); hi[1] = Math.min(255, hi[1]);
         const per = new Map(), kinds = only && [].concat(only), shape = part?.mask ? part : null, inPart = !shape && part && part !== 'all';
@@ -729,7 +749,7 @@
         // All of a box in one block: a part of 4 by 4 by 4 that is wholly inside is not looked into, and they all share one.
         const v = (id << 4) | data, full = { blocks: new Uint16Array(64).fill(v), liquid: null };
         full.packed = encodeGrid(full);
-        if (!written) eachChunk(lo, hi, (cx, cz, grids) => {
+        if (!written) yield* eachChunk(lo, hi, (cx, cz, grids) => {
           const k = chunks.get(`${dim}:${cx}:${cz}`), changed = new Map();
           if (!k) return;
           grids((key, x0, x1, y0, y1, z0, z1) => {
@@ -747,6 +767,7 @@
           if (changed.size) per.set(k, changed);
         });
         else for (let x = lo[0]; x <= hi[0]; x++) for (let z = lo[2]; z <= hi[2]; z++) {
+          if (!(z & 15)) yield;
           const k = at(dim, x, z);
           if (!k) continue;
           let changed = per.get(k);
@@ -773,11 +794,16 @@
         }
         if (!n) return 0;
         const inside = t => { const p = [t.v.x.v, t.v.y.v, t.v.z.v]; return p.every((v, i) => v >= lo[i] && v <= hi[i]) && (!written || !!written[cell(...p)]); };
-        const next = relit([...per].map(([k, changed]) => [k, withExtras(rebuild(k.raw, changed), list => {
-          const keep = list.v.filter(t => !inside(t)), removed = keep.length !== list.v.length;
-          list.v = keep;
-          return removed;
-        })]), chunkOf);
+        const built = [];
+        for (const [k, changed] of per) {
+          built.push([k, withExtras(rebuild(k.raw, changed), list => {
+            const keep = list.v.filter(t => !inside(t)), removed = keep.length !== list.v.length;
+            list.v = keep;
+            return removed;
+          })]);
+          yield;
+        }
+        const next = yield* relighting(built, chunkOf);
         record(next.map(([k]) => [k, k.raw]));
         for (const [k, raw] of next) { k.raw = raw; k.surface = null; }
         return n;
@@ -978,19 +1004,20 @@
         return { placed, outside, replaced, newChunks: fresh.size };
       },
       // With "reach", the chunks the building needs that the save does not have are made first, from the ground of the world.
-      paste(dim, origin, s, { air = false, reach = 0 } = {}) {
+      paste(...job) { return atOnce(this.pasting(...job)); },
+      *pasting(dim, origin, s, { air = false, reach = 0 } = {}) {
         if (!fits(this, dim, origin, s, air, reach)) return false;
         const made = [];
         try {
-          return this.place(dim, origin, s, air, made);
+          return yield* this.place(dim, origin, s, air, made);
         } catch (e) { drop(new Set(made)); throw e; }
       },
-      place(dim, origin, s, air, made) {
+      *place(dim, origin, s, air, made) {
         const per = new Map(), { w, h, l, blocks, data } = s, [ox, oy, oz] = origin, ends = [ox + w - 1, Math.min(255, oy + h - 1), oz + l - 1];
         const index = (x, y, z) => ((y - oy) * l + z - oz) * w + x - ox;
         // Whether the building writes to a place, so that what stood there with contents goes.
         const written = (x, y, z) => x >= ox && y >= oy && z >= oz && x <= ends[0] && y <= ends[1] && z <= ends[2] && (air || known(blocks[index(x, y, z)]));
-        eachChunk(origin, ends, (cx, cz, grids) => {
+        yield* eachChunk(origin, ends, (cx, cz, grids) => {
           let k = chunks.get(`${dim}:${cx}:${cz}`), changed = null;
           grids((key, x0, x1, y0, y1, z0, z1) => {
             let g = null;
@@ -1025,30 +1052,34 @@
           incoming.get(k).push(c);
         }
         // Every chunk is rebuilt before any is replaced, so a failure leaves the world as it was.
-        const next = relit([...per].map(([k, changed]) => {
+        const all = [];
+        for (const [k, changed] of per) {
           const add = incoming.get(k) || [], built = rebuild(k.raw, changed);
           if (add.length && !extras(built)) throw new Error('A chest or sign in this building cannot be saved at that spot');
-          return [k, withExtras(built, list => {
+          all.push([k, withExtras(built, list => {
             const keep = list.v.filter(t => !written(t.v.x.v, t.v.y.v, t.v.z.v));
             const touched = keep.length !== list.v.length || add.length;
             list.v = keep.concat(add);
             if (add.length) list.it = 10;
             return touched;
-          })];
-        }), chunkOf);
+          })]);
+          yield;
+        }
+        const next = yield* relighting(all, chunkOf);
         // A chunk made for this building is taken away again by the same undo.
         record(next.map(([k]) => [k, made.includes(k) ? null : k.raw]));
         for (const [k, raw] of next) { k.raw = raw; k.surface = null; }
         return true;
       },
       // Takes what is in one box away and puts the building s, copied from it, somewhere else. One undo step.
-      move(fromDim, a, b, dim, origin, s, options) {
+      move(...job) { return atOnce(this.moving(...job)); },
+      *moving(fromDim, a, b, dim, origin, s, options) {
         if (!fits(this, dim, origin, s, options?.air, options?.reach)) return false;
         const depth = history.length;
         const back = () => { while (history.length > depth) this.undo(); undone.length = 0; };
-        this.fill(fromDim, a, b, 0, 0);
+        yield* this.filling(fromDim, a, b, 0, 0);
         try {
-          if (!this.paste(dim, origin, s, options)) { back(); return false; }
+          if (!(yield* this.pasting(dim, origin, s, options))) { back(); return false; }
         } catch (e) { back(); throw e; }
         asOne(depth);
         return true;

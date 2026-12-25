@@ -495,6 +495,9 @@ dialog.bp[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
 .drive{display:grid;gap:8px;margin-top:12px}
 .drive .f{flex:1 1 280px}
 .drive input{width:100%}
+.drive[hidden]{display:none}
+.drive .drive-foot .f{flex:0 1 220px}
+.drive-foot .drive-time{flex:1;align-self:end;margin-bottom:10px;font-size:20px;font-variant-numeric:tabular-nums}
 
 /* Beginner start page and the three steps on the front page */
 .start{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}

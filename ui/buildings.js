@@ -412,7 +412,7 @@
         gone.length ? h('details', {}, h('summary', {}, UI.t('buildings.what_gets_replaced')), h('ul', { className: 'b-plan' }, gone.map(([id, n]) => h('li', {}, h('b', {}, num(n)), ' ' + UI.blockName(+id))))) : null,
         p.outside ? h('p', { className: 'note' }, UI.tn('buildings.outside', p.outside)) : null,
         h('div', { className: 'row' },
-          h('button', { type: 'button', className: 'primary b-go', disabled: !!p.outside, onclick: () => {
+          h('button', { type: 'button', className: 'primary b-go', disabled: !!p.outside, onclick: async () => {
             const from = M.from, gates = [];
             // The building held here was copied from the world, so it is only good while that stays as it was.
             if (from && from.stamp !== world.stamp()) { dropBuild(); M.at = null; refresh(); return UI.toast(UI.t('buildings.the_world_has_changed_pick_the'), 'bad'); }
@@ -429,7 +429,7 @@
             const under = commented(M.at, M.at.map((n, i) => n + [M.s.w, M.s.h, M.s.l][i] - 1)).filter(g => !from || from.dim !== M.dim || !gates.some(([x]) => x.pos.join() === g.pos.join()));
             try {
               const options = { air: M.air, reach: UI.reach() };
-              if (from ? !world.move(from.dim, from.a, from.b, M.dim, M.at, M.s, options) : !world.paste(M.dim, M.at, M.s, options)) return UI.toast(UI.t('buildings.nothing_to_place_there'), 'bad');
+              if (!await (from ? change(M.s, 'move', from.dim, from.a, from.b, M.dim, M.at, M.s, options) : change(M.s, 'paste', M.dim, M.at, M.s, options))) return UI.toast(UI.t('buildings.nothing_to_place_there'), 'bad');
             } catch (e) { return UI.toast(UI.said(e), 'bad'); }
             // A cut building has the comments of its teleport blocks with it.
             const said = from ? [] : M.s.tiles.filter(t => t.note).map(t => ({ ...t.note, pos: ['x', 'y', 'z'].map((k, i) => M.at[i] + t.v[k].v) })).filter(g => world.gate(M.dim, ...g.pos));
@@ -442,6 +442,13 @@
           } }, M.from ? UI.t('buildings.move_building') : UI.t('buildings.place_building'))));
       return out;
     }
+    // Changes the blocks of a box or a building, { w, h, l }: world[what](...job). So many blocks take a few seconds, light and all, and then
+    // a loading screen is in front, also of a 3D view that fills the screen, and the page goes on in between.
+    const change = async ({ w, h: tall, l }, what, ...job) => {
+      if (w * tall * l <= 1e6) return world[what](...job);
+      UI.screen('loading', UI.t('buildings.changing_the_blocks'));
+      try { await UI.screen.painted(); return await world.gently(what, ...job); } finally { UI.screen.close('loading'); }
+    };
     // The comments of the teleport blocks in a box, and taking away those whose block is gone.
     const commented = (a, b) => UI.gateTag.inside(T.dim, a.map((n, i) => Math.min(n, b[i])), a.map((n, i) => Math.max(n, b[i])));
     // Of these comments, those that have to go, and those to put above what is left of a teleport block that lost a half.
@@ -490,18 +497,18 @@
           UI.toast(UI.t('buildings.building_downloaded'), 'ok');
         } }, UI.t('buildings.export_building')));
       // Move takes it out when it is put down. Cut takes it out now and holds on to it.
-      const hold = (file, from) => { if (addBuild(cut, file, from)) UI.mapTool('import'); };
+      const hold = (file, from, s = cut) => { if (addBuild(s, file, from)) UI.mapTool('import'); };
       out.push(h('div', { className: 'row' },
         h('button', { type: 'button', disabled: !total, onclick: () => hold(UI.t('buildings.building_to_move'), { dim: T.dim, a, b, stamp: world.stamp() }) }, UI.t('buildings.move')),
-        h('button', { type: 'button', className: 'danger', disabled: !total, onclick: () => {
+        h('button', { type: 'button', className: 'danger', disabled: !total, onclick: async () => {
           if (M.builds.length >= SLOTS) return UI.toast(UI.tn('buildings.room_for', SLOTS), 'bad');
-          const said = commented(a, b);
-          for (const g of said) { const t = cut.tiles.find(t => ['x', 'y', 'z'].every((k, i) => t.v[k].v === g.pos[i] - Math.min(a[i], b[i]))); if (t) t.note = { tall: g.tall, name: g.name }; }
-          try { world.fill(T.dim, a, b, 0, 0); } catch (e) { return UI.toast(UI.said(e), 'bad'); }
+          const said = commented(a, b), taken = cut;
+          for (const g of said) { const t = taken.tiles.find(t => ['x', 'y', 'z'].every((k, i) => t.v[k].v === g.pos[i] - Math.min(a[i], b[i]))); if (t) t.note = { tall: g.tall, name: g.name }; }
+          try { await change(taken, 'fill', T.dim, a, b, 0, 0); } catch (e) { return UI.toast(UI.said(e), 'bad'); }
           uncomment(said);
           S.blocks.pictures = {};
           UI.toast(UI.tn('buildings.cut_blocks', total), 'ok');
-          hold(UI.t('buildings.cut_building'), null);
+          hold(UI.t('buildings.cut_building'), null, taken);
         } }, UI.t('buildings.cut'))));
       return out;
     }
@@ -601,12 +608,9 @@
         if (id == null && !solids().length) return UI.toast(UI.t('buildings.these_are_placed_one_at_a'), 'bad');
         const m = shaped([a, b]);
         const said = commented(a, b);
-        // So many blocks take a few seconds, light and all.
-        const long = (b[0] - a[0] + 1) * (b[1] - a[1] + 1) * (b[2] - a[2] + 1) > 1e6 && !UI.full3d();
-        if (long) { UI.screen('loading', UI.t('buildings.changing_the_blocks')); await UI.screen.painted(); }
         let n;
         // A chunk has only so much room, and a fill that would not fit changes nothing.
-        try { n = world.fill(T.dim, a, b, id, 0, only, m.s); } catch (e) { return UI.toast(UI.said(e), 'bad'); } finally { if (long) UI.screen.close('loading'); }
+        try { n = await change(m.s, 'fill', T.dim, a, b, id, 0, only, m.s); } catch (e) { return UI.toast(UI.said(e), 'bad'); }
         if (!n) return UI.toast(UI.t('buildings.nothing_to_change_there'), 'bad');
         uncomment(said);
         built();

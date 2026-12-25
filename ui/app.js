@@ -286,6 +286,7 @@
       h('p', {}, UI.t('app.or_drop_your_decrypted_saves_zip')),
       h('ol', { className: 'how' }, [UI.t('app.decrypt_with_the_htos_bot'), UI.t('app.edit_it_here'), UI.t('app.export_to_your_ps4')].map(t => h('li', {}, t))),
       keptWorlds(),
+      UI.drive.box(),
       getFileGuide(),
       input);
     // Google asks for these two pages wherever a site signs in to Drive.
@@ -367,7 +368,7 @@
     const y = window.scrollY, listY = view.querySelector('.list')?.scrollTop || 0;
     // Edits save as you go, which redraws the page: whoever was tabbing through the fields stays where they were.
     const fields = () => [...view.querySelectorAll('input,select,textarea')], at = fields().indexOf(document.activeElement), from = view.dataset.page, back = key === 'map' ? null : place();
-    view.replaceChildren(UI.pages[key][1](), ...(key === 'start' ? [keptWorlds()] : []));
+    view.replaceChildren(UI.pages[key][1](), ...(key === 'start' ? [keptWorlds(), UI.drive.box()] : []));
     const list = view.querySelector('.list');
     if (list) list.scrollTop = listY;
     const title = view.querySelector('h1');
