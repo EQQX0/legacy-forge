@@ -16,6 +16,14 @@ test('a chunk keeps its signature until it or a neighbour changes, and gets it b
   w.undo();
   assert.deepEqual(sig(), before);
 });
+test('light alone does not have a chunk drawn again, and what shows does', async () => {
+  const w = await open(), all = [...w.surfaces(0)].map(c => [c.x, c.z]), sigs = () => all.map(([x, z]) => w.signature(0, x, z));
+  const changed = (a, b) => a.filter((s, i) => s !== b[i]).length, before = sigs();
+  w.fill(0, [40, 60, 40], [40, 60, 40], 89, 0);
+  const lit = sigs(); assert.equal(changed(before, lit), 9);
+  w.undo(); assert.deepEqual(sigs(), before);
+  w.redo(); assert.deepEqual(sigs(), lit);
+});
 test('before and after previews share every chunk that did not change', async () => {
   const w = await open(), all = [[-1e6, -1e6], [1e6, 1e6]];
   const view = o => w.preview(0, ...all, o);

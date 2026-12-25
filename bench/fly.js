@@ -1,7 +1,7 @@
 // Flies the camera through a world in a real Chrome and says where the time of a frame goes: the page's own work, the graphics card's, and the
 // pauses in between. SAVE=<zip> picks a world (default: a made-up one, SIDE chunks each way), SLOW=<n> slows the page's processor n times,
 // REF=<git ref> takes a commit instead of the working tree, SET=<js> runs before the view opens, SHOT=<png> keeps a picture.
-// DIST=<chunks|auto|all> is the render distance under the view.
+// DIST=<chunks|auto|all> is the render distance under the view, QUALITY=<performance|fast|balanced|high|epic> the quality.
 const fs = require('fs'), os = require('os'), path = require('path');
 const { serve, launch, sleep } = require('./chrome');
 async function made(side) {
@@ -12,12 +12,14 @@ async function made(side) {
   fs.writeFileSync(file, P.zip.make([{ name: 'send with .0/GAMEDATA', bytes: main }, ...files.map(f => ({ name: 'send with .1/' + f.name, bytes: f.bytes }))]));
   return file;
 }
-const WATCH = `localStorage.clear(); localStorage.setItem('view3d-distance', '${process.env.DIST || 'auto'}'); (() => {
+const WATCH = `localStorage.clear(); if ('${process.env.DIST || ''}') for (const k of ['view3d-distance', 'view3d-distance-epic']) localStorage.setItem(k, '${process.env.DIST || ''}'); localStorage.setItem('view3d-quality', '${process.env.QUALITY || 'balanced'}'); (() => {
   const T = window.T = { js: [], gpu: [], gaps: [], frames: [], by: {}, built: [], bytes: 0, on: false };
   const add = (k, ms) => { const b = T.by[k] ||= { n: 0, ms: 0, max: 0 }; b.n++; b.ms += ms; b.max = Math.max(b.max, ms); };
   const timed = (k, f) => function (...a) { const t = performance.now(); try { return f.apply(this, a); } finally { if (T.on) add(k, performance.now() - t); } };
   const P = WebGL2RenderingContext.prototype, data = P.bufferData, raf = window.requestAnimationFrame.bind(window), wait = window.setTimeout.bind(window);
   P.bufferData = timed('upload', function (...a) { if (T.on) T.bytes += a[1].byteLength || 0; if ((a[1].byteLength || 0) > 400) T.last = performance.now(); return data.apply(this, a); });
+  const part = P.bufferSubData;
+  P.bufferSubData = timed('upload', function (...a) { if (T.on) T.bytes += a[2].byteLength; T.last = performance.now(); return part.apply(this, a); });
   let ext = null, open = [];
   window.requestAnimationFrame = f => raf(f.name !== 'draw' ? f : t => {
     const gl = window.CV?.getContext('webgl2'); let q = null;
@@ -54,7 +56,7 @@ const TOOLS = `
     if (slow > 1) await page.call('Emulation.setCPUThrottlingRate', { rate: slow });
     await page.run(`Object.assign(T, { by: {}, built: [], on: true }); window.t0 = performance.now(); if (!document.querySelector('canvas.w3-canvas')) [...document.querySelectorAll('button')].find(b => b.textContent === '3D view').click(); 0`);
     await page.until(`(window.CV = document.querySelector('canvas.w3-canvas'))?.width > 0`, 30000);
-    const loaded = await page.run(`new Promise(done => { const end = performance.now() + 20000; const look = setInterval(() => { const v = PSE.ui.stats3d().views.map, now = performance.now(); if ((v.frames && T.last && now - T.last > 900) || now > end) { clearInterval(look); T.on = false; done({ ms: Math.round(T.last - t0), levels: v.levels.join('/'), MB: Math.round(v.residentBytes / 1e6), overview: v.overviewTiles, worker: sum(T.built), by: Object.fromEntries(Object.entries(T.by).map(([k, b]) => [k, b.n + 'x ' + b.ms.toFixed(0) + 'ms max ' + b.max.toFixed(1)])) }); } }, 50); })`);
+    const loaded = await page.run(`new Promise(done => { const end = performance.now() + 30000; const look = setInterval(() => { const v = PSE.ui.stats3d().views.map, now = performance.now(); if ((v.frames && T.last && now - T.last > 900) || now > end) { clearInterval(look); T.on = false; done({ ms: Math.round(T.last - t0), levels: v.levels.join('/'), MB: Math.round(v.residentBytes / 1e6), overview: v.overviewTiles, worker: sum(T.built), by: Object.fromEntries(Object.entries(T.by).map(([k, b]) => [k, b.n + 'x ' + b.ms.toFixed(0) + 'ms max ' + b.max.toFixed(1)])) }); } }, 50); })`);
     const say = (name, o) => console.log(name.padEnd(5), JSON.stringify(o).replace(/"/g, ''));
     say('load', loaded);
     if (process.env.SHOT) { await page.run(`Object.assign(CAM, { yaw: 2.3, pitch: .3, y: 90 }); CV.onpointerleave(); new Promise(r => setTimeout(r, 1500))`); }

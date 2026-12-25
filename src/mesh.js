@@ -128,7 +128,7 @@
   const BUTTON = set('77 143 306 307 308 309 310');
   const WALL = set('65 68 342 343 344 345 346');
   const POST = set('63 337 338 339 340 341');
-  const SEE = set('18 20 52 79 95 106 161 320');
+  const SEE = set('18 20 52 79 95 106 161 212 320');
   // Boxes against the block they hang on, by data value.
   const BUTTONS = [[5, 14, 6, 11, 16, 10], [0, 6, 5, 2, 10, 11], [14, 6, 5, 16, 10, 11], [5, 6, 0, 11, 10, 2], [5, 6, 14, 11, 10, 16], [5, 0, 6, 11, 2, 10]];
   const ON_WALL = { 2: [0, 0, 15, 16, 16, 16], 3: [0, 0, 0, 16, 16, 1], 4: [15, 0, 0, 16, 16, 16], 5: [0, 0, 0, 1, 16, 16] };
@@ -393,7 +393,7 @@
   }
   for (const id of [166, 217]) OPAQUE[id] = 0;
   // What a block is worth in a picture from far away: 0 nothing worth drawing, 1 a solid block, 2 glass or ice, which is seen through.
-  const GLASSY = new Set([20, 79, 95]), MASS = new Uint8Array(65536);
+  const GLASSY = new Set([20, 79, 95, 212]), MASS = new Uint8Array(65536);
   for (let id = 1; id < 65536; id++) MASS[id] = GLASSY.has(id) ? 2 : OPAQUE[id] || id === 81 || id === 199 || id === 351 || id === 118 || id === 120 || (id >= 8 && id <= 11) || id === 18 || id === 161 || id === 52 || SLABS.has(id) || STAIRS.has(id) ? 1 : 0;
   // The ones parts() knows how to build.
   const BUILT = new Set([55, ...REPEATER, ...COMPARATOR, ...PISTON]);

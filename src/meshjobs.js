@@ -187,12 +187,20 @@
       if (e.res[level]) { if (e.urgent[level]) return; e.urgent[level] = true; urgent.push({ e, level }); } else if (auto) queue.push({ e, level });
       unsorted = true;
     }
+    // Asks again for a chunk whose answer was of no use, or was for another level than the camera has come to want meanwhile.
+    function retry(e, level) {
+      const next = e.again ?? level;
+      e.again = null;
+      if (auto || e.res[next]) push(e, next); else if (keep(e, next)) queue.push({ e, level: next });
+    }
     function note(c) {
       const key = c.x + ',' + c.z, e = chunks.get(key);
+      // A chunk that did not change is as high as it was, but what is next to it may look different.
+      if (e && e.c === c) { e.seen = signed(c); return; }
       let high = 0;
       for (const t of c.tops) if (t > high) high = t;
       if (e) { e.c = c; e.seen = signed(c); e.high = high; return; }
-      const made = { c, key, x: c.x, z: c.z, high, seen: signed(c), rev: 0, have: [undefined, undefined], bytes: [-1, -1], res: [false, false], nothing: [false, false], urgent: [false, false], flight: null, local: false, counted: false, index: chunks.size };
+      const made = { c, key, x: c.x, z: c.z, high, seen: signed(c), rev: 0, have: [undefined, undefined], bytes: [-1, -1], res: [false, false], nothing: [false, false], urgent: [false, false], flight: null, again: null, local: false, counted: false, index: chunks.size };
       chunks.set(key, made);
       push(made, 0);
     }
@@ -260,7 +268,7 @@
         const item = list.pop(), { e, level } = item;
         if (list === urgent) e.urgent[level] = false;
         // Its answer is on the way and will be checked when it comes.
-        if (e.flight) continue;
+        if (e.flight) { if (!auto && level !== e.flight.level) e.again = level; continue; }
         let sig = signed(e.c);
         // Blocks changed since the heights were read, so a copy could cut off what is new.
         if (sig !== e.seen) { reread(); sig = signed(e.c); }
@@ -300,19 +308,20 @@
         if (e.flight) out--;
         e.flight = null;
         if (!alive) return;
-        if (reply.error) { console.warn('A worker could not build a chunk: ' + reply.error); e.local = true; return push(e, job.level); }
+        if (reply.error) { console.warn('A worker could not build a chunk: ' + reply.error); e.local = true; return retry(e, job.level); }
         // Only an answer about the blocks as they are now is shown.
-        if (e.rev !== job.rev || signed(e.c) !== job.sig) return push(e, job.level);
+        if (e.rev !== job.rev || signed(e.c) !== job.sig) return retry(e, job.level);
         fresh = true;
         const value = PSE.mesh.cached(job.key, () => ({ box: job.box, split: reply.split, links: reply.links }));
         // A chunk the camera has left since asking keeps its answer in the cache, but is not drawn.
         if (keep(e, job.level)) accept(e, job.level, job.sig, value);
+        if (e.again != null) retry(e, e.again);
       },
       lost(job) {
         if (job.key != null) pool.building.delete(job.key);
         if (job.e.flight) out--;
         job.e.flight = null;
-        if (alive) push(job.e, job.level);
+        if (alive) retry(job.e, job.level);
       },
     };
     pool.add(client);
@@ -333,7 +342,7 @@
         world = nextWorld;
         reread();
         for (const e of chunks.values()) {
-          const sig = signed(e.c);
+          const sig = e.seen;
           if (e.flight && e.flight.sig !== sig) e.rev++;
           for (const level of [0, 1]) if (!e.flight && e.res[level] && (sig == null || e.have[level] !== sig)) { e.rev++; push(e, level); }
         }

@@ -203,6 +203,19 @@
     input.addEventListener('input', () => { r.value = input.value; });
     return h('span', { className: 'slide' }, r, input);
   };
+  // A slider with what it stands at written above it: name(value) gives the words. move(value) is called all the time while it is dragged and
+  // pick(value) once it is let go. lines marks every stop, for a slider with only a few. set(value) moves it from outside.
+  UI.slider = (label, { min = 0, max, name, lines, move, pick }) => {
+    const r = h('input', { type: 'range', min, max, step: 1, 'aria-label': label }), says = h('b', { 'aria-hidden': 'true' });
+    const say = () => { says.textContent = name(+r.value); r.setAttribute('aria-valuetext', says.textContent); };
+    const el = h('label', { className: 'f slider' + (lines ? ' lines' : '') }, h('span', {}, label, says), r);
+    r.style.setProperty('--gaps', max - min);
+    r.oninput = () => { say(); move?.(+r.value); };
+    r.onchange = () => pick?.(+r.value);
+    el.set = n => { r.value = n; say(); };
+    el.set(min);
+    return el;
+  };
   // A small picture of a block, cut out of the 3D view's texture strip.
   UI.blockTile = key => {
     const tex = PSE.blockTextures, [id, data = 0] = String(key).split(':'), t = tex && (tex.map[id + ':' + data] || tex.map[id]);

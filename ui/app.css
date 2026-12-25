@@ -276,8 +276,16 @@ div.wm-lid{flex:1 1 260px;max-width:420px}
 .w3-canvas{display:block;width:100%;height:min(70vh,720px);min-height:min(420px,80vh);background:#87b8eb;border:2px solid #000;cursor:grab;touch-action:none}
 .w3-canvas:active{cursor:grabbing}
 .w3-bar{margin-top:10px;align-items:center}
-.w3-tune{margin-top:10px}
-.w3-tune label.f{flex:0 0 180px}
+.w3-tune{margin-top:14px;display:grid;gap:12px;max-width:420px}
+.slider>span{display:flex;justify-content:space-between;gap:12px}
+.slider b{color:var(--ink);white-space:nowrap}
+.slider input{width:100%}
+.slider.lines input[type=range]::-webkit-slider-runnable-track{background:repeating-linear-gradient(90deg,#9a9a9a 0 2px,#0000 2px calc((100% - 2px)/var(--gaps))) center/calc(100% - 12px) 8px no-repeat #4a4a4a}
+.slider.lines input[type=range]::-moz-range-track{background:repeating-linear-gradient(90deg,#9a9a9a 0 2px,#0000 2px calc((100% - 2px)/var(--gaps))) center/calc(100% - 12px) 8px no-repeat #4a4a4a}
+.w3-far{display:flex;gap:14px;align-items:end}
+.w3-far .slider{flex:1;min-width:0}
+.w3-far .check{min-height:32px;gap:8px}
+.w3-menu .w3-far{flex-wrap:wrap;gap:6px}.w3-menu .w3-far .slider{flex:1 0 100%}.w3-menu .w3-far+.slider{margin-top:10px}
 .w3-stage{position:relative}
 .w3-canvas.grip{cursor:pointer}
 .w3-canvas:focus-visible{outline:3px solid #ffc81e;outline-offset:-3px}

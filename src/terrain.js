@@ -450,6 +450,21 @@
   const known = id => id > 0 && id < 512;
   const dimOf = name => ({ '0000': 0, '0001': -1, '0002': 1 })[/^GAMEDATA_([0-9a-f]{4})[0-9a-f]{4}$/i.exec(name)?.[1]];
   // A number for each version of a chunk's bytes. An edit makes new bytes, and undo brings the old ones back.
+  // Where the light and the height table of a chunk's bytes start and end. Nothing on the screen is made from those.
+  function unseen(c) {
+    const from = HEAD + (((c[0x1c] << 8) | c[0x1d]) << 8);
+    let p = from;
+    for (let k = 0; k < 4; k++) p += 132 + (((c[p] << 24) | (c[p + 1] << 16) | (c[p + 2] << 8) | c[p + 3]) >>> 0) * 128;
+    return [from, p + 256];
+  }
+  // Whether two versions of a chunk look the same, so that a torch does not have every chunk its light reaches drawn anew.
+  function looksSame(a, b) {
+    const [from, end] = unseen(a), [start, stop] = unseen(b);
+    if (from !== start || !(end <= a.length && stop <= b.length) || a.length - end !== b.length - stop) return false;
+    for (let i = 0; i < from; i++) if (a[i] !== b[i]) return false;
+    for (let i = end, k = stop; i < a.length; i++, k++) if (a[i] !== b[k]) return false;
+    return true;
+  }
   const numbers = new WeakMap();
   let numbered = 0;
   const number = o => numbers.get(o) || (numbers.set(o, ++numbered), numbered);
@@ -864,7 +879,14 @@
       signature(dim, x, z, field = 'raw') {
         // Generated chunks share their bytes, so the place is part of the name too.
         let s = `${x},${z};`;
-        for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const k = at(dim, (x + i) * 16, (z + j) * 16); s += (k?.[field] ? number(k[field]) : 0) + ','; }
+        for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+          const k = at(dim, (x + i) * 16, (z + j) * 16), c = k?.[field];
+          if (c && c !== k.numbered) {
+            if (k.numbered && !numbers.has(c) && looksSame(k.numbered, c)) numbers.set(c, number(k.numbered));
+            k.numbered = c;
+          }
+          s += (c ? number(c) : 0) + ',';
+        }
         return s;
       },
       // Part of the world for the 3D view, as it is, as it was opened, or with a building laid over it. Nothing is written.

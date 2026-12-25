@@ -25,14 +25,20 @@
       cand.push({ e, dist, had, rank: dist * (had === 0 ? .9 : had === 1 ? .95 : 1) });
     }
     cand.sort((a, b) => a.rank - b.rank);
-    const levels = new Map(), cap0 = all * c.share, out = [];
+    const levels = new Map(), out = [], flat = it => { const b = sizeOf(it.e, 1); return b < 0 ? avg1 : b; };
+    // With whole, full meshes leave room for flat blocks on every chunk behind them. Only when even those do not all fit is it the share again.
+    let left = c.whole ? cand.reduce((n, it) => n + flat(it), 0) : 0;
+    const roomy = c.whole && left <= all, cap0 = all * c.share;
     let s0 = 0, s1 = 0, full0 = false, full1 = false;
     for (const it of cand) {
-      let level = 2, b0 = sizeOf(it.e, 0), b1 = sizeOf(it.e, 1);
+      // Everything from here on is the overview, and a chunk without a level is that too.
+      if (full1) break;
+      let level = 2, b0 = sizeOf(it.e, 0);
+      const b1 = flat(it);
       if (b0 < 0) b0 = avg0;
-      if (b1 < 0) b1 = avg1;
+      left -= b1;
       // Once one does not fit, nothing farther gets that level either, so there is one edge and not a scatter of small chunks past it.
-      if (!full0 && s0 + b0 <= cap0) { level = 0; s0 += b0; } else { full0 = true; if (!full1 && s0 + s1 + b1 <= all) { level = 1; s1 += b1; } else full1 = true; }
+      if (!full0 && (roomy ? s0 + b0 + left <= all : s0 + b0 <= cap0)) { level = 0; s0 += b0; } else { full0 = true; if (!full1 && s0 + s1 + b1 <= all) { level = 1; s1 += b1; } else full1 = true; }
       levels.set(it.e.key, level);
       const { e, dist, had } = it;
       // Wanted better than drawn, or detail pushed out by the budget that has no flat mesh yet.
@@ -97,30 +103,71 @@
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, o.buf);
     if (o.faces < faces) { o.faces = Math.max(8192, o.faces * 2, faces); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, PSE.mesh.corners(o.faces), gl.STATIC_DRAW); }
   }
+  // Meshes share large buffers, so that many chunks are drawn with one call. A buffer holds PAGE faces, all counted from the same base (see
+  // mesh.split), and a list of the stretches in it that are free, as [first face, how many], in order. A larger mesh gets a buffer of its own.
+  const PAGE = 65536, FACE = 64;
+  function shelf(gl) {
+    const pages = [];
+    function open(base, faces) {
+      const vao = gl.createVertexArray(), buf = gl.createBuffer();
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, faces * FACE, gl.STATIC_DRAW);
+      order(gl, faces);
+      for (let i = 0; i < 4; i++) gl.enableVertexAttribArray(i);
+      // The tile is read along as a fourth number: three shorts are no format of the card, and the browser would make a copy of everything.
+      gl.vertexAttribPointer(0, 4, gl.SHORT, false, 16, 0);
+      gl.vertexAttribIPointer(1, 1, gl.UNSIGNED_SHORT, 16, 6);
+      gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, false, 16, 8);
+      gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, false, 16, 12);
+      gl.bindVertexArray(null);
+      const page = { vao, buf, base, faces, left: faces, free: [[0, faces]], n: 0, counts: new Int32Array(64), offsets: new Int32Array(64) };
+      pages.push(page);
+      return page;
+    }
+    return {
+      pages,
+      put(bytes, base) {
+        const need = bytes.byteLength / FACE;
+        let page = null, spot = -1;
+        for (const p of pages) {
+          if (p.left < need || p.base[0] !== base[0] || p.base[1] !== base[1]) continue;
+          spot = p.free.findIndex(f => f[1] >= need);
+          if (spot >= 0) { page = p; break; }
+        }
+        if (!page) { page = open(base, Math.max(PAGE, need)); spot = 0; }
+        const hole = page.free[spot], first = hole[0];
+        hole[0] += need; hole[1] -= need; page.left -= need;
+        if (!hole[1]) page.free.splice(spot, 1);
+        gl.bindBuffer(gl.ARRAY_BUFFER, page.buf); gl.bufferSubData(gl.ARRAY_BUFFER, first * FACE, bytes);
+        return { page, first, faces: need };
+      },
+      drop({ page, first, faces }) {
+        page.left += faces;
+        if (page.left === page.faces) { pages.splice(pages.indexOf(page), 1); gl.deleteVertexArray(page.vao); gl.deleteBuffer(page.buf); return; }
+        const { free } = page;
+        let i = free.findIndex(f => f[0] > first);
+        if (i < 0) i = free.length;
+        const before = free[i - 1], after = free[i], joins = before && before[0] + before[1] === first, meets = after && first + faces === after[0];
+        if (joins && meets) { before[1] += faces + after[1]; free.splice(i, 1); }
+        else if (joins) before[1] += faces;
+        else if (meets) { after[0] = first; after[1] += faces; }
+        else free.splice(i, 0, [first, faces]);
+      },
+      dispose() { for (const p of pages.splice(0)) { gl.deleteVertexArray(p.vao); gl.deleteBuffer(p.buf); } },
+    };
+  }
   // The pieces of one 3D view that live on the graphics card: for each chunk key, its mesh at level 0 and at level 1, and one flat list in
   // drawing order. gl is that view's own context (contexts cannot share buffers, so two views hold two copies). ledger keeps the books.
   function residency(gl, ledger, { name = 'view', rank = () => 0, lost = () => {} } = {}) {
     const self = { uid: ++uids + name, list: [], byKey: new Map(), gl, lostKeys: [], version: 0, opened: 0 };
     const id = (key, level) => key + '#' + level;
-    function make(split) {
-      const vao = gl.createVertexArray(), buf = gl.createBuffer();
-      gl.bindVertexArray(vao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, split.bytes, gl.STATIC_DRAW);
-      order(gl, split.bytes.byteLength / 64);
-      for (let i = 0; i < 4; i++) gl.enableVertexAttribArray(i);
-      gl.vertexAttribPointer(0, 3, gl.SHORT, false, 16, 0);
-      gl.vertexAttribIPointer(1, 1, gl.UNSIGNED_SHORT, 16, 6);
-      gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, false, 16, 8);
-      gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, false, 16, 12);
-      gl.bindVertexArray(null);
-      return { vao, buf };
-    }
+    let store = shelf(gl);
     // Both say which cubes are open inside, in the same way (see caves.links).
     const sameLinks = (a, b) => a === b || (!!a && !!b && a.length === b.length && a.every((v, i) => v === b[i]));
     // Puts a mesh on the card. The one it replaces is let go after, so nothing is missing from the screen in between.
     self.put = (key, level, split, box, extra = {}) => {
       if (PSE.caves) for (const p of split.parts) p.span ??= PSE.caves.span(p);
-      const made = make(split), m = { ...extra, ...made, key, level, parts: split.parts, base: split.base || [0, 0], box, bytes: split.bytes.byteLength, glass: split.parts.some(p => p.glass), seen: false };
+      const m = { ...extra, ...store.put(split.bytes, split.base || [0, 0]), key, level, parts: split.parts, box, bytes: split.bytes.byteLength, glass: split.parts.some(p => p.glass), seen: false };
       const was = self.byKey.get(key), before = was && (was[0] || was[1]), opened = self.opened;
       self.drop(key, level);
       // opened counts the changes that can bring something hidden into sight. A chunk that is new, or built again as it was, is not one.
@@ -144,7 +191,7 @@
       self.version++;
       if (!slots[0] && !slots[1]) { self.byKey.delete(key); if (m.links) self.opened++; }
       self.list.splice(self.list.indexOf(m), 1);
-      if (!self.gone) { gl.deleteVertexArray(m.vao); gl.deleteBuffer(m.buf); }
+      if (!self.gone) store.drop(m);
       ledger.remove(self, id(key, level));
       return true;
     };
@@ -152,6 +199,7 @@
     self.release = pieceId => { const [key, level] = pieceId.split('#'); if (self.drop(key, +level)) lost(key, +level); };
     self.count = () => self.list.length;
     self.bytes = () => ledger.held(self);
+    self.pages = () => store.pages.length;
     // The context is gone: nothing on the card is valid any more and nothing is deleted. The keys are kept so they can be built again.
     self.lose = () => {
       self.gone = true;
@@ -161,10 +209,10 @@
       return self.lostKeys;
     };
     // A new context: pieces are put on it again by the caller, from what lose() listed.
-    self.restore = newGl => { gl = newGl; if (self.gone) orders.delete(gl); self.gl = newGl; self.gone = false; const keys = self.lostKeys; self.lostKeys = []; return keys; };
+    self.restore = newGl => { gl = newGl; if (self.gone) orders.delete(gl); self.gl = newGl; self.gone = false; store = shelf(newGl); const keys = self.lostKeys; self.lostKeys = []; return keys; };
     // Lets everything go, with the card.
     self.dispose = () => {
-      if (!self.gone) for (const m of self.list) { gl.deleteVertexArray(m.vao); gl.deleteBuffer(m.buf); }
+      if (!self.gone) store.dispose();
       for (const m of self.list) ledger.remove(self, id(m.key, m.level));
       self.list.length = 0; self.byKey.clear();
     };
@@ -261,10 +309,12 @@
         for (const k of t.chunks) { const c = chunks.get(k); for (const v of c.tops) if (v > top) top = v; }
         return { box: [t.tx * size, 0, t.tz * size, (t.tx + 1) * size, top + 2, (t.tz + 1) * size], split };
       },
+      // Another size of cell, bigger or smaller. The tiles that are up stay until each is built again.
+      resize(to) { o.step = to; for (const t of tiles.values()) t.have = null; },
       // Every cell takes in twice as many blocks across, so the tiles are about a quarter the size. Tiles are built again as they come up.
       coarser() { if (o.step >= 16) return false; o.step *= 2; for (const t of tiles.values()) t.have = null; return true; },
     };
     return o;
   }
-  PSE.stream = { config, plan, Ledger, residency, overview };
+  PSE.stream = { config, plan, Ledger, residency, overview, shelf };
 })();

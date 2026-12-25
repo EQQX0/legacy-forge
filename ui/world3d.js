@@ -108,15 +108,29 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
   const SUN = (v => v.map(x => x / Math.hypot(...v)))([.5, .866, .45]);
   const SKY = [.53, .72, .92], SUN_COLOR = [.52, .5, .44], SKY_LIGHT = [.62, .65, .7];
   const views = new Map();
-  // How far to show, the same for every view and kept for next time. Auto finds the distance this computer can hold.
-  const { pace } = PSE, DISTANCES = () => [['auto', UI.t('world3d.auto')], ...[8, 12, 16, 24, 32, 48, 64, 80].map(n => [n, UI.tn('gui.chunks', n)]), ['all', UI.t('world3d.whole_world')]];
+  // How far to show in chunks, the same for every view and kept for next time. Auto finds the distance this computer can hold. FAR is from the
+  // middle of a Large world, 320 chunks wide, to its corners, and shows all of a world from anywhere in it.
+  const { pace } = PSE, NEAR = 4, FAR = Math.ceil(Math.hypot(160, 160));
   const read = (k, or) => { try { return localStorage.getItem(k) || or; } catch { return or; } }, save = (k, v) => { try { localStorage.setItem(k, v); } catch { /* not kept */ } };
-  let distance = read('view3d-distance', 'auto');
-  if (!DISTANCES().some(([id]) => String(id) === distance)) distance = 'auto';
+  const QUALITIES = () => [UI.t('world3d.performance'), UI.t('world3d.fast'), UI.t('world3d.balanced'), UI.t('world3d.high'), UI.t('world3d.epic')];
+  // Epic starts out with all of the world, and has a distance of its own, so going back from it brings back the one from before.
+  let level = pace.QUALITY.findIndex(q => q.id === read('view3d-quality')), quality, distance, spare = 1;
+  const distanceKey = () => (quality.whole ? 'view3d-distance-epic' : 'view3d-distance');
+  function useQuality(i) {
+    level = i; quality = pace.QUALITY[i];
+    Object.assign(PSE.stream.config, { budget: quality.budget * spare, overview: quality.overview * spare, whole: !!quality.whole });
+    const kept = read(distanceKey(), quality.whole ? 'all' : 'auto');
+    // Before there was a slider, all of the world was a choice of its own.
+    distance = kept === 'all' ? FAR : +kept ? Math.max(NEAR, Math.min(FAR, Math.round(+kept))) : 'auto';
+  }
+  useQuality(level < 0 ? pace.BALANCED : level);
   const governor = pace.governor(Math.max(0, Math.min(pace.STEPS.length - 1, Math.round(+read('view3d-step', 0)) || 0)));
-  const reachNow = () => (distance === 'auto' ? pace.STEPS[governor.step] : distance === 'all' ? 4500 : distance * 16);
+  // edge is how far the farthest chunk is, which is what the whole world comes down to.
+  const reachNow = (edge = 0) => (distance === 'auto' ? pace.STEPS[governor.step] : distance === FAR ? Math.max(FAR * 16, edge) : distance * 16);
+  const shownNow = () => Math.min(FAR, Math.round(reachNow() / 16));
+  const mistAt = (cam, edge) => pace.fog(reachNow(edge), cam.dist, cam.fly, distance === FAR);
   const retune = () => { for (const v of views.values()) v.tuned(); };
-  const { config } = PSE.stream, ledger = new PSE.stream.Ledger(config.budget), overviewLedger = new PSE.stream.Ledger(config.overview * 100);
+  const { config } = PSE.stream, ledger = new PSE.stream.Ledger(config.budget), overviewLedger = new PSE.stream.Ledger(1e12);
   // For the benchmark and the tests: what the views hold right now.
   UI.stats3d = () => ({ ledger: ledger.stats(), overview: overviewLedger.stats(), views: Object.fromEntries([...views].map(([k, v]) => [k, v.stats?.()])), workers: workers.stats });
   // The copies the CPU keeps of built chunks are only a way back for chunks the card let go of.
@@ -185,10 +199,13 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     const status = h('span', { className: 'dim', role: 'status' });
     const speedText = h('span', {}, '120');
     // One in the menu of full screen, and one under the view in the page.
-    const boxes = [], distanceBox = () => {
-      const box = UI.select(DISTANCES().map(([id, name]) => ({ id, name })), distance);
-      box.onchange = () => { distance = box.value; save('view3d-distance', distance); retune(); };
-      boxes.push(box); return box;
+    const sliders = [], tuning = () => {
+      const far = UI.slider(UI.t('world3d.render_distance'), { min: NEAR, max: FAR, name: n => UI.tn('gui.chunks', n), move: n => { distance = n; retune(); }, pick: () => save(distanceKey(), distance) });
+      const auto = h('input', { type: 'checkbox', role: 'switch', onchange: () => { distance = auto.checked ? 'auto' : shownNow(); save(distanceKey(), distance); retune(); } });
+      const names = QUALITIES(), fine = UI.slider(UI.t('world3d.quality'), { max: names.length - 1, name: i => names[i], lines: true, pick: i => { useQuality(i); save('view3d-quality', quality.id); governor.again(); retune(); } });
+      const set = () => { far.set(shownNow()); auto.checked = distance === 'auto'; fine.set(level); };
+      sliders.push(set); set();
+      return [h('div', { className: 'w3-far' }, far, h('label', { className: 'check' }, auto, UI.t('world3d.auto'))), fine];
     };
     // With a bar, blocks can be edited in full screen: the mouse aims with a cross in the middle, or is let go to use the bar and the handles.
     const tools = opts.edit?.bar ? h('div', { className: 'w3-tools', role: 'group', 'aria-label': UI.t('world3d.tools') }) : null;
@@ -196,7 +213,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     const button = (text, onclick) => h('button', { type: 'button', onclick }, text);
     const keyText = h('p', { className: 'w3-keys' });
     const extras = tools && h('div', {}), side = tools && h('div', { className: 'w3-side' }), menu = tools && h('div', { className: 'w3-menu' },
-      button(UI.t('world3d.continue'), () => grab()), h('div', { className: 'card' }, UI.field(UI.t('world3d.render_distance'), distanceBox())), extras);
+      button(UI.t('world3d.continue'), () => grab()), h('div', { className: 'card' }, tuning()), extras);
     const stage = kept || h('div', { className: 'w3-stage' }), off = new AbortController();
     for (const old of kept ? [...stage.children] : []) if (old.id !== 'toast') old.remove();
     stage.prepend(...[cv, h('i', { className: 'w3-cross', 'aria-hidden': 'true' }), menu, side, h('div', { className: 'w3-foot' }, tools, tools
@@ -216,7 +233,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     const el = h('div', { className: 'w3' }, kept ? null : stage,
       h('div', { className: 'row w3-bar' }, fullBtn,
         h('button', { type: 'button', onclick: () => (opts.flat || UI.flatMap)() }, UI.t('world3d.top_view')), status),
-      h('div', { className: 'row w3-tune' }, UI.field(UI.t('world3d.render_distance'), distanceBox())),
+      h('div', { className: 'w3-tune' }, tuning()),
       tools ? h('details', { className: 'w3-help' }, h('summary', {}, UI.t('world3d.shortcuts')), h('dl', {}, SHORTCUTS().flatMap(([key, text]) => [h('dt', {}, key), h('dd', {}, text)]))) : null);
     // The knobs and arrows on the box, drawn over the picture.
     const over = tools ? svg('svg', { class: 'w3-handles', 'aria-hidden': 'true' }) : null;
@@ -224,7 +241,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     // What the holograms say, written over the picture where they float.
     const floating = tools ? h('div', { className: 'w3-names', 'aria-hidden': 'true' }) : null;
     if (floating) stage.append(floating);
-    const gl = cv.getContext('webgl2', { antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+    const gl = cv.getContext('webgl2', { antialias: quality.smooth, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
     if (!gl) { el.replaceChildren(h('p', { className: 'note' }, UI.t('world3d.your_browser_has_3d_turned_off'))); return el; }
     const program = (vs, fs) => {
       const p = gl.createProgram();
@@ -239,7 +256,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     };
     let multi = null, main, U, AT, atlas, signTex, line, L, lines, maskTex, maskGrid = null, maskBox = null, maskSeen = -1, atlasPixels = null, ready = false, lost = false, inked = 0;
     // Written over every frame.
-    const view = new Array(16), eye = [0, 0, 0];
+    const view = new Array(16), eye = [0, 0, 0], sight = new Float64Array(24);
     const pad = h('canvas', { width: 128, height: 64 }), pen = pad.getContext('2d', { willReadFrequently: true });
     function uploadAtlas() {
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, atlas);
@@ -281,11 +298,15 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       gl.activeTexture(gl.TEXTURE0);
       maskBox = null; maskSeen = -1;
     }
+    // How far the farthest corner of the world is from the camera, with a little room.
+    let ends = null;
+    const edgeOf = () => (ends ? Math.ceil(Math.hypot(Math.max(Math.abs(ends[0] - eye[0]), Math.abs(ends[2] - eye[0])), Math.max(Math.abs(ends[1] - eye[2]), Math.abs(ends[3] - eye[2])), 256) * 1.1) : 0);
     // The grid covers the chunks the world has, up to a limit; beyond it the overview is simply drawn under the detail.
     function fitMask() {
       let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
       for (const e of chunks.entries()) { if (e.x < x0) x0 = e.x; if (e.x > x1) x1 = e.x; if (e.z < z0) z0 = e.z; if (e.z > z1) z1 = e.z; }
       const n = chunks.progress().total;
+      ends = x0 > x1 ? null : [x0 * 16, z0 * 16, x1 * 16 + 16, z1 * 16 + 16];
       if (x0 > x1 || (x1 - x0 + 1) * (z1 - z0 + 1) > 4e6) { maskBox = { none: true, n }; return; }
       const w = x1 - x0 + 1, h = z1 - z0 + 1;
       maskBox = { x0, z0, w, h, n };
@@ -513,7 +534,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       return { ...hit, look: dir, spot, high: spot[1] };
     };
     let queued = false, dead = false, chunks = null;
-    let counts = new Int32Array(64), offsets = new Int32Array(64), drawnAt = -1e9;
+    let drawnAt = -1e9, askedAt = 0;
     // Nearest first, so what is behind is thrown away before it is coloured in.
     let sorted = [], sortedAt = { x: 1e9, y: 0, z: 0, version: -1 };
     function nearFirst() {
@@ -556,27 +577,34 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     }
     // Only what can show up is drawn: not what is behind or beside the camera, not faces turned away, not what the fog hides.
     function drawMeshes(list, planes, far, glass, cam = view, from = eye) {
-      let bx = 0, bz = 0;
-      gl.uniform2f(AT.base, 0, 0);
+      const now = [];
       for (let i = 0; i < list.length; i++) {
         const m = list[i];
         if (!m.seen || (glass && !m.glass)) continue;
         const n = PSE.mesh.ranges(m.parts, planes, cam, from, far, glass, m.sight, m.box);
         if (!n) continue;
-        if (m.base[0] !== bx || m.base[1] !== bz) { [bx, bz] = m.base; gl.uniform2f(AT.base, bx, bz); }
-        gl.bindVertexArray(m.vao);
-        const drawn = PSE.mesh.drawn;
-        if (multi && n > 1) {
-          if (counts.length < n) { counts = new Int32Array(n * 2); offsets = new Int32Array(n * 2); }
-          for (let r = 0; r < n; r++) { offsets[r] = drawn[r * 2] * 4; counts[r] = drawn[r * 2 + 1]; }
-          multi.multiDrawElementsWEBGL(gl.TRIANGLES, counts, 0, gl.UNSIGNED_INT, offsets, 0, n);
-          stats.draws++;
-        } else {
-          for (let r = 0; r < n; r++) gl.drawElements(gl.TRIANGLES, drawn[r * 2 + 1], gl.UNSIGNED_INT, drawn[r * 2] * 4);
-          stats.draws += n;
-        }
+        const { page } = m, drawn = PSE.mesh.drawn, start = m.first * 6;
+        // Near glass has to stay in order, so there only neighbours in the list go together. The rest is gathered by the buffer it is in, and
+        // so is glass far off, where the order cannot be seen. That comes first, as the list of glass runs farthest first.
+        if (glass && m.behind < 65536 && now.length && (now.length > 1 || now[0] !== page)) flush(now);
+        if (!page.n) now.push(page);
+        if (page.n + n > page.counts.length) for (const k of ['counts', 'offsets']) { const more = new Int32Array((page.n + n) * 2); more.set(page[k]); page[k] = more; }
+        for (let r = 0; r < n; r++) { page.offsets[page.n] = (start + drawn[r * 2]) * 4; page.counts[page.n++] = drawn[r * 2 + 1]; }
       }
+      flush(now);
       gl.bindVertexArray(null);
+    }
+    function flush(pages) {
+      for (const p of pages) {
+        gl.uniform2f(AT.base, p.base[0], p.base[1]);
+        gl.bindVertexArray(p.vao);
+        if (multi) { multi.multiDrawElementsWEBGL(gl.TRIANGLES, p.counts, 0, gl.UNSIGNED_INT, p.offsets, 0, p.n); stats.draws++; } else {
+          for (let r = 0; r < p.n; r++) gl.drawElements(gl.TRIANGLES, p.counts[r], gl.UNSIGNED_INT, p.offsets[r]);
+          stats.draws += p.n;
+        }
+        p.n = 0;
+      }
+      pages.length = 0;
     }
     // What is not built yet: it is drawn see-through over the world, and is no part of it. Its meshes start at 0, 0, 0, so moving it needs no new ones.
     const ghost = { s: null, at: null, key: '', set: null, timer: 0, drawn: false }, ghostView = new Array(16), ghostEye = [0, 0, 0];
@@ -635,14 +663,16 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       clearTimeout(ghost.timer); laying.start(todo);
     }
     function draw(t) {
-      if (!pace.due(t, drawnAt)) { requestAnimationFrame(draw); return; }
+      if (!pace.due(t, drawnAt, quality.fps)) { requestAnimationFrame(draw); return; }
       queued = false;
       if (dead || !ready || lost) return;
+      // With one frame asked for right after another, the time between them is what a frame takes. Else it is only how long nothing happened.
+      const between = askedAt - drawnAt < 20 ? t - drawnAt : 0;
       drawnAt = t;
       catchUp();
       const w = cv.clientWidth, ht = cv.clientHeight;
       if (!w) return;
-      const [pw, ph] = pace.size(w, ht);
+      const [pw, ph] = pace.size(w, ht, quality, devicePixelRatio);
       if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
       gl.viewport(0, 0, pw, ph);
       gl.clearColor(...SKY, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -650,7 +680,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       // The camera's own directions: right is (cy, 0, sy), up is (ux, cp, uz) and back is (zx, sp, zz).
       const zx = -sy * cp, zz = cy * cp, ux = sy * sp, uz = -cy * sp;
       eye[0] = cam.x + zx * cam.dist; eye[1] = cam.y + sp * cam.dist; eye[2] = cam.z + zz * cam.dist;
-      const near = cam.fly ? .1 : 1, far = 6000, f = 1 / Math.tan(.5), A = (far + near) / (near - far), D = 2 * far * near / (near - far), fx = f * ht / w;
+      const mist = mistAt(cam, edgeOf()), near = cam.fly ? .1 : 1, far = Math.max(6000, mist.to), f = 1 / Math.tan(.5), A = (far + near) / (near - far), D = 2 * far * near / (near - far), fx = f * ht / w;
       const tx = -(cy * eye[0] + sy * eye[2]), ty = -(ux * eye[0] + cp * eye[1] + uz * eye[2]), tz = -(zx * eye[0] + sp * eye[1] + zz * eye[2]);
       gl.useProgram(main);
       gl.uniform1i(AT.tex, 0); gl.uniform1i(AT.signs, 1); gl.uniform1i(AT.mask, 2);
@@ -663,14 +693,13 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       gl.uniform3fv(AT.sunColor, SUN_COLOR);
       gl.uniform3fv(AT.skyLight, SKY_LIGHT);
       gl.uniform3fv(AT.sky, SKY);
-      const mist = pace.fog(reachNow(), cam.dist, cam.fly);
       gl.uniform1f(AT.fogFrom, mist.from); gl.uniform1f(AT.fogTo, mist.to);
       if (aiming()) { if (held) pull(); hover = held ? null : aim(null); }
       zones = live?.edit?.zones?.(hover, aiming(), eye) || [];
       gl.uniform1i(AT.zoneCount, zones.length);
       if (zones.length) gl.uniform4fv(AT.zones, zones.flatMap(z => [...z.center, z.range]));
       // What the camera can see is worked out once, for both passes.
-      const planes = PSE.mesh.planes(view);
+      const planes = PSE.mesh.planes(view, sight);
       lastPlanes = planes;
       const list = nearFirst(), lakes = ovl.list;
       cover(); findSeen(t);
@@ -700,14 +729,15 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       knobs();
       writeNames();
       stats.frames++;
-      // How soon the screen is ready for another one tells how heavy this one was, also when nothing more has to be drawn.
-      if (distance === 'auto') requestAnimationFrame(next => { if (!dead && !document.hidden && governor.frame(next - t)) { save('view3d-step', governor.step); retune(); } });
+      // How soon the screen is ready for another one tells how heavy this one was, also when nothing more has to be drawn. The browser can let the
+      // card fall behind without that showing, so while moving the time between frames counts as well.
+      if (distance === 'auto') requestAnimationFrame(next => { if (!dead && !document.hidden && governor.frame(Math.max(next - t, between))) { save('view3d-step', governor.step); retune(); } });
       moved();
     }
-    const paint = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
+    const paint = () => { if (!queued) { queued = true; askedAt = performance.now(); requestAnimationFrame(draw); } };
     // What is on the card: for each chunk its mesh at level 0 and 1, and the overview tiles. They are put on the card before the ones they
     // replace are let go, so the picture never has a hole.
-    let lastPlanes = null, lastScan = { x: 1e9, z: 1e9, at: 0 }, scanTimer = 0, tileTimer = 0, overviewState = null;
+    let tuned = level, lastPlanes = null, lastScan = { x: 1e9, z: 1e9, at: 0 }, scanTimer = 0, tileTimer = 0, overviewState = null;
     const stats = { frames: 0, draws: 0, scans: 0, wanted: 0, tileBuilds: 0, lostContext: 0 };
     const dist = m => Math.hypot(m.x * 16 + 8 - eye[0], (m.high || 0) / 2 - eye[1], m.z * 16 + 8 - eye[2]);
     const res = PSE.stream.residency(gl, ledger, {
@@ -762,7 +792,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       // Average mesh sizes so far say how many more fit in the budget.
       let n0 = 0, b0 = 0, n1 = 0, b1 = 0;
       for (const m of res.list) { if (m.level === 0) { n0++; b0 += m.bytes; } else { n1++; b1 += m.bytes; } }
-      const list = PSE.stream.plan(chunks.entries(), eye, e => (chunks.empty(e) ? 0 : res.level(e.key)), inView, config, e => chunks.empty(e) || !!res.get(e.key, 1), { reach: pace.fog(reachNow(), cam.dist, cam.fly).detail, size: (e, level) => e.bytes[level], avg0: n0 > 20 ? b0 / n0 : 0, avg1: n1 > 20 ? b1 / n1 : 0 });
+      const list = PSE.stream.plan(chunks.entries(), eye, e => (chunks.empty(e) ? 0 : res.level(e.key)), inView, config, e => chunks.empty(e) || !!res.get(e.key, 1), { reach: mistAt(cam, edgeOf()).detail, size: (e, level) => e.bytes[level], avg0: n0 > 20 ? b0 / n0 : 0, avg1: n1 > 20 ? b1 / n1 : 0 });
       targets = list.levels;
       stats.wanted = list.length;
       const before = chunks.stats().taken;
@@ -835,17 +865,25 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       },
       local: () => growOverview(),
     });
+    const cellSize = () => { const n = [...chunks.entries()].length; return quality.whole ? (n > 32768 ? 4 : n > 8192 ? 2 : 1) : n > 8192 ? 8 : n > 2048 ? 4 : 1; };
+    // Another quality has another share for the overview.
+    function resizeOverview() {
+      const step = cellSize();
+      if (!overviewState || lost) return;
+      if (overviewState.step !== step) { overviewState.resize(step); clearTimeout(tileTimer); growOverview(); } else finished();
+    }
     function startOverview() {
       if (!chunks) return;
-      const count = [...chunks.entries()].length;
-      overviewState = PSE.stream.overview(world, dim, { color: PSE.lod.faceColor, tile: config.tile, step: count > 8192 ? 8 : count > 2048 ? 4 : 1, signature: c => world.signature?.(dim, c.x, c.z) });
+      overviewState = PSE.stream.overview(world, dim, { color: PSE.lod.faceColor, tile: config.tile, step: cellSize(), signature: c => world.signature?.(dim, c.x, c.z) });
       growOverview();
     }
     // Called every frame, and keeps scanning going while the camera moves.
     function moved() {
       if (scanTimer || !chunks) return;
       const now = performance.now(), far = Math.hypot(eye[0] - lastScan.x, eye[2] - lastScan.z);
-      if (far > 32 || (far > 4 && now - lastScan.at > 250)) scanTimer = setTimeout(scan, 0); else if (now - lastScan.at > 600) scanTimer = setTimeout(scan, 250);
+      if (far > 32 || (far > 4 && now - lastScan.at > 250)) scanTimer = setTimeout(scan, 0);
+      // The last bit of a movement gets its look too, as nothing is drawn after it.
+      else if (far > 4) scanTimer = setTimeout(scan, 250 - (now - lastScan.at)); else if (now - lastScan.at > 600) scanTimer = setTimeout(scan, 250);
     }
     // Shown while chunks near the camera are still being built.
     function progress() {
@@ -996,10 +1034,15 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
         pull(e);
         return paint();
       }
+      const was = pointed;
       pointed = over && !drag && loose() ? grabbed(e) : null;
       cv.classList.toggle('grip', !!pointed);
       if (pointed) { hover = null; return paint(); }
-      if (!drag && live.edit && !cam.fly) { hover = aim(e); paint(); }
+      if (!drag && live.edit && !cam.fly) {
+        // Only another block, or another side of it, changes the picture.
+        const next = aim(e), side = h => h && h.at + '|' + h.face;
+        if (was || side(next) !== side(hover)) { hover = next; paint(); }
+      }
       if (!drag || document.pointerLockElement === cv) return;
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       drag.x = e.clientX; drag.y = e.clientY;
@@ -1109,23 +1152,27 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     if (tools) stage.tabIndex = -1; // so that a click beside the buttons of the panel leaves the keyboard here
     if (tools) stage.addEventListener('keydown', e => {
       if (e.target === cv || e.defaultPrevented) return;
-      const step = !e.target.matches('input:not([type=checkbox])') && stepOf(e);
+      const typing = e.target.matches('input:not([type=checkbox],[type=range])'), step = !typing && stepOf(e);
       if (step) { e.preventDefault(); return live.edit[step](); }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'Escape') { e.preventDefault(); leave(); }
       // In a box to type in, E is a letter and Tab goes on to the next box. With Shift held Tab goes through everything.
-      else if (e.target.matches('input:not([type=checkbox])')) return;
+      else if (typing) return;
       else if (e.code === 'KeyX') { e.preventDefault(); if (!e.repeat) live.edit.reset?.(); }
       else if (e.key === 'Backspace') { e.preventDefault(); if (!e.repeat) live.edit.clear?.(); }
       else if (e.code === 'KeyE') { e.preventDefault(); inventory(); }
       else if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); grab(); }
     }, { signal: off.signal });
     live = { owner, dim, key, lang: PSE.lang.now.code, cam, el, stage, bar,
-      enter, tuned() { for (const box of boxes) box.value = distance; lastScan.at = 0; paint(); }, edit: opts.edit || null, refresh, wake() { el.wake(); }, drop() {
+      enter, tuned() {
+        for (const set of sliders) set();
+        if (tuned !== level) { tuned = level; resizeOverview(); }
+        lastScan.at = 0; paint();
+      }, edit: opts.edit || null, refresh, wake() { el.wake(); }, drop() {
         dead = true; off.abort(); clearTimeout(lookTimer); clearTimeout(resting); clearTimeout(ghost.timer); laying.drop(); document.removeEventListener('pointerlockchange', relock); document.removeEventListener('fullscreenchange', unscreened); chunks?.drop(); clearTimeout(scanTimer); clearTimeout(tileTimer); clearInterval(sweeper); land.drop();
         res.dispose(); ovl.dispose(); ghost.set?.dispose();
         gl.getExtension('WEBGL_lose_context')?.loseContext();
-      }, stats: () => ({ ...stats, reach: reachNow(), size: [cv.width, cv.height], resident: res.count(), residentBytes: res.bytes(), overviewTiles: ovl.count(), overviewBytes: ovl.bytes(), levels: [res.list.filter(m => m.level === 0).length, res.list.filter(m => m.level === 1).length], chunks: chunks?.stats(), lost, eye: eye.map(Math.round), hidden: hiddenNow() }) };
+      }, stats: () => ({ ...stats, reach: reachNow(edgeOf()), size: [cv.width, cv.height], resident: res.count(), pages: res.pages(), residentBytes: res.bytes(), overviewTiles: ovl.count(), overviewBytes: ovl.bytes(), levels: [res.list.filter(m => m.level === 0).length, res.list.filter(m => m.level === 1).length], chunks: chunks?.stats(), lost, eye: eye.map(Math.round), hidden: hiddenNow() }) };
     views.set(slot, live);
     // The camera is shared with the view this one replaces, which may have been flying.
     if (cam.fly && !document.fullscreenElement) setFly(false);
@@ -1142,6 +1189,8 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     // The browser can take the graphics context away. Nothing on the card is valid then, and everything is made again when it is given back.
     cv.addEventListener('webglcontextlost', e => {
       e.preventDefault(); lost = true; stats.lostContext++;
+      // It may have run out of memory: the high qualities make do with less from here on.
+      if (!dead && level > pace.BALANCED) { spare = Math.max(.125, spare / 2); useQuality(level); }
       res.lose(); ovl.lose(); chunks.lostScreen(); ghost.set?.lose(); laying.start([]); ghost.s = null;
     });
     cv.addEventListener('webglcontextrestored', () => {

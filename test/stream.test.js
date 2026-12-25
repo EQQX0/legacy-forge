@@ -14,7 +14,8 @@ function fakeGl() {
   for (const name of ['bindVertexArray', 'enableVertexAttribArray', 'vertexAttribPointer', 'vertexAttribIPointer']) gl[name] = () => {};
   gl.createBuffer = () => { const b = { id: ++n, size: 0 }; gl.live.add(b); gl.made++; return b; };
   gl.createVertexArray = () => { const v = { id: ++n, vao: true }; gl.live.add(v); gl.made++; return v; };
-  gl.bufferData = (t, data) => { if (t === 1) gl.bytes += data.byteLength; };
+  gl.bufferData = (t, data) => { if (t === 1) gl.bytes += data.byteLength ?? data; };
+  gl.bufferSubData = (t, at, data) => { assert.ok(data.byteLength % 64 === 0); };
   gl.deleteBuffer = b => { assert.ok(gl.live.delete(b), 'deleted twice or never made'); gl.deleted++; };
   gl.deleteVertexArray = v => { assert.ok(gl.live.delete(v), 'deleted twice or never made'); gl.deleted++; };
   return gl;
@@ -43,7 +44,7 @@ test('past the reach nothing is built; the overview covers it', () => {
 test('over the budget the nearest chunks keep detail, the next get flat meshes, the rest the overview', () => {
   const entries = grid(30), eye = [8, 40, 8];
   const list = S.plan(entries, eye, () => 2, () => true, tight, () => false, { reach: 3000, avg0: 100e3, avg1: 25e3 });
-  const by = l => entries.filter(e => list.levels.get(e.key) === l);
+  const by = l => entries.filter(e => (list.levels.get(e.key) ?? 2) === l);
   assert.equal(by(0).length, 20, 'as many full meshes as the budget holds');
   assert.ok(by(1).length > 0 && by(2).length > 0);
   const d = e => Math.hypot(e.x * 16 + 8 - 8, e.z * 16 + 8 - 8);
@@ -86,7 +87,7 @@ test('every buffer put on the card is deleted when it goes, and the books balanc
   // Replacing puts the new one on first, so the old one is let go after.
   res.put('3,0', 0, split(3200), box);
   assert.equal(ledger.total, 19 * 1600 + 3200);
-  assert.equal(gl.live.size, 40);
+  assert.equal(gl.live.size, 2, 'small meshes share one buffer');
   for (let i = 0; i < 20; i++) res.drop(i + ',0', 0);
   assert.equal(res.count(), 0);
   assert.equal(ledger.total, 0);
@@ -104,7 +105,7 @@ test('over the budget, the farthest go first and the total ends under the limit'
   assert.ok(ledger.total <= 10 * 1600 * cfg.evict + 1600);
   // The ones that stayed are the nearest.
   for (const m of res.list) assert.ok(m.x < 10, 'kept the nearest');
-  assert.equal(gl.live.size, res.count() * 2);
+  assert.equal(gl.live.size, 2);
   assert.equal(ledger.stats().released, n);
 });
 
@@ -148,7 +149,7 @@ test('a lost context forgets without deleting, and a restored one starts clean',
   assert.equal(res.restore(next).length, 5);
   for (const k of keys) res.put(k.key, k.level, split(), box);
   assert.equal(res.count(), 5);
-  assert.equal(next.made, 10);
+  assert.equal(next.made, 2);
   res.dispose();
   assert.equal(next.live.size, 0);
 });
@@ -260,4 +261,34 @@ test('a tile that lost all its chunks is named, once, so its mesh can be taken o
   ov.read(world([near]));
   assert.deepEqual(ov.emptied(), ['1,0']);
   assert.deepEqual(ov.emptied(), []);
+});
+
+test('for the whole map no chunk is left to the overview while flat blocks fit, and full meshes get all the room there is', () => {
+  const entries = grid(40), room = (full, flat) => ({ ...cfg, whole: true, queue: 1e9, budget: (full * 100e3 + flat * 30e3) / cfg.evict + 1 });
+  const count = c => { const n = [0, 0, 0]; for (const l of S.plan(entries, [8, 40, 8], () => 2, () => true, c, () => false, { reach: 8000 }).levels.values()) n[l]++; n[2] = 1600 - n[0] - n[1]; return n; };
+  assert.deepEqual(count(room(1600, 0)), [1600, 0, 0]);
+  assert.deepEqual(count(room(600, 1000)), [600, 1000, 0]);
+  // Not even flat blocks fit everywhere: near is still in full, and far is the overview.
+  const [full, , none] = count(room(0, 800)); assert.ok(full > 50 && none > 0);
+});
+
+test('meshes in a shared buffer never overlap, room that is given back is used again, and other bases stay apart', () => {
+  const gl = fakeGl(), shelf = S.shelf(gl), held = [];
+  let seed = 5; const r = n => (seed = Math.imul(seed, 48271) & 0x7fffffff) % n;
+  const check = () => {
+    for (const p of shelf.pages) {
+      const mine = held.filter(m => m.page === p).map(m => [m.first, m.faces]), all = [...mine, ...p.free].sort((a, b) => a[0] - b[0]);
+      let at = 0; for (const [first, n] of all) { assert.equal(first, at); at += n; }
+      assert.equal(at, p.faces); assert.equal(p.left, p.free.reduce((n, f) => n + f[1], 0));
+      for (let i = 1; i < p.free.length; i++) assert.ok(p.free[i - 1][0] + p.free[i - 1][1] < p.free[i][0], 'free stretches are joined');
+    }
+  };
+  for (let i = 0; i < 1500; i++) {
+    if (held.length && r(5) < 2) shelf.drop(held.splice(r(held.length), 1)[0]);
+    else { const base = [r(2) * 2048, 0], m = shelf.put(new Uint8Array(64 * (1 + r(3000))), base); assert.deepEqual(m.page.base, base); held.push(m); }
+    if (i % 50 === 0) check();
+  }
+  const big = shelf.put(new Uint8Array(64 * 70000), [0, 0]); assert.equal(big.page.faces, 70000); held.push(big); check();
+  for (const m of held.splice(0)) shelf.drop(m);
+  assert.equal(shelf.pages.length, 0); assert.equal(gl.live.size, 0);
 });

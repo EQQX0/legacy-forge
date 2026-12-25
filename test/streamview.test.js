@@ -207,3 +207,24 @@ test('detail that has to make room is swapped for a flat mesh, and then nothing 
   s.v.want(list(s.v, drawn, 1));
   assert.deepEqual([f.jobs().length, s.v.stats().queued], [0, 0]);
 });
+
+test('an answer that came too late, or was for another level, is asked for again by itself', async () => {
+  const f = fakes(), world = await open(), s = screen(f.pool, world);
+  await settle();
+  const key = keysOf(world).find(k => k === '3,3') || keysOf(world)[0], [x, z] = key.split(',').map(Number);
+  s.v.want(list(s.v, [key]));
+  world.fill(0, [x * 16 + 8, 50, z * 16 + 8], [x * 16 + 8, 50, z * 16 + 8], 41, 0);
+  s.v.refresh(world); f.finish();
+  assert.ok(s.shown.has(key + '#0'), 'shown after an edit during its first build');
+  const g = fakes(), t = screen(g.pool, world); PSE.mesh.forget(); await settle();
+  t.v.want(list(t.v, [key], 1)); t.v.want(list(t.v, [key], 0)); g.finish();
+  assert.ok(t.shown.has(key + '#0'), 'full detail follows the flat blocks');
+});
+test('a chunk a worker failed on is built on the page', async () => {
+  const f = fakes(), world = await open(), s = screen(f.pool, world), warn = console.warn;
+  await settle();
+  const key = keysOf(world)[0]; s.v.want(list(s.v, [key]));
+  const w = f.made.find(w => w.jobs.length), job = w.jobs.shift();
+  console.warn = () => {}; try { w.onmessage({ data: { id: job.id, error: 'made up' } }); f.finish(); } finally { console.warn = warn; }
+  assert.ok(s.shown.has(key + '#0'));
+});

@@ -28,7 +28,7 @@ globalThis.Image = class {};
 globalThis.ResizeObserver = class { observe() {} };
 globalThis.requestAnimationFrame = () => 1;
 const toasts = [];
-PSE.ui = { t: PSE.t, tn: PSE.tn, parts: PSE.lang.parts, said: PSE.lang.said, h: el, toast: m => toasts.push(m), select: (_, value) => el('select', { value }), field: (_, box) => box };
+PSE.ui = { t: PSE.t, tn: PSE.tn, parts: PSE.lang.parts, said: PSE.lang.said, h: el, toast: m => toasts.push(m), select: (_, value) => el('select', { value }), field: (_, box) => box, slider: () => Object.assign(el('label', {}), { set() {} }) };
 require('../ui/world3d.js');
 
 let files;
