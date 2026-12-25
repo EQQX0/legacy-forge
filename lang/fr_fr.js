@@ -579,6 +579,7 @@ PSE.lang.put('fr_fr', {
 
   'loadouts.put_back_question': 'Rétablir %s ?',
   'loadouts.is_back': '%s est de retour',
+  'loadouts.comes_in': '%s : %s',
   'loadouts.kit_added': 'Kit ajouté',
   'loadouts.name_saved': 'Nom enregistré',
   'loadouts.your_changes_to_this_kit_are': 'Vos modifications de ce kit sont perdues.',

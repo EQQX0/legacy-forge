@@ -87,3 +87,37 @@ test('new players cannot start with a kit: the game rules do not keep what is in
   const { skipped } = PSE.gamerules.write([{ ...apple, slot: 0 }, { ...K.chest(named('Gapple')), slot: 1 }], [0, 64, 0]);
   assert.deepEqual(skipped, ['minecraft:chest']);
 });
+test('a loadout comes in a shulker box when that is chosen, and in a chest again after', () => withStorage(() => {
+  const { id } = named('Gapple');
+  assert.deepEqual([named('Gapple').box, named('Gapple').canBox], [false, true]);
+  assert.ok(K.setBox(id, true));
+  const kit = named('Gapple'), back = PSE.players.itemFromTag(PSE.players.itemToTag(K.chest(kit)));
+  assert.deepEqual([back.id, back.count, back.name, back.inside.length], ['minecraft:undyed_shulker_box', 1, 'Gapple', 9]);
+  assert.equal(kit.changed, false, 'the kit itself is as it came');
+  assert.deepEqual(K.picks().map(p => p.id.slice(10)), K.list().map(k => (k.id === id ? 'undyed_shulker_box' : 'chest')));
+  K.save(id, { name: 'Mine', items: [apple] });
+  assert.equal(K.list().find(k => k.id === id).box, true, 'kept when the kit changes');
+  K.setBox(id, false);
+  assert.equal(K.chest(K.list().find(k => k.id === id)).id, 'minecraft:chest');
+}));
+test('a loadout with a shulker box in it stays a chest, like the modded one', () => withStorage(() => {
+  assert.deepEqual(K.list().filter(k => !k.canBox).map(k => k.name), ['Modded']);
+  K.setBox('Modded', true);
+  assert.equal(named('Modded').box, false);
+  assert.equal(K.chest(named('Modded')).id, 'minecraft:chest');
+  const id = K.add('Boxes');
+  K.setBox(id, true);
+  K.save(id, { name: 'Boxes', items: [{ ...apple, id: 'minecraft:red_shulker_box' }] });
+  assert.deepEqual([named('Boxes').box, named('Boxes').canBox], [false, false]);
+}));
+test('a new loadout does not take over the box of a deleted one', () => withStorage(() => {
+  const id = K.add('One');
+  K.setBox(id, true); K.remove(id);
+  assert.equal(K.add('Two'), id);
+  assert.equal(named('Two').box, false);
+  K.setBox('Gapple', true); K.remove('Gapple');
+  assert.equal(named('Gapple').box, true, 'putting a ready kit back is about what is in it');
+}));
+test('what the browser kept is checked before it is used', () => withStorage(() => {
+  for (const bad of ['{', '5', 'null', '{"a":1}']) { localStorage.setItem('legacy-forge-kit-boxes', bad); assert.equal(named('Gapple').box, false, bad); }
+}));

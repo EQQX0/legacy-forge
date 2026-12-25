@@ -579,6 +579,7 @@ PSE.lang.put('en_us', {
 
   'loadouts.put_back_question': 'Put back %s?',
   'loadouts.is_back': '%s is back',
+  'loadouts.comes_in': '%s: %s',
   'loadouts.kit_added': 'Kit added',
   'loadouts.name_saved': 'Name saved',
   'loadouts.your_changes_to_this_kit_are': 'Your changes to this kit are lost.',

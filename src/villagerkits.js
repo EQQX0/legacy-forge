@@ -1,5 +1,5 @@
 // Kits, for the item picker and for villagers to sell: ready-made ones and the ones people make in their own browser.
-// A kit is handed over as one chest with everything inside.
+// A kit is handed over as one chest or shulker box with everything inside.
 (() => {
   const PSE = (globalThis.PSE ||= {});
   const KEY = 'legacy-forge-kits';
@@ -55,22 +55,29 @@
   };
   const read = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); return v && typeof v === 'object' ? v : {}; } catch { return {}; } };
   const write = v => { try { localStorage.setItem(KEY, JSON.stringify(v)); return true; } catch { return false; } };
+  // The ids of the kits that come in a shulker box. Kept apart from the kits, so that a ready one does not count as changed.
+  const BOXES = 'legacy-forge-kit-boxes';
+  const boxes = () => { try { const v = JSON.parse(localStorage.getItem(BOXES)); return Array.isArray(v) ? v : []; } catch { return []; } };
+  const setBox = (id, on) => { try { localStorage.setItem(BOXES, JSON.stringify([...boxes().filter(x => x !== id), ...(on ? [id] : [])])); return true; } catch { return false; } };
+  // The game lets no shulker box into another one, so a kit with one in it stays a chest.
+  const canBox = items => !items.some(i => /shulker_box$/.test(i.id));
   // An item without the tag it was read from. That tag can hold numbers JSON cannot write.
   const plain = ({ raw, inside, gen, ...i }) => ({ ...structuredClone(i), inside: (inside || []).map(plain), ...(gen && { gen: { ...gen, items: gen.items.map(plain) } }) });
   const isVillager = id => /^minecraft:villager(_v2)?$/.test(id);
   // What stands for each ready kit in a list. The ones made here are a chest.
   const ICONS = { 'Arabic UHC': 'lava_bucket', 'Classic PvP': 'diamond_sword', Gapple: 'golden_apple:1', 'Build UHC': 'diamond_pickaxe', 'Pot PvP': 'ender_pearl', Modded: 'command_block', Generators: 'mob_spawner' };
   const icon = id => { const [name, damage = 0] = (ICONS[id] || 'chest').split(':'); return { id: 'minecraft:' + name, damage: +damage }; };
-  const chest = kit => item('chest', 1, { name: kit.name, inside: structuredClone(kit.items) });
+  const container = kit => (kit.box ? 'undyed_shulker_box' : 'chest');
+  const chest = kit => item(container(kit), 1, { name: kit.name, inside: structuredClone(kit.items) });
   const K = PSE.villagerkits = {
-    isVillager, chest,
-    // [{ id, name, items, ready, changed, icon }]: the ready ones in their own order, then the ones made in this browser.
+    isVillager, chest, setBox,
+    // [{ id, name, items, ready, changed, icon, canBox, box }]: the ready ones in their own order, then the ones made in this browser.
     list() {
-      const mine = read();
+      const mine = read(), boxed = boxes();
       return [
         ...Object.entries(ready).map(([id, items]) => ({ id, icon: icon(id), ready: true, changed: id in mine, ...(mine[id] || { name: id, items: structuredClone(items).map((it, slot) => ({ ...it, slot })) }) })),
         ...Object.entries(mine).filter(([id]) => !(id in ready)).map(([id, k]) => ({ id, icon: icon(id), ready: false, changed: false, ...k })),
-      ];
+      ].map(k => { const can = canBox(k.items); return { ...k, canBox: can, box: can && boxed.includes(k.id) }; });
     },
     save: (id, { name, items }) => write({ ...read(), [id]: { name, items: items.map(plain) } }),
     // The id of the new, empty kit. Null when the browser would not keep it.
@@ -81,8 +88,8 @@
       return K.save('kit ' + n, { name, items: [] }) ? 'kit ' + n : null;
     },
     // Deletes a kit made here. A ready one goes back to how it came.
-    remove(id) { const { [id]: gone, ...rest } = read(); return write(rest); },
+    remove(id) { const { [id]: gone, ...rest } = read(); if (!(id in ready)) setBox(id, false); return write(rest); },
     // The kits as the item picker shows them. An empty one is left out.
-    picks: () => K.list().filter(k => k.items.length).map(kit => ({ id: 'minecraft:chest', damage: 0, name: kit.name, kit })),
+    picks: () => K.list().filter(k => k.items.length).map(kit => ({ id: 'minecraft:' + container(kit), damage: 0, name: kit.name, kit })),
   };
 })();

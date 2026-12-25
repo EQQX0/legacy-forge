@@ -731,6 +731,7 @@ PSE.lang.put('ar_sa', {
 
   'loadouts.put_back_question': 'هل تريد استرجاع %s؟',
   'loadouts.is_back': 'عاد %s',
+  'loadouts.comes_in': '%s: %s',
   'loadouts.kit_added': 'تمت إضافة الطقم',
   'loadouts.name_saved': 'تم حفظ الاسم',
   'loadouts.your_changes_to_this_kit_are': 'ستفقد تغييراتك على هذا الطقم.',

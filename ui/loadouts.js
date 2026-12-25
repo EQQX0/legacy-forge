@@ -24,6 +24,13 @@
     };
     const name = h('input', { value: UI.kitName(kit), maxLength: 40, className: 'lo-name' });
     name.onchange = () => setTimeout(() => { if (name.value.trim()) return keep({ name: name.value.trim() }, UI.t('loadouts.name_saved')); name.value = UI.kitName(kit); UI.toast(UI.t('pages.type_a_name_first'), 'bad'); });
+    // Off is a chest.
+    const box = h('input', { type: 'checkbox', role: 'switch', checked: kit.box, disabled: !kit.canBox });
+    box.onchange = () => {
+      if (K.setBox(kit.id, box.checked)) UI.toast(UI.t('loadouts.comes_in', UI.kitName(kit), UI.nm(box.checked ? 'Shulker box' : 'Chest')), 'ok'); else UI.toast(UI.t('gui.your_browser_would_not_save_it'), 'bad');
+      UI.render();
+      document.querySelector('.lo .check input')?.focus();
+    };
     const drop = async () => {
       const [title, text, yes] = kit.ready ? [UI.t('loadouts.put_back_question', PSE.lang.own(kit.id)), UI.t('loadouts.your_changes_to_this_kit_are'), UI.t('loadouts.put_it_back')] : [UI.t('gui.delete_question', UI.kitName(kit)), UI.t('loadouts.this_cannot_be_undone_chests_and'), UI.t('loadouts.delete_kit')];
       if (!await UI.confirm(title, text, yes)) return;
@@ -38,6 +45,7 @@
         h('div', {}, list, h('button', { type: 'button', onclick: add }, UI.t('loadouts.new_kit'))),
         h('div', { className: 'card lo' },
           UI.field(UI.t('gui.name'), name),
+          h('label', { className: 'check' }, box, UI.icon(kit.box ? 'minecraft:undyed_shulker_box' : 'minecraft:chest', 0), UI.nm('Shulker box')),
           UI.inventory(kit.items, (items, label) => keep({ items }, label), { slots: 27 }),
           !kit.ready || kit.changed ? h('div', { className: 'row' }, h('button', { type: 'button', className: 'danger', onclick: drop }, kit.ready ? UI.t('loadouts.put_back_the_ready_kit') : UI.t('loadouts.delete_kit'))) : null)));
   }
