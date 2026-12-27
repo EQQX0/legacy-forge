@@ -46,7 +46,7 @@ function blocks(kind) {
 function chunk(PSE, cx, cz) {
   const N = PSE.nbt, tail = N.write('', N.C({ Entities: N.List(0, []), TileEntities: N.List(0, []) }));
   const raw = new Uint8Array(0x4e + 256 + tail.length), v = new DataView(raw.buffer);
-  raw[1] = 12; v.setInt32(4, cx); v.setInt32(8, cz); raw.set(tail, 0x4e + 256);
+  raw[1] = 13; v.setInt32(4, cx); v.setInt32(8, cz); raw.set(tail, 0x4e + 256);
   return raw;
 }
 function region(PSE, chunks) {

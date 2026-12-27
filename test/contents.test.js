@@ -108,7 +108,7 @@ test('Bedrock is told which two chests make a double one, over the edge of a chu
 });
 test('items from newer Java worlds take the names the PS4 knows', () => {
   const g = j => { const i = C.item(j); return i && numbered(plain(i)); }, pick = i => i && [i.id, i.Damage];
-  for (const [name, ...old] of [['red_dye', 'dye', 1], ['cooked_cod', 'cooked_fish', 0], ['wheat', 'wheat', 0], ['sugar_cane', 'reeds', 0], ['oak_sign', 'sign', 0], ['repeater', 'repeater', 0], ['melon_slice', 'melon', 0], ['charcoal', 'coal', 1], ['iron_door', 'iron_door', 0], ['oak_planks', 'planks', 0], ['barrel', 'chest', 0], ['white_bed', 'bed', 0]])
+  for (const [name, ...old] of [['red_dye', 'dye', 1], ['cooked_cod', 'cooked_fish', 0], ['wheat', 'wheat', 0], ['sugar_cane', 'reeds', 0], ['oak_sign', 'sign', 0], ['repeater', 'repeater', 0], ['melon_slice', 'melon', 0], ['charcoal', 'coal', 1], ['iron_door', 'iron_door', 0], ['oak_planks', 'planks', 0], ['barrel', 'barrel', 0], ['white_bed', 'bed', 0]])
     assert.deepEqual(pick(g({ id: 'minecraft:' + name, Count: 1, Slot: 0 })), old, name);
   assert.equal(g({ id: 'minecraft:netherite_sword', Count: 1 }), null);
   assert.equal(g({ id: 'minecraft:diamond_pickaxe', Count: 1, tag: { Damage: 40 } }).Damage, 40);

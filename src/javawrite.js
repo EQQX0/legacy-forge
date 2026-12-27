@@ -63,6 +63,8 @@
       for (let i = 0; i < 4096; i++) {
         let w = dry[Y * 4096 + i], id = w >> 4;
         if (!id && !wet[Y * 4096 + i]) continue;
+        // Walls and small flowers got more kinds later.
+        if ((id === 139 && (w & 15) > 1) || (id === 38 && (w & 15) > 8)) w = id << 4;
         let s = slab(id, w & 15);
         if (s) { id = s[0]; w = (id << 4) | s[1]; }
         if (!has(id)) {
@@ -148,5 +150,5 @@
     out.push({ name: root + 'level.dat', bytes: await squash(N.write('', level), 'gzip') });
     return out;
   }
-  PSE.javawrite = { build, chunkTag, HAS, VARIANT, STAMP };
+  PSE.javawrite = { near, slab, build, chunkTag, HAS, VARIANT, STAMP };
 })();

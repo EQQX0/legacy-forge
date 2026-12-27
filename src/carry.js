@@ -23,8 +23,10 @@
     const dim = typeof v.Dimension === 'string' ? (/nether/.test(v.Dimension) ? -1 : /end$/.test(v.Dimension) ? 1 : 0) : v.Dimension || 0;
     return { name, items, ender: make(v.EnderItems), pos: v.Pos?.length === 3 ? v.Pos.map(Number) : null, rot: v.Rotation?.length === 2 ? v.Rotation.map(Number) : [0, 0], dim, xp: num(v.XpLevel) || 0, xpPart: num(v.XpP) || 0, health: num(v.HealF ?? v.Health) ?? 20, food: num(v.foodLevel) ?? 20 };
   }
+  // Saves from the first years number their items. Those are read as an old Java world's are, or stay as they are.
+  const named = i => (i.v.id.t === 8 ? i : PSE.javachunk.item(PSE.javaworld.nbt(N().write('', i))) || i);
   function fromConsole(bytes, name) {
-    const v = N().read(bytes).tag.v, n = k => num(v[k]?.v), list = k => (v[k]?.v || []).filter(i => i.v?.id && i.v.Slot);
+    const v = N().read(bytes).tag.v, n = k => num(v[k]?.v), list = k => (v[k]?.v || []).filter(i => i.v?.id && i.v.Slot).map(named);
     return { name, items: list('Inventory'), ender: list('EnderItems'), pos: v.Pos?.v.length === 3 ? v.Pos.v.map(x => x.v) : null, rot: v.Rotation?.v.length === 2 ? v.Rotation.v.map(x => x.v) : [0, 0], dim: n('Dimension') || 0, xp: n('XpLevel') || 0, xpPart: n('XpP') || 0, health: n('Health') ?? 20, food: n('foodLevel') ?? 20 };
   }
   const fromJava = (tag, name = 'Player') => plain(tag, name, PSE.javachunk.item);

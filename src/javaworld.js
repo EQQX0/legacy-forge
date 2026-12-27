@@ -2,13 +2,30 @@
 // A source is { files: [{ path, size, read(): Promise<Uint8Array> }] }. Nothing is read until a region is asked for.
 (() => {
   const PSE = (globalThis.PSE ||= {});
-  const pipe = async (bytes, kind) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream(kind))).arrayBuffer());
+  // Nothing a world keeps in one piece unpacks into more than this. A damaged piece can say it does.
+  const MOST = 1 << 27;
+  const pipe = async (bytes, kind) => {
+    const from = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(kind)).getReader(), parts = [];
+    let n = 0;
+    for (;;) {
+      const { done, value } = await from.read();
+      if (done) break;
+      if ((n += value.length) > MOST) { from.cancel().catch(() => {}); throw new Error('Too big'); }
+      parts.push(value);
+    }
+    const out = new Uint8Array(n);
+    let p = 0;
+    for (const x of parts) { out.set(x, p); p += x.length; }
+    return out;
+  };
   const dec = new TextDecoder();
 
   // ---- NBT, read into plain values: compounds are objects, lists arrays, long arrays pairs of numbers [low, high, ...] ----
   function nbt(b) {
     const d = new DataView(b.buffer, b.byteOffset, b.byteLength);
     let p = 0;
+    // How many follow, each of at least that many bytes. More than there is room for is damage.
+    const many = each => { const n = d.getInt32(p); p += 4; if (n < 0 || n * each > b.length - p) throw new Error('A tag runs past the end'); return n; };
     const str = () => { const n = d.getUint16(p); p += 2; const s = PSE.nbt.text(b.subarray(p, p + n)); p += n; return s; };
     function val(t) {
       switch (t) {
@@ -18,12 +35,12 @@
         case 4: { const v = d.getBigInt64(p); p += 8; return v; }
         case 5: { const v = d.getFloat32(p); p += 4; return v; }
         case 6: { const v = d.getFloat64(p); p += 8; return v; }
-        case 7: { const n = d.getInt32(p); p += 4; const v = b.subarray(p, p + n); p += n; return v; }
+        case 7: { const n = many(1), v = b.subarray(p, p + n); p += n; return v; }
         case 8: return str();
-        case 9: { const it = d.getUint8(p++), n = d.getInt32(p); p += 4; const v = new Array(n); for (let i = 0; i < n; i++) { const e = v[i] = val(it); if (it === 10 && '' in e) v[i] = e['']; } return v; } // a list of mixed things wraps the plain ones
+        case 9: { const it = d.getUint8(p++), n = Math.max(0, d.getInt32(p)); p += 4; if (n > b.length - p) throw new Error('A tag runs past the end'); const v = new Array(n); for (let i = 0; i < n; i++) { const e = v[i] = val(it); if (it === 10 && '' in e) v[i] = e['']; } return v; } // a list of mixed things wraps the plain ones
         case 10: { const v = {}; for (let k; (k = d.getUint8(p++)); ) { const name = str(); v[name] = val(k); } return v; }
-        case 11: { const n = d.getInt32(p); p += 4; const v = new Int32Array(n); for (let i = 0; i < n; i++, p += 4) v[i] = d.getInt32(p); return v; }
-        case 12: { const n = d.getInt32(p); p += 4; const v = new Uint32Array(n * 2); for (let i = 0; i < n; i++, p += 8) { v[i * 2 + 1] = d.getUint32(p); v[i * 2] = d.getUint32(p + 4); } return v; }
+        case 11: { const n = many(4), v = new Int32Array(n); for (let i = 0; i < n; i++, p += 4) v[i] = d.getInt32(p); return v; }
+        case 12: { const n = many(8), v = new Uint32Array(n * 2); for (let i = 0; i < n; i++, p += 8) { v[i * 2 + 1] = d.getUint32(p); v[i * 2] = d.getUint32(p + 4); } return v; }
         default: throw new Error('Unknown NBT tag ' + t);
       }
     }
@@ -55,7 +72,7 @@
     let p = 0, total = 0;
     while (p + 21 <= b.length && dec.decode(b.subarray(p, p + 8)) === 'LZ4Block') {
       const token = b[p + 8], comp = d.getInt32(p + 9, true), orig = d.getInt32(p + 13, true);
-      if (comp < 0 || orig < 0 || orig > 1 << 25) throw new Error('A chunk is damaged.');
+      if (comp < 0 || orig < 0 || orig > 1 << 25 || total + orig > MOST || (orig && comp * 255 < orig)) throw new Error('A chunk is damaged.');
       p += 21;
       const piece = new Uint8Array(orig);
       if ((token & 0xf0) === 0x10) piece.set(b.subarray(p, p + orig)); else lz4Block(b.subarray(p, p + comp), piece, 0, orig);
@@ -77,7 +94,8 @@
   // ---- Region files ----
   // [{ x, z, bytes(), read() }]: x, z are the chunk's place inside the region, 0 to 31. bytes gives its NBT as it is, read gives it as plain values.
   // bad(x, z) is told of each one that cannot be read.
-  function region(bytes, bad = () => {}) {
+  // far(x, z): gives what a chunk of over 1 MB has in a file of its own, or nothing.
+  function region(bytes, bad = () => {}, far = () => null) {
     const out = [], d = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     if (bytes.length < 8192) { if (bytes.length) bad(0, 0); return out; }
     for (let i = 0; i < 1024; i++) {
@@ -85,8 +103,9 @@
       if (!e) continue;
       if (at + 5 > bytes.length) { bad(i & 31, i >> 5); continue; }
       const len = d.getUint32(at), type = bytes[at + 4];
-      if (len < 1 || type >= 128 || at + 4 + len > bytes.length) { bad(i & 31, i >> 5); continue; }
-      const raw = () => inflate(type, bytes.subarray(at + 5, at + 4 + len));
+      const apart = type >= 128 ? far(i & 31, i >> 5) : null;
+      if (len < 1 || (type >= 128 && !apart) || at + 4 + len > bytes.length) { bad(i & 31, i >> 5); continue; }
+      const raw = apart ? async () => inflate(type & 127, await apart.read()) : () => inflate(type, bytes.subarray(at + 5, at + 4 + len));
       out.push({ x: i & 31, z: i >> 5, time: d.getUint32(4096 + i * 4), bytes: raw, read: async () => nbt(await raw()) });
     }
     return out;
@@ -100,6 +119,7 @@
     const root = levels[0].path.slice(0, -'level.dat'.length), mine = files.filter(f => f.path.startsWith(root));
     const dims = new Map(), apart = new Map(), add = (dim, f, extra, to = dims) => { if (!to.has(dim)) to.set(dim, []); to.get(dim).push({ ...extra, file: f }); };
     const dimNamed = s => (!s ? 0 : /DIM-1|the_nether/.test(s) ? -1 : /DIM1|the_end/.test(s) ? 1 : 0);
+    const mcc = new Map(mine.filter(f => /\.mcc$/.test(f.path)).map(f => [f.path, f]));
     let m, format = null;
     for (const f of mine) {
       const rel = f.path.slice(root.length);
@@ -114,11 +134,11 @@
         format ||= 'alpha';
       }
     }
-    return { level: levels[0], dims, apart, format };
+    return { mcc, level: levels[0], dims, apart, format };
   }
   const long = v => (typeof v === 'bigint' ? Number(v) : v);
   async function open(source) {
-    const { level, dims, apart, format } = layout(source.files);
+    const { mcc, level, dims, apart, format } = layout(source.files);
     let data;
     try { data = nbt(await pipe(await level.read(), 'gzip')); } catch { throw new Error('That level.dat is damaged, so the world cannot be read.'); }
     const root = data.Data || data;
@@ -166,7 +186,7 @@
           try { const raw = await pipe(bytes, 'gzip'); out.push({ x: entry.cx, z: entry.cz, tag: nbt(raw), bytes: raw }); } catch { broken(entry.cx, entry.cz); }
           return out;
         }
-        for (const c of region(bytes, (x, z) => broken(entry.rx * 32 + x, entry.rz * 32 + z))) {
+        for (const c of region(bytes, (x, z) => broken(entry.rx * 32 + x, entry.rz * 32 + z), (x, z) => mcc.get(entry.file.path.replace(/[^/]*$/, `c.${entry.rx * 32 + x}.${entry.rz * 32 + z}.mcc`)))) {
           const x = entry.rx * 32 + c.x, z = entry.rz * 32 + c.z;
           if (!want(x, z)) continue;
           try { const raw = await c.bytes(); out.push({ x, z, tag: nbt(raw), bytes: raw }); } catch { broken(x, z); }

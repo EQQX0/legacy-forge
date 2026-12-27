@@ -25,7 +25,7 @@
     { page: 'maps', name: UI.t('nav.maps'), title: UI.t('tour.your_picture_on_a_map'), text: UI.t('tour.make_a_new_map_then_any'), at: () => button(UI.t('gui.new_map')), now: edits },
     { page: 'world', name: UI.t('nav.world'), title: UI.t('tour.make_it_night'), text: UI.t('tour.choose_another_time_of_day'), at: () => field(UI.t('gui.time')), now: edits },
     { page: 'world', name: UI.t('nav.world'), title: UI.t('tour.changed_your_mind'), text: UI.t('tour.undo_takes_back_every_change_one'), at: () => $('#undo'), now: () => S.session.redos() + (S.blocks?.world.redos() || 0), done: () => $('#undo').disabled },
-    { page: 'convert', name: UI.t('gui.convert_a_world'), title: UI.t('tour.ps4_and_java'), text: UI.t('tour.turns_a_ps4_world_into_a'), at: () => $('#view select') },
+    { page: 'convert', name: UI.t('gui.convert_a_world'), title: UI.t('tour.any_version'), text: UI.t('tour.turns_a_world_into_another'), at: () => $('#view select') },
     { page: 'java', name: UI.t('gui.export_from_java'), title: UI.t('tour.buildings_from_java'), text: UI.t('tour.cuts_a_building_out_of_a'), at: () => button(UI.t('gui.choose_or_drop_world')) },
     { page: 'export', name: UI.t('gui.export'), title: UI.t('tour.back_to_your_ps4'), text: UI.t('tour.downloads_your_edited_world_and_shows'), at: () => $('#view .primary') },
   ];

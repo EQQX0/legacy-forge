@@ -61,9 +61,11 @@
       return true;
     } catch { return false; }
   }
+  // Where the lists of a whole chunk start that are written as tags.
+  function tagsAt(c) { let p = HEAD + (((c[0x1c] << 8) | c[0x1d]) << 8); for (let k = 0; k < 4; k++) p = store(c, p).end; return p + 514; }
   // Whether the list of chests, signs and the like of a whole chunk can be read.
   function listed(c) {
-    try { let p = HEAD + (((c[0x1c] << 8) | c[0x1d]) << 8); for (let k = 0; k < 4; k++) p = store(c, p).end; if (c.length > p + 514) PSE.nbt.read(c.subarray(p + 514)); return true; } catch { return false; }
+    try { const p = tagsAt(c); if (c.length > p) PSE.nbt.read(c.subarray(p)); return true; } catch { return false; }
   }
   function decode(c) {
     const v = new DataView(c.buffer, c.byteOffset, c.byteLength);
@@ -165,6 +167,8 @@
     const N = PSE.nbt;
     return N.write('', N.C({ TileEntities: tiles.length ? N.List(10, tiles) : N.List(0, []), TileTicks: N.List(0, []), SpawnAreas: N.List(0, []) }));
   }
+  // A chunk of version 12, from the Aquatic update, as version 13: the same but for two bytes that say how the grids are laid out.
+  function lifted(c) { const out = new Uint8Array(c.length + 2); out[1] = 13; out[2] = 4; out.set(c.subarray(2), 4); return out; }
   // c: { x, z, blocks, liquid, sky, light, heights, biomes, tiles, head, time }
   function encode(c, tight = 0) {
     const head = new Uint8Array(HEAD), dv = new DataView(head.buffer), parts = [];
@@ -267,5 +271,5 @@
     return out;
   }
 
-  PSE.legacychunk = { encode, decode, whole, listed, light, heights, section, planes, opacity, glow, grid, cell };
+  PSE.legacychunk = { encode, decode, lifted, tagsAt, tail, store, unstore, whole, listed, light, heights, section, planes, opacity, glow, grid, cell };
 })();

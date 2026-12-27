@@ -31,7 +31,18 @@
     }
     return Uint8Array.from(o);
   }
-  async function pipe(bytes, stream) {
+  // most: a damaged chunk can unpack into gigabytes, so it stops there.
+  async function pipe(bytes, stream, most = 0) {
+    if (most) {
+      const parts = [], from = new Blob([bytes]).stream().pipeThrough(stream).getReader();
+      let n = 0;
+      for (;;) {
+        const { done, value } = await from.read();
+        if (done) return new Uint8Array(await new Blob(parts).arrayBuffer());
+        if ((n += value.length) > most) { from.cancel().catch(() => {}); throw new Error('Too big'); }
+        parts.push(value);
+      }
+    }
     return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
   }
   const BITS = { 2: 1, 3: 1, 4: 2, 5: 2, 6: 3, 7: 3, 8: 4, 9: 4 };
@@ -529,6 +540,7 @@
     for (const f of files) {
       const dim = dimOf(f.name);
       if (dim === undefined) continue;
+      if (!f.bytes.length) { unread++; continue; }
       const bytes = unpack(f.bytes, opts.trusted), d = new DataView(bytes.buffer), region = { name: f.name, size: f.bytes.length, from: f.bytes, bytes, chunks: [] };
       regions.push(region);
       const jobs = [];
@@ -541,15 +553,20 @@
         region.chunks.push(k);
         const packed = bytes.subarray(p + 8, p + 8 + (head & 0xffffff)), size = d.getUint32(p + 4, true);
         const place = raw => {
+          // A Switch, and tools for any console, code runs of the same byte before packing, and say so in the highest bit.
+          if (head >>> 31) { try { raw = PSE.consolesave.unrle(raw, size); } catch { unread++; return; } }
+          // Chunks from before the Aquatic update, for the converter. The editor leaves them as they are.
+          if (opts.old && (raw[0] === 10 || (raw[0] === 0 && raw[1] > 7 && raw[1] < 12))) { try { raw = opts.old(raw, dim) || raw; } catch { unread++; return; } }
+          if (raw[1] === 12) raw = PSE.legacychunk.lifted(raw);
           if (raw.length < HEAD || raw[1] < 12) { unread++; return; }
           const v = new DataView(raw.buffer, raw.byteOffset);
           k.raw = k.original = raw; k.x = v.getInt32(4); k.z = v.getInt32(8); k.dim = dim;
           chunks.set(`${dim}:${k.x}:${k.z}`, k);
         };
         // Unpacked here and now. What that does not take is left for the browser to judge.
-        const raw = size && size < 1 << 22 ? PSE.inflate?.(packed, size) : null;
+        const raw = size && size < 1 << 22 ? (head >>> 31 ? PSE.inflate?.(packed, size * 2 + 16, true) : PSE.inflate?.(packed, size)) : null;
         if (raw) place(raw);
-        else jobs.push(pipe(packed, new DecompressionStream('deflate')).then(place, () => { unread++; /* an unreadable chunk is kept untouched and left off the map */ }));
+        else jobs.push(pipe(packed, new DecompressionStream('deflate'), 1 << 24).then(place, () => { unread++; /* an unreadable chunk is kept untouched and left off the map */ }));
         // The page gets a turn now and then.
         if (performance.now() - turn > 40) { await new Promise(go => setTimeout(go, 0)); turn = performance.now(); }
       }

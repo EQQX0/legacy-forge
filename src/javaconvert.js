@@ -44,7 +44,7 @@
   async function buried(world) {
     let low = 0, high = 0, up = 0;
     for (const e of world.flat ? world.list(0).slice(0, 4) : []) for (const { tag } of await world.chunks(e, (x, z) => !(x & 3) && !(z & 3))) {
-      const names = s => (s.block_states?.palette || []).map(b => String(b.Name ?? b.id ?? b).replace(/^minecraft:/, '')), all = tag.sections || [];
+      const names = s => (s.block_states?.palette || []).map(b => (b.Legacy ? (b.Legacy[0] === 7 ? 'bedrock' : 'stone') : String(b.Name ?? b.id ?? b).replace(/^minecraft:/, ''))), all = tag.sections || [];
       const deep = all.filter(s => s.Y < 0 && names(s).some(n => !/(^|_)air$/.test(n)));
       if (deep.length) { low++; up = Math.max(up, -(tag.yPos ?? Math.min(...deep.map(s => s.Y))) * 16); }
       if (all.some(s => s.Y === 0 && names(s).includes('bedrock'))) high++;

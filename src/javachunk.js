@@ -43,6 +43,8 @@
     mending: 70, vanishing_curse: 71 };
   const VARIANTS = new Set([1, 3, 5, 6, 12, 17, 18, 19, 24, 31, 35, 38, 43, 95, 97, 98, 125, 139, 155, 159, 160, 161, 162, 168, 171, 175, 179, 181, 204, 251, 252, 259, 263, 311, 313]);
   const SLABS = new Set([44, 126, 182, 205, 312]);
+  // The data value a block keeps as an item: its kind, without the way it was put down.
+  const kindOf = (id, d) => (id > 262 && id < 266 ? d & 7 : SLABS.has(id) ? d & 7 : [17, 18, 161, 162].includes(id) ? d & 3 : [6, 175].includes(id) ? d & 7 : id === 145 ? d >> 2 : VARIANTS.has(id) ? d : 0);
   // The words in a text that is code. Only the outside is read as code: words in it that look like code are words.
   const wordsIn = v => (v == null ? '' : Array.isArray(v) ? v.map(wordsIn).join('') : typeof v === 'object' ? (v.text ?? v.translate ?? '') + (v.extra ? wordsIn(v.extra) : '') : String(v));
   const plainText = v => {
@@ -93,6 +95,9 @@
     for (const i of [...(tag.BlockEntityTag?.Items || []), ...(tag.Items || []), ...(c['minecraft:container'] || []).map(e => e.item), ...(c['minecraft:bundle_contents'] || [])]) lose(i);
     return null;
   }
+  const EGGS = { 4: 'elder_guardian', 5: 'wither_skeleton', 6: 'stray', 23: 'husk', 27: 'zombie_villager', 28: 'skeleton_horse', 29: 'zombie_horse', 31: 'donkey', 32: 'mule', 34: 'evocation_illager', 35: 'vex', 36: 'vindication_illager',
+    50: 'creeper', 51: 'skeleton', 52: 'spider', 54: 'zombie', 55: 'slime', 56: 'ghast', 57: 'zombie_pigman', 58: 'enderman', 59: 'cave_spider', 60: 'silverfish', 61: 'blaze', 62: 'magma_cube', 65: 'bat', 66: 'witch', 67: 'endermite', 68: 'guardian', 69: 'shulker',
+    90: 'pig', 91: 'sheep', 92: 'cow', 93: 'chicken', 94: 'squid', 95: 'wolf', 96: 'mooshroom', 98: 'ocelot', 100: 'horse', 101: 'rabbit', 102: 'polar_bear', 103: 'llama', 105: 'parrot', 120: 'villager' };
   // A Java item as the PS4 writes it, or null when this edition has no such item.
   const item = j => made(j) || lose(j);
   function made(j) {
@@ -103,13 +108,15 @@
     // Newer items keep their wear in the tag and have no data value beside the name.
     const flat = j.Damage === undefined;
     let damage = num(j.Damage ?? tag.Damage), out, name = '';
-    if (typeof id === 'number') { if (id <= 0) return null; name = I.nameOf(id) || ''; if (!name) return null; out = Nn.Str('minecraft:' + name); } else {
+    if (typeof id === 'number') { if (id <= 0) return null; name = { 67: 'cobblestone_stairs', 86: 'carved_pumpkin' }[id] || I.nameOf(id) || ''; if (!name) return null; out = Nn.Str('minecraft:' + name); } else {
       name = id.replace(/^minecraft:/, '').replace(COPPER_CHEST, 'chest');
       if (name === 'air') return null;
       // Java before 1.13 has another name for these two slabs.
       if (!flat) name = { stone_slab2: 'stone_slab_3', purpur_slab: 'stone_slab_4' }[name] || name;
+      // What is a carved pumpkin and cobblestone stairs there. Bedrock has names of its own for both.
+      if (!flat && !j.rock) name = { pumpkin: 'carved_pumpkin', stone_stairs: 'cobblestone_stairs' }[name] || name;
       // The PS4 names its block items as Java did before 1.13. It does not number them.
-      const block = b => { out = Nn.Str('minecraft:' + I.BLOCKS[b[0]]); damage = VARIANTS.has(b[0]) ? b[1] : SLABS.has(b[0]) ? b[1] & 7 : 0; };
+      const block = b => { out = Nn.Str('minecraft:' + ({ 67: 'cobblestone_stairs', 86: 'carved_pumpkin' }[b[0]] || I.BLOCKS[b[0]])); damage = VARIANTS.has(b[0]) ? b[1] : SLABS.has(b[0]) ? b[1] & 7 : 0; };
       const old = I.FLAT.get(name), number = j.legacy ?? I.BLOCKS.indexOf(name);
       if (old && (flat || !I.known(name))) { [name, damage] = old; out = Nn.Str('minecraft:' + name); }
       else if (!flat && I.known(name)) out = Nn.Str('minecraft:' + name);
@@ -128,6 +135,8 @@
     if (name === 'filled_map') { damage = tag.map ?? damage; if (!(damage >= 0 && damage <= 32767)) return null; }
     // Before 1.9 the data value said which potion it was, and whether it is thrown.
     if (name === 'potion' && tag.Potion === undefined && damage) { tag.Potion = I.potionNamed(damage); if (damage & 16384) out = Nn.Str('minecraft:splash_potion'); damage = 0; }
+    // Eggs had the number of their mob before 1.9.
+    if (name === 'spawn_egg' && !tag.EntityTag && EGGS[damage & 255]) { tag.EntityTag = { id: 'minecraft:' + EGGS[damage & 255] }; damage = 0; }
     const ench = [...(tag.ench || tag.Enchantments || []), ...(tag.StoredEnchantments || [])].map(e => ({ id: typeof e.id === 'string' ? ENCH[e.id.replace(/^minecraft:/, '')] : e.console ? e.id : ({ 65: 82, 66: 80, 67: 81, 68: 83 })[e.id] ?? e.id, lvl: e.lvl })).filter(e => e.id !== undefined);
     const t = {}, d = tag.display || {};
     if (ench.length) t.ench = Nn.List(10, ench.map(e => Nn.C({ id: Nn.S(e.id), lvl: Nn.S(Math.min(255, num(e.lvl))) })));
@@ -270,8 +279,9 @@
     stripe_middle:ms stripe_downright:drs stripe_downleft:dls small_stripes:ss cross:cr straight_cross:sc triangle_bottom:bt triangle_top:tt triangles_bottom:bts triangles_top:tts diagonal_left:ld
     diagonal_up_right:rd diagonal_up_left:lud diagonal_right:rud circle:mc rhombus:mr half_vertical:vh half_horizontal:hh half_vertical_right:vhr half_horizontal_bottom:hhb border:bo curly_border:cbo
     gradient:gra gradient_up:gru bricks:bri creeper:cre skull:sku flower:flo mojang:moj`.split(/\s+/).map(s => s.split(':')));
+  const CODES = new Set(['b', ...Object.values(PATTERN)]);
   function patterns(t, flat = false) {
-    const Nn = N(), short = x => { const n = String(x).replace(/^minecraft:/, ''); return Object.hasOwn(PATTERN, n) ? PATTERN[n] : n.length <= 3 ? n : null; };
+    const Nn = N(), short = x => { const n = String(x).replace(/^minecraft:/, ''); return Object.hasOwn(PATTERN, n) ? PATTERN[n] : CODES.has(n) ? n : null; };
     const v = (t.patterns || t.Patterns || []).map(p => {
       const code = short(p.pattern ?? p.Pattern), number = p.color !== undefined ? 15 - COLORS.indexOf(p.color) : typeof p.Color === 'number' ? (flat ? 15 - p.Color : p.Color) : -1;
       return code && number >= 0 && number <= 15 ? Nn.C({ Pattern: Nn.Str(code), Color: Nn.I(number) }) : null;
@@ -396,5 +406,5 @@
     }
     return { x, z, blocks, liquid, biomes, tiles, unknown, any, below: lowest < 0, above, boxes };
   }
-  PSE.javachunk = { decode, unfinished, item, losing, loot, tile, tileFor, plainText, cutOff, biomeNamed, bitsFor, reader };
+  PSE.javachunk = { decode, unfinished, item, kindOf, losing, loot, tile, tileFor, plainText, cutOff, biomeNamed, bitsFor, reader };
 })();

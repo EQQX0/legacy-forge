@@ -71,5 +71,5 @@
     for (const c of parts) { out.set(c, at); at += c.length; }
     return out;
   }
-  PSE.thumb = { read, write, fresh, draw, starts };
+  PSE.thumb = { crc32, read, write, fresh, draw, starts };
 })();

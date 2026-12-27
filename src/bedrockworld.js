@@ -7,6 +7,8 @@
   function lenbt(b, at = 0) {
     const d = new DataView(b.buffer, b.byteOffset, b.byteLength), p = { i: at };
     const str = () => { const n = d.getUint16(p.i, true); p.i += 2; const s = dec.decode(b.subarray(p.i, p.i + n)); p.i += n; return s; };
+    // A length no tag can have: the bytes after it are not what they say.
+    const size = each => { const n = d.getInt32(p.i, true); p.i += 4; if (n < 0 || n * each > b.length - p.i) throw new Error('A tag runs past the end'); return n; };
     function val(t) {
       switch (t) {
         case 1: return d.getInt8(p.i++);
@@ -15,12 +17,12 @@
         case 4: { const v = d.getBigInt64(p.i, true); p.i += 8; return Number(v); }
         case 5: { const v = d.getFloat32(p.i, true); p.i += 4; return v; }
         case 6: { const v = d.getFloat64(p.i, true); p.i += 8; return v; }
-        case 7: { const n = d.getInt32(p.i, true); p.i += 4; const v = b.subarray(p.i, p.i + n); p.i += n; return v; }
+        case 7: { const n = size(1); const v = b.subarray(p.i, p.i + n); p.i += n; return v; }
         case 8: return str();
-        case 9: { const it = d.getUint8(p.i++), n = d.getInt32(p.i, true); p.i += 4; const v = []; for (let i = 0; i < n; i++) v.push(val(it)); return v; }
-        case 10: { const v = {}; for (let k; (k = d.getUint8(p.i++));) { const name = str(); v[name] = val(k); } return v; }
-        case 11: { const n = d.getInt32(p.i, true); p.i += 4; const v = []; for (let i = 0; i < n; i++, p.i += 4) v.push(d.getInt32(p.i, true)); return v; }
-        case 12: { const n = d.getInt32(p.i, true); p.i += 4; p.i += n * 8; return []; }
+        case 9: { const it = d.getUint8(p.i++), n = size(it ? 1 : 0); const v = []; for (let i = 0; it && i < n; i++) v.push(val(it)); return v; }
+        case 10: { const v = {}; for (let k; (k = d.getUint8(p.i++));) { const name = str(); v[name] = k === 4 && name === 'RandomSeed' ? d.getBigInt64((p.i += 8) - 8, true) : val(k); } return v; }
+        case 11: { const n = size(4); const v = []; for (let i = 0; i < n; i++, p.i += 4) v.push(d.getInt32(p.i, true)); return v; }
+        case 12: { const n = size(8); p.i += n * 8; return []; }
         default: throw new Error('Unknown NBT tag ' + t);
       }
     }
@@ -76,17 +78,36 @@
   }
   // A block by its states, as the Java block of the same kind: { Name, Properties }, or null when the table has nothing on it.
   const forms = new Map();
-  function byStates(name, states) {
+  function formsOf(name) {
     const T = PSE.bedrockblocks, text = T?.read[name];
     if (!text) return null;
     if (!forms.has(name)) forms.set(name, text.split(' ').map(x => {
       const [main, n] = x.split(':'), shape = T.shapes[n], bar = shape.indexOf('|'), keys = shape.slice(0, bar);
       return { keys: keys ? keys.split(',') : [], rows: new Map(shape.slice(bar + 1).split(';').map(r => { const [, v, as, p] = /^([^>]*)>([^[]*)(?:\[(.*))?$/.exec(r); return [v, { Name: 'minecraft:' + (as || main), Properties: Object.fromEntries(p ? p.split(',').map(q => q.split('=')) : []) }]; })) };
     }));
-    for (const f of forms.get(name)) {
+    return forms.get(name);
+  }
+  function byStates(name, states) {
+    for (const f of formsOf(name) || []) {
       if (!f.keys.every(k => k in states)) continue;
       const hit = f.rows.get(f.keys.map(k => states[k]).join());
       if (hit) return { Name: hit.Name, Properties: { ...hit.Properties } };
+    }
+    return null;
+  }
+  // The states of a block as an item is kept with: those that give this block and kind here, or null.
+  function statesOf(name, id, kind) {
+    const fit = b => b?.[0] === id && PSE.javachunk.kindOf(id, b[1]) === kind;
+    const wood = ['oak', 'spruce', 'birch', 'jungle', 'acacia', 'dark_oak'][kind & 7], sea = ['blue', 'pink', 'purple', 'red', 'yellow'][kind & 7];
+    if (name === 'wood') return wood ? { pillar_axis: 'y', stripped_bit: kind >> 3, wood_type: wood } : null;
+    if (name === 'coral_block') return sea ? { coral_color: sea, dead_bit: kind >> 3 } : null;
+    if (name === 'stone_slab4' && kind === 3) return { stone_slab_type_4: 'stone', top_slot_bit: 0 };
+    const all = formsOf(name);
+    if (!all) return kind || !PSE.bedrockblocks ? null : {};
+    for (const f of all) for (const [v, to] of f.rows) {
+      let b = null;
+      try { b = PSE.javablocks.lookup(to.Name, to.Properties); } catch { /* not a block here */ }
+      if (fit(b)) return Object.fromEntries(f.keys.map((k, i) => [k, /^-?\d+$/.test(v.split(',')[i]) ? +v.split(',')[i] : v.split(',')[i]]));
     }
     return null;
   }
@@ -94,6 +115,8 @@
   // A palette entry as the Java chunk reader wants it.
   function entry(e) {
     const name = String(e.name || 'minecraft:air').replace(/^minecraft:/, ''), states = e.states || {};
+    // The highest bit says which way a fan is turned, and says nothing of use on a double slab.
+    if (e.val > 7 && !e.states && /^(coral_fan(_dead)?|double_stone_slab[34])$/.test(name)) return entry({ ...e, val: e.val & 7 });
     if (name === 'shulker_box' && e.val !== undefined && !e.states) return { Name: 'minecraft:air', Legacy: [(e.val & 15) === 10 ? 260 : 219 + (e.val & 15), 1] };
     // The frame itself is read with its item. FACE: which way it looks, as Java 1.12 counts.
     if (/^(glow_)?frame$/.test(name)) return { Name: 'minecraft:air', Properties: {}, Frame: e.states ? { 3: 0, 4: 1, 2: 2, 5: 3 }[states.facing_direction] : FACE[e.val & 3] };
@@ -103,8 +126,16 @@
     if (/^(\w+_)?(skull|head)$/.test(name) && states.facing_direction !== undefined) return { Name: 'minecraft:air', Legacy: [144, states.facing_direction || 1] };
     if (name === 'vine' && states.vine_direction_bits !== undefined) return { Name: 'minecraft:air', Legacy: [106, states.vine_direction_bits & 15] };
     if (name === 'cauldron' && states.fill_level !== undefined && !/lava|snow/.test(states.cauldron_liquid)) return { Name: 'minecraft:air', Legacy: [118, Math.ceil(states.fill_level / 2)] };
+    const face = facing(states);
+    // Java 1.13 and these blocks both say "stone slab", for two kinds.
+    if (/^(double_)?stone_(block_)?slab4$/.test(name) && states.stone_slab_type_4 === 'stone') return { Name: 'minecraft:air', Legacy: /^double/.test(name) ? [204, 3] : [205, 3 | (states.top_slot_bit || states['minecraft:vertical_half'] === 'top' ? 8 : 0)] };
+    if (name === 'lit_redstone_lamp') return { Name: 'minecraft:air', Legacy: [124, 0] };
+    if (name === 'coral' && states.dead_bit) return { Name: `minecraft:dead_${{ blue: 'tube', pink: 'brain', purple: 'bubble', red: 'fire', yellow: 'horn' }[states.coral_color]}_coral`, Properties: {} };
     const known = byStates(name, states);
-    if (known) return known;
+    // A name with one form there can still say which way it looks.
+    if (known) return known.Properties?.facing || !face.facing || !/chest$|furnace$|smoker$/.test(name) ? known : { ...known, Properties: { ...known.Properties, ...face } };
+    if (name === 'wood' && states.wood_type) return { Name: `minecraft:${states.stripped_bit ? 'stripped_' : ''}${states.wood_type}_wood`, Properties: { axis: states.pillar_axis || 'y' } };
+    if (name === 'coral_block' && states.coral_color) return { Name: `minecraft:${states.dead_bit ? 'dead_' : ''}${{ blue: 'tube', pink: 'brain', purple: 'bubble', red: 'fire', yellow: 'horn' }[states.coral_color]}_coral_block`, Properties: {} };
     if (e.val !== undefined && !e.states && legacyId(name) !== undefined) return { Name: 'minecraft:air', Legacy: [legacyId(name), e.val & 15] };
     const flat = FLAT[name]?.(states), sign = /^(?:(.+)_)?(standing|wall)_sign$/.exec(name);
     if (sign) return { Name: `minecraft:${(sign[1] || 'oak').replace('darkoak', 'dark_oak')}_${sign[2] === 'wall' ? 'wall_' : ''}sign`, Properties: facing(states) };
@@ -116,6 +147,13 @@
   // One block storage: { palette, indices } with indices in the order x * 256 + z * 16 + y, from byte at p.
   function storage(v, p, nbt = true) {
     const bits = v[p.i++] >> 1;
+    // One block all through: nothing but its name.
+    if (!bits) {
+      const idx = new Uint16Array(4096);
+      if (nbt) { const r = lenbt(v, p.i); p.i = r.end; return { palette: [r.value], idx }; }
+      p.i += 4;
+      return { palette: [new DataView(v.buffer, v.byteOffset, v.byteLength).getInt32(p.i - 4, true)], idx };
+    }
     if (!BITS_OK.has(bits)) throw new Error('bits ' + bits);
     const per = Math.floor(32 / bits), words = Math.ceil(4096 / per), dv = new DataView(v.buffer, v.byteOffset, v.byteLength), idx = new Uint16Array(4096), mask = 2 ** bits - 1;
     for (let w = 0; w < words; w++) { const n = dv.getUint32(p.i + w * 4, true); for (let k = 0; k < per && w * per + k < 4096; k++) idx[w * per + k] = Math.floor(n / 2 ** (k * bits)) & mask; }
@@ -193,6 +231,19 @@
     } catch { /* what was read before the damage stays */ }
     return out;
   }
+  // A shulker box says beside the block which way it opens: 1 is up, which is how it was read.
+  function turned(v, sections) {
+    try {
+      for (let p = 0; v && p < v.length;) {
+        const { value: t, end } = lenbt(v, p); p = end;
+        if (t.id !== 'ShulkerBox' || !(t.facing >= 0 && t.facing < 6) || t.facing === 1) continue;
+        const s = sections.find(s => s.Y === t.y >> 4)?.block_states, i = (t.y & 15) * 256 + (t.z & 15) * 16 + (t.x & 15), b = s?.palette[s.indices[i]];
+        if (!b || !(b.Legacy ? b.Legacy[0] === 260 || (b.Legacy[0] > 218 && b.Legacy[0] < 235) : /shulker_box$/.test(b.Name))) continue;
+        s.indices[i] = s.palette.length;
+        s.palette.push(b.Legacy ? { ...b, Legacy: [b.Legacy[0], t.facing] } : { ...b, Properties: { ...b.Properties, facing: ['down', 'up', 'north', 'south', 'west', 'east'][t.facing] } });
+      }
+    } catch { /* what was read before the damage stays */ }
+  }
   // Bedrock's map numbers can be longer than the other versions have room for. Every drawn map under v gets its shorter one as its data value.
   function numbered(v, ids) {
     if (!v || typeof v !== 'object' || ArrayBuffer.isView(v)) return;
@@ -216,8 +267,11 @@
     if (!levels.length) throw new Error('There is no level.dat in that. Pick the world folder or the .mcworld file.');
     const root = levels[0].path.slice(0, -'level.dat'.length);
     if (!source.files.some(f => f.path.startsWith(root + 'db/'))) throw new Error('That world has no db folder, so it is not a Bedrock world.');
-    const bytes = await levels[0].read(), lvl = lenbt(bytes, 8).value;
-    const db = await PSE.leveldb.read(source, root);
+    const bytes = await levels[0].read();
+    let lvl;
+    try { lvl = lenbt(bytes, 8).value; } catch { throw new Error('That level.dat is damaged, so the world cannot be read.'); }
+    let db;
+    try { db = await PSE.leveldb.read(source, root); } catch (e) { throw e instanceof TypeError || e instanceof RangeError ? new Error('That world is damaged and cannot be read.') : e; }
     const own = db.get(hexOf(new TextEncoder().encode('~local_player')))?.value;
     let player = null;
     try { if (own) player = lenbt(own).value; } catch { /* a damaged player is left out */ }
@@ -252,22 +306,25 @@
       for (let i = 0; i + 8 <= value.length; i += 8) { const a = db.get(ACTOR + hexOf(value.subarray(i, i + 8)))?.value; if (a) c.actors.push(a); }
     }
     if (!dims[0].size && !dims[-1].size && !dims[1].size) throw new Error('That world has no chunks in it.');
+    const damaged = new Set();
     return {
-      format: 'bedrock', player, maps: drawn.map(m => ({ id: ids.get(m.long), tag: m.tag })), name: lvl.LevelName || '', dataVersion: 0, version: Array.isArray(lvl.lastOpenedWithVersion) ? 'Bedrock ' + lvl.lastOpenedWithVersion.slice(0, 3).join('.') : 'Bedrock',
+      format: 'bedrock', damaged, flat: PSE.flatworld?.ofBedrock(lvl) || null, player,
+      play: { mode: lvl.GameType === 1 || lvl.GameType === 2 ? lvl.GameType : 0, difficulty: lvl.Difficulty ?? 2, time: BigInt(Math.max(0, lvl.currentTick ?? lvl.Time ?? 0)), day: BigInt(Math.max(0, lvl.Time ?? 1000)) }, maps: drawn.map(m => ({ id: ids.get(m.long), tag: m.tag })), name: lvl.LevelName || '', dataVersion: 0, version: Array.isArray(lvl.lastOpenedWithVersion) ? 'Bedrock ' + lvl.lastOpenedWithVersion.slice(0, 3).join('.') : 'Bedrock',
       spawn: [lvl.SpawnX | 0, lvl.SpawnY | 0, lvl.SpawnZ | 0], seed: lvl.RandomSeed != null ? String(lvl.RandomSeed) : null, time: 0,
       dims: new Map(Object.entries(dims).filter(([, m]) => m.size).map(([k, m]) => [+k, [...m.values()]])),
-      list: dim => [...(dims[dim] || new Map()).values()].map(c => ({ kind: 'bedrock', cx: c.cx, cz: c.cz, c })),
+      list: dim => [...(dims[dim] || new Map()).values()].map(c => ({ kind: 'bedrock', dim, cx: c.cx, cz: c.cz, c })),
       async chunks(e) {
         const c = e.c, ys = [...c.subs.keys()], low = ys.length ? Math.min(...ys) : 0, sections = [];
-        for (const [Y, v] of c.subs) { try { const s = section(v, Y); if (s) sections.push(s); } catch { /* a damaged subchunk is left out */ } }
+        for (const [Y, v] of c.subs) { try { const s = section(v, Y); if (s) sections.push(s); } catch { damaged.add(`${e.dim}:${c.cx}:${c.cz}`); /* that part is left out, and told */ } }
+        turned(c.tiles, sections);
         const hung = [], block_entities = tiles(c.tiles, ids, hung);
         const frames = hung.flatMap(t => {
           const s = sections.find(s => s.Y === t.y >> 4)?.block_states, face = s?.palette[s.indices[(t.y & 15) * 256 + (t.z & 15) * 16 + (t.x & 15)]]?.Frame;
-          return face === undefined || t.y < 0 || t.y > 255 ? [] : [PSE.wallmaps.bedrockFrame(t, face)];
+          return face === undefined ? [] : [PSE.wallmaps.bedrockFrame(t, face)];
         });
         return [{ x: c.cx, z: c.cz, tag: { xPos: c.cx, zPos: c.cz, yPos: low, sections, Biomes: biomes(c.two, c.three, low), block_entities, frames, mobs: mobsOf(c, ids) } }];
       },
     };
   }
-  PSE.bedrockworld = { oldWord, open, lenbt, section, entry, legacyId, variantId };
+  PSE.bedrockworld = { oldWord, open, lenbt, section, entry, legacyId, variantId, statesOf };
 })();

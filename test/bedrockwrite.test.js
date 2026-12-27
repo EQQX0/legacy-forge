@@ -35,7 +35,7 @@ test('a PS4 chunk becomes Bedrock records that read back as the same blocks', as
   const lv = Buffer.from(by['level.dat']);
   assert.equal(lv.readUInt32LE(0), 10); assert.equal(lv.readUInt32LE(4), lv.length - 8);
   const all = readLog(by['db/000002.log']).flatMap(puts), orig = PSE.legacychunk.decode(raw);
-  assert.ok(all.some(([k]) => k[8] === 0x2c) && all.some(([k]) => k[8] === 0x36) && all.some(([k]) => k[8] === 0x2d));
+  assert.ok(all.some(([k]) => k[8] === 0x76) && all.some(([k]) => k[8] === 0x36) && all.some(([k]) => k[8] === 0x2d));
   for (let i = 1; i < all.length; i++) assert.ok(Buffer.compare(all[i - 1][0], all[i][0]) <= 0, 'keys in order');
   let checked = 0, same = 0;
   for (const [k, v] of all) {
@@ -57,4 +57,11 @@ test('a PS4 chunk becomes Bedrock records that read back as the same blocks', as
     }
   }
   assert.ok(checked > 0); assert.equal(same, checked);
+});
+test('a block with a value nobody lists stays that block', () => {
+  const W = PSE.bedrockwrite;
+  assert.equal(W.nameOf(257, 3)[0], W.nameOf(257, 0)[0]);
+  assert.deepEqual(W.nameOf(264, 11), ['coral_fan', 3]);
+  assert.equal(W.nameOf(999, 0) ?? null, null);
+  for (let id = 1; id < 400; id++) if (W.nameOf(id, 0)) for (let d = 0; d < 16; d++) assert.ok(W.nameOf(id, d), id + ':' + d);
 });

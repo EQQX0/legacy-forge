@@ -35,6 +35,10 @@
     const rows = [['ACCOUNT_ID', 4, 8, new Uint8Array(8)], ['ATTRIBUTE', 0x404, 4, new Uint8Array(4)], ['CATEGORY', 0x204, 4, 'sd'], ['DETAIL', 0x204, 1024, ''], ['FORMAT', 0x204, 4, new TextEncoder().encode('obs')],
       ['MAINTITLE', 0x204, 128, 'Minecraft: PlayStation\u00ae4 Edition'], ['PARAMS', 4, 1024, inner], ['SAVEDATA_BLOCKS', 4, 8, new Uint8Array(8)], ['SAVEDATA_DIRECTORY', 0x204, 32, ''],
       ['SAVEDATA_LIST_PARAM', 0x404, 4, new Uint8Array(4)], ['SUBTITLE', 0x204, 128, ''], ['TITLE_ID', 0x204, 12, title]];
+    return make(rows);
+  }
+  // rows: [key, kind, room, value], in the order of their keys.
+  function make(rows) {
     const keys = new TextEncoder().encode(rows.map(r => r[0] + '\0').join('')), from = 20 + rows.length * 16, data = Math.ceil((from + keys.length) / 4) * 4;
     const b = new Uint8Array(data + rows.reduce((s, r) => s + r[2], 0)), d = new DataView(b.buffer);
     d.setUint32(0, 0x46535000, true); d.setUint32(4, 0x101, true); d.setUint32(8, from, true); d.setUint32(12, data, true); d.setUint32(16, rows.length, true);
@@ -48,7 +52,7 @@
     return b;
   }
   PSE.sfo = {
-    blank,
+    blank, make,
     name, get, set,
     max: (b, key) => find(b, key).max,
     // How big the save is, in blocks of 32 KB.

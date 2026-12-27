@@ -31,9 +31,11 @@
   // The same, from nothing, for a game whose keystone is known.
   function blank(title) {
     const B = PSE.ps4blank, half = () => new Map([['param.sfo', PSE.sfo.blank(title)], ['icon0.png', bytes(B.icon)], ['keystone', bytes(B.keystone)]]);
-    return { title, name: '', halves: { 0: half(), 1: half() }, thumb: PSE.thumb.fresh(bytes(B.thumb)) };
+    return { title, name: '', halves: { 0: half(), 1: half() }, thumb: picture() };
   }
 
+  // The picture of a world that has none yet.
+  const picture = () => PSE.thumb.fresh(bytes(PSE.ps4blank.thumb));
   const two = n => String(n).padStart(2, '0');
   // The game names a save by the moment it was made.
   const stamp = d => [d.getFullYear() % 100, d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()].map(two).join('');
@@ -105,5 +107,5 @@
     });
     return { name: half.name, mb, folders, files: out };
   }
-  PSE.ps4save = { shell, blank, make, bigger };
+  PSE.ps4save = { stamp, picture, shell, blank, make, bigger };
 })();

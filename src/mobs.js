@@ -24,7 +24,7 @@
   const SEA = words('dolphin turtle drowned phantom cod salmon pufferfish tropical_fish'), LATE = words('panda pillager ravager');
   const THINGS = new Set(words('armor_stand boat ender_crystal painting area_effect_cloud minecart chest_minecart hopper_minecart tnt_minecart furnace_minecart'));
   // What passes by unsaid: things that last a moment, and the dragon, which the End makes itself.
-  const PASSING = /^(item|xp_orb|experience_orb|arrow|spectral_arrow|falling_block|tnt|snowball|egg|ender_pearl|fireball|small_fireball|dragon_fireball|wither_skull|potion|splash_potion|lingering_potion|xp_bottle|experience_bottle|eye_of_ender(_signal)?|fireworks?_rocket|firework_rocket|fishing_(bobber|hook)|lightning_bolt|llama_spit|shulker_bullet|evo(ker|cation)_fangs?|trident|thrown_trident|leash_knot|ender_dragon|area_effect_cloud|(glow_)?item_frame|player|marker|interaction|.*_display|.*wind_charge.*|spawner_minecart|command_block_minecart|commandblock_minecart|elder_guardian_ghost|agent)$/;
+  const PASSING = /^(item|xp_orb|experience_orb|arrow|spectral_arrow|falling_block|tnt|snowball|egg|ender_pearl|fireball|small_fireball|dragon_fireball|wither_skull|potion|splash_potion|lingering_potion|xp_bottle|experience_bottle|eye_of_ender(_signal)?|fireworks?_rocket|firework_rocket|fishing_(bobber|hook)|lightning_bolt|llama_spit|shulker_bullet|evo(ker|cation)_fangs?|trident|thrown_trident|leash_knot|ender_dragon|area_effect_cloud|(glow_)?item_frame|ItemFrame|Item|XPOrb|Arrow|FallingSand|PrimedTnt|player|marker|interaction|.*_display|.*wind_charge.*|spawner_minecart|command_block_minecart|commandblock_minecart|elder_guardian_ghost|agent)$/;
 
   // The name a mob of any Java version has here, or null when there is no such mob.
   const named = name => { const n = FROM_OLD[name] || bare(name), id = RENAMED[n] || (n === 'cat' ? 'ocelot' : n === 'trader_llama' ? 'llama' : n); return id !== 'illusion_illager' && (JAVA.has(id) || SEA.includes(id) || LATE.includes(id)) ? id : null; };
@@ -311,7 +311,7 @@
     if (!(JAVA.get(m.id) <= v)) { miss(m.id); return null; }
     return write(m, dim, v, i => PSE.items.toJava(i, version, lostItems), pets);
   }
-  // sea: whether this console's edition has the mobs of the Aquatic update.
+  // sea: whether this console's edition has the mobs of the Aquatic update. What came after it is taken out by PSE.consolewrite.
   function toConsoleTag(m, dim, sea, miss) {
     if (m.id === 'illusion_illager' || (!sea && (SEA.includes(m.id) || LATE.includes(m.id)))) { miss(m.id); return null; }
     return write(m, dim, 0, i => i);
@@ -392,9 +392,11 @@
   }
   const isMob = m => !THINGS.has(m.id) && !/ /.test(m.id);
   // The name a mob has in a Java version, or null when that version does not have it.
-  const oldName = (name, v) => { const id = named(name); return !id || JAVA.get(id) > v ? null : v < 11 ? OLD[id] || OLD[BASE[id]] || null : 'minecraft:' + id; };
+  const oldName = (name, v) => { const id = named(name); return !id ? null : JAVA.get(id) > v ? OLD[BASE[id]] || null : v < 11 ? OLD[id] || OLD[BASE[id]] || null : 'minecraft:' + id; };
   // Before Java 1.11 these were a kind of another mob, told by a tag beside its name.
   const BASE = { wither_skeleton: 'skeleton', stray: 'skeleton', husk: 'zombie', zombie_villager: 'zombie' };
-  const oldKind = (name, v) => ({ wither_skeleton: { SkeletonType: N().B(1) }, stray: { SkeletonType: N().B(2) }, husk: { ZombieType: N().I(6) }, zombie_villager: v === 10 ? { ZombieType: N().I(1) } : { IsVillager: N().B(1) } })[named(name)] || null;
-  PSE.mobs = { oldName, oldKind, fromJava, fromConsole, fromBedrock, toJava, toConsoleTag, toBedrock, byChunk, shifted, isMob, named, slotOf, middle, hung, ART, ROCK, JOBS };
+  const oldKind = (name, v) => ({ wither_skeleton: { SkeletonType: N().B(1) }, stray: { SkeletonType: N().B(2) }, husk: { ZombieType: N().I(6) }, zombie_villager: v === 10 ? { ZombieType: N().I(1) } : { IsVillager: N().B(1) } })[JAVA.get(named(name)) > v ? '' : named(name)] || null;
+  // Bedrock's name for a mob of the PS4's, or null.
+  const rockName = name => { const id = named(name); return (id && ROCK[id]?.name) || null; };
+  PSE.mobs = { rockName, oldName, oldKind, fromJava, fromConsole, fromBedrock, toJava, toConsoleTag, toBedrock, byChunk, shifted, isMob, named, slotOf, middle, hung, ART, ROCK, JOBS };
 })();

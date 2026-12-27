@@ -1,7 +1,7 @@
 // The items a player carries have to reach them, or a chest at the spawn, in every version.
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs');
 for (const f of ['nbt', 'archive', 'players', 'world', 'terrain', 'schem', 'javablocks', 'gamerules', 'items', 'legacychunk', 'flatworld', 'javaworld', 'javachunk', 'javaconvert', 'consolesave', 'consolewrite', 'javawrite', 'bedrockwrite', 'leveldb', 'bedrockworld', 'zip', 'entities', 'wallmaps', 'mobs', 'carry', 'sfo', 'thumb', 'ps4save', 'anyworld']) require(`../src/${f}.js`);
-require('../data/bedrockblocks.js');
+require('../data/bedrockblocks.js'); require('../data/ps4blank.js');
 require('../data/catalog.js');
 const N = PSE.nbt, A = PSE.anyworld, C = PSE.carry, L = PSE.legacychunk;
 const item = (Slot, id, Count = 1, Damage = 0) => N.C({ Slot: N.B(Slot), id: N.Str('minecraft:' + id), Damage: N.S(Damage), Count: N.B(Count) });
@@ -109,4 +109,10 @@ test('what a player had that the PS4 lacks is told, once', async () => {
   const src = await reopen(await A.convert(save(), 'java')), tag = { Inventory: [{ Slot: 2, id: 'minecraft:apple', Count: 4 }, { Slot: 3, id: 'minecraft:netherite_ingot', Count: 5 }], Pos: [1, 4, 1] };
   src.world.player = tag; src.world.people = [{ id: '01234567-89ab-cdef-0123-456789abcdef', tag: structuredClone(tag) }];
   for (const to of ['ps4', 'java']) { src.people = null; assert.deepEqual([...(await A.convert(src, to)).lost], [['netherite_ingot', 5]], to); }
+});
+test('numbered potions and spawn eggs of an old console keep what they are', () => {
+  const old = (Slot, id, Damage) => N.C({ Slot: N.B(Slot), id: N.S(id), Damage: N.S(Damage), Count: N.B(1) });
+  const p = C.fromConsole(file([old(0, 373, 8229), old(1, 383, 54), old(2, 264, 0)], [], [0, 4, 0]), 'Old');
+  assert.deepEqual(brief(p.items).map(i => i[1]), ['potion', 'spawn_egg', 'diamond']);
+  assert.equal(p.items[0].v.tag.v.Potion.v, 'minecraft:strong_healing'); assert.equal(p.items[1].v.tag.v.EntityTag.v.id.v, 'minecraft:zombie');
 });

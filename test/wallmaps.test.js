@@ -1,7 +1,7 @@
 // Map pictures, and the frames they hang in, have to look the same in every version.
 const test = require('node:test'), assert = require('node:assert'), zlib = require('zlib');
 for (const f of ['nbt', 'archive', 'players', 'world', 'entities', 'terrain', 'schem', 'javablocks', 'gamerules', 'items', 'legacychunk', 'flatworld', 'javaworld', 'javachunk', 'wallmaps', 'mobs', 'javaconvert', 'consolesave', 'consolewrite', 'javawrite', 'bedrockwrite', 'leveldb', 'bedrockworld', 'zip', 'carry', 'sfo', 'thumb', 'ps4save', 'anyworld']) require(`../src/${f}.js`);
-require('../data/bedrockblocks.js');
+require('../data/bedrockblocks.js'); require('../data/ps4blank.js');
 require('../data/catalog.js');
 const N = PSE.nbt, A = PSE.anyworld, M = PSE.wallmaps, L = PSE.legacychunk;
 const art = seed => Uint8Array.from({ length: 16384 }, (_, i) => { const c = (i * 7 + seed) % 144; return c < 4 ? 0 : c; });
@@ -27,6 +27,8 @@ const reopen = out => A.open(new Blob([out.bytes]));
 const flat = i => i && [String(i.v.id.v).replace('minecraft:', ''), i.v.Damage.v, i.v.Slot?.v];
 const seen = l => l.map(f => [f.x, f.y, f.z, f.face, f.turn, flat(f.item)]).sort((a, b) => a.join() < b.join() ? -1 : 1);
 async function look(src) {
+  // A Wii U and PS3 keep the frames in the chunks.
+  if (src.save) for (const [n, b] of (await PSE.consolesave.convert(src.save, { keepRaw: true })).entities) src.files.set(n, b);
   if (src.files?.has?.('level.dat')) return { maps: M.consoleMaps(src.files), frames: M.consoleFrames(src.files)[0] };
   const r = await PSE.javaconvert.convert(src.world, { size: 320, hellScale: 8, keepRaw: true, stay: true });
   return { maps: src.kind === 'bedrock' ? M.bedrockMaps(src.world.maps) : M.javaMaps(src.world.maps), frames: r.frames[0] };

@@ -39,7 +39,7 @@
       gear('diamond_helmet', [0, 3]), gear('diamond_chestplate', [0, 3]), gear('diamond_leggings', [4, 3]), gear('diamond_boots', [0, 3]),
       gear('diamond_sword', [16, 2]), gear('bow', [48, 1]), item('spectral_arrow', 64), gear('diamond_pickaxe', [32, 2]),
       item('golden_apple', 16),
-      ...times(2, () => item('cobblestone')),
+      ...times(2, () => item('cobblestone', 64)),
       ...times(2, () => item('lava_bucket')),
       ...times(2, () => item('water_bucket')),
     ],

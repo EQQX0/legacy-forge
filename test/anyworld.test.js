@@ -1,8 +1,8 @@
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs');
-for (const f of ['nbt', 'archive', 'players', 'world', 'terrain', 'schem', 'javablocks', 'gamerules', 'items', 'legacychunk', 'flatworld', 'javaworld', 'javachunk', 'javaconvert', 'consolesave', 'consolewrite', 'javawrite', 'bedrockwrite', 'leveldb', 'bedrockworld', 'zip', 'entities', 'wallmaps', 'mobs', 'carry', 'sfo', 'thumb', 'ps4save', 'save', 'layers', 'anyworld']) require(`../src/${f}.js`);
-require('../data/bedrockblocks.js');
+for (const f of ['nbt', 'inflate', 'archive', 'players', 'world', 'terrain', 'schem', 'javablocks', 'gamerules', 'items', 'legacychunk', 'flatworld', 'javaworld', 'javachunk', 'javaconvert', 'consolesave', 'consolewrite', 'javawrite', 'bedrockwrite', 'leveldb', 'bedrockworld', 'zip', 'entities', 'wallmaps', 'mobs', 'carry', 'sfo', 'thumb', 'ps4save', 'save', 'layers', 'anyworld']) require(`../src/${f}.js`);
+require('../data/bedrockblocks.js'); require('../data/ps4blank.js');
 const A = PSE.anyworld, dir = 'test/fixtures/regions/';
-const TARGETS = ['ps4', 'ps3', 'wiiu', 'switch', 'bedrock', 'java', 'java8', 'java7'];
+const TARGETS = ['ps4', 'ps3', 'wiiu', 'switch', 'vita', 'bedrock', 'java', 'java8', 'java7'];
 const kindOf = t => (A.JAVA[t] ? 'java' : t);
 // A small PS4 save: a few chunks of a real one in each dimension.
 let small;
@@ -18,7 +18,7 @@ const zipOf = () => (small ||= (async () => {
 async function look(bytes, x, z) {
   const src = await A.open(new Blob([bytes])), out = await A.convert(src, src.kind === 'ps4' ? 'switch' : 'ps4');
   const again = await A.open(new Blob([out.bytes]));
-  const raws = again.kind === 'ps4' ? (await PSE.terrain.open(again.blocks)).rawChunks() : (await PSE.consolesave.convert(again.save, { size: again.size, keepRaw: true })).raws[0].map(c => ({ ...c, dim: 0 }));
+  const raws = again.raws ? await again.raws() : (await PSE.consolesave.convert(again.save, { size: again.size, keepRaw: true })).raws[0].map(c => ({ ...c, dim: 0 }));
   const c = raws.find(c => c.dim === 0 && c.x === x && c.z === z);
   return { src, count: raws.length, blocks: c && PSE.legacychunk.decode(c.raw).blocks };
 }
@@ -32,7 +32,7 @@ test('a PS4 save turns into every other version', async () => {
     assert.equal((await A.open(new Blob([made[t].bytes]))).kind, kindOf(t), t);
   }
 });
-for (const from of ['ps3', 'wiiu', 'switch', 'bedrock', 'java', 'java7']) test(`${from} turns into every version with the same ground`, async () => {
+for (const from of ['ps3', 'wiiu', 'switch', 'vita', 'bedrock', 'java', 'java7']) test(`${from} turns into every version with the same ground`, async () => {
   const want = (await look(made.ps4.bytes, 0, 0)).blocks;
   for (const t of TARGETS) {
     const out = await A.convert(await A.open(new Blob([made[from].bytes])), t), got = await look(out.bytes, 0, 0);
@@ -151,4 +151,24 @@ test('nobody lands in lava: the spawn goes to the nearest dry place', async () =
   const dry = await A.into(await world(0), { size: 54, hell: 3 }, { archive: S.archive }), hot = await A.into(await world(9), { size: 54, hell: 3 }, { archive: S.archive });
   assert.deepEqual([...dry.spawn, dry.feet].map((n, i) => i === 1 ? 0 : n), [3, 0, 3, 64], 'a good spawn stays');
   const [x, , z] = hot.spawn; assert.ok(Math.hypot(x - 3, z - 3) >= 9 && Math.hypot(x - 3, z - 3) < 14, String(hot.spawn)); assert.equal(hot.feet, 64);
+});
+test('the host stays the host from one console to the next', async () => {
+  const first = A.people(await A.open(await zipOf()))[0].name;
+  for (const t of ['ps3', 'wiiu', 'switch', 'vita']) {
+    const src = await A.open(new Blob([made[t].bytes]));
+    assert.equal(A.people(src)[0].name, first, t);
+    assert.equal(A.people(await A.open(new Blob([(await A.convert(src, 'ps4')).bytes])))[0].name, first, t + ' to ps4');
+  }
+});
+test('a save whose level file is damaged still becomes a console world', async () => {
+  for (const to of ['ps4', 'wiiu']) {
+    const src = await A.open(new Blob([made.ps3.bytes]));
+    src.files.set('level.dat', src.files.get('level.dat').slice(0, 40));
+    const back = await A.open(new Blob([(await A.convert(src, to)).bytes]));
+    assert.ok(PSE.world.readLevel(back.files.get('level.dat')).XZSize, to);
+  }
+});
+test('frames of old Java worlds are not told as left behind', () => {
+  const lost = new Map(); PSE.mobs.fromJava([{ id: 'ItemFrame', Pos: [0.5, 5, 0.5], Rotation: [0, 0] }], 0, lost);
+  assert.equal(lost.size, 0);
 });

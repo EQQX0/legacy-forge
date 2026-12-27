@@ -61,7 +61,20 @@
     const o = root.generatorOptions;
     return (typeof o === 'string' ? spelled(o) : o?.layers ? named(o) : null) || classic();
   }
+  // ---- Bedrock: a Superflat world is number 2, with its layers written as JSON ----
+  function ofBedrock(level) {
+    if (level.Generator !== 2) return null;
+    try {
+      const f = JSON.parse(level.FlatWorldLayers), list = (f.block_layers || []).map(l => {
+        const e = PSE.bedrockworld.entry({ name: l.block_name ?? 'minecraft:stone', states: {} }), r = e.Legacy || PSE.javablocks.lookup(e.Name, {});
+        return [r ? r[0] : 1, Number(l.count)];
+      });
+      // Old worlds were moved up to where new ones start, on a cushion of air that is not theirs.
+      if (list.length > 1 && list[0][0] === 0) list.shift();
+      return clean(list, f.biome_id ?? 1) || classic();
+    } catch { return classic(); }
+  }
   // Numbers past 255 are blocks Java 1.12 does not have.
   const toJava = ({ layers, biome }) => `2;${layers.map(([id, n]) => (n > 1 ? n + 'x' : '') + (id > 255 ? 1 : id)).join(',')};${biome < 40 || (biome > 126 && biome < 168) ? biome : 1};`;
-  PSE.flatworld = { read, write, apply, ofConsole, ofJava, toJava, classic };
+  PSE.flatworld = { read, write, apply, ofConsole, ofJava, ofBedrock, toJava, classic };
 })();

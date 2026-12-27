@@ -6,7 +6,7 @@
   // Only these consoles have worlds bigger than Classic.
   const BIG = new Set(['ps4', 'switch']);
   const JAVA = { java: '1.12', java11: '1.11', java10: '1.10', java9: '1.9', java8: '1.8', java7: '1.7' };
-  const NAMES = { java: 'Java', bedrock: 'Bedrock', ps4: 'PS4', ps3: 'PS3', wiiu: 'Wii U', switch: 'Switch' };
+  const NAMES = { java: 'Java', bedrock: 'Bedrock', ps4: 'PS4', ps3: 'PS3', wiiu: 'Wii U', switch: 'Switch', vita: 'PS Vita' };
   const base = p => p.split('/').pop();
   const cancel = () => Object.assign(new Error('Cancelled'), { cancelled: true });
 
@@ -18,27 +18,82 @@
   const landOf = level => { try { const d = PSE.nbt.read(level).tag; return PSE.flatworld?.ofConsole((d.v.Data || d).v) || null; } catch { return null; } };
   const fromLevel = files => {
     const L = levelOf(files);
-    return { name: L.LevelName || '', spawn: [L.SpawnX | 0, L.SpawnY || 64, L.SpawnZ | 0], seed: L.RandomSeed || '0', size: L.XZSize || 54, hell: L.HellScale || 3, flat: landOf(files.get('level.dat')),
+    return { name: L.LevelName || '', spawn: [L.SpawnX | 0, L.SpawnY || 64, L.SpawnZ | 0], seed: L.RandomSeed || '0', size: L.XZSize > 0 ? Math.min(320, L.XZSize) : 54, hell: L.HellScale > 0 ? Math.min(8, L.HellScale) : 3, flat: landOf(files.get('level.dat')),
       play: { mode: L.GameType ?? 1, difficulty: L.Difficulty ?? 2, time: L.Time ?? 0, day: L.DayTime ?? 1000 } };
   };
-  async function openPS4(main, blocks) {
+  // Whether the tags at the end of a chunk have a list named Entities with something in it.
+  const MARK = [9, 0, 8, ...new TextEncoder().encode('Entities'), 10];
+  function hasMobs(raw) {
+    for (let p = raw.indexOf(9, PSE.legacychunk.tagsAt(raw)); p > 0; p = raw.indexOf(9, p + 1)) if (MARK.every((b, i) => raw[p + i] === b)) return true;
+    return false;
+  }
+  // Two entity files as one.
+  function joined(a, b) {
+    if (!(a?.length > 4)) return b;
+    const E = PSE.entities, to = E.read(a);
+    for (const c of E.read(b).chunks) {
+      const same = to.chunks.find(k => k.x === c.x && k.z === c.z), more = c.tag.v.Entities?.v || [];
+      if (same) same.tag.v.Entities = PSE.nbt.List(10, [...(same.tag.v.Entities?.v || []), ...more]); else to.chunks.push(c);
+    }
+    return E.write(to);
+  }
+  async function openPS4(main, blocks, kind = 'ps4') {
     const archive = await PSE.archive.open(main), files = new Map(archive.names().map(n => [n, archive.get(n)]));
-    return { kind: 'ps4', files, times: archive.names().map(n => [n, archive.time(n)]), async raws() { const w = await PSE.terrain.open(blocks); this.unread = w.unread; return w.rawChunks(); }, blocks, ...fromLevel(files) };
+    return { kind, files, times: archive.names().map(n => [n, archive.time(n)]), async raws() {
+      const strays = new Map(), found = PSE.consolesave.finds(strays);
+      let old = 0;
+      const w = await PSE.terrain.open(blocks, { old: (raw, dim) => { old++; return PSE.consolesave.toPS4(raw, dim, found[dim]); } }), all = w.rawChunks();
+      this.unread = w.unread;
+      // Mobs a chunk still has in its own list, as on the older consoles, go to the files too.
+      for (const c of all) if (hasMobs(c.raw) && PSE.legacychunk.whole(c.raw) && PSE.legacychunk.listed(c.raw)) { c.raw = PSE.consolesave.toPS4(c.raw, c.dim, found[c.dim]); old++; }
+      // What lived in chunks of the old kind gets files of its own, or joins what the save has there.
+      if (old) for (const [n, b] of PSE.consolesave.filed(found, Object.fromEntries([0, -1, 1].map(d => [d, all.filter(c => c.dim === d)])), strays)) files.set(n, joined(files.get(n), b));
+      return all;
+    }, blocks, ...fromLevel(files) };
   }
   // The save that is open on the site, with its edits.
   function openSession(archive, world) {
     const files = new Map(archive.names().map(n => [n, archive.get(n)]));
     return { kind: 'ps4', files, times: archive.names().map(n => [n, archive.time(n)]), unread: () => world.unread?.() || 0, raws: async () => world.rawChunks(), ...fromLevel(files) };
   }
-  async function openConsole(bytes) {
+  // name: what its file is called, title: what the world is.
+  async function openConsole(bytes, name = '', title = '') {
     const save = await PSE.consolesave.open(bytes);
     if (![...save.files.keys()].some(n => REGION.test(n))) {
-      throw new Error(save.be ? 'That save has no world in it.' : 'That is only half of a PS4 save. Use the whole Decrypted-Saves zip.');
+      if (/^\d{12}\.dat$/.test(name)) throw new Error('That is only part of a Switch save. Put the .dat file, the .ext file and the .sub folder in one zip.');
+      throw new Error(save.kind !== 'le' ? 'That save has no world in it.' : 'That is only half of a PS4 save. Use the whole Decrypted-Saves zip.');
     }
-    return { kind: save.ps3 ? 'ps3' : save.be ? 'wiiu' : 'switch', save, files: save.files, ...fromLevel(save.files) };
+    const said = fromLevel(save.files);
+    return { kind: save.kind === 'le' ? 'switch' : save.kind, save, files: save.files, times: save.times, ...said, name: title || said.name };
+  }
+  // The save of a PS3, Wii U, Switch or Vita among files, each in the way it lies on the console, or null.
+  async function onConsole(source) {
+    const all = new Map(source.files.map(f => [f.path, f])), found = [];
+    const dir = p => p.slice(0, p.length - base(p).length), titled = async p => { try { return all.has(p) ? PSE.consolesave.title(await all.get(p).read()) : ''; } catch { return ''; } };
+    for (const [p, f] of all) {
+      const n = base(p), stem = p.replace(/\.dat$/i, '');
+      const blocks = /\.dat$/i.test(p) ? source.files.filter(g => g.path.toLowerCase().startsWith(stem.toLowerCase() + '.sub/') && BLOCKS.test(base(g.path))) : [];
+      if (blocks.length) found.push(async () => {
+        const read = [];
+        for (const b of blocks) read.push({ name: base(b.path), bytes: await b.read() });
+        const w = await openPS4(await f.read(), read, 'switch');
+        return { ...w, name: await titled(stem + '.ext') || w.name };
+      });
+      else if (/^\d{12}\.dat$/i.test(n) || /^GAMEDATA( ?\(\d+\))?\.bin$/i.test(n)) found.push(async () => openConsole(await f.read(), n));
+      else if (/^\d{12}$/.test(n) || (all.has(p + '.ext') && !/\./.test(n))) found.push(async () => openConsole(await f.read(), n, await titled(p + '.ext')));
+      else if (n.toUpperCase() === 'GAMEDATA' && all.has(dir(p) + 'PARAM.SFO')) found.push(async () => {
+        let name = '';
+        try { name = PSE.sfo.get(await all.get(dir(p) + 'PARAM.SFO').read(), 'SUB_TITLE'); } catch { /* a save without a name */ }
+        return openConsole(await f.read(), n, name);
+      });
+    }
+    if (found.length > 1) throw new Error('That has more than one world in it. Use one world at a time.');
+    return found.length ? found[0]() : null;
   }
   // source: { files } from PSE.javaworld.fromZip or fromFiles.
   async function openFiles(source) {
+    const console = await onConsole(source);
+    if (console) return console;
     const mains = source.files.filter(f => base(f.path).toUpperCase() === 'GAMEDATA');
     if (mains.length > 1) throw new Error('That has more than one world in it. Use one world at a time.');
     if (mains.length) {
@@ -55,7 +110,7 @@
   async function open(file) {
     const head = new Uint8Array(await file.slice(0, 2).arrayBuffer());
     if (head[0] === 0x50 && head[1] === 0x4b) return openFiles(await PSE.javaworld.fromZip(file));
-    return openConsole(new Uint8Array(await file.arrayBuffer()));
+    return openConsole(new Uint8Array(await file.arrayBuffer()), file.name);
   }
 
   // The one who plays alone is in level.dat, and often once more in a file under their own id.
@@ -111,13 +166,20 @@
       return { chunks: r.raws, unknown: r.unknown, spawn: r.spawn, size, hell, left: r.left, lift: r.lift, lost: r.lost, outside: r.outside, maps, frames: r.frames, mobs: r.mobs, strays: r.strays };
     }
     const size = Math.min(src.size, room ? room.size : classic ? 54 : src.size), hell = room ? room.hell : size === src.size ? src.hell : 3;
+    const strays = new Map();
     let chunks, damaged = 0, bare = 0;
-    if (src.kind === 'ps4') {
+    if (src.raws) {
       chunks = { 0: [], '-1': [], 1: [] };
       for (const c of await src.raws()) if (PSE.legacychunk.whole(c.raw)) { chunks[c.dim]?.push(c); if (!PSE.legacychunk.listed(c.raw)) bare++; } else damaged++;
       src.bare = bare;
       src.damaged = damaged + (src.unread?.() || 0);
-    } else chunks = (await PSE.consolesave.convert(src.save, { ...opts, size: src.size, hellScale: src.hell, keepRaw: true })).raws;
+    } else {
+      const got = await PSE.consolesave.convert(src.save, { ...opts, size: src.size, hellScale: src.hell, keepRaw: true });
+      chunks = got.raws; src.damaged = got.damaged;
+      for (const [n, k] of got.strays) strays.set(n, (strays.get(n) || 0) + k);
+      // What lived in the chunks is from here on in files of its own, as on the PS4.
+      for (const [n, b] of got.entities) src.files.set(n, b);
+    }
     let left = 0;
     if (size !== src.size) {
       const inside = n => c => c.x >= -half(n) && c.x < n - half(n) && c.z >= -half(n) && c.z < n - half(n);
@@ -132,7 +194,6 @@
       const c = chunks[0].reduce((a, b) => (off(b) < off(a) ? b : a));
       spawn = [c.x * 16 + 8, 0, c.z * 16 + 8];
     }
-    const strays = new Map();
     return { lost: new Map(), outside: null, mobs: PSE.mobs.fromConsole(src.files, strays), strays, chunks, unknown: new Map(), spawn, size, hell, left, maps: PSE.wallmaps.consoleMaps(src.files), frames: PSE.wallmaps.consoleFrames(src.files) };
   }
 
@@ -159,14 +220,16 @@
   // The way PS3 and Wii U write down the layers is not known, so there a flat world gets the usual ones.
   function rest(src, r, to) {
     const files = new Map([...src.files].filter(([n]) => !REGION.test(n)));
-    if (!files.has('level.dat')) files.set('level.dat', level({ ...src, ...r, layers: BIG.has(to) }));
+    let sound = false;
+    try { PSE.world.readLevel(files.get('level.dat')); sound = true; } catch { /* there is none, or it is damaged: the world gets a new one */ }
+    if (!sound) files.set('level.dat', level({ ...src, ...r, layers: BIG.has(to) }));
     else if (r.size !== src.size) files.set('level.dat', PSE.world.setLevel(files.get('level.dat'), { XZSize: r.size, HellScale: r.hell }));
     for (const n of ['entities.dat', 'DIM-1entities.dat', 'DIM1/entities.dat']) if (!files.has(n)) files.set(n, new Uint8Array(4));
     return files;
   }
   // The two halves of a PS4 save. Every region the world covers gets a file, so nothing of a save it is put over stays.
   // from, info: a save to make a new one of, from PSE.ps4save.shell, and what the new one is called. Nothing is under a new one, so regions with nothing in them can stay away.
-  async function ps4(files, r, from, info) {
+  async function ps4(files, r, from, info, times = []) {
     const list = [], J = PSE.javaconvert, hex = v => (v & 255).toString(16).padStart(2, '0');
     for (const [dim, code, n] of [[0, '0000', r.size], [-1, '0001', Math.floor(r.size / r.hell)], [1, '0002', 18]]) {
       const stored = [];
@@ -178,8 +241,8 @@
       }
       for (const [name, bytes] of made) list.push({ name, bytes, empty: !stored.length || bytes.length < 100 });
     }
-    const inner = PSE.consolewrite.table([...files], false, 11), now = BigInt(Date.now()), d = new DataView(inner.buffer), at = d.getUint32(0, true);
-    for (let i = 0; i < files.size; i++) d.setBigUint64(at + i * 144 + 136, now, true);
+    const inner = PSE.consolewrite.table([...files], false, 11), known = new Map(times), now = Date.now(), d = new DataView(inner.buffer), at = d.getUint32(0, true);
+    [...files.keys()].forEach((n, i) => d.setBigUint64(at + i * 144 + 136, BigInt(known.get(n) || now), true));
     const main = { name: 'GAMEDATA', bytes: await PSE.consolewrite.wrapped(inner, false) };
     if (from) return PSE.ps4save.make(from, [main], list.length > 90 ? list.filter(f => !f.empty) : list, info);
     return { files: [{ ...main, name: 'send with your .0 files/GAMEDATA' }, ...list.map(f => ({ name: `send with your .1 files/${f.name}`, bytes: f.bytes }))] };
@@ -216,24 +279,26 @@
     if (cancelled()) throw cancel();
     r.spawn = ashore(grounded(r.spawn, r.chunks), r.chunks);
     const step = (n, total) => { if (cancelled()) throw cancel(); onWrite(n, total); };
-    const { lost } = r, done = (name, bytes, title) => ({ name, bytes, title, chunks: count, unknown: r.unknown, left: r.left, lost, outside: r.outside, maps: r.maps.length, crowded, mobs: passing ? 0 : standingMobs(r) - missed, strays: passing ? new Map() : r.strays, ...gone });
+    const { lost } = r, done = (name, bytes, title) => ({ name, bytes, title, chunks: count, unknown: r.unknown, left: r.left, lost, outside: r.outside, maps: r.maps.length, crowded, mobs: passing ? 0 : standingMobs(r) - missed, strays: passing ? dropped : r.strays, ...gone });
     // From one console to another the mobs pass with the rest of the save.
     const passing = !src.world && !JAVA[to] && to !== 'bedrock';
     let missed = 0;
-    const onStray = n => { r.strays.set(n, (r.strays.get(n) || 0) + 1); if (PSE.mobs.isMob({ id: n })) missed++; };
+    const dropped = new Map();
+    const onStray = n => { if (passing) { dropped.set(n, (dropped.get(n) || 0) + 1); return; } r.strays.set(n, (r.strays.get(n) || 0) + 1); if (PSE.mobs.isMob({ id: n })) missed++; };
     const p = host(src), count2 = people(src).length, there = p && standing(raised(p, r.lift), r.chunks);
     losses(lost, p);
     let gone = { carried: null, others: 0 }, crowded = 0;
     const world = { chunks: r.chunks, spawn: r.spawn, name: src.name || 'World', seed: src.seed, maps: r.maps, frames: r.frames, mobs: r.mobs, onStray, pets: src.kind === 'java', onLost: () => { crowded++; }, onProgress: step };
+    // The name in a PS4 save's level file is always "world". The one people see is beside it.
+    if ((JAVA[to] || to === 'bedrock') && src.shell?.name) world.name = src.shell.name;
+    if (JAVA[to] || to === 'bedrock') world.play = src.play;
     if (JAVA[to]) {
-      // The name in a PS4 save's level file is always "world". The one people see is beside it.
-      if (src.shell?.name) world.name = src.shell.name;
-      world.play = src.play; world.flat = src.flat;
+      world.flat = src.flat;
       // From Java to Java everyone else has an id that still means them.
       const others = src.kind === 'java' ? src.world.people.map(o => {
         const q = PSE.carry.fromJava(o.tag, o.id);
         if (!twice(o, src.world.player)) losses(lost, q);
-        return { id: o.id, tag: PSE.carry.toJava(standing(raised(q, r.lift), r.chunks), JAVA[to], r.spawn, lost) };
+        return { id: o.id, tag: PSE.carry.toJava(standing(raised(q, r.lift), r.chunks), JAVA[to], r.spawn, twice(o, src.world.player) ? new Map() : lost) };
       }) : [];
       if (there) { world.player = PSE.carry.toJava(there, JAVA[to], r.spawn, lost); gone.carried = { name: p.name, chests: 0 }; }
       world.others = others;
@@ -252,14 +317,16 @@
     // From one console to another the maps, frames and mobs pass with the rest of the save.
     if (src.world) {
       const by = Object.fromEntries([0, -1, 1].map(d => [d, PSE.mobs.byChunk(r.mobs[d])]));
-      PSE.wallmaps.toConsole(files, r.maps, r.frames, r.chunks, (d, x, z) => (by[d].get(x + ':' + z) || []).map(m => PSE.mobs.toConsoleTag(m, d, BIG.has(to), onStray)).filter(Boolean));
+      PSE.wallmaps.toConsole(files, r.maps, r.frames, r.chunks, (d, x, z) => (by[d].get(x + ':' + z) || []).map(m => PSE.mobs.toConsoleTag(m, d, true, onStray)).filter(Boolean));
     }
     if (to === 'ps4') {
       const L = PSE.world.readLevel(files.get('level.dat')), size = PSE.world.sizes.find(s => s.chunks >= r.size) || PSE.world.sizes.at(-1);
-      const made = await ps4(files, r, opts.shell, { name: src.name || 'World', seed: L.RandomSeed, menu: { Difficulty: L.Difficulty, GameType: L.GameType, WorldSize: size.id } });
+      const made = await ps4(files, r, opts.shell, { name: src.shell?.name || src.name || 'World', seed: L.RandomSeed, menu: { Difficulty: L.Difficulty, GameType: L.GameType, WorldSize: size.id } }, src.times);
       return { ...done('My-PS4-world.zip', PSE.zip.make(made.files), 'PS4'), saves: made.saves || null };
     }
-    const out = await PSE.consolewrite.build(to, { chunks: r.chunks, files, onProgress: step });
+    const L = PSE.world.readLevel(files.get('level.dat'));
+    const out = await PSE.consolewrite.build(to, { chunks: r.chunks, files, name: src.shell?.name || src.name || 'World', seed: L.RandomSeed, menu: { Difficulty: L.Difficulty, GameType: L.GameType, WorldSize: PSE.world.sizes.find(s => s.chunks >= r.size)?.id ?? 0 },
+      times: src.times, picture: src.shell?.thumb, unknown: r.unknown, lost, onStray, onProgress: step });
     return done(out.name, out.bytes, out.platform);
   }
   // How many mobs stand in the chunks that came along.

@@ -9,7 +9,7 @@ const COLORS = 'white orange magenta light_blue yellow lime pink gray light_gray
 const number = c => (c === 'purple' ? 260 : 219 + COLORS.indexOf(c));
 const read = c => c && [c.v.id.v.replace('minecraft:', ''), c.v.Damage?.v ?? null];
 const ps4 = (name, damage = 0) => N.C({ id: N.Str('minecraft:' + name), Count: N.B(1), Damage: N.S(damage) });
-const fromBedrock = b => read(PSE.javachunk.item(I.fromBedrock({ Name: b.v.Name.v, Damage: b.v.Damage.v, Count: 1 })));
+const fromBedrock = b => read(PSE.javachunk.item(I.fromBedrock({ Name: b.v.Name.v, Damage: b.v.Damage.v, Count: 1, ...(b.v.Block && { Block: { name: b.v.Block.v.name.v, states: Object.fromEntries(Object.entries(b.v.Block.v.states.v).map(([k, v]) => [k, v.v])) } }) })));
 
 test('shulker boxes placed in a newer Java world get their own block', () => {
   assert.equal(B.lookup('minecraft:shulker_box', { facing: 'up' })[0], 229);

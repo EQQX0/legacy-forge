@@ -227,7 +227,7 @@
     ['loot', UI.t('nav.loot'), 'golden_apple', [UI.t('app.items_for_players_when_they_first'), UI.t('app.items_for_players_who_already_joined')]],
     ['maps', UI.t('nav.maps'), 'filled_map', [UI.t('app.put_your_picture_on_a_map'), UI.t('app.hand_it_to_players')]],
     ['world', UI.t('app.world_settings'), 'clock', [UI.t('app.make_the_map_bigger'), UI.t('app.game_mode_and_difficulty'), UI.t('gui.weather_and_time'), UI.t('gui.spawn_point')]],
-    ['convert', UI.t('app.world_converter'), 'ender_pearl', [UI.t('app.ps4_and_java_worlds'), UI.t('app.works_without_a_ps4_save')]],
+    ['convert', UI.t('app.world_converter'), 'ender_pearl', [UI.t('app.worlds_of_every_version'), UI.t('app.works_without_a_ps4_save')]],
   ];
   const SIZES = { players: [640, 500], map: [640, 456], generators: [575, 575], loot: [640, 510], maps: [640, 338], world: [624, 322], convert: [640, 196] };
   let watchers = [];

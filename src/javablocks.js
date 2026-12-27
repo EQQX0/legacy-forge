@@ -129,8 +129,8 @@
       if (rest === 'wall_sign' || rest === 'wall_hanging_sign') return [byWood.wallsign[k], side[p.facing] ?? 2];
       if (rest === 'roots' || rest === 'fungus') return [31, 1];
       if (rest === 'wart_block' || rest === 'mosaic') return [5, k];
-      if (rest === 'mosaic_slab') return [126, k];
-      if (rest === 'mosaic_stairs') return [byWood.stairs[k], 0];
+      if (rest === 'mosaic_slab') return p.type === 'double' ? [125, k] : [126, k | (p.type === 'top' ? 8 : 0)];
+      if (rest === 'mosaic_stairs') return [byWood.stairs[k], stairData(p)];
       if (rest === 'chest' || rest === 'shelf') return null;
     }
     // Stone shapes.
@@ -139,7 +139,7 @@
     }
     if ((m = /^(.+)_slab$/.exec(name))) {
       const s = slabs[m[1]] || slabs[slabLike(m[1])] || [44, 3], dbl = p.type === 'double';
-      return [dbl ? (m[1] === 'smooth_stone' ? 43 : doubled[s[0]]) : s[0], dbl && m[1] === 'smooth_stone' ? 8 : s[1] | (p.type === 'top' ? 8 : 0)];
+      return [dbl ? doubled[s[0]] : s[0], s[1] | (p.type === 'top' ? 8 : 0)];
     }
     if ((m = /^(.+)_wall$/.exec(name))) return [139, walls[m[1]] ?? 3];
     if (name === 'stone_pressure_plate' || name === 'polished_blackstone_pressure_plate') return [70, bool(p.powered) ? 1 : 0];
@@ -190,7 +190,7 @@
     if (name === 'sea_pickle') return [271, num(p.pickles, 1) - 1];
     if (name === 'turtle_egg') return [279, num(p.eggs, 1) - 1];
     if (name === 'bamboo') return [319, num(p.age)];
-    if (name === 'kelp') return [258, num(p.age), true];
+    if (name === 'kelp') return [258, Math.min(15, num(p.age)), true];
     if (name === 'pumpkin') return [257, 0];
     if (name === 'carved_pumpkin') return [86, hz[p.facing] ?? 0];
     if (name === 'jack_o_lantern') return [91, hz[p.facing] ?? 0];
@@ -215,7 +215,10 @@
     if (name === 'nether_portal') return [90, p.axis === 'z' ? 2 : 1];
     if (name === 'anvil' || name === 'chipped_anvil' || name === 'damaged_anvil') return [145, (hz[p.facing] ?? 0) | (name === 'chipped_anvil' ? 4 : name === 'damaged_anvil' ? 8 : 0)];
     if (name === 'brewing_stand') return [117, (bool(p.has_bottle_0) ? 1 : 0) | (bool(p.has_bottle_1) ? 2 : 0) | (bool(p.has_bottle_2) ? 4 : 0)];
-    if (name === 'cauldron') return [118, 0];
+    if (name === 'cauldron') return [118, Math.min(3, num(p.level))];
+    // Java 1.13 had one sign.
+    if (name === 'sign') return [63, num(p.rotation)];
+    if (name === 'wall_sign') return [68, side[p.facing] ?? 2];
     if (name === 'redstone_wire') return [55, num(p.power)];
     if (name === 'repeater') return [bool(p.powered) ? 94 : 93, (hz[p.facing] ?? 0) | ((num(p.delay, 1) - 1) << 2)];
     if (name === 'comparator') return [bool(p.powered) ? 150 : 149, (hz[p.facing] ?? 0) | (p.mode === 'subtract' ? 4 : 0) | (bool(p.powered) ? 8 : 0)];
@@ -241,7 +244,7 @@
     if (name === 'infested_chiseled_stone_bricks') return [97, 5];
     if (name === 'brown_mushroom_block') return [99, mushroom(p)];
     if (name === 'red_mushroom_block') return [100, mushroom(p)];
-    if (name === 'mushroom_stem') return [99, 10];
+    if (name === 'mushroom_stem') return [99, bool(p.up) ? 15 : 10];
     if (name === 'jukebox') return [84, 0];
     if (name === 'cake') return [92, num(p.bites)];
     if (name === 'redstone_lamp') return [bool(p.lit) ? 124 : 123, 0];
@@ -286,7 +289,8 @@
   // Mushroom blocks: 1 to 9 are the cap's top in a three by three, 14 is cap on every side, 0 is pores.
   function mushroom(p) {
     const n = bool(p.north), s = bool(p.south), e = bool(p.east), w = bool(p.west);
-    if (!bool(p.up)) return n || s || e || w ? 14 : 0;
+    if (n && s && e && w) return 14;
+    if (!bool(p.up) && !(n || s || e || w)) return 0;
     return (n ? 0 : s ? 6 : 3) + (w ? 1 : e ? 3 : 2);
   }
 

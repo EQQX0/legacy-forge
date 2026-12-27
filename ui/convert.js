@@ -1,10 +1,9 @@
-// Converts a world between PS4 and Java. With a save open, that save can be either end too.
+// Converts a world from any version to any other. With a save open, that save can be either end too.
 (() => {
   const PSE = globalThis.PSE, UI = PSE.ui, { h } = UI, W = PSE.world;
   const S = UI.state;
   const A = PSE.anyworld;
-  const KINDS = () => [{ id: 'ps4', name: 'PS4' }, { id: 'java', name: UI.t('convert.java_edition') }];
-  // Bedrock, PS3, Wii U and Switch convert too (src/anyworld.js), but stay hidden until tried in the real games. Add them to KINDS to show them.
+  const KINDS = () => [{ id: 'ps4', name: 'PS4' }, { id: 'java', name: UI.t('convert.java_edition') }, ...['bedrock', 'ps3', 'wiiu', 'switch', 'vita'].map(id => ({ id, name: A.NAMES[id] }))];
   // Which PS4 game the new save is for. A game the site has no keystone for needs one of its saves.
   const GAMES = () => [{ id: 'CUSA00265', name: UI.t('convert.europe_asia') }, { id: 'CUSA00744', name: UI.t('convert.americas') }, { id: 'other', name: UI.t('gui.other') }];
   const THIS = () => ({ id: 'save', name: UI.t('convert.this_save') });
@@ -19,13 +18,12 @@
     if (!src.shell) throw new Error('That save has no sce_sys files. Decrypt both parts again with include_sce_sys set to True.');
     picked.shell = src.shell; picked.game = 'other';
   }
-  // Between two PS4 saves there is nothing to convert.
-  const turn = () => { if (picked.from === 'ps4' && picked.to === 'ps4') Object.assign(picked, { to: 'java', auto: false }); };
+  // Between two worlds of the same console there is nothing to convert.
+  const turn = () => { if (picked.from === picked.to && picked.from !== 'java') Object.assign(picked, { to: picked.from === 'ps4' ? 'java' : 'ps4', auto: false }); };
   // part: it was picked as the PS4 save to build on.
   async function read(get, part = false) {
     try {
       const src = await get(), was = picked.src;
-      if (!KINDS().some(k => k.id === src.kind)) throw new Error('Only PS4 and Java worlds work for now.');
       // Beside a Java world, with the choice of a save to build on in view, a PS4 save is that one, also when it was dropped.
       if (src.kind === 'ps4' && (part || (was && was.kind !== 'ps4' && picked.to === 'ps4' && picked.game === 'other'))) { base(src); return UI.render(); }
       if (part) throw new Error('That is not a decrypted PS4 save.');
@@ -60,8 +58,10 @@
   // The file window cannot offer folders and files at once, so a folder comes in by being dropped.
   async function take(data) {
     // Both have to be read before the first await: the browser empties the drop after that.
-    const file = data.files[0], entry = data.items[0]?.webkitGetAsEntry?.();
+    const file = data.files[0], entries = [...data.items].map(i => i.webkitGetAsEntry?.()).filter(Boolean), entry = entries[0];
     if (busy || document.querySelector('dialog[open]') || !file) return;
+    // A Wii U and a Switch keep one world in more than one file.
+    if (data.files.length > 1 && entries.length === data.files.length && entries.some(e => /^\d{12}/.test(e.name))) return read(async () => { const all = []; for (const e of entries) await filesIn(e, all); return A.openFiles(PSE.javaworld.fromFiles(all)); });
     if (data.files.length > 1) return UI.toast(UI.t('gui.drop_one_world_at_a_time'), 'bad');
     return entry?.isDirectory ? read(async () => A.openFiles(PSE.javaworld.fromFiles(await filesIn(entry)))) : read(() => A.open(file));
   }
@@ -185,7 +185,7 @@
         !own && ready ? h('p', {}, picked.note ? `${picked.note.name || UI.t('gui.unnamed_world')}: ${picked.note.kind === 'java' && picked.note.version ? 'Java ' + picked.note.version : A.NAMES[picked.note.kind]}` : '') : '',
         other && picked.shell ? h('p', {}, UI.t('convert.ps4_save', picked.shell.name, picked.shell.title)) : '',
         h('div', { className: 'row' }, h('button', { type: 'button', className: 'primary', disabled: busy || !ready || same || (other && !picked.shell), onclick: run }, UI.t('convert.convert'))),
-        odd || '', file, part), fresh ? guide(other) : '');
+        odd || '', file, part), fresh && picked.from === 'java' ? guide(other) : '');
   }
   const { export: exporting, ...rest } = UI.pages;
   UI.pages = { ...rest, convert: [null, page], export: exporting };

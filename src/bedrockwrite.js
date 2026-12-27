@@ -29,7 +29,10 @@
     }
     return table.get(id);
   };
-  const nameOf = (id, data) => listed(id)?.[data] || plainName(id, data);
+  // Leaves put down by a player stay: 4 here, 8 there.
+  const exact = (id, data) => (id === 18 || id === 161 ? [NAMES[id], (data & 3) | (data & 4 ? 8 : 0) | (data & 8 ? 4 : 0)] : listed(id)?.[data] || plainName(id, data));
+  // A value that is not listed loses its upper bits, so the block stays what it is.
+  const nameOf = (id, data) => exact(id, data) || exact(id, data & 7) || exact(id, data & 3) || exact(id, 0);
 
   // The sixteen coloured shulker boxes are one block there, told apart by the data value.
   for (let i = 0; i < 16; i++) EXTRA[i === 10 ? 260 : 219 + i] = ['shulker_box', i];
@@ -125,9 +128,10 @@
       const { data, tile } = PSE.wallmaps.toBedrockFrame(f);
       c.blocks[i] = FRAME << 4 | data; hung.push(tile);
     }
-    const recs = [[key(0x2c), Uint8Array.of(15)], [key(0x36), Uint8Array.of(2, 0, 0, 0)]];
+    // The place the game kept the version in while it wrote chunks of this kind.
+    const recs = [[key(0x76), Uint8Array.of(15)], [key(0x36), Uint8Array.of(2, 0, 0, 0)]];
     const two = new Uint8Array(768);
-    for (let i = 0; i < 256; i++) { two[i * 2] = c.heights[i]; two[i * 2 + 1] = 0; two[512 + i] = c.biomes[i]; }
+    for (let i = 0; i < 256; i++) { two[i * 2] = c.heights[i]; two[i * 2 + 1] = 0; two[512 + i] = c.biomes[i] === 255 ? (dim === -1 ? 8 : dim ? 9 : 1) : c.biomes[i]; }
     recs.push([key(0x2d), two]);
     for (let Y = 0; Y < 16; Y++) {
       const v = subchunk(c.blocks, Y);
@@ -196,7 +200,8 @@
   };
 
   // chunks: { 0: [{ x, z, raw }], '-1': [...], 1: [...] }. Returns the files of the .mcworld zip.
-  async function build({ chunks, spawn = [0, 64, 0], name = 'World', seed = '0', player = null, maps = [], frames = {}, mobs = {}, onStray = () => {}, onLost = () => {}, onProgress = () => {} }) {
+  async function build({ chunks, spawn = [0, 64, 0], name = 'World', seed = '0', player = null, maps = [], frames = {}, mobs = {}, play = {}, onStray = () => {}, onLost = () => {}, onProgress = () => {} }) {
+    const { mode = 1, difficulty = 2, day = 0 } = play;
     const recs = player ? [[enc.encode('~local_player'), Uint8Array.from(tagBytes(player))]] : [];
     if (maps.length) for (const [k, tag] of PSE.wallmaps.bedrockRecords(maps)) recs.push([enc.encode(k), Uint8Array.from(tagBytes(tag))]);
     const hung = Object.fromEntries([0, -1, 1].map(d => [d, PSE.wallmaps?.byChunk(frames[d])]));
@@ -221,10 +226,10 @@
     const log = logWriter(), last = writeBatches(log, recs);
     const w = le();
     w.open('');
-    w.int('StorageVersion', 10); w.int('NetworkVersion', 685); w.long('LastPlayed', Math.floor(Date.now() / 1000)); w.str('LevelName', name);
-    w.int('SpawnX', spawn[0]); w.int('SpawnY', spawn[1]); w.int('SpawnZ', spawn[2]); w.int('GameType', 1); w.int('Generator', 1); w.long('RandomSeed', PSE.nbt.seed(seed)); w.long('Time', 0);
-    w.int('Difficulty', 2); w.int('NetherScale', 8); w.ints('lastOpenedWithVersion', [1, 20, 30, 0, 0]); w.ints('MinimumCompatibleClientVersion', [1, 20, 30, 0, 0]);
-    w.byte('commandsEnabled', 1); w.byte('hasBeenLoadedInCreative', 1);
+    w.int('StorageVersion', 10); w.int('NetworkVersion', 618); w.long('LastPlayed', Math.floor(Date.now() / 1000)); w.str('LevelName', name);
+    w.int('SpawnX', spawn[0]); w.int('SpawnY', spawn[1]); w.int('SpawnZ', spawn[2]); w.int('GameType', mode); w.int('Generator', 1); w.long('RandomSeed', PSE.nbt.seed(seed)); w.long('Time', day);
+    w.int('Difficulty', difficulty); w.int('NetherScale', 8); w.ints('lastOpenedWithVersion', [1, 20, 30, 0, 0]); w.ints('MinimumCompatibleClientVersion', [1, 20, 30, 0, 0]);
+    w.byte('commandsEnabled', 1); w.byte('hasBeenLoadedInCreative', mode === 1 ? 1 : 0);
     w.end();
     const body = Uint8Array.from(w.out), level = new Uint8Array(8 + body.length), d = new DataView(level.buffer);
     d.setUint32(0, 10, true); d.setUint32(4, body.length, true); level.set(body, 8);
