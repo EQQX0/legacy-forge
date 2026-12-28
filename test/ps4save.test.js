@@ -69,3 +69,11 @@ test('a save from nothing has all a real one has, and nobody in it', async () =>
   const m = P.make(s, [], [], { name: 'Sky', seed: '-5', menu: { Difficulty: 2, GameType: 1, WorldSize: 4 } }, when), again = await P.shell({ files: m.files.map(f => file(f.name, f.bytes)) });
   assert.deepEqual([again.name, again.title, T.read(again.thumb)], ['Sky', 'CUSA00265', { Difficulty: 2, GameType: 1, WorldSize: 4 }]);
 });
+
+test('a save from nothing has the picture of 228 x 128 the console wants, in both halves', () => {
+  const { halves } = PSE.ps4save.blank('CUSA00265');
+  for (const n of [0, 1]) {
+    const png = Buffer.from(halves[n].get('icon0.png'));
+    assert.equal(png.toString('latin1', 1, 4), 'PNG'); assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [228, 128]);
+  }
+});
