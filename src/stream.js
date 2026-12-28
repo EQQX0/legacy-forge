@@ -255,17 +255,42 @@
     return self;
   }
 
+  // Barriers and structure voids cannot be seen in the game.
+  const unseen = id => id === 166 || id === 217;
+  // The surface of a chunk as it is seen: where such a block is on top, the first block below it that can be seen.
+  function seenThrough(world, dim, c) {
+    if (!c.ids.some(unseen)) return c;
+    const out = { ...c, ids: c.ids.slice(), tops: c.tops.slice(), datas: c.datas ? c.datas.slice() : new Uint8Array(256), deep: c.deep?.slice() };
+    let high = 0;
+    for (let i = 0; i < 256; i++) if (unseen(c.ids[i]) && c.tops[i] > high) high = c.tops[i];
+    const s = world.copy(dim, [c.x * 16, 0, c.z * 16], [c.x * 16 + 15, high, c.z * 16 + 15]), wet = id => id === 8 || id === 9;
+    for (let i = 0; i < 256; i++) {
+      if (!unseen(c.ids[i])) continue;
+      let y = c.tops[i];
+      while (y >= 0 && (!s.blocks[y * 256 + i] || unseen(s.blocks[y * 256 + i]))) y--;
+      const id = y < 0 ? 0 : s.blocks[y * 256 + i];
+      out.tops[i] = y; out.ids[i] = id; out.datas[i] = id ? s.data[y * 256 + i] : 0;
+      // The kind of a tall plant is in its lower half.
+      if (id === 175 && out.datas[i] & 8 && y > 0 && s.blocks[(y - 1) * 256 + i] === 175) out.datas[i] = 8 | (s.data[(y - 1) * 256 + i] & 7);
+      if (wet(id)) { let n = 1; while (n < 7 && y >= n && wet(s.blocks[(y - n) * 256 + i])) n++; (out.deep ||= new Uint8Array(256))[i] = n; }
+    }
+    return out;
+  }
+
   // The overview: the world cut into tiles of tile by tile chunks, each one mesh of land from lod.ground(), nearest first. A tile is built again when
   // a chunk in it changed. The ground of chunks that have no detail yet is the only thing drawn for them.
   function overview(world, dim, { color, tile = config.tile, step = 1, signature = null } = {}) {
     const chunks = new Map(), tiles = new Map();
+    // Worked out when a tile is built, and once for each surface.
+    let looked = new WeakMap();
+    const look = c => { let v = looked.get(c); if (!v) looked.set(c, v = seenThrough(world, dim, c)); return v; };
     const sigOf = c => (signature ? signature(c) : null);
     let emptied = [];
     const tileKey = (tx, tz) => tx + ',' + tz;
     // next: the world as it is now, when it is another one than before.
     function read(next) {
       biomes.clear();
-      if (next) world = next;
+      if (next) { world = next; looked = new WeakMap(); }
       let changed = 0;
       nx = NaN;
       const seen = new Set();
@@ -289,7 +314,7 @@
     }
     // Columns are asked for side by side, so the chunk is nearly always the one of the time before.
     let nx = NaN, nz = NaN, near = null;
-    const at = (x, z) => { const cx = x >> 4, cz = z >> 4; if (cx !== nx || cz !== nz) { nx = cx; nz = cz; near = chunks.get(cx + ',' + cz); } return near; };
+    const at = (x, z) => { const cx = x >> 4, cz = z >> 4; if (cx !== nx || cz !== nz) { nx = cx; nz = cz; near = chunks.get(cx + ',' + cz); if (near) near = look(near); } return near; };
     const heightAt = (x, z) => { const c = at(x, z); return c ? c.tops[(z & 15) * 16 + (x & 15)] : -1; };
     const idAt = (x, z) => { const c = at(x, z); return c ? c.ids[(z & 15) * 16 + (x & 15)] : 0; };
     const dataAt = (x, z) => at(x, z)?.datas?.[(z & 15) * 16 + (x & 15)] || 0;
@@ -342,7 +367,7 @@
         t.have = true;
         if (!split) return null;
         let top = 0;
-        for (const k of t.chunks) { const c = chunks.get(k); for (const v of c.tops) if (v > top) top = v; }
+        for (const k of t.chunks) { const c = look(chunks.get(k)); for (const v of c.tops) if (v > top) top = v; }
         return { box: [t.tx * size, 0, t.tz * size, (t.tx + 1) * size, top + 2, (t.tz + 1) * size], split };
       },
       // Another size of cell, bigger or smaller. The tiles that are up stay until each is built again.

@@ -236,6 +236,21 @@ test('the overview follows the world it is given, and makes only the tiles a pre
   assert.equal(ov.chunks.get('1,1').tops[4 * 16 + 4], 104);
   assert.equal(ov.read(plain), 1); assert.ok(ov.chunks.get('1,1').tops[4 * 16 + 4] < 100);
 });
+test('barriers and structure voids are looked through from far away', async () => {
+  const gen = require('../bench/gen'), world = await PSE.terrain.open(await gen.files(PSE, 'mixed', 16)), all = [[-1e6, -1e6], [1e6, 1e6]];
+  const meshes = shown => { const ov = S.overview(shown, 0, { color: PSE.lod.faceColor, tile: 8 }); return [...ov.tiles.values()].map(t => { const m = ov.build(t); return m && { key: t.key, box: m.box, parts: m.split.parts, bytes: Buffer.from(m.split.bytes) }; }); };
+  // Walls and a roof well above the ground, over land and water, in more than one chunk and tile.
+  const w = 200, h = 20, l = 200, s = { w, h, l, blocks: new Uint16Array(w * h * l), data: new Uint8Array(w * h * l), tiles: [] };
+  for (let y = 0; y < h; y++) for (let z = 0; z < l; z++) for (let x = 0; x < w; x++) if (y === h - 1 || !x || !z || x === w - 1 || z === l - 1) s.blocks[(y * l + z) * w + x] = x % 3 ? 166 : 217;
+  const over = paste => world.preview(0, ...all, { paste: { origin: [-100, 200, -100], s: paste } });
+  assert.deepEqual(meshes(over(s)), meshes(world.preview(0, ...all)));
+  // A block standing on the ground under the roof is still seen, in its own colour.
+  const block = id => { const c = { ...s, blocks: s.blocks.slice(), data: s.data.slice() }; if (!id) c.blocks.fill(0); c.blocks[(4 * l + 90) * w + 90] = 35; c.data[(4 * l + 90) * w + 90] = 14; return c; };
+  assert.deepEqual(meshes(over(block(166))), meshes(over(block(0))));
+  // Nothing but barriers is nothing to see.
+  const only = { surfaces: () => [{ x: 0, z: 0, ids: new Uint16Array(256).fill(166), tops: new Int16Array(256).fill(3) }], copy: () => ({ w: 16, h: 4, l: 16, blocks: new Uint16Array(1024).fill(166), data: new Uint8Array(1024) }) };
+  assert.deepEqual(meshes(only), [null]);
+});
 test('the ledger keeps nothing of an owner that has let everything go', () => {
   const l = new S.Ledger(1e6), owner = { uid: 'a' };
   l.add(owner, 'x', 10); l.remove(owner, 'x');
