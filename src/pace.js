@@ -60,9 +60,14 @@
   }
   // Where the fog starts and ends, in blocks from the eye, and how far chunks get detail. A short distance has a thin fog, so more of it is clear.
   // Zoomed out over the map the land stays in view: from up there it is the cheap overview.
-  function fog(reach, dist, fly, whole = false) {
-    const clear = whole ? .9 : .6 - .4 * Math.max(0, Math.min(1, (reach - 256) / 1044)), far = fly ? reach : Math.max(reach, dist * 1.2);
+  function fog(reach, dist, whole = false) {
+    const clear = whole ? .9 : .6 - .4 * Math.max(0, Math.min(1, (reach - 256) / 1044)), far = Math.max(reach, dist * 1.2);
     return { from: Math.round(dist + far * clear), to: dist + far, detail: dist + reach };
   }
-  PSE.pace = { STEPS, FPS, QUALITY, BALANCED, size, due, spent, room, governor, fog };
+  // The dist for fog(). A flying camera has none of its own, so the fog would jump when full screen opens or closes. It keeps what it had at the
+  // turn, less what it has moved since, and never less than its height over the sea.
+  const GROUND = 64, behind = (cam, eye) => Math.max(cam.dist, eye[1] - GROUND, cam.turned ? cam.turned.dist - Math.hypot(...eye.map((n, i) => n - cam.turned.eye[i])) : 0, 0);
+  // Call it right before the camera changes from one kind to the other.
+  const turned = (cam, eye) => { cam.turned = { dist: behind(cam, eye), eye: [...eye] }; };
+  PSE.pace = { STEPS, FPS, QUALITY, BALANCED, size, due, spent, room, governor, fog, behind, turned };
 })();

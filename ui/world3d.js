@@ -133,7 +133,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
   // edge is how far the farthest chunk is, which is what the whole world comes down to.
   const reachNow = (edge = 0) => (distance === 'auto' ? pace.STEPS[governor.step] : distance === FAR ? Math.max(FAR * 16, edge) : distance * 16);
   const shownNow = () => Math.min(FAR, Math.round(reachNow() / 16));
-  const mistAt = (cam, edge) => pace.fog(reachNow(edge), cam.dist, cam.fly, distance === FAR);
+  const mistAt = (cam, eye, edge) => pace.fog(reachNow(edge), pace.behind(cam, eye), distance === FAR);
   const retune = () => { for (const v of views.values()) v.tuned(); };
   const { config } = PSE.stream, ledger = new PSE.stream.Ledger(config.budget), overviewLedger = new PSE.stream.Ledger(1e12);
   // For the benchmark and the tests: what the views hold right now.
@@ -715,7 +715,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       // The camera's own directions: right is (cy, 0, sy), up is (ux, cp, uz) and back is (zx, sp, zz).
       const zx = -sy * cp, zz = cy * cp, ux = sy * sp, uz = -cy * sp;
       eye[0] = cam.x + zx * cam.dist; eye[1] = cam.y + sp * cam.dist; eye[2] = cam.z + zz * cam.dist;
-      const mist = mistAt(cam, edgeOf()), near = cam.fly ? .1 : 1, far = Math.max(6000, mist.to), f = 1 / Math.tan(.5), A = (far + near) / (near - far), D = 2 * far * near / (near - far), fx = f * ht / w;
+      const mist = mistAt(cam, eye, edgeOf()), near = cam.fly ? .1 : 1, far = Math.max(6000, mist.to), f = 1 / Math.tan(.5), A = (far + near) / (near - far), D = 2 * far * near / (near - far), fx = f * ht / w;
       const tx = -(cy * eye[0] + sy * eye[2]), ty = -(ux * eye[0] + cp * eye[1] + uz * eye[2]), tz = -(zx * eye[0] + sp * eye[1] + zz * eye[2]);
       gl.useProgram(main);
       gl.uniform1i(AT.tex, 0); gl.uniform1i(AT.signs, 1); gl.uniform1i(AT.mask, 2);
@@ -830,7 +830,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       // Average mesh sizes so far say how many more fit in the budget.
       let n0 = 0, b0 = 0, n1 = 0, b1 = 0;
       for (const m of res.list) { if (m.level === 0) { n0++; b0 += m.bytes; } else { n1++; b1 += m.bytes; } }
-      const list = PSE.stream.plan(chunks.entries(), eye, e => (chunks.empty(e) ? 0 : res.level(e.key)), inView, config, e => chunks.empty(e) || !!res.get(e.key, 1), { reach: mistAt(cam, edgeOf()).detail, size: (e, level) => e.bytes[level], avg0: n0 > 20 ? b0 / n0 : 0, avg1: n1 > 20 ? b1 / n1 : 0 });
+      const list = PSE.stream.plan(chunks.entries(), eye, e => (chunks.empty(e) ? 0 : res.level(e.key)), inView, config, e => chunks.empty(e) || !!res.get(e.key, 1), { reach: mistAt(cam, eye, edgeOf()).detail, size: (e, level) => e.bytes[level], avg0: n0 > 20 ? b0 / n0 : 0, avg1: n1 > 20 ? b1 / n1 : 0 });
       targets = list.levels;
       stats.wanted = list.length;
       const before = chunks.stats().taken;
@@ -951,6 +951,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     function setFly(on) {
       const cp = Math.cos(cam.pitch), dir = [Math.sin(cam.yaw) * cp, -Math.sin(cam.pitch), -Math.cos(cam.yaw) * cp];
       const d = on ? -cam.dist : 40;
+      pace.turned(cam, [cam.x, cam.y, cam.z].map((n, i) => n - dir[i] * cam.dist));
       cam.x += dir[0] * d; cam.y += dir[1] * d; cam.z += dir[2] * d;
       cam.dist = on ? 0 : 40; cam.fly = on;
       if (!on) cam.pitch = Math.max(.08, cam.pitch);

@@ -35,9 +35,9 @@ test('the distance comes back when there is room, and a step that failed is trie
   assert.ok(tries >= 1 && tries <= 7, tries + ' tries');
 });
 test('fog hides the edge of the distance, and zooming out still shows the map', () => {
-  const near = P.fog(256, 0, true); assert.equal(near.to, 256); assert.ok(near.from > 128 && near.from < 200);
-  assert.deepEqual(P.fog(1300, 150, false), { from: 410, to: 1450, detail: 1450 });
-  const out = P.fog(256, 900, false); assert.ok(out.to > 1900); assert.equal(out.detail, 1156);
+  const near = P.fog(256, 0); assert.equal(near.to, 256); assert.ok(near.from > 128 && near.from < 200);
+  assert.deepEqual(P.fog(1300, 150), { from: 410, to: 1450, detail: 1450 });
+  const out = P.fog(256, 900); assert.ok(out.to > 1900); assert.equal(out.detail, 1156);
 });
 test('five qualities, from performance to epic, with balanced as it always was', () => {
   assert.deepEqual(P.QUALITY.map(q => q.id), ['performance', 'fast', 'balanced', 'high', 'epic']);
@@ -52,7 +52,7 @@ test('at 60 a second a 60 Hz screen shows every frame and a 120 Hz one every sec
   for (const hz of [60, 120]) { let last = -1e9, n = 0; for (let i = 0; i < hz; i++) { const t = i * 1000 / hz; if (P.due(t, last, 60)) { n++; last = t; } } assert.equal(n, 60, hz + ' Hz'); }
 });
 test('the whole map has no fog before its far end', () => {
-  const f = P.fog(8000, 0, true, true); assert.equal(f.detail, 8000); assert.ok(f.from >= 7200);
+  const f = P.fog(8000, 0, true); assert.equal(f.detail, 8000); assert.ok(f.from >= 7200);
 });
 test('after a change of quality a longer distance is tried soon again', () => {
   const g = P.governor(3);
@@ -90,4 +90,15 @@ test('after losing the graphics card only the high qualities do with less, and n
   for (const spare of [1, .5, .125]) for (const q of [performance, balanced]) assert.deepEqual(P.room(q, spare), { budget: q.budget, overview: q.overview });
   assert.deepEqual(P.room(epic, .5), { budget: 768e6, overview: 80e6 });
   assert.deepEqual(P.room(high, .125), { budget: balanced.budget, overview: balanced.overview });
+});
+test('going into full screen and out of it leaves the fog where it was', () => {
+  const eye = [0, 200, 0], cam = { dist: 300 }, before = P.fog(512, P.behind(cam, eye));
+  P.turned(cam, eye); cam.dist = 0; cam.fly = true;
+  assert.deepEqual(P.fog(512, P.behind(cam, eye)), before);
+  // Flying on does not bring the fog nearer to the land ahead than it was.
+  assert.equal(P.behind(cam, [100, 200, 0]), 200);
+  assert.equal(P.behind(cam, [5000, 70, 0]), 6, 'far away only the height counts');
+  const there = [100, 200, 0], flown = P.behind(cam, there); P.turned(cam, there); cam.dist = 40; cam.fly = false;
+  assert.equal(P.behind(cam, there), flown);
+  cam.dist = 700; assert.equal(P.behind(cam, there), 700);
 });
