@@ -370,6 +370,18 @@ div.wm-lid{flex:1 1 260px;max-width:420px}
 .map.map-edit{width:100%;max-width:384px;height:auto;aspect-ratio:1;image-rendering:pixelated;cursor:move;touch-action:none;background:repeating-conic-gradient(#d9d9d9 0 25%,#f2f2f2 0 50%) 0 0/24px 24px}
 .b-art{max-width:560px}
 .row.pair+p,.b-art>button+input+p,.map-editing>input+.row{margin-top:12px}
+.bt .b-art-view{margin:0;max-height:560px;padding:12px;background:#a9cdf2}
+.bt .b-art>input+.f{margin-top:12px}
+.bt-picks{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin:0 0 12px}
+.bt-picks button{min-height:52px;justify-content:center;overflow:hidden;white-space:nowrap;padding:4px 8px}
+.bt-picks button[aria-pressed=true]{background:var(--green);color:#fff;box-shadow:inset 2px 2px 0 var(--green-hi),inset -2px -4px 0 var(--green-lo)}
+.bt-fonts button{font-size:26px;line-height:1.2;font-weight:400}
+.bt-colors button{flex-direction:column;gap:4px;white-space:normal;text-align:center;line-height:1.2}
+.bt-colors i{display:block;width:100%;height:22px;border:3px solid;flex:none}
+.bt-own>*{min-width:0;margin:0}
+.bt-own .b-pick>*{min-width:0;overflow-wrap:anywhere}
+.bt-own .b-pick{width:100%;min-width:0;padding-left:8px;padding-right:8px}
+.bt-own{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 12px}
 .b-art-view{display:block;width:100%;max-height:460px;object-fit:contain;image-rendering:pixelated;margin:12px 0;background:repeating-conic-gradient(#d9d9d9 0 25%,#f2f2f2 0 50%) 0 0/24px 24px}
 .mod.host{background:#3c8527;color:#fff}
 .list .mod + .mod{margin-left:0}

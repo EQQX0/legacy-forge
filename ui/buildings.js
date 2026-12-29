@@ -183,6 +183,7 @@
     const world = S.blocks?.world;
     if (!world) return h('div', {}, title, h('p', { className: 'note' }, UI.t('buildings.your_zip_has_no_1_files')));
     if (owner !== world) { owner = world; M.builds = M.builds.filter(b => !b.from); useBuild(Math.min(M.build, Math.max(0, M.builds.length - 1))); Object.assign(M, { at: null, box: null, y: null }); }
+    if (M.mode === 'text') return h('div', {}, title, tabs(), UI.textPage(shared, (s, file) => { if (addBuild(s, file)) UI.mapTool('import'); }));
     if (M.mode === 'picture') {
       const panel = picturePanel((s, file) => { if (addBuild(s, file)) UI.mapTool('import'); });
       // The converted picture, standing in 3D, when the 3D view is on.

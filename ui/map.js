@@ -326,8 +326,8 @@
   }
 
   // Buildings are worked on from this page too: the same row of tools switches to them.
-  const TOOLS = () => [['move', UI.t('map.players_and_mobs')], ['edit', UI.t('gui.edit_blocks')], ['import', UI.t('gui.import_a_build')], ['export', UI.t('gui.export_a_build')], ['picture', UI.t('gui.image_to_pixel_art')]];
-  const BUILD = new Set(['edit', 'import', 'export', 'picture']);
+  const TOOLS = () => [['move', UI.t('map.players_and_mobs')], ['edit', UI.t('gui.edit_blocks')], ['import', UI.t('gui.import_a_build')], ['export', UI.t('gui.export_a_build')], ['picture', UI.t('gui.image_to_pixel_art')], ['text', UI.t('gui.text')]];
+  const BUILD = new Set(['edit', 'import', 'export', 'picture', 'text']);
   UI.mapTool = k => { M.tool = k; M.sel = null; UI.render(); };
   // One 3D view of the world for all tools, which stays on while you change them. look says where it opens, as X, Y, Z and how far from it.
   UI.solidMap = look => { M.look3 = look; M.see3d = true; UI.render(); };
@@ -349,8 +349,8 @@
     return h('div', { className: 'card w3-options' }, UI.field(UI.t('nav.world'), world), UI.lidField(dim), ...more,
       h('form', { onsubmit: go }, UI.field('X', x), UI.field('Z', z), h('button', { type: 'submit' }, UI.t('map.go'))));
   };
-  // The same tools in full screen, above the settings. Image to pixel art has no use for the world.
-  UI.mapModes = tool => h('div', { className: 'card w3-modes', role: 'group', 'aria-label': UI.t('map.tool') }, TOOLS().filter(([k]) => k !== 'picture').map(([k, text]) =>
+  // The same tools in full screen, above the settings. Image to pixel art and text have no use for the world.
+  UI.mapModes = tool => h('div', { className: 'card w3-modes', role: 'group', 'aria-label': UI.t('map.tool') }, TOOLS().filter(([k]) => k !== 'picture' && k !== 'text').map(([k, text]) =>
     h('button', { type: 'button', className: tool === k ? 'primary' : '', 'aria-pressed': String(tool === k), onclick: () => UI.mapTool(k) }, text)));
   const toolRow = tool => h('div', { className: 'row wm-tools', role: 'group', 'aria-label': UI.t('map.tool') }, TOOLS().map(([k, text]) =>
     h('button', { type: 'button', className: tool === k ? 'primary' : '', 'aria-pressed': String(tool === k), onclick: () => UI.mapTool(k) }, text)));

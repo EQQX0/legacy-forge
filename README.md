@@ -8,7 +8,7 @@ Support on Discord: [eqqx2](https://discord.com/users/521808468202618883)
 
 English, French, Spanish, German and Arabic. Each has a file in `lang/` with the same keys as `lang/en_us.js`, like in Minecraft Java Edition. A text that is missing shows in English.
 
-`lang/names/` has the game's own names. `bench/langnames.py` makes it from an installed Minecraft and `bench/langextra.txt`. The Arabic letters in `ui/unifont-ar.woff2` are from GNU Unifont, whose license is in `ui/unifont-license.txt`.
+`lang/names/` has the game's own names. `bench/langnames.py` makes it from an installed Minecraft and `bench/langextra.txt`. The Arabic letters in `ui/unifont-ar.woff2` are from GNU Unifont, whose license is in `ui/unifont-license.txt`. The fonts of the Text tool are in `ui/fonts/`, with their licenses.
 
 ## Privacy
 
