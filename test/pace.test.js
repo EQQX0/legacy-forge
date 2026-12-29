@@ -102,3 +102,55 @@ test('going into full screen and out of it leaves the fog where it was', () => {
   assert.equal(P.behind(cam, there), flown);
   cam.dist = 700; assert.equal(P.behind(cam, there), 700);
 });
+// A computer that needs busy ms for each frame, on a screen of hz: the frames it shows in some seconds, at the rate the beat says.
+const show = (beat, q, hz, busy, seconds) => {
+  const r = 1000 / hz, steps = []; let last = 0, ready = 0, first = 0, t = 0;
+  for (let i = 1; i < seconds * hz; i++) {
+    t = i * r;
+    if (t < ready - 1e-6) continue;
+    const fps = beat.fps(q);
+    if (!P.due(t, last, fps)) { first ||= t - last; continue; }
+    beat.frame(P.spent(t - last, first, fps), q); steps.push(t - last); last = t; first = 0; ready = t + busy;
+  }
+  return steps;
+};
+test('balanced draws 60 a second, and the lower ones 30', () => {
+  assert.deepEqual(P.QUALITY.map(q => q.fps), [30, 30, 60, 60, 60]);
+  const b = P.beat(), q = P.QUALITY[P.BALANCED];
+  assert.equal(b.fps(q), 60);
+  for (const s of show(b, q, 60, 10, 30)) assert.ok(s < 17);
+});
+test('a computer that cannot hold 60 gets an even 30', () => {
+  const b = P.beat(), q = P.QUALITY[P.BALANCED], steps = show(b, q, 60, 20, 12).slice(150);
+  assert.equal(b.fps(q), 30); assert.ok(steps.every(s => Math.abs(s - 33.3) < 1));
+  // Now and then too late looks worse than always as late.
+  const mixed = P.beat(); for (let i = 0; i < 90; i++) mixed.frame(i % 2 ? 16.7 : 33.4, q);
+  assert.equal(mixed.fps(q), 30);
+});
+test('a screen that is slow itself is not taken for a slow computer', () => {
+  for (const hz of [40, 45, 48, 50, 60, 75, 90, 100, 120, 144, 165, 180, 240]) {
+    const b = P.beat(), q = P.QUALITY[P.BALANCED]; show(b, q, hz, 5, 20); assert.equal(b.fps(q), 60, hz + ' Hz');
+  }
+});
+test('some late frames while land loads change nothing', () => {
+  const b = P.beat(), q = P.QUALITY[P.BALANCED];
+  for (let i = 0; i < 900; i++) b.frame(i % 6 ? 16.7 : 50, q);
+  // Not even half a second of nothing but late ones, or a pause.
+  for (let i = 0; i < 20; i++) b.frame(50, q);
+  b.frame(5000, q); for (let i = 0; i < 100; i++) b.frame(16.7, q);
+  assert.equal(b.fps(q), 60);
+});
+test('60 is tried again, less and less often when it fails, and soon after a change of quality', () => {
+  const b = P.beat(), q = P.QUALITY[P.BALANCED]; let tries = 0, was = 60;
+  for (let i = 0; i < 60000; i++) { b.frame(33.4, q); const now = b.fps(q); if (now > was) tries++; was = now; }
+  assert.ok(tries >= 2 && tries <= 8, tries + ' tries');
+  b.again(); assert.equal(b.fps(q), 60);
+  // Once it fits it stays.
+  for (let i = 0; i < 90; i++) b.frame(33.4, q);
+  assert.equal(b.fps(q), 30);
+  for (let i = 0; i < 1500; i++) b.frame(b.fps(q) === 60 ? 16.7 : 33.4, q);
+  assert.equal(b.fps(q), 60);
+});
+test('high and epic are left as they were', () => {
+  for (const q of P.QUALITY.slice(3)) { const b = P.beat(); for (let i = 0; i < 300; i++) b.frame(33.4, q); assert.equal(b.fps(q), 60); }
+});

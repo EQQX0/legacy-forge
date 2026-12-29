@@ -130,6 +130,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
   }
   useQuality(level < 0 ? pace.BALANCED : level);
   const governor = pace.governor(Math.max(0, Math.min(pace.STEPS.length - 1, Math.round(+read('view3d-step', 0)) || 0)));
+  const beat = pace.beat();
   // edge is how far the farthest chunk is, which is what the whole world comes down to.
   const reachNow = (edge = 0) => (distance === 'auto' ? pace.STEPS[governor.step] : distance === FAR ? Math.max(FAR * 16, edge) : distance * 16);
   const shownNow = () => Math.min(FAR, Math.round(reachNow() / 16));
@@ -142,12 +143,16 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
   PSE.mesh.cacheLimit = 160e6;
   // What signs say, numbered once for all views, because built chunks refer to the numbers.
   const written = new Map(), MAX_SIGNS = 512;
+  // When the camera last moved, in any view.
+  let movedAt = -1e9;
   // One set of workers for all views. A page opened from a file cannot start them, and then the chunks are built here.
   const workers = PSE.meshJobs.pool({
     spawn: typeof Worker === 'function' && (() => new Worker('src/meshworker.js')),
     // A third and fourth draw a change about a quarter sooner. Each costs memory while it runs, so only a strong computer gets them.
     size: navigator.hardwareConcurrency >= 8 ? 4 : Math.max(1, Math.min(2, (navigator.hardwareConcurrency || 2) - 1)),
     hidden: () => document.hidden,
+    // While the camera moves most of each frame is left for drawing. Standing still, the world fills in as fast as it can.
+    share: () => (performance.now() - movedAt < 200 ? 5 : 12),
   });
   document.addEventListener('visibilitychange', () => workers.rearm());
   // A closed world takes its views, their workers and its built chunks with it.
@@ -207,7 +212,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     const sliders = [], tuning = () => {
       const far = UI.slider(UI.t('world3d.render_distance'), { min: NEAR, max: FAR, name: n => UI.tn('gui.chunks', n), move: n => { distance = n; retune(); }, pick: () => save(distanceKey(), distance) });
       const auto = h('input', { type: 'checkbox', role: 'switch', onchange: () => { distance = auto.checked ? 'auto' : shownNow(); save(distanceKey(), distance); retune(); } });
-      const names = QUALITIES(), fine = UI.slider(UI.t('world3d.quality'), { max: names.length - 1, name: i => names[i], lines: true, pick: i => { useQuality(i); save('view3d-quality', quality.id); governor.again(); retune(); } });
+      const names = QUALITIES(), fine = UI.slider(UI.t('world3d.quality'), { max: names.length - 1, name: i => names[i], lines: true, pick: i => { useQuality(i); save('view3d-quality', quality.id); governor.again(); beat.again(); retune(); } });
       const set = () => { far.set(shownNow()); auto.checked = distance === 'auto'; fine.set(level); };
       sliders.push(set); set();
       return [h('div', { className: 'w3-far' }, far, h('label', { className: 'check' }, auto, UI.t('world3d.auto'))), fine];
@@ -559,7 +564,7 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       return { ...hit, look: dir, spot, high: spot[1] };
     };
     let queued = false, dead = false, chunks = null;
-    let drawnAt = -1e9, askedAt = 0, passedBy = 0;
+    let drawnAt = -1e9, askedAt = 0, passedBy = 0, turnedTo = NaN;
     // Nearest first, so what is behind is thrown away before it is coloured in.
     let sorted = [], sortedAt = { x: 1e9, y: 0, z: 0, version: -1 };
     function nearFirst() {
@@ -696,11 +701,13 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       clearTimeout(ghost.timer); laying.start(todo);
     }
     function draw(t) {
-      if (!pace.due(t, drawnAt, quality.fps)) { passedBy ||= t - drawnAt; requestAnimationFrame(draw); return; }
+      const fps = beat.fps(quality);
+      if (!pace.due(t, drawnAt, fps)) { passedBy ||= t - drawnAt; requestAnimationFrame(draw); return; }
       queued = false;
       if (dead || !ready || lost) return;
       // With one frame asked for right after another, the time between them is what a frame takes. Else it is only how long nothing happened.
-      const between = askedAt - drawnAt < 20 ? pace.spent(t - drawnAt, passedBy, quality.fps) : 0;
+      const between = askedAt - drawnAt < 20 ? pace.spent(t - drawnAt, passedBy, fps) : 0;
+      beat.frame(between, quality);
       drawnAt = t; passedBy = 0;
       catchUp();
       // One buffer a frame, until there is nothing left to put together.
@@ -714,7 +721,9 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
       const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
       // The camera's own directions: right is (cy, 0, sy), up is (ux, cp, uz) and back is (zx, sp, zz).
       const zx = -sy * cp, zz = cy * cp, ux = sy * sp, uz = -cy * sp;
-      eye[0] = cam.x + zx * cam.dist; eye[1] = cam.y + sp * cam.dist; eye[2] = cam.z + zz * cam.dist;
+      const at = [cam.x + zx * cam.dist, cam.y + sp * cam.dist, cam.z + zz * cam.dist];
+      if (at.some((v, i) => v !== eye[i]) || cam.yaw !== turnedTo) { movedAt = performance.now(); turnedTo = cam.yaw; }
+      eye[0] = at[0]; eye[1] = at[1]; eye[2] = at[2];
       const mist = mistAt(cam, eye, edgeOf()), near = cam.fly ? .1 : 1, far = Math.max(6000, mist.to), f = 1 / Math.tan(.5), A = (far + near) / (near - far), D = 2 * far * near / (near - far), fx = f * ht / w;
       const tx = -(cy * eye[0] + sy * eye[2]), ty = -(ux * eye[0] + cp * eye[1] + uz * eye[2]), tz = -(zx * eye[0] + sp * eye[1] + zz * eye[2]);
       gl.useProgram(main);

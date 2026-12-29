@@ -71,9 +71,9 @@
   const LATER = {};
 
   // A few workers shared by every view. Each holds at most depth jobs, so copies of chunks never pile up.
-  function pool({ spawn, size = 1, depth = 2, timeout = 10000, idle = 5000, hidden = () => false }) {
+  function pool({ spawn, size = 1, depth = 2, timeout = 10000, idle = 5000, hidden = () => false, share = () => 12 }) {
     const clients = new Set(), workers = [], building = new Set(), stats = { jobs: 0, ms: 0 };
-    let off = !spawn, failures = 0, ids = 0, again = 0, resting = 0;
+    let off = !spawn, failures = 0, ids = 0, again = 0, resting = 0, since = -1e9, used = 0;
     function stop(w) {
       clearTimeout(w.timer);
       for (const job of w.jobs.values()) job.client.lost(job);
@@ -126,14 +126,22 @@
       for (const w of workers) if (w.jobs.size < depth && (!best || w.jobs.size < best.jobs.size)) best = w;
       return (!best || best.jobs.size) && workers.length < size ? start() : best;
     }
+    // Answers of several workers can come right after each other. What they set off shares one stretch of time, about as long as a frame, in which
+    // copying may take share() ms, so that a frame is never held up by all of them together.
+    const FRAME = 16;
     function fill() {
-      const end = performance.now() + 12;
+      const now = performance.now();
+      if (now - since >= FRAME) { since = now; used = 0; }
+      if (used >= share()) { if ([...clients].some(c => c.waiting())) again = setTimeout(pump, Math.max(1, FRAME - (now - since))); return; }
+      try { deal(now + share() - used); } finally { used += performance.now() - now; }
+    }
+    function deal(end) {
       for (const client of [...clients].sort((a, b) => b.visible() - a.visible())) {
         while (client.waiting()) {
           const w = slot();
           if (!w) return;
           const job = client.take(end);
-          if (job === LATER) { again = setTimeout(pump, 10); return; }
+          if (job === LATER) { again = setTimeout(pump, Math.max(1, FRAME - (performance.now() - since))); return; }
           if (!job) break;
           w.jobs.set(job.id, job);
           try { w.thread.postMessage(job.message, job.transfer); } catch { fail(w); return; }

@@ -2,11 +2,11 @@
 (() => {
   const PSE = (globalThis.PSE ||= {});
   // From performance to epic. The picture is wide by high at most, as far as size() lets it be that small, and fps times a second. dots is how many
-  // dots of the screen a point of the page may use. budget and overview are for src/stream.js. whole is the entire map in blocks.
+  // dots of the screen a point of the page may use. steady is the rate for a computer that cannot hold fps. budget and overview are for src/stream.js. whole is the entire map in blocks.
   const FPS = 30, BALANCED = 2, QUALITY = [
     { id: 'performance', wide: 640, high: 360, fps: 30, dots: 1, budget: 64e6, overview: 40e6 },
     { id: 'fast', wide: 854, high: 480, fps: 30, dots: 1, budget: 96e6, overview: 40e6 },
-    { id: 'balanced', wide: 1280, high: 720, fps: 30, dots: 1, budget: 128e6, overview: 40e6 },
+    { id: 'balanced', wide: 1280, high: 720, fps: 60, steady: 30, dots: 1, budget: 128e6, overview: 40e6 },
     { id: 'high', wide: 1920, high: 1080, fps: 60, dots: 2, budget: 384e6, overview: 80e6 },
     { id: 'epic', wide: 2560, high: 1440, fps: 60, dots: 2, budget: 1536e6, overview: 160e6, whole: true },
   ];
@@ -58,6 +58,40 @@
     };
     return g;
   }
+  // Watches whether fps is held, for a quality that has a steady rate. Frames that come late now and then look worse than an even 30, so when a third
+  // of them is late, twice in a row, it goes down to that, and tries again later. LATE is over what screens of 40 Hz and up need for one refresh.
+  const LATE = 26;
+  function beat() {
+    let batch = [], bad = 0, good = 0, wait = 20, low = false, tried = false;
+    const b = {
+      fps: q => (low && q.steady ? q.steady : q.fps),
+      again() { batch = []; bad = good = 0; wait = 20; low = tried = false; },
+    };
+    // ms is what spent() says; 0 says nothing.
+    b.frame = (ms, q) => {
+      if (!ms || ms > 2000 || !q.steady) return;
+      batch.push(ms);
+      if (batch.length < 30) return;
+      const most = batch.sort((x, y) => x - y)[20];
+      batch = [];
+      if (low) {
+        good = most <= 1000 / q.steady * 1.35 ? good + 1 : 0;
+        if (good >= wait) { low = false; tried = true; good = bad = 0; }
+        return;
+      }
+      if (most <= LATE) {
+        bad = 0;
+        // Held for a while: what was too much before is over.
+        if (++good >= 60) { tried = false; wait = 20; }
+        return;
+      }
+      good = 0;
+      if (++bad < 2) return;
+      if (tried) wait = Math.min(wait * 2, 640);
+      low = true; bad = 0;
+    };
+    return b;
+  }
   // Where the fog starts and ends, in blocks from the eye, and how far chunks get detail. A short distance has a thin fog, so more of it is clear.
   // Zoomed out over the map the land stays in view: from up there it is the cheap overview.
   function fog(reach, dist, whole = false) {
@@ -69,5 +103,5 @@
   const GROUND = 64, behind = (cam, eye) => Math.max(cam.dist, eye[1] - GROUND, cam.turned ? cam.turned.dist - Math.hypot(...eye.map((n, i) => n - cam.turned.eye[i])) : 0, 0);
   // Call it right before the camera changes from one kind to the other.
   const turned = (cam, eye) => { cam.turned = { dist: behind(cam, eye), eye: [...eye] }; };
-  PSE.pace = { STEPS, FPS, QUALITY, BALANCED, size, due, spent, room, governor, fog, behind, turned };
+  PSE.pace = { STEPS, FPS, QUALITY, BALANCED, size, due, spent, room, governor, beat, fog, behind, turned };
 })();

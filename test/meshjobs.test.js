@@ -351,3 +351,23 @@ test('a held building is finished when a worker breaks, and when all of them do'
     a.p.drop();
   }
 });
+
+test('answers that come together share one stretch of time, and the rest follows a moment later', async () => {
+  const world = await open(), copy = world.copy;
+  let copies = 0;
+  world.copy = function (...a) { const until = performance.now() + 3; while (performance.now() < until); copies++; return copy.apply(this, a); };
+  const f = fakes({ size: 4, share: () => 5 }), s = screen(f.pool, world);
+  // The heights are read in slices first, and then every worker gets its first jobs.
+  for (let i = 0; i < 100 && f.made.reduce((n, w) => n + w.jobs.length, 0) < 8; i++) await new Promise(r => setTimeout(r, 10));
+  assert.equal(f.made.reduce((n, w) => n + w.jobs.length, 0), 8);
+  await new Promise(r => setTimeout(r, 40));
+  // Built beforehand, as real workers do it at the same time.
+  const answers = f.made.flatMap(w => w.jobs.splice(0).map(job => [w, { data: { id: job.id, ...J.run(job), ms: 1 } }]));
+  copies = 0;
+  for (const [w, answer] of answers) w.onmessage(answer);
+  assert.ok(copies >= 1 && copies <= 3, copies + ' copies in one go');
+  for (let i = 0; i < 300 && s.v.progress().done < s.v.progress().total; i++) { f.finish(); await new Promise(r => setTimeout(r, 5)); }
+  world.copy = copy;
+  current(s);
+  s.v.drop();
+});
