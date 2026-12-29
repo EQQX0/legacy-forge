@@ -70,6 +70,42 @@
     else if (BITS[f]) readLayer(c, at, BITS[f], at + (2 << BITS[f]), out);
     else throw new Error('Unknown block format ' + f);
   }
+  // Put one grid, or the part of it inside the box, into the arrays of copy(). They are small functions of their own on purpose: inside copy() the
+  // browser kept giving up on its fast version of it, and then a single chunk took as long as two frames. from is where the first block goes, row
+  // and floor how far on the next z and y are.
+  function oneKind(v, blocks, data, from, row, floor, across, up, along) {
+    const id = (v >> 4) & 0x7ff, d = v & 15;
+    if (!v || v === 0xffff) return;
+    for (let y = 0; y <= up; y++) for (let z = 0; z <= along; z++) for (let x = 0, o = from + y * floor + z * row; x <= across; x++, o++) { blocks[o] = id; data[o] = d; }
+  }
+  function place(cells, blocks, data, from, row, floor, xa, xb, ya, yb, za, zb) {
+    for (let y = ya; y <= yb; y++) for (let z = za; z <= zb; z++) {
+      let o = from + (y - ya) * floor + (z - za) * row, q = (xa & 3) * 16 + (z & 3) * 4 + (y & 3);
+      for (let x = xa; x <= xb; x++, o++, q += 16) {
+        const v = cells[q];
+        if (v && v !== 0xffff) { blocks[o] = (v >> 4) & 0x7ff; data[o] = v & 15; }
+      }
+    }
+  }
+  // The same with the liquid the blocks sit in. Says whether any block stands in water.
+  function placeWet(cells, liquid, blocks, data, wet, from, row, floor, xa, xb, ya, yb, za, zb) {
+    let any = false;
+    for (let y = ya; y <= yb; y++) for (let z = za; z <= zb; z++) {
+      let o = from + (y - ya) * floor + (z - za) * row, q = (xa & 3) * 16 + (z & 3) * 4 + (y & 3);
+      for (let x = xa; x <= xb; x++, o++, q += 16) {
+        const v = cells[q];
+        if (!v || v === 0xffff) continue;
+        const id = (v >> 4) & 0x7ff;
+        if (isWater((liquid[q] >> 4) & 0x7ff)) {
+          // Nothing but water is water.
+          if (!id) { blocks[o] = 9; continue; }
+          wet[o] = 1; any = true;
+        }
+        blocks[o] = id; data[o] = v & 15;
+      }
+    }
+    return any;
+  }
   function readGrid(c, base, g) {
     const b0 = c[base + g * 2], b1 = c[base + g * 2 + 1], f = b1 >> 4;
     const at = base + 128 + ((((b1 & 15) << 8) | b0) * 4), blocks = new Uint16Array(64);
@@ -847,7 +883,7 @@
         const [w, h, l] = hi.map((v, i) => v - lo[i] + 1), blocks = new Uint16Array(w * h * l), data = new Uint8Array(w * h * l), tiles = [];
         const bottom = Math.max(0, lo[1]), top = Math.min(255, hi[1]), cells = new Uint16Array(64);
         // Blocks that stand in water, kept beside them in the save.
-        let wet = null;
+        let wet = null, soaked = false;
         for (let cx = lo[0] >> 4; cx <= hi[0] >> 4; cx++) for (let cz = lo[2] >> 4; cz <= hi[2] >> 4; cz++) {
           const k = chunks.get(`${dim}:${cx}:${cz}`) || extra?.get(`${dim}:${cx}:${cz}`);
           if (!k) continue;
@@ -862,21 +898,13 @@
             for (let gx = x0 >> 2; gx <= x1 >> 2; gx++) for (let gz = z0 >> 2; gz <= z1 >> 2; gz++) for (let gy = y0 >> 2; gy <= y1 >> 2; gy++) {
               const g = gx * 16 + gz * 4 + gy;
               if (!c[base + g * 2] && !c[base + g * 2 + 1]) continue; // nothing but air
-              readBlocks(c, base, g, cells);
               const format = c[base + g * 2 + 1] >> 4, liquid = format === 15 || (BITS[format] && format & 1) ? readGrid(c, base, g).liquid : null;
-              // The ends of each run are worked out once, not at every step.
               const xa = Math.max(x0, gx * 4), xb = Math.min(x1, gx * 4 + 3), za = Math.max(z0, gz * 4), zb = Math.min(z1, gz * 4 + 3), ya = Math.max(y0, gy * 4), yb = Math.min(y1, gy * 4 + 3);
-              for (let x = xa; x <= xb; x++) for (let z = za; z <= zb; z++) {
-                let o = ((s * 16 + ya - lo[1]) * l + (cz * 16 + z - lo[2])) * w + (cx * 16 + x - lo[0]);
-                for (let y = ya; y <= yb; y++, o += l * w) {
-                  const q = (x & 3) * 16 + (z & 3) * 4 + (y & 3), v = cells[q];
-                  if (!v || v === 0xffff) continue;
-                  // Nothing but water is water.
-                  if (liquid && isWater((liquid[q] >> 4) & 0x7ff) && !((v >> 4) & 0x7ff)) { blocks[o] = 9; continue; }
-                  if (liquid && isWater((liquid[q] >> 4) & 0x7ff)) (wet ||= new Uint8Array(w * h * l))[o] = 1;
-                  blocks[o] = (v >> 4) & 0x7ff; data[o] = v & 15;
-                }
-              }
+              const from = ((s * 16 + ya - lo[1]) * l + (cz * 16 + za - lo[2])) * w + (cx * 16 + xa - lo[0]);
+              if (!format) { oneKind(u16(c, base + g * 2), blocks, data, from, w, l * w, xb - xa, yb - ya, zb - za); continue; }
+              readBlocks(c, base, g, cells);
+              if (liquid && !wet && liquid.some((v, i) => isWater((v >> 4) & 0x7ff) && (cells[i] >> 4) & 0x7ff)) wet = new Uint8Array(w * h * l);
+              if (liquid) { if (placeWet(cells, liquid, blocks, data, wet, from, w, l * w, xa, xb, ya, yb, za, zb)) soaked = true; } else place(cells, blocks, data, from, w, l * w, xa, xb, ya, yb, za, zb);
             }
           }
           for (const t of tilesIn(c) || []) {
@@ -888,7 +916,7 @@
             tiles.push(copied);
           }
         }
-        return wet ? { w, h, l, blocks, data, tiles, wet } : { w, h, l, blocks, data, tiles };
+        return soaked ? { w, h, l, blocks, data, tiles, wet } : { w, h, l, blocks, data, tiles };
       },
       // The biome of each column of a chunk, z * 16 + x, or null.
       biomes(dim, x, z, field = 'raw') { const c = chunks.get(`${dim}:${x}:${z}`)?.[field]; return c ? PSE.biomes?.read(c) || null : null; },
