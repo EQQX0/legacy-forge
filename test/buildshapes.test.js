@@ -32,6 +32,26 @@ test('an open box is a floor and four walls, with nothing on top', () => {
   assert.equal(m[at(size, 3, 3, 3)], 0);
   assert.ok(m[at(size, 0, 3, 3)] && m[at(size, 3, 0, 3)]);
 });
+test('a hollow box can be open at the top, at the bottom or both, and then only its walls are left', () => {
+  const size = [9, 7, 8], open = (o, shape = 'box') => P.mask(shape, size, { hollow: true, thick: 2, ...o }), walls = P.mask('walls', size, { thick: 2 });
+  assert.deepEqual(open({ noTop: true, noBottom: true }), walls);
+  assert.deepEqual(open({ noTop: true }), P.mask('open', size, { thick: 2 }));
+  // Upside down it is the same box, open on the other side.
+  const [w, h, l] = size, top = open({ noTop: true }), bottom = open({ noBottom: true }), layer = (m, y) => m.slice(y * w * l, (y + 1) * w * l);
+  for (let y = 0; y < h; y++) assert.deepEqual(layer(bottom, y), layer(top, h - 1 - y));
+  assert.deepEqual(P.mask('box', size, { noTop: true, noBottom: true }), P.mask('box', size), 'a filled box has nothing to open');
+  const air = open({ noTop: true, noBottom: true, empty: true });
+  assert.deepEqual(air.map(v => (v === 3 ? 0 : v)), walls);
+  assert.ok(!air.includes(0), 'emptying the inside empties the openings too');
+});
+test('a tube, a dome without a floor, and an edge that stays round an opening', () => {
+  const size = [15, 9, 15], middle = (m, y) => m[(y * 15 + 7) * 15 + 7], make = (shape, o) => P.mask(shape, size, { hollow: true, thick: 1, ...o });
+  const tube = make('cylinder', { noTop: true, noBottom: true });
+  for (let y = 0; y < 9; y++) { assert.equal(middle(tube, y), 0); assert.deepEqual(tube.slice(y * 225, (y + 1) * 225), tube.slice(0, 225)); }
+  assert.deepEqual([middle(make('dome'), 0), middle(make('dome', { noBottom: true }), 0), middle(make('dome', { noBottom: true }), 8)], [1, 0, 1]);
+  const count = m => m.filter(v => v === 2).length;
+  assert.equal(count(make('box', { noTop: true, edge: true })), count(make('box', { edge: true })));
+});
 test('a hollow shape is part of the filled one, and thicker walls hold more', () => {
   for (const shape of ['box', 'sphere', 'dome', 'cylinder', 'cone', 'pyramid', 'torus', 'diamond']) {
     const size = [21, 15, 21], full = P.mask(shape, size), one = P.mask(shape, size, { hollow: true, thick: 1 }), two = P.mask(shape, size, { hollow: true, thick: 2 });

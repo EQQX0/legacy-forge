@@ -291,6 +291,8 @@ PSE.lang.put('ar_sa', {
   'buildings.shape': 'الشكل',
   'buildings.thickness': 'السماكة',
   'buildings.direction': 'الاتجاه',
+  'buildings.open_at_the_top': 'مفتوح من الأعلى',
+  'buildings.open_at_the_bottom': 'مفتوح من الأسفل',
   'buildings.empty_the_inside': 'تفريغ الداخل',
   'buildings.make_it_100': 'اجعله 100%%',
   'buildings.total': 'المجموع %s%%',

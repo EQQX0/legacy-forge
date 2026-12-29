@@ -215,6 +215,8 @@ PSE.lang.put('fr_fr', {
   'buildings.shape': 'Forme',
   'buildings.thickness': 'Épaisseur',
   'buildings.direction': 'Direction',
+  'buildings.open_at_the_top': 'Ouvert en haut',
+  'buildings.open_at_the_bottom': 'Ouvert en bas',
   'buildings.empty_the_inside': 'Vider l\'intérieur',
   'buildings.make_it_100': 'Mettre à 100 %%',
   'buildings.total': 'Total %s %%',

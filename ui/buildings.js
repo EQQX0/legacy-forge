@@ -3,7 +3,7 @@
   const PSE = globalThis.PSE, UI = PSE.ui, { h } = UI, S = UI.state, B = PSE.blockInfo, F = PSE.schematic;
   const DIMS = [[0, 'overworld'], [-1, 'nether'], [1, 'end']].map(([id, key]) => ({ id, get name() { return UI.t('gui.' + key); } }));
   const M = { mode: 'import', builds: [], build: 0, dim: 0, s: null, from: null, file: '', at: null, air: false, box: null, y: null, name: 'my-building',
-    slot: 0, shape: 'box', hollow: false, thick: 1, dir: 'y', empty: false, clear: true, mix: [{ id: 1, data: 0, pct: 100 }], tall: 1, pattern: 'streaks', length: 5, along: 'x', rise: 'y', seed: 1, edge: null, edged: false };
+    slot: 0, shape: 'box', hollow: false, thick: 1, dir: 'y', noTop: false, noBottom: false, empty: false, clear: true, mix: [{ id: 1, data: 0, pct: 100 }], tall: 1, pattern: 'streaks', length: 5, along: 'x', rise: 'y', seed: 1, edge: null, edged: false };
   const SHAPES = () => [['box', UI.t('buildings.box')], ['sphere', UI.t('buildings.sphere')], ['dome', UI.t('buildings.dome')], ['cylinder', UI.t('buildings.cylinder')], ['cone', UI.t('buildings.cone')], ['pyramid', UI.t('buildings.pyramid')]];
   const WAYS = () => [['y', UI.t('buildings.up')], ['x', UI.t('buildings.east_west')], ['z', UI.t('buildings.north_south')]];
   // Filled or hollow. set gets true for hollow.
@@ -24,9 +24,9 @@
   const lone = x => UI.loneBlock(x), solids = () => M.mix.filter(x => !lone(x)), GN = PSE.generators;
   function shaped([a, b]) {
     const size = b.map((v, i) => v - a[i] + 1), { hollow, dir } = M, edge = M.edged && M.shape === 'box' ? M.edge : null;
-    const key = JSON.stringify([size, M.shape, hollow, M.thick, dir, M.empty, edge, solids(), M.pattern, M.length, M.along, M.rise, M.seed]);
+    const key = JSON.stringify([size, M.shape, hollow, M.thick, dir, M.noTop, M.noBottom, M.empty, edge, solids(), M.pattern, M.length, M.along, M.rise, M.seed]);
     if (made.key !== key) {
-      const mask = PSE.shapes.mask(M.shape, size, { hollow, thick: M.thick, dir, empty: hollow && M.empty, edge: !!edge });
+      const mask = PSE.shapes.mask(M.shape, size, { hollow, thick: M.thick, dir, noTop: M.noTop, noBottom: M.noBottom, empty: hollow && M.empty, edge: !!edge });
       const s = PSE.shapes.build(mask, size, solids().length ? solids() : [{ id: 0, data: 0, pct: 100 }], { pattern: M.pattern, length: M.length, axis: M.pattern === 'gradient' ? M.rise : M.along, seed: M.seed, edge });
       made = { key, s, top: null };
     }
@@ -663,7 +663,9 @@
       const toggle = hollowSwitch(v => { M.hollow = v; refresh(); panel.querySelector('.b-switch [aria-pressed=true]')?.focus({ preventScroll: true }); });
       const shape = group(choice(UI.t('buildings.shape'), SHAPES(), 'shape'), toggle,
         h('div', { className: 'b-pair' }, M.hollow && amount(UI.t('buildings.thickness'), 'thick', 16), M.shape === 'cylinder' && choice(UI.t('buildings.direction'), WAYS(), 'dir')),
-      M.hollow && tick(UI.t('buildings.empty_the_inside'), 'empty', soon), tick(UI.t('buildings.see_through_preview'), 'clear', soon));
+        // A cone and a pyramid end in a point, which has nothing to open.
+        M.hollow && !['cone', 'pyramid'].includes(M.shape) && tick(UI.t('buildings.open_at_the_top'), 'noTop', soon), M.hollow && tick(UI.t('buildings.open_at_the_bottom'), 'noBottom', soon),
+        M.hollow && tick(UI.t('buildings.empty_the_inside'), 'empty', soon), tick(UI.t('buildings.see_through_preview'), 'clear', soon));
 
       const keyOf = x => value(x.id, x.data);
       const blockChoice = (now, title, set, all) => UI.blockPick(title, listed(now), to => { set(to); refresh(); }, all);

@@ -30,8 +30,8 @@
       default: return () => true;
     }
   }
-  // 0 leaves a cell alone, 1 is a block of the mix, 2 is an edge of the box, 3 is made air.
-  function mask(shape, size, { hollow = false, thick = 1, dir = 'y', empty = false, edge = false } = {}) {
+  // 0 leaves a cell alone, 1 is a block of the mix, 2 is an edge of the box, 3 is made air. noTop and noBottom leave a hollow shape open there.
+  function mask(shape, size, { hollow = false, thick = 1, dir = 'y', empty = false, edge = false, noTop = false, noBottom = false } = {}) {
     const [w, h, l] = size, out = new Uint8Array(w * h * l), t = Math.max(1, thick), gap = empty ? EMPTY : 0;
     const each = fn => { for (let y = 0, i = 0; y < h; y++) for (let z = 0; z < l; z++) for (let x = 0; x < w; x++, i++) out[i] = fn(x, y, z); };
     const side = (x, z, n) => x < n || z < n || x >= w - n || z >= l - n;
@@ -48,7 +48,7 @@
       let n = 0;
       each((x, y, z) => { const v = has(x, y, z) ? BLOCK : 0; n += v; return v; });
       if (!n) out.fill(BLOCK); // too small a box to round off
-      if (hollow) hollowOut(out, size, t, gap);
+      if (hollow) hollowOut(out, size, t, gap, noTop, noBottom);
     }
     if (edge && (shape === 'box' || shape === 'open')) {
       let i = 0;
@@ -58,12 +58,14 @@
     return out;
   }
   // Keeps the outer layers: first the cells that touch the outside, then those that touch them, and so on.
-  function hollowOut(out, [w, h, l], thick, gap) {
+  // Where it is open, the shape is taken to go on past the end of the box, so nothing closes it there.
+  function hollowOut(out, [w, h, l], thick, gap, noTop, noBottom) {
     const depth = new Uint8Array(out.length), steps = [1, -1, w, -w, w * l, -w * l];
     let layer = [];
     for (let y = 0, i = 0; y < h; y++) for (let z = 0; z < l; z++) for (let x = 0; x < w; x++, i++) {
       if (!out[i]) continue;
-      if (x === 0 || z === 0 || y === 0 || x === w - 1 || z === l - 1 || y === h - 1 || steps.some(s => !out[i + s])) { depth[i] = 1; layer.push(i); }
+      const down = y === 0, up = y === h - 1;
+      if (x === 0 || z === 0 || x === w - 1 || z === l - 1 || (down && !noBottom) || (up && !noTop) || steps.some((s, k) => !((k === 4 && up) || (k === 5 && down)) && !out[i + s])) { depth[i] = 1; layer.push(i); }
     }
     for (let d = 2; d <= thick && layer.length; d++) {
       const next = [];
