@@ -217,7 +217,14 @@
     // How high each column reaches, read again. Only chunks that changed are worked out anew.
     function reread() {
       clearTimeout(gatherTimer);
-      for (const c of world.surfaces(dim)) note(c);
+      const there = new Set();
+      for (const c of world.surfaces(dim)) { there.add(c.x + ',' + c.z); note(c); }
+      // Another building in the same view may be smaller: what is no longer there leaves the screen, and answers for it are not wanted.
+      for (const [key, e] of chunks) if (!there.has(key)) {
+        chunks.delete(key); e.gone = true;
+        if (e.counted) done--;
+        if (e.res[0] || e.res[1]) remove(e.c);
+      }
       gathering = false;
     }
     // Both lists run farthest first, so the next one to build comes off the end.
@@ -277,11 +284,12 @@
         if (performance.now() >= end) { job = LATER; break; }
         const item = list.pop(), { e, level } = item;
         if (list === urgent) e.urgent[level] = false;
+        if (e.gone) continue;
         // Its answer is on the way and will be checked when it comes.
         if (e.flight) { if (!auto) e.again = level === e.flight.level ? null : level; continue; }
         let sig = signed(e.c);
         // Blocks changed since the heights were read, so a copy could cut off what is new.
-        if (sig !== e.seen) { reread(); sig = signed(e.c); }
+        if (sig !== e.seen) { reread(); if (e.gone) continue; sig = signed(e.c); }
         if (ok(e, level, sig)) continue;
         const key = keyOf(sig, level), hit = PSE.mesh.peek(key);
         if (hit) { accept(e, level, sig, hit); continue; }
@@ -317,7 +325,7 @@
         if (job.key != null) pool.building.delete(job.key);
         if (e.flight) out--;
         e.flight = null;
-        if (!alive) return;
+        if (!alive || e.gone) return;
         if (reply.error) { console.warn('A worker could not build a chunk: ' + reply.error); e.local = true; return retry(e, job.level); }
         // Only an answer about the blocks as they are now is shown.
         if (e.rev !== job.rev || signed(e.c) !== job.sig) return retry(e, job.level);
@@ -331,7 +339,7 @@
         if (job.key != null) pool.building.delete(job.key);
         if (job.e.flight) out--;
         job.e.flight = null;
-        if (alive) retry(job.e, job.level);
+        if (alive && !job.e.gone) retry(job.e, job.level);
       },
     };
     pool.add(client);

@@ -66,12 +66,13 @@
     const building = () => (made ||= T.build(shape, colors(), M.size, !!M.font.squares));
     const place = h('button', { type: 'button', className: 'primary', onclick: () => done(building(), T.clean(M.text).trim()) }, UI.t('buildings.place_it_in_my_world'));
     const see = h('button', { type: 'button', onclick: () => { shared.see3d = !shared.see3d; UI.render(); } }, UI.t(shared.see3d ? 'blocktext.close_3d' : 'gui.3d_view'));
-    // Every word is a building of its own, so that nothing of the last one stays in the 3D view.
+    // One view for every word: making a new one each time fills the graphics card until the browser gives up. The camera moves only when the size changed.
     const show3 = () => {
       if (!shared.see3d) return;
       if (place.disabled) return room.replaceChildren(cv);
       const s = building(), at = [s.w / 2, 1 + s.h / 2, s.l / 2], dist = Math.max(30, Math.max(s.w, s.h) * 1.3);
-      room.replaceChildren(UI.world3d(PSE.schematic.asWorld(s), 0, at, { slot: 'building', owner: s, key: 'text', dist }));
+      const sized = [s.w, s.h, s.l].join(), look = M.shown !== sized && [...at, dist]; M.shown = sized;
+      room.replaceChildren(UI.world3d(PSE.schematic.asWorld(s), 0, at, { slot: 'building', owner: M, key: JSON.stringify([M.text, M.font.key, M.size, colors()]), dist, look }));
     };
     const paint = () => {
       if (!ready) return;
@@ -100,7 +101,7 @@
       return el;
     }));
     // Each button shows the start of the word in its own font.
-    const label = () => { const word = [...T.clean(M.text).trim()].slice(0, 6).join('') || 'Abc'; T.FONTS.forEach((f, i) => { fonts.children[i].textContent = T.lacks(f, word).length ? 'Abc' : word; }); };
+    const label = () => { const word = [...T.clean(M.text).trim()].slice(0, 5).join('') || 'Abc'; T.FONTS.forEach((f, i) => { fonts.children[i].textContent = T.lacks(f, word).length ? 'Abc' : word; }); };
     const SETS = [['original', UI.t('blocktext.original')], ['red', UI.nm('Red')], ['blue', UI.nm('Blue')], ['gold', UI.t('blocktext.black_and_gold')], ['own', UI.t('blocktext.own')]];
     const swatches = SETS.map(() => h('i', { 'aria-hidden': 'true' }));
     const sets = h('div', { className: 'bt-picks bt-colors', role: 'group', 'aria-label': UI.t('gui.color') }, SETS.map(([key, name], i) =>

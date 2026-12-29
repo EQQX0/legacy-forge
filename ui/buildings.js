@@ -188,9 +188,10 @@
       const panel = picturePanel((s, file) => { if (addBuild(s, file)) UI.mapTool('import'); });
       // The converted picture, standing in 3D, when the 3D view is on.
       if (!shared.see3d || !art.s) return h('div', {}, title, tabs(), panel, art.s ? h('div', { className: 'row' }, h('button', { type: 'button', onclick: () => { shared.see3d = true; UI.render(); } }, UI.t('gui.3d_view'))) : null);
-      const s = art.s;
-      return h('div', {}, title, tabs(), h('div', { className: 'wm' }, h('div', {}, UI.world3d(PSE.schematic.asWorld(s), 0, [s.w / 2, 1 + s.h / 3, s.l / 2],
-        { slot: 'building', owner: s, key: art.v, dist: Math.max(30, Math.max(s.w, s.h, s.l) * 1.9) })), panel));
+      // One view for every picture and size, as in the Text tool.
+      const s = art.s, at = [s.w / 2, 1 + s.h / 3, s.l / 2], dist = Math.max(30, Math.max(s.w, s.h, s.l) * 1.9), sized = [s.w, s.h, s.l].join(), look = art.shown !== sized && [...at, dist]; art.shown = sized;
+      return h('div', {}, title, tabs(), h('div', { className: 'wm' }, h('div', {}, UI.world3d(PSE.schematic.asWorld(s), 0, at,
+        { slot: 'building', owner: art, key: art.v, dist, look })), panel));
     }
     const importing = M.mode === 'import', editing = M.mode === 'edit';
     const T = M, src = world;

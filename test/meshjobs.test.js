@@ -1,6 +1,6 @@
 // The queue between the world and the workers: nothing stale on screen, nothing built twice, and a way back when workers fail.
 const test = require('node:test'), assert = require('node:assert');
-for (const f of ['nbt', 'zip', 'terrain', 'mesh']) require(`../src/${f}.js`);
+for (const f of ['nbt', 'zip', 'terrain', 'mesh', 'schematic']) require(`../src/${f}.js`);
 require('../data/blocktex.js'); require('../data/tileavg.js'); require('../ui/blocks.js'); require('../src/lod.js'); require('../src/meshjobs.js');
 const gen = require('../bench/gen');
 const J = PSE.meshJobs;
@@ -169,6 +169,30 @@ test('a chunk emptied of blocks leaves the screen', async () => {
   assert.ok(!s.shown.has('2,2'));
   current(s);
 });
+// A plain wall of stone, w blocks long, as the Text tool and pictures give the view.
+const wall = w => { const n = w * 20 * 4; return PSE.schematic.asWorld({ w, h: 20, l: 4, blocks: new Uint16Array(n).fill(1), data: new Uint8Array(n), tiles: [] }); };
+test('a smaller building in the same view leaves nothing of the larger one behind', async () => {
+  const f = fakes(), s = screen(f.pool, wall(200));
+  await settle(); f.finish(); await until(() => all(s));
+  const before = s.shown.size;
+  s.world = wall(40); s.v.refresh(s.world);
+  await settle(); f.finish(); await until(() => all(s));
+  assert.ok(s.shown.size < before);
+  current(s);
+  s.world = wall(200); s.v.refresh(s.world);
+  await settle(); f.finish(); await until(() => all(s));
+  assert.equal(s.shown.size, before); current(s);
+});
+test('an answer for a part that is gone by then is not shown', async () => {
+  const f = fakes(), s = screen(f.pool, wall(200));
+  await settle();
+  // Far parts are being built when the building gets small.
+  s.world = wall(10); s.v.refresh(s.world);
+  await settle(); f.finish(true); await until(() => all(s));
+  current(s);
+  assert.equal(s.v.stats().inFlight, 0);
+});
+
 test('switching worlds while jobs run shows nothing of the old one and ends the workers', async () => {
   const f = fakes(), old = await open(), a = screen(f.pool, old);
   await settle();

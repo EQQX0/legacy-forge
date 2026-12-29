@@ -204,7 +204,8 @@ void main(){ gl_Position = cam * vec4(at + .5 + (p - .5) * grow, 1.); }`;
     let cam = opts.cam || turn(same ? live.cam : { x: start[0], y: start[1], z: start[2], ...home });
     // Another world chosen in full screen goes on in the same screen: taking its part of the page away would end full screen.
     const kept = live && document.fullscreenElement === live.stage ? live.stage : null;
-    live?.drop();
+    // Off the list at once: when the browser gives no 3D for the new one, the old one must not come back.
+    live?.drop(); views.delete(slot);
     const cv = h('canvas', { className: 'w3-canvas', tabIndex: 0, role: 'application', 'aria-label': UI.t('world3d.your_world_in_3d_drag_or') });
     const status = h('span', { className: 'dim', role: 'status' });
     const speedText = h('span', {}, '120');
